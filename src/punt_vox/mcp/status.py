@@ -19,7 +19,7 @@ from punt_vox.mcp.enablement import EnablementTool
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.mcp.session_config import SessionConfig
     from punt_vox.mcp.vibe_command import MusicPreference
@@ -44,14 +44,14 @@ class StatusTool:
 
     _session: Callable[[], SessionConfig]
     _program: Callable[[], ProgramGateway]
-    _client: Callable[[], VoxClientSync]
+    _client: Callable[[], SyncClient]
     _music_pref: Callable[[], MusicPreference]
 
     def __new__(
         cls,
         session: Callable[[], SessionConfig],
         program: Callable[[], ProgramGateway],
-        client: Callable[[], VoxClientSync],
+        client: Callable[[], SyncClient],
         music_pref: Callable[[], MusicPreference],
     ) -> Self:
         """Create the tool over call-time providers of its collaborators."""

@@ -1674,3 +1674,5 @@
 {"ts":"2026-12-21T19:10:53Z","commit":"126ece7c","source":null,"files_scored":863,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-21T19:16:18Z","commit":"db96d940","source":null,"files_scored":863,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-21T19:23:25Z","commit":"85b7b2c1","source":null,"files_scored":863,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-21T19:30:27Z","commit":"78e890b6","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/punt_vox/client/sync_protocol.py"]}
+{"ts":"2026-12-21T19:34:53Z","commit":"78e890b6","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

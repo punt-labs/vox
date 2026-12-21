@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli.output_formatter import OutputFormatter
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
 
 
 @final
@@ -28,7 +28,7 @@ class CacheCli:
         self._formatter = formatter
         return self
 
-    def status(self, client: VoxClientSync) -> None:
+    def status(self, client: SyncClient) -> None:
         """Emit the entry count, size, and path of the daemon cache."""
         info = self._run(client.cache_status)
         size_kb = info.size_bytes / 1024
@@ -42,7 +42,7 @@ class CacheCli:
         )
         self._formatter.emit(payload, text)
 
-    def clear(self, client: VoxClientSync) -> None:
+    def clear(self, client: SyncClient) -> None:
         """Clear the daemon cache and emit the count of removed files."""
         count = self._run(client.cache_clear)
         self._formatter.emit({"cleared": count}, f"Cleared {count} cached files.")

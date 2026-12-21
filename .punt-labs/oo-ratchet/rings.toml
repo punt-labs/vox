@@ -368,6 +368,7 @@ adapters = [
     "punt_vox.client.recordings",
     "punt_vox.client.results",
     "punt_vox.client.sync",
+    "punt_vox.client.sync_protocol",
     "punt_vox.client.transport",
     "punt_vox.client.vox_client",
     "punt_vox.core.atomic_file",

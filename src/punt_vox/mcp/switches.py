@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = [
@@ -66,13 +66,13 @@ class ModelTool:
     __slots__ = ("_client_factory", "_config", "_session_provider")
     _session_provider: Callable[[], SessionConfig]
     _config: ConfigWriter
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
         config_dir_finder: Callable[[], Path],
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
     ) -> Self:
         """Create a model tool."""
         self = super().__new__(cls)
@@ -164,13 +164,13 @@ class ProviderTool:
     __slots__ = ("_client_factory", "_config", "_session_provider")
     _session_provider: Callable[[], SessionConfig]
     _config: ConfigWriter
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
         config_dir_finder: Callable[[], Path],
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
     ) -> Self:
         """Create a provider tool."""
         self = super().__new__(cls)
@@ -261,13 +261,13 @@ class VoiceTool:
     __slots__ = ("_client_factory", "_config", "_session_provider")
     _session_provider: Callable[[], SessionConfig]
     _config: ConfigWriter
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
         config_dir_finder: Callable[[], Path],
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
     ) -> Self:
         """Create a voice tool."""
         self = super().__new__(cls)
@@ -323,9 +323,7 @@ class VoiceTool:
         return written.reply({"voice": normalized})
 
     @staticmethod
-    def _list(
-        session: SessionConfig, client_factory: Callable[[], VoxClientSync]
-    ) -> str:
+    def _list(session: SessionConfig, client_factory: Callable[[], SyncClient]) -> str:
         """Return the voice roster for the current provider, blurbs included.
 
         Listing needs no synthesis, so an unset provider yields an honest
