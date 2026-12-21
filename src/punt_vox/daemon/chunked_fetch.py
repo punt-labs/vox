@@ -63,20 +63,10 @@ class ChunkedTransfer:
             await self._fault(exc)
             return
         if complete:
-            await self._reply.send(
-                {"type": "fetch_end", "ref": ref, "bytes": measured.total}
-            )
+            await self._reply.send(measured.end_frame(ref))
 
     async def _send_file(self, measured: MeasuredFile, ref: str) -> bool:
-        if not await self._reply.send(
-            {
-                "type": "fetch_begin",
-                "ref": ref,
-                "bytes": measured.total,
-                "chunks": measured.chunks,
-                "sha256": measured.sha256,
-            }
-        ):
+        if not await self._reply.send(measured.begin_frame(ref)):
             return False
         logger.info(
             "Fetch begin: id=%r ref=%r bytes=%d chunks=%d",
@@ -96,15 +86,7 @@ class ChunkedTransfer:
         Raises:
             OSError: If reading fails or the file ends before the declared total.
         """
-        handle = measured.handle
-        total = measured.total
-        seq = 0
-        sent = 0
-        while sent < total:
-            slice_ = handle.read(min(self._digest.chunk_bytes, total - sent))
-            if not slice_:
-                msg = f"file changed mid-fetch: sent {sent} of {total} bytes"
-                raise OSError(msg)
+        for seq, slice_ in enumerate(measured.slices(self._digest.chunk_bytes)):
             if not await self._reply.send(
                 {
                     "type": "chunk",
@@ -113,8 +95,6 @@ class ChunkedTransfer:
                 }
             ):
                 return False  # peer gone -- stop reading and encoding further
-            seq += 1
-            sent += len(slice_)
         return True
 
     async def _fault(self, exc: OSError) -> None:
