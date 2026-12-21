@@ -209,12 +209,7 @@ class PcmStreamSink:
         self._phase = "interrupted"
         self._done.set()
         report = FlushReport(dropped, (time.monotonic() - started) * 1000)
-        logger.info(
-            "PCM flush at %.0f ms: dropped %.0f ms of queued audio in %.3f ms",
-            self._since_open_ms(),
-            report.dropped.ms,
-            report.elapsed_ms,
-        )
+        logger.info("%s", report.describe(self._since_open_ms()))
         return report
 
     @property
