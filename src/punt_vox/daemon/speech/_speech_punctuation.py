@@ -36,7 +36,7 @@ class SpeechPunctuation:
         except the ``#`` and ``++`` that name languages such as C# and C++, and
         a ``%`` after a number, which is spoken as "percent".
         """
-        money = rf"{CurrencyPhrase.pattern(token).pattern}[\W_]*(?:$|—)"
+        money = rf"{CurrencyPhrase(token).pattern().pattern}[\W_]*(?:$|—)"
         leading = rf"^(?:[-\u2212]{{2,}}|(?!(?:{money}|[-\u2212]\.?\d))[^\w~/.])+"
         core_candidate = re.sub(leading, "", token)
         if named := _SYMBOL_NAME_RE.fullmatch(core_candidate):
@@ -44,7 +44,7 @@ class SpeechPunctuation:
             return f"{joined}{name} {_SPOKEN_MARKS[mark]}", cls._prosody(raw_suffix)
         core, raw_suffix = cls._split_trailing(cls._spell_percent(core_candidate))
         core, raw_suffix = cls._keep_dashed_amount_sign(token, core, raw_suffix)
-        return CurrencyPhrase.speak(core), cls._prosody(raw_suffix)
+        return CurrencyPhrase(core).speak(), cls._prosody(raw_suffix)
 
     @staticmethod
     def is_path(core: str) -> bool:
