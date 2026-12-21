@@ -51,7 +51,7 @@ class SpeechInput:
     def prepare(cls, text: str, *, vibed: bool = False) -> str:
         """Rewrite Markdown labels, amounts, and same-line comparison operators."""
         prepared = cls._spell_around_links(text, vibed=vibed)
-        return InlineCode.rewrite_currency(prepared, vibed=vibed)
+        return InlineCode(prepared).rewrite_currency(vibed=vibed)
 
     @classmethod
     def _spell_around_links(cls, text: str, *, vibed: bool) -> str:

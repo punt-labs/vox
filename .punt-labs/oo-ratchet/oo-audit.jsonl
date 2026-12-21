@@ -4516,3 +4516,5 @@
 {"ts":"2026-12-21T22:03:01Z","commit":"4b2a82c8","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/daemon/speech/_currency_amount.py":{"avg_params":[1.5,1.14],"avg_complexity":[4.0,3.57],"module_size":[54.0,60.0]}},"removed":[]}
 {"ts":"2026-12-21T22:04:54Z","commit":"72181f59","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":["src/punt_vox/daemon/speech/_currency_speech.py"]}
 {"ts":"2026-12-21T22:05:57Z","commit":"72181f59","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-21T22:07:46Z","commit":"f1590957","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/daemon/speech/_inline_code.py":{"avg_params":[2.2,1.33],"avg_complexity":[3.0,2.67],"module_size":[67.0,70.0]}},"removed":[]}
+{"ts":"2026-12-21T22:08:46Z","commit":"f1590957","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
