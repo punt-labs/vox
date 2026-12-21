@@ -208,6 +208,7 @@ src/punt_vox/core/types/synthesis.py,core,domain,src/punt_vox/core/types/synthes
 src/punt_vox/core/types/synthesis_errors.py,core,domain,src/punt_vox/core/types/synthesis_errors.py
 src/punt_vox/core/types/voice_call_catalog.py,core,domain,src/punt_vox/core/types/voice_call_catalog.py
 src/punt_vox/core/types/voice_roster.py,core,domain,src/punt_vox/core/types/voice_roster.py
+src/punt_vox/core/types/voice_tuning.py,core,domain,src/punt_vox/core/types/voice_tuning.py
 src/punt_vox/core/types/vox_config.py,core,domain,src/punt_vox/core/types/vox_config.py
 src/punt_vox/core/types/worker_cleanup.py,core,domain,src/punt_vox/core/types/worker_cleanup.py
 src/punt_vox/core/types/worker_deadlines.py,core,domain,src/punt_vox/core/types/worker_deadlines.py

@@ -41,6 +41,7 @@ from punt_vox.core.dirs import (
 )
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.setup.service.lifecycle_report import (
     LifecycleOutcome,
@@ -315,10 +316,12 @@ class TestSayCommand:
             voice="adam",
             language="de",
             rate=105,
-            stability=0.4,
-            similarity=0.6,
-            style=0.2,
-            speaker_boost=True,
+            tuning=VoiceTuning(
+                stability=0.4,
+                similarity=0.6,
+                style=0.2,
+                speaker_boost=True,
+            ),
         )
         expected = [("first", spec), ("second", spec)]
         assert [call.args for call in say_call.call_args_list] == expected

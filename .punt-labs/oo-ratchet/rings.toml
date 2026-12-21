@@ -61,6 +61,7 @@ domain = [
     "punt_vox.core.types.synthesis_errors",
     "punt_vox.core.types.voice_call_catalog",
     "punt_vox.core.types.voice_roster",
+    "punt_vox.core.types.voice_tuning",
     "punt_vox.core.types.vox_config",
     "punt_vox.core.types.worker_cleanup",
     "punt_vox.core.types.worker_deadlines",

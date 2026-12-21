@@ -23,6 +23,7 @@ from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.direct_play import DirectPlayInvocation
@@ -166,10 +167,10 @@ async def test_session_vibe_does_not_replay_pre_upgrade_cache_entry(
         SynthesisSpec(rate=150),
         SynthesisSpec(model="other-model"),
         SynthesisSpec(language="de"),
-        SynthesisSpec(stability=0.2),
-        SynthesisSpec(similarity=0.3),
-        SynthesisSpec(style=0.4),
-        SynthesisSpec(speaker_boost=False),
+        SynthesisSpec(tuning=VoiceTuning(stability=0.2)),
+        SynthesisSpec(tuning=VoiceTuning(similarity=0.3)),
+        SynthesisSpec(tuning=VoiceTuning(style=0.4)),
+        SynthesisSpec(tuning=VoiceTuning(speaker_boost=False)),
     ],
     ids=["rate", "model", "language", "stability", "similarity", "style", "boost"],
 )
@@ -222,10 +223,7 @@ def _default_spec(**overrides: object) -> SynthesisSpec:
         "language": None,
         "rate": None,
         "vibe_tags": None,
-        "stability": None,
-        "similarity": None,
-        "style": None,
-        "speaker_boost": None,
+        "tuning": VoiceTuning(),
         "api_key": None,
     }
     defaults.update(overrides)

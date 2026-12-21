@@ -737,7 +737,7 @@
     "avg_params": 2.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.22,
-    "module_size": 83.0,
+    "module_size": 85.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1757,7 +1757,7 @@
     "avg_params": 0.75,
     "max_complexity": 4.0,
     "avg_complexity": 2.75,
-    "module_size": 65.0,
+    "module_size": 63.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1787,7 +1787,7 @@
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 28.0,
+    "module_size": 23.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2045,9 +2045,9 @@
   "src/punt_vox/core/types/synthesis.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.25,
-    "max_complexity": 6.0,
-    "avg_complexity": 3.5,
-    "module_size": 58.0,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.75,
+    "module_size": 46.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2078,6 +2078,16 @@
     "max_complexity": 0.0,
     "avg_complexity": 0.0,
     "module_size": 6.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/core/types/voice_tuning.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.33,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.67,
+    "module_size": 36.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4657,7 +4667,7 @@
     "avg_params": 0.55,
     "max_complexity": 3.0,
     "avg_complexity": 2.18,
-    "module_size": 120.0,
+    "module_size": 118.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5037,7 +5047,7 @@
     "avg_params": 2.0,
     "max_complexity": 5.0,
     "avg_complexity": 2.5,
-    "module_size": 55.0,
+    "module_size": 52.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5057,7 +5067,7 @@
     "avg_params": 1.14,
     "max_complexity": 4.0,
     "avg_complexity": 2.14,
-    "module_size": 104.0,
+    "module_size": 107.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5087,7 +5097,7 @@
     "avg_params": 1.57,
     "max_complexity": 4.0,
     "avg_complexity": 3.14,
-    "module_size": 107.0,
+    "module_size": 104.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -59,10 +59,7 @@ class SpeechPreparation:
             voice=spec.voice,
             language=spec.language,
             rate=spec.rate,
-            stability=spec.stability,
-            similarity=spec.similarity,
-            style=spec.style,
-            speaker_boost=spec.speaker_boost,
+            tuning=spec.tuning,
             provider=AudioProviderId.__members__.get(provider_id),
             vibe_tags=vibe_tags,
         )

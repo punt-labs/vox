@@ -206,6 +206,7 @@
   "punt_vox.core.types.synthesis_errors": "core_domain",
   "punt_vox.core.types.voice_call_catalog": "core_domain",
   "punt_vox.core.types.voice_roster": "core_domain",
+  "punt_vox.core.types.voice_tuning": "core_domain",
   "punt_vox.core.types.vox_config": "core_domain",
   "punt_vox.core.types.worker_cleanup": "core_domain",
   "punt_vox.core.types.worker_deadlines": "core_domain",

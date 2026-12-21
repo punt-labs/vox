@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from punt_vox.core.types.synthesis import DEFAULT_RATE, SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 
 class TestSynthesisSpecValidate:
@@ -15,15 +16,21 @@ class TestSynthesisSpecValidate:
         spec.validate()  # should not raise
 
     def test_valid_in_range(self) -> None:
-        spec = SynthesisSpec(stability=0.5, similarity=0.8, style=0.3)
+        spec = SynthesisSpec(
+            tuning=VoiceTuning(stability=0.5, similarity=0.8, style=0.3)
+        )
         spec.validate()
 
     def test_valid_boundary_zero(self) -> None:
-        spec = SynthesisSpec(stability=0.0, similarity=0.0, style=0.0)
+        spec = SynthesisSpec(
+            tuning=VoiceTuning(stability=0.0, similarity=0.0, style=0.0)
+        )
         spec.validate()
 
     def test_valid_boundary_one(self) -> None:
-        spec = SynthesisSpec(stability=1.0, similarity=1.0, style=1.0)
+        spec = SynthesisSpec(
+            tuning=VoiceTuning(stability=1.0, similarity=1.0, style=1.0)
+        )
         spec.validate()
 
     def test_valid_minimum_rate(self) -> None:
@@ -37,27 +44,27 @@ class TestSynthesisSpecValidate:
             SynthesisSpec(rate=rate).validate()
 
     def test_stability_too_high(self) -> None:
-        spec = SynthesisSpec(stability=1.5)
+        spec = SynthesisSpec(tuning=VoiceTuning(stability=1.5))
         with pytest.raises(ValueError, match="stability"):
             spec.validate()
 
     def test_stability_negative(self) -> None:
-        spec = SynthesisSpec(stability=-0.1)
+        spec = SynthesisSpec(tuning=VoiceTuning(stability=-0.1))
         with pytest.raises(ValueError, match="stability"):
             spec.validate()
 
     def test_similarity_too_high(self) -> None:
-        spec = SynthesisSpec(similarity=2.0)
+        spec = SynthesisSpec(tuning=VoiceTuning(similarity=2.0))
         with pytest.raises(ValueError, match="similarity"):
             spec.validate()
 
     def test_style_too_high(self) -> None:
-        spec = SynthesisSpec(style=1.01)
+        spec = SynthesisSpec(tuning=VoiceTuning(style=1.01))
         with pytest.raises(ValueError, match="style"):
             spec.validate()
 
     def test_error_message_includes_value(self) -> None:
-        spec = SynthesisSpec(stability=5.0)
+        spec = SynthesisSpec(tuning=VoiceTuning(stability=5.0))
         with pytest.raises(ValueError, match=r"5\.0"):
             spec.validate()
 
@@ -87,7 +94,7 @@ class TestSynthesisSpecToClientKwargs:
         assert kwargs == {"voice": "matilda", "provider": "elevenlabs", "rate": 90}
 
     def test_omits_none_values(self) -> None:
-        spec = SynthesisSpec(voice="roger", stability=None, similarity=0.7)
+        spec = SynthesisSpec(voice="roger", tuning=VoiceTuning(similarity=0.7))
         kwargs = spec.to_client_kwargs()
         assert "stability" not in kwargs
         assert kwargs["similarity"] == 0.7
@@ -100,10 +107,12 @@ class TestSynthesisSpecToClientKwargs:
             rate=90,
             provider="elevenlabs",
             model="eleven_v3",
-            stability=0.5,
-            similarity=0.8,
-            style=0.3,
-            speaker_boost=True,
+            tuning=VoiceTuning(
+                stability=0.5,
+                similarity=0.8,
+                style=0.3,
+                speaker_boost=True,
+            ),
             api_key="sk-test",
             vibe_tags="[warm]",
         )
@@ -129,7 +138,7 @@ class TestSynthesisSpecToClientKwargs:
 
     def test_speaker_boost_false_included(self) -> None:
         """``speaker_boost=False`` is distinct from None and must be forwarded."""
-        spec = SynthesisSpec(speaker_boost=False)
+        spec = SynthesisSpec(tuning=VoiceTuning(speaker_boost=False))
         kwargs = spec.to_client_kwargs()
         assert kwargs["speaker_boost"] is False
 

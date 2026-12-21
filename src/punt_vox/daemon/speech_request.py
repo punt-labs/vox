@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.providers.api_key import ApiKeyCheck
 from punt_vox.daemon.speech_preparation import (
@@ -81,10 +82,12 @@ class SpeechRequest:
             rate=WireMessage(msg).optional_int("rate"),
             language=WireMessage(msg).optional_str("language"),
             vibe_tags=WireMessage(msg).optional_str("vibe_tags"),
-            stability=WireMessage(msg).optional_float("stability"),
-            similarity=WireMessage(msg).optional_float("similarity"),
-            style=WireMessage(msg).optional_float("style"),
-            speaker_boost=None if boost is None else bool(boost),
+            tuning=VoiceTuning(
+                stability=WireMessage(msg).optional_float("stability"),
+                similarity=WireMessage(msg).optional_float("similarity"),
+                style=WireMessage(msg).optional_float("style"),
+                speaker_boost=None if boost is None else bool(boost),
+            ),
             api_key=_REQUEST_KEY.require(WireMessage(msg).optional_str("api_key")),
         )
         spec.validate()

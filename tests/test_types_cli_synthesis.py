@@ -7,6 +7,7 @@ import sys
 
 from punt_vox.core.types.cli_synthesis import VoiceSettings
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 
 def _settings(*, speaker_boost: bool | None) -> VoiceSettings:
@@ -16,10 +17,12 @@ def _settings(*, speaker_boost: bool | None) -> VoiceSettings:
         rate=110,
         provider="elevenlabs",
         model="eleven_v3",
-        stability=0.4,
-        similarity=0.6,
-        style=0.2,
-        speaker_boost=speaker_boost,
+        tuning=VoiceTuning(
+            stability=0.4,
+            similarity=0.6,
+            style=0.2,
+            speaker_boost=speaker_boost,
+        ),
     )
 
 
@@ -45,15 +48,17 @@ def test_the_spec_carries_every_setting_and_the_key() -> None:
         rate=110,
         provider="elevenlabs",
         model="eleven_v3",
-        stability=0.4,
-        similarity=0.6,
-        style=0.2,
-        speaker_boost=True,
+        tuning=VoiceTuning(
+            stability=0.4,
+            similarity=0.6,
+            style=0.2,
+            speaker_boost=True,
+        ),
         api_key="sk_test",
     )
 
 
 def test_an_unset_speaker_boost_stays_absent() -> None:
     spec = _settings(speaker_boost=None).spec(None)
-    assert spec.speaker_boost is None
+    assert spec.tuning.speaker_boost is None
     assert spec.api_key is None

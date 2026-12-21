@@ -11,6 +11,7 @@ from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.synthesis_batch import SegmentBatch
@@ -94,10 +95,9 @@ class UnmuteArgs:
             voice=self.voice,
             language=self.language,
             rate=self.rate,
-            stability=self.stability,
-            similarity=self.similarity,
-            style=self.style,
-            speaker_boost=self.speaker_boost,
+            tuning=VoiceTuning(
+                self.stability, self.similarity, self.style, self.speaker_boost
+            ),
             vibe_tags=self.vibe_tags,
         )
 

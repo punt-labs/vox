@@ -52,10 +52,7 @@ class SynthesisCache:
             rate=spec.rate,
             model=spec.model,
             language=spec.language,
-            stability=spec.stability,
-            similarity=spec.similarity,
-            style=spec.style,
-            speaker_boost=spec.speaker_boost,
+            tuning=spec.tuning,
             vibe_tags=vibe_tags,
         )
         return cls(key, spec, chars_in)
