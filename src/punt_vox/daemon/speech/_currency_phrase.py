@@ -37,7 +37,7 @@ class CurrencyPhrase:
 
     def pattern(self) -> re.Pattern[str]:
         """Recognize prose amounts before stripping punctuation."""
-        return CurrencyGrammar.prose_pattern(self._core)
+        return CurrencyGrammar(self._core).prose_pattern()
 
     def speak(self) -> str:
         """Render each amount between em dashes; leave the token if none is money.

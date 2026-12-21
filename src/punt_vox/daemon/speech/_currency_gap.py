@@ -46,7 +46,7 @@ class AmountGap:
     @staticmethod
     def _attach_scale(prose: str, tag_pattern: str) -> str:
         boundary = rf"(?P<boundary>(?<![^\s\u2014])|{tag_pattern})"
-        currency = CurrencyGrammar.spaced_prose_pattern(prose).pattern
+        currency = CurrencyGrammar(prose).spaced_prose_pattern().pattern
         return re.sub(
             rf"{boundary}(?P<price>{_OPENING}{currency}){_END}",
             AmountGap._remove_scale_gap,
@@ -61,7 +61,7 @@ class AmountGap:
 
     @staticmethod
     def _keep_apart(prose: str, tag_pattern: str) -> str:
-        currency = CurrencyGrammar.prose_pattern(prose).pattern
+        currency = CurrencyGrammar(prose).prose_pattern().pattern
         return re.sub(
             rf"(?:(?<![^\s\u2014])|{tag_pattern}){_OPENING}{currency}{_END}"
             rf"{_CLOSING}(?!(?<=[^\W_])(?:{tag_pattern})+[-\u2013])"

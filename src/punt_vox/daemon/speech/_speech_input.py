@@ -232,7 +232,7 @@ class SpeechInput:
         if _CURRENCY_RE.search(value) is None:
             return False
         amount = ProseCurrency(None).canonical(value.strip(_WRAPPERS))
-        return CurrencyGrammar.prose_pattern(amount).fullmatch(amount) is not None
+        return CurrencyGrammar(amount).prose_pattern().fullmatch(amount) is not None
 
     @classmethod
     def _is_operand(cls, value: str) -> bool:
