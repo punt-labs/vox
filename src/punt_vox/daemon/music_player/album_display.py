@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
+    from punt_vox.daemon.music_player.album_names import AlbumNames
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["AlbumDisplay"]
@@ -66,3 +67,11 @@ class AlbumDisplay:
     def genre(self) -> str:
         """Return the album's style tag -- the Genre column cell."""
         return self.album.manifest.tags.style
+
+    def row(self, names: AlbumNames) -> list[object]:
+        """Return the album's row: its friendly name, its genre, its track count.
+
+        The name cell comes from the catalogue-wide ``names`` map (unique, no
+        marker); the genre and the live track count are this display's own.
+        """
+        return [names.friendly(self.album), self.genre, self.tracks]

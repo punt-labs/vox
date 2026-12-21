@@ -44,7 +44,6 @@ from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.wire import MusicTopic
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.music_player.album_display import AlbumDisplay
     from punt_vox.daemon.programs.album_id import AlbumId
 
 __all__ = ["AlbumTable"]
@@ -100,7 +99,7 @@ class AlbumTable:
             "kind": "table",
             "id": _TABLE_ID,
             "columns": list(_COLUMNS),
-            "rows": [self._row(display, names) for display in self.roster.displays],
+            "rows": [display.row(names) for display in self.roster.displays],
             "key_column": _KEY_COLUMN,
             "selection_mode": "single",
             "flags": list(_FLAGS),
@@ -128,13 +127,3 @@ class AlbumTable:
         """
         selected = names.friendly_for_id(self.playing)
         return {"selected_row_ids": [] if selected is None else [selected]}
-
-    @staticmethod
-    def _row(display: AlbumDisplay, names: AlbumNames) -> list[object]:
-        """Return one album's row: its friendly name, its genre, its track count.
-
-        The name cell comes from the catalogue-wide ``names`` map (unique, no
-        marker); the genre and the live track count come from the display the
-        roster already read.
-        """
-        return [names.friendly(display.album), display.genre, display.tracks]

@@ -30,7 +30,7 @@ class HookFailures:
         """Retain the newest completion even if it arrives out of order."""
         if not update.completed:
             return
-        subject = (update.tool, update.subject)
+        subject = update.identity
         previous = self._outcomes.get(subject)
         if previous is not None and sequence <= previous[0]:
             return

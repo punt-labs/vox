@@ -130,6 +130,11 @@ class ToolUpdate:
     failed: bool
     completed: bool
 
+    @property
+    def identity(self) -> tuple[str, str]:
+        """Return the (tool, subject) pair a later outcome of the same work shares."""
+        return self.tool, self.subject
+
     def checkpoint(self) -> HookToolUpdate:
         """Retain identity so a successful retry can clear a restored failure."""
         return {
