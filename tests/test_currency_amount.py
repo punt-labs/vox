@@ -22,4 +22,4 @@ from punt_vox.daemon.speech._currency_grammar import CurrencyGrammar
 def test_speak_amount(text: str, prefix: str, expected: str) -> None:
     match = CurrencyGrammar.prose_pattern(text).fullmatch(text)
     assert match is not None
-    assert CurrencyAmount.speak(match, prefix) == expected
+    assert CurrencyAmount(match).speak(prefix) == expected

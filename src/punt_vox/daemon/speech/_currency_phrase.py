@@ -74,9 +74,9 @@ class CurrencyPhrase:
 
     @staticmethod
     def _render(match: re.Match[str]) -> str:
-        spoken = CurrencyAmount.speak(match)
+        spoken = CurrencyAmount(match).speak()
         if match["end_symbol"]:
-            spoken += f" to {CurrencyAmount.speak(match, 'end_')}"
+            spoken += f" to {CurrencyAmount(match).speak('end_')}"
         rates = match["rates"]
         possessive = match["possessive"] or ""
         if not rates and spoken.rsplit(" ", 1)[-1] in _SIBILANT_PLURALS:
