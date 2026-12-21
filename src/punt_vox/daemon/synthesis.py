@@ -144,7 +144,7 @@ class SynthesisPipeline:
         credentials bypass lookup and store for billing isolation.
         """
         name = spec.provider or ""
-        request = SpeechPreparation.audio_request(text, spec)
+        request = SpeechPreparation(text, spec).audio_request()
 
         # Anonymous cache only; credentials are deliberately excluded from identity.
         backend = self._backend
@@ -201,7 +201,7 @@ class SynthesisPipeline:
 
         start = time.monotonic()
         try:
-            request = SpeechPreparation.audio_request(text, spec)
+            request = SpeechPreparation(text, spec).audio_request()
             with backend.span(provider_name, text, cached=False):
                 invocation = DirectPlayInvocation(
                     backend.key_scope(provider_name, spec.api_key),
