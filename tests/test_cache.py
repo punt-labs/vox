@@ -136,9 +136,18 @@ class TestCacheKey:
             "Hello there.",
             SynthesisSpec(voice="adam", provider="elevenlabs", model="eleven_v3"),
         )
-        payload = json.dumps(
-            {"version": 2, **asdict(key)}, sort_keys=True, separators=(",", ":")
-        ).encode()
+        # The version-2 payload was flat: the text and every setting side by side.
+        legacy = {
+            "version": 2,
+            "text": key.text,
+            "voice": "adam",
+            "provider": "elevenlabs",
+            "rate": None,
+            "model": "eleven_v3",
+            "language": None,
+            "tuning": asdict(key.spec.tuning),
+        }
+        payload = json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         _fake_mp3(tmp_path / f"{digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
