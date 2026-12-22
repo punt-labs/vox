@@ -83,7 +83,7 @@ def test_each_word_is_classified_once(
     reads = _Reads()
     real = DashedWords._literal_offset  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setattr(DashedWords, "_literal_offset", reads.wrap(real))
-    SuffixCurrency.move_signs(text, r"(?!)")
+    SuffixCurrency(r"(?!)").move_signs(text)
     chars = len(text.replace(" ", "")) if words else 0
     assert (reads.calls, reads.chars) == (words, chars)
 

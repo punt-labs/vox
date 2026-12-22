@@ -8,7 +8,7 @@ from punt_vox.daemon.speech.normalize import SpeechText
 
 
 def _speak(text: str, *, expressive: bool = False) -> str:
-    return SpeechText.for_synthesis(text, expressive=expressive)
+    return SpeechText(text).for_synthesis(expressive=expressive)
 
 
 @pytest.mark.parametrize(

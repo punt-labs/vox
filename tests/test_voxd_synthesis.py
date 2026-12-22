@@ -1433,7 +1433,8 @@ class TestSynthesizeCacheObservability:
         spec = _default_spec(provider="openai")
         with patch(
             "punt_vox.daemon.speech_preparation.SpeechText.for_synthesis",
-            wraps=SpeechText.for_synthesis,
+            autospec=True,
+            side_effect=SpeechText.for_synthesis,
         ) as normalize:
             outcomes, synth_calls = self._run(
                 tmp_path, monkeypatch, [(text, spec)] * 16
