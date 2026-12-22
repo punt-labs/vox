@@ -116,11 +116,11 @@ class SessionConfig:
             raise ValueError(msg)
         self._notify = mode
 
-    def set_speak(self, mode: str, *, explicit: bool = True) -> None:
-        """Set speak mode with validation.
+    def set_speak(self, mode: str) -> None:
+        """Set speak mode with validation, as the user's own choice.
 
-        When *explicit* is True (the default), marks the choice as
-        user-initiated so future notify-enable calls preserve it.
+        The choice is marked user-initiated so future notify-enable calls
+        preserve it.
 
         Raises:
             ValueError: If mode is not y or n.
@@ -129,8 +129,11 @@ class SessionConfig:
             msg = f"invalid speak mode: {mode!r}"
             raise ValueError(msg)
         self._speak = mode
-        if explicit:
-            self._speak_explicit = True
+        self._speak_explicit = True
+
+    def start_speaking(self) -> None:
+        """Turn speech on as a default, leaving the choice unmarked."""
+        self._speak = "y"
 
     def set_vibe(self, mood: str | None = None, tags: str | None = None) -> None:
         """Set vibe mood and/or tags together."""

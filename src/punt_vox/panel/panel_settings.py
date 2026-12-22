@@ -14,8 +14,6 @@ from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.state import PanelState
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.core.voice_target import RosterClient
     from punt_vox.panel.panel_scene import PanelScene
     from punt_vox.panel.ports import SettingsStore
@@ -104,14 +102,13 @@ class PanelSettings:
             self._notice = notice
             return ControlPush.REFRESH
 
-    def commit(
-        self, field: str, value: str, update: Callable[[PanelState, str], PanelState]
-    ) -> None:
-        """Persist *field* and update the held state as one atomic step."""
+    def commit_speak(self, code: str) -> ControlPush:
+        """Persist the mic mode and update the held state as one atomic step."""
         with self._lock:
-            self._store.write_fields({field: value})
-            self._state = update(self._state, value)
+            self._store.write_fields({"speak": code})
+            self._state = self._state.with_speak(code)
             self._notice = PanelNotice.silent()
+            return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
         """Persist the notification level, enabling speech for Continuous."""

@@ -68,7 +68,7 @@ class TestSetSpeak:
     def test_an_implicit_set_leaves_the_choice_unmarked(self) -> None:
         session = SessionConfig()
 
-        session.set_speak("y", explicit=False)
+        session.start_speaking()
 
         assert (session.speak, session.speak_explicit) == ("y", False)
 

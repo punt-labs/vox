@@ -99,7 +99,7 @@ class ModeTools:
         """Mirror a written notify mode, and the first speak default, in the session."""
         session.set_notify(mode)
         if starts_speaking:
-            session.set_speak("y", explicit=False)
+            session.start_speaking()
 
     def speak(self, mode: str) -> str:
         """Toggle spoken notifications on or off.
