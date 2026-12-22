@@ -20,6 +20,7 @@ class HeldChoices(Protocol):
 
     def held_for(self, repo: str | None) -> VoiceSelection:
         """Return the whole choice in force for *repo* (``None``: the machine)."""
+        ...
 
 
 @final

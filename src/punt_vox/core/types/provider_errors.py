@@ -1,7 +1,7 @@
 """Typed errors raised at the daemon's provider-resolution boundary.
 
-Distinct from :mod:`punt_vox.core.types.synthesis_errors` (client-side
-state errors like ``ProviderNotConfiguredError``) and from
+Distinct from :mod:`punt_vox.core.types.synthesis_errors` (the errors a
+synthesis request raises) and from
 :mod:`punt_vox.core.types.errors` (long-standing shared errors like
 ``VoiceNotFoundError`` and ``ConfigValueError``) so each module stays
 under PY-OO-2's class-per-module limit and each concern lives with

@@ -92,6 +92,9 @@ lost between requests is noticed by the next request. The model composes
 `SetCredentials` into the read path (`Refresh \semi ... \semi Read`, schema
 `PublicRead`). A read after a reselection returns `reselected`; a set request
 after one returns its own result with the reply's `reselected` flag true.
+When several repos' choices were dropped by one credential loss at load, each
+repo is told once, on its own first reply; a repo is not told twice, and one
+repo's reply does not tell another.
 
 The cascade rules move from `core/cascade.py` into the daemon. The
 roster-fetch error sentinels (`RosterError`, `RosterRejectedError`) and
@@ -106,6 +109,31 @@ preference (elevenlabs, openai, polly, say, espeak), its first model and its
 first voice, stores it as the machine default, and returns it. A user who sets
 nothing gets a working voice. `Default` is part of every read, so no client ever sees an empty
 selection.
+
+### Speech reads the held selection
+
+A speech request (`synthesize` or `record`) may name a provider, a model and a
+voice, or leave each unset. The daemon fills an unset field from the choice held
+for the request's repo (the machine default when the repo has none), through
+the same code that answers `select_voice`. Clients send the repo's absolute root
+in a `repo` field, which is the key the choice is held under.
+
+- **Explicit wins.** A field the request names is used for that request and
+  does not change the held choice.
+- **A choice belongs to its provider.** The held model and voice are inherited
+  only when the request's provider is the held one; a request naming another
+  provider gets that provider's own defaults.
+- **No usable provider** rejects the request with the daemon's message naming
+  each provider and why it is unusable; nothing is spoken.
+- **Clients inject nothing.** `mic:unmute`, `mic:rec new`, `vox say`,
+  `vox rec new` and the hooks send no provider, model or voice of their own.
+  The `voice`, `provider` and `model` keys of `vox.md` are no longer read for
+  speech. `mic:status`, `vox status` and `vox voice` with no argument report the
+  daemon's selection.
+- **Chimes** carry no provider or voice: they play the bundled sound assets, so
+  the selection does not touch them.
+- Language, rate, vibe and notify are not part of the selection and stay with
+  the client.
 
 ### Thin clients
 

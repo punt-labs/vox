@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
+
+from _voice_catalogue import FakeCatalogue
 
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
     VoiceTriple,
 )
+from punt_vox.daemon.voice_selection.selector import VoiceSelector
 from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
+from punt_vox.daemon.voice_selection.store import SelectionStore
 
-__all__ = ["HELD", "FixedChoice", "held_defaults"]
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+__all__ = ["HELD", "FixedChoice", "held_defaults", "use_fake_selector"]
 
 # A held provider with no model or voice: it adds nothing to a request that names
 # its own fields, so a test sees the spec it sent.
@@ -50,3 +59,16 @@ class FixedChoice:
 def held_defaults(triple: VoiceTriple | None = HELD) -> SpeechDefaults:
     """Return speech defaults that read *triple* (``None``: nothing is usable)."""
     return SpeechDefaults(FixedChoice(triple))
+
+
+def use_fake_selector(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
+    """Make the daemon's selector read a fake catalogue, not this machine's keys."""
+    monkeypatch.setattr(
+        VoiceSelector,
+        "installed",
+        classmethod(
+            lambda _cls: VoiceSelector(
+                FakeCatalogue(), SelectionStore(directory / "selection.json")
+            )
+        ),
+    )

@@ -37,6 +37,7 @@ from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_lock import ConfigLock
 from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
+    find_repo_root,
     writable_config_dir as real_writable_config_dir,
 )
 from punt_vox.core.types.health import HealthStatus
@@ -328,6 +329,7 @@ class TestSayCommand:
                 style=0.2,
                 speaker_boost=True,
             ),
+            repo=str(find_repo_root()),
         )
         expected = [("first", spec), ("second", spec)]
         assert [call.args for call in say_call.call_args_list] == expected
@@ -337,7 +339,7 @@ class TestSayCommand:
     @pytest.mark.parametrize(
         ("provider_args", "expected"),
         [
-            ([], ("elevenlabs", "eleven_v3", "adam")),
+            ([], (None, None, None)),
             (["--provider", "polly"], ("polly", None, None)),
             (
                 ["--provider", "openai", "--model", "tts-1-hd"],
@@ -364,6 +366,26 @@ class TestSayCommand:
         synthesize.assert_called_once()
         spec = synthesize.call_args.args[1]
         assert (spec.provider, spec.model, spec.voice) == expected
+
+    @patch(f"{_CLI}.VoxClientSync")
+    def test_say_sends_no_voice_from_config_and_names_its_repo(
+        self, mock_client_cls: MagicMock, hermetic_config: Path
+    ) -> None:
+        """A voice in vox.md is not sent: voxd fills it from its held choice."""
+        from punt_vox.client.results import SynthesizeResult
+
+        (hermetic_config / "vox.md").write_text(
+            '---\nprovider: "elevenlabs"\nvoice: "george"\n---\n'
+        )
+        synthesize = mock_client_cls.return_value.synthesize
+        synthesize.return_value = SynthesizeResult(request_id="abc123")
+
+        result = CliRunner().invoke(app, ["say", "hello"])
+
+        assert result.exit_code == 0, result.output
+        spec = synthesize.call_args.args[1]
+        assert (spec.provider, spec.model, spec.voice) == (None, None, None)
+        assert spec.repo == str(find_repo_root())
 
     @patch(f"{_CLI}.VoxClientSync")
     def test_say_basic(
@@ -422,49 +444,6 @@ class TestSayCommand:
         assert result.exit_code == 0
         call_kwargs = mock_instance.synthesize.call_args
         assert call_kwargs.args[1].voice == "hans"
-
-    @patch(f"{_CLI}.VoxClientSync")
-    def test_say_fills_provider_through_session_spec_for_repo(
-        self,
-        mock_client_cls: MagicMock,
-        tmp_path: Path,
-        monkeypatch: MagicMock,
-    ) -> None:
-        """Regression: ``_fill_from_state`` must route through
-        ``SessionSpec.for_repo()`` -- the one config-lookup path every
-        synthesis surface is meant to share -- not a private, duplicated
-        ``ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()``
-        that would silently drift from ``vox rec new``/``vox call``'s.
-        """
-        from punt_vox.client.results import SynthesizeResult
-        from punt_vox.core.session_spec import SessionSpec
-
-        monkeypatch.chdir(tmp_path)
-        mock_instance = mock_client_cls.return_value
-        mock_instance.synthesize.return_value = SynthesizeResult(request_id="abc123")
-
-        runner = CliRunner()
-        with patch.object(
-            SessionSpec, "for_repo", wraps=SessionSpec.for_repo
-        ) as spy_for_repo:
-            result = runner.invoke(app, ["say", "hello"])
-        assert result.exit_code == 0
-        spy_for_repo.assert_called_once()
-
-    def test_say_no_provider_shows_cli_guidance_not_mcp(
-        self, hermetic_config: Path
-    ) -> None:
-        """SessionSpec._resolve_provider raises the MCP-flavored for_mcp()
-        message by default -- the CLI must show `vox provider`, the runnable
-        fix for a terminal user, never `mic:provider` (an MCP-only tool)."""
-        (hermetic_config / "vox.md").write_text("---\n---\n")
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["say", "hello"])
-
-        assert result.exit_code == 1
-        assert "vox provider" in result.output
-        assert "mic:provider" not in result.output
 
     def test_say_no_text_fails(self) -> None:
         runner = CliRunner()
@@ -1734,31 +1713,6 @@ class TestNotifyCommand:
         assert inner_store.read_field("notify") == "c"
         assert inner_store.read_field("speak") == "y"
         assert inner_store.read_field("voice") == "roger"
-
-    def test_notify_then_say_keeps_the_global_provider(
-        self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The first local write must not hide the provider set only globally."""
-        from punt_vox.core.session_spec import SessionSpec
-
-        home = no_config_dir / "home"
-        (home / ".punt-labs" / "vox").mkdir(parents=True)
-        (home / ".punt-labs" / "vox" / "vox.md").write_text(
-            "---\nprovider: polly\n---\n"
-        )
-        repo = init_repo(no_config_dir / "repo")
-        monkeypatch.setenv("HOME", str(home))
-        monkeypatch.chdir(repo)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
-        monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
-        )
-
-        result = CliRunner().invoke(app, ["notify", "normal"])
-
-        assert result.exit_code == 0, result.output
-        assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
-        assert SessionSpec.for_repo().fill().provider == "polly"
 
     @pytest.mark.parametrize("in_repo", [True, False], ids=["git", "no-git"])
     def test_first_notify_write_from_subdirectory(

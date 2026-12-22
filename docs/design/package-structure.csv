@@ -170,7 +170,6 @@ src/punt_vox/core/repo_config.py,core,adapters,src/punt_vox/core/repo_config.py
 src/punt_vox/core/rooted_git.py,core,adapters,src/punt_vox/core/rooted_git.py
 src/punt_vox/core/seed_notices.py,core,domain,src/punt_vox/core/seed_notices.py
 src/punt_vox/core/session_spec.py,core,adapters,src/punt_vox/core/session_spec.py
-src/punt_vox/core/session_state.py,core,domain,src/punt_vox/core/session_state.py
 src/punt_vox/core/settings_problems.py,core,adapters,src/punt_vox/core/settings_problems.py
 src/punt_vox/core/sibling_lock.py,core,adapters,src/punt_vox/core/sibling_lock.py
 src/punt_vox/core/tracked_config.py,core,adapters,src/punt_vox/core/tracked_config.py
@@ -204,6 +203,7 @@ src/punt_vox/core/types/programs/wire.py,core,domain,src/punt_vox/core/types/pro
 src/punt_vox/core/types/provider.py,core,domain,src/punt_vox/core/types/provider.py
 src/punt_vox/core/types/provider_status_view.py,core,domain,src/punt_vox/core/types/provider_status_view.py
 src/punt_vox/core/types/provider_errors.py,core,domain,src/punt_vox/core/types/provider_errors.py
+src/punt_vox/core/types/no_voice_error.py,core,domain,src/punt_vox/core/types/no_voice_error.py
 src/punt_vox/core/types/provider_names.py,core,domain,src/punt_vox/core/types/provider_names.py
 src/punt_vox/core/types/provider_protocols.py,core,domain,src/punt_vox/core/types/provider_protocols.py
 src/punt_vox/core/types/recording.py,core,domain,src/punt_vox/core/types/recording.py
@@ -650,6 +650,7 @@ src/punt_vox/daemon/voice_selection/cascade.py,daemon,application,src/punt_vox/d
 src/punt_vox/daemon/voice_selection/catalogue.py,daemon,adapters,src/punt_vox/daemon/voice_selection/catalogue.py
 src/punt_vox/daemon/voice_selection/handler.py,daemon,adapters,src/punt_vox/daemon/voice_selection/handler.py
 src/punt_vox/daemon/voice_selection/request.py,daemon,adapters,src/punt_vox/daemon/voice_selection/request.py
+src/punt_vox/daemon/voice_selection/speech_defaults.py,daemon,application,src/punt_vox/daemon/voice_selection/speech_defaults.py
 src/punt_vox/daemon/voice_selection/selector.py,daemon,adapters,src/punt_vox/daemon/voice_selection/selector.py
 src/punt_vox/daemon/voice_selection/store.py,daemon,adapters,src/punt_vox/daemon/voice_selection/store.py
 src/punt_vox/daemon/voice_selection/stored_choices.py,daemon,adapters,src/punt_vox/daemon/voice_selection/stored_choices.py
@@ -723,6 +724,7 @@ src/punt_vox/mcp/call_gate.py,mcp,entry,src/punt_vox/mcp/call_gate.py
 src/punt_vox/mcp/config_dir.py,mcp,entry,src/punt_vox/mcp/config_dir.py
 src/punt_vox/mcp/enablement.py,mcp,entry,src/punt_vox/mcp/enablement.py
 src/punt_vox/mcp/flat_tool.py,mcp,entry,src/punt_vox/mcp/flat_tool.py
+src/punt_vox/mcp/held_provider.py,mcp,entry,src/punt_vox/mcp/held_provider.py
 src/punt_vox/mcp/input_error.py,mcp,entry,src/punt_vox/mcp/input_error.py
 src/punt_vox/mcp/lifecycle.py,mcp,entry,src/punt_vox/mcp/lifecycle.py
 src/punt_vox/mcp/modes.py,mcp,entry,src/punt_vox/mcp/modes.py

@@ -139,6 +139,7 @@ class UnmetCredentials:
     _catalogue: VoiceCatalogue
 
     def __new__(cls, catalogue: VoiceCatalogue) -> Self:
+        """Adapt *catalogue* to say why a provider cannot run here."""
         self = super().__new__(cls)
         self._catalogue = catalogue
         return self

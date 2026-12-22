@@ -13,8 +13,7 @@ from typing import Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from _speech_defaults import held_defaults
-from _voice_catalogue import FakeCatalogue
+from _speech_defaults import held_defaults, use_fake_selector
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.core.types.caller_errors import CaBundleError
@@ -28,8 +27,6 @@ from punt_vox.daemon.record_store import RecordStore, RecordWrite
 from punt_vox.daemon.synthesis import SynthesisPipeline
 from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
-from punt_vox.daemon.voice_selection.selector import VoiceSelector
-from punt_vox.daemon.voice_selection.store import SelectionStore
 
 
 def _handler(
@@ -345,15 +342,7 @@ class TestRecordHandler:
 
         monkeypatch.setattr(SynthesisPipeline, "synthesize_to_file", fake_synth)
         # The held choice comes from a fake catalogue, not this machine's keys.
-        monkeypatch.setattr(
-            VoiceSelector,
-            "installed",
-            classmethod(
-                lambda cls: cls(
-                    FakeCatalogue(), SelectionStore(tmp_path / "selection.json")
-                )
-            ),
-        )
+        use_fake_selector(monkeypatch, tmp_path)
 
         app = DaemonApp().app()
         with TestClient(app) as client:

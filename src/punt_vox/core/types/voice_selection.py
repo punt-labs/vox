@@ -89,6 +89,16 @@ class VoiceSelection:
     reselected: bool
     message: str
 
+    @classmethod
+    def unreachable(cls, why: str) -> VoiceSelection:
+        """Return the answer for a daemon that could not be asked: nothing held."""
+        return cls(
+            triple=None,
+            result=SelectionResult.nothing_usable,
+            reselected=False,
+            message=why,
+        )
+
     def to_wire(self) -> dict[str, object]:
         """Return the reply frame body; a missing triple writes no triple fields."""
         body: dict[str, object] = {

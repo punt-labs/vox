@@ -47,13 +47,13 @@ __all__ = [
 # ``ProviderReadiness(\n\s*reason=`` and ``reason="<value>"`` to verify
 # every construction site is one of the producers listed here.
 #     ok               ProviderCredentials.report when satisfied() True
-#     unconfigured     StatusTool._provider_block when session.provider None
+#     unconfigured     HeldProvider.report when the daemon holds no choice
 #     unknown_provider ProviderCredentials.report on a name with no requirement
 #     no_credentials   ProviderCredentials.report when satisfied() False
 #     check_failed     LiveCheck.confirm when the provider's own authenticated
 #                      health check fails (``provider_status`` with ``verify``)
-#     voxd_unavailable StatusTool._provider_block on _DAEMON_ERRORS
-#     voxd_unavailable StatusTool._provider_block when the daemon reply
+#     voxd_unavailable HeldProvider.report on _DAEMON_ERRORS
+#     voxd_unavailable HeldProvider.report when the daemon reply
 #                      omits the requested provider row (protocol-bug path)
 type ProviderStatusReason = Literal[
     "ok",

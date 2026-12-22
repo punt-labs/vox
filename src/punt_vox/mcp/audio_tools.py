@@ -25,12 +25,7 @@ from websockets.exceptions import WebSocketException
 
 from punt_vox.core import usage
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.synthesis_batch import SegmentBatch
@@ -56,31 +51,19 @@ def _error(message: str) -> str:
 
 
 class SessionDefaults(Protocol):
-    """The session fields ``rec new`` reads to fill unset synthesis defaults.
+    """The session ``rec new`` stamps its spec with: repo and vibe tags.
 
     A structural view of :class:`~punt_vox.mcp.session_config.SessionConfig`; server.py
     hands in a closure yielding the live session so this module never imports
     it, keeping the dependency arrow pointing one way.
     """
 
-    @property
-    def voice(self) -> str | None:
-        """Return the session voice, or None for the provider default."""
-
-    @property
-    def provider(self) -> str | None:
-        """Return the session TTS provider name, or None."""
-
-    @property
-    def model(self) -> str | None:
-        """Return the session TTS model name, or None."""
-
-    @property
-    def vibe_tags(self) -> str | None:
-        """Return the session ElevenLabs expressive tags, or None."""
+    def stamped(self, spec: SynthesisSpec) -> SynthesisSpec:
+        """Return *spec* with the session's repo and unset vibe tags."""
+        ...
 
     def refresh_from_config(self) -> str | None:
-        """Re-read the config files so the yielded defaults are current."""
+        """Re-read the config files so the stamped defaults are current."""
 
 
 @final
@@ -225,15 +208,8 @@ class RecTool:
         if RecTool._names_many(args.name, segments):
             return _error("name only supported for single-segment calls")
 
-        # Route through SessionSpec so ``rec new`` shares the one state-to-spec
-        # constructor every synthesis surface uses -- state is the sole authority
-        # on the provider, and an unconfigured provider is the F1 refusal rather
-        # than a daemon guess. The per-call override carries the CLI-shaped
-        # per-request fields; state fills provider / voice / model / vibe_tags.
-        try:
-            defaults = SessionSpec(session).fill(spec)
-        except (ProviderNotConfiguredError, ModelNotAvailableError) as exc:
-            return _error(str(exc))
+        # Provider, model and voice stay as given: voxd fills what is unset.
+        defaults = session.stamped(spec)
         client = self._client_factory()
 
         def _handler(seg_text: str, seg_spec: SynthesisSpec) -> dict[str, object]:

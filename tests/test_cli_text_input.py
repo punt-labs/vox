@@ -68,11 +68,11 @@ class TestSpeechStdinEncoding:
         charset: str,
         flags: list[str],
     ) -> None:
-        def fail_on_synthesis_settings() -> None:
+        def fail_on_synthesis_settings(*_args: object) -> None:
             pytest.fail("invalid stdin reached synthesis settings")
 
         monkeypatch.setattr(
-            "punt_vox.cli.synthesis.SessionSpec.for_repo", fail_on_synthesis_settings
+            "punt_vox.cli.synthesis.SessionSpec.for_cwd", fail_on_synthesis_settings
         )
         result = CliRunner(charset=charset).invoke(
             app, [*flags, *command], input=b"left\xffright"

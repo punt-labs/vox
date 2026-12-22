@@ -7,10 +7,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.input_error import CallerInputError
@@ -143,16 +139,9 @@ class UnmuteTool:
                 return UnmuteTool._error("Provide text or segments.")
             batch = SegmentBatch(UnmuteTool._segments(args))
 
-        # Fill defaults BEFORE mutating session vibe: a refusal for no provider or
-        # a provider-alien model must leave the session untouched, otherwise a
-        # refused call still leaks its vibe tags into the next successful
-        # synthesis. The refusal is the ``{"error": ...}`` envelope every sibling
-        # surface returns, never a bare exception FastMCP would re-raise as a
-        # protocol-level ToolError.
-        try:
-            defaults = session.fill_defaults(spec)
-        except (ProviderNotConfiguredError, ModelNotAvailableError) as exc:
-            return UnmuteTool._error(str(exc))
+        # Stamp the spec BEFORE mutating session vibe, so a refused call leaves
+        # the session untouched. Provider, model and voice stay unset: voxd fills them.
+        defaults = session.stamped(spec)
 
         session.set_vibe(tags=args.vibe_tags)
 
