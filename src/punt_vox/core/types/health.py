@@ -69,6 +69,22 @@ class HealthStatus:
             music_dir_missing=raw.get("music_dir_missing") is True,
         )
 
+    def snapshot(self) -> dict[str, object]:  # wire boundary: json.dumps input
+        """Return the fields the daemon reports over ``health()``.
+
+        ``provider`` is not here: the daemon has no provider of its own;
+        per-provider readiness is the ``provider_status`` op.
+        """
+        return {
+            "status": self.status,
+            "port": self.port,
+            "pid": self.pid,
+            "daemon_version": self.daemon_version,
+            "uptime_seconds": self.uptime_seconds,
+            "queued": self.queued,
+            "active_sessions": self.active_sessions,
+        }
+
     @staticmethod
     def _as_str(value: object, default: str) -> str:
         """Return *value* when it is a string, else *default*."""
