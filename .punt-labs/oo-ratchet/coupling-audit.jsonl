@@ -1800,3 +1800,11 @@
 {"ts":"2026-12-22T18:32:12Z","commit":"c4788619","source":null,"files_scored":882,"files_improved":4,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/daemon/voice_selection/catalogue.py":{"efferent_coupling":[3.0,2.0]},"src/punt_vox/daemon/voice_selection/handler.py":{"efferent_coupling":[6.0,7.0]},"src/punt_vox/daemon/voice_selection/request.py":{"efferent_coupling":[1.0,2.0]},"src/punt_vox/daemon/voice_selection/store.py":{"efferent_coupling":[4.0,6.0]}},"backfilled":["src/punt_vox/core/types/voice_request.py","src/punt_vox/daemon/voice_selection/book.py"]}
 {"ts":"2026-12-22T18:33:06Z","commit":"c4788619","source":null,"files_scored":882,"files_improved":1,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/daemon/voice_selection/cascade.py":{"efferent_coupling":[2.0,3.0],"max_lcom":[0.2,0.0],"avg_lcom":[0.2,0.0]}}}
 {"ts":"2026-12-22T18:33:11Z","commit":"c4788619","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:15:10Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:15:33Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:15:56Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":6,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:16:27Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:16:52Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:17:47Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:18:01Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:30:56Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}

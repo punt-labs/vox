@@ -90,16 +90,24 @@ class SelectionBook:
         """Return a book where each choice whose provider lost credentials is replaced.
 
         A lost default becomes the cascade's default; a lost repo choice is
-        dropped, so the repo follows the default again. With nothing usable the
-        book is empty.
+        dropped, so the repo follows the default again. A default that kept
+        its credentials is kept, and the cascade is not asked (it fetches
+        rosters), so an outage there cannot fault a request needing no new
+        default. With no default left and nothing usable the book is empty.
         """
-        survivors = {key: c for key, c in self._all().items() if c.provider in creds}
-        if len(survivors) == len(self._all()):
+        held = self._all()
+        survivors = self._surviving(held, creds)
+        if len(survivors) == len(held):
             return self
-        replacement = cascade.default(creds)
-        if replacement is None:  # None: nothing is usable, so nothing is held.
-            return type(self)()
-        return self._from_all(survivors, replacement)
+        fallback = survivors.get(None) or cascade.default(creds)
+        return type(self)() if fallback is None else self._from_all(survivors, fallback)
+
+    @staticmethod
+    def _surviving(
+        held: dict[str | None, VoiceChoice], creds: frozenset[str]
+    ) -> dict[str | None, VoiceChoice]:
+        """Return the choices of *held* whose provider still has credentials."""
+        return {k: c for k, c in held.items() if c.provider in creds}
 
     @classmethod
     def _from_all(

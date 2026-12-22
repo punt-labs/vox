@@ -9,10 +9,7 @@ from typing import TYPE_CHECKING, final
 from punt_vox.core.types.programs.wire import JsonObject
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.core.models import ModelTable
-    from punt_vox.core.types.provider_protocols import TTSProvider
 
 __all__ = ["ModelRef", "SelectionResult", "VoiceSelection", "VoiceTriple"]
 
@@ -44,10 +41,6 @@ class ModelRef:
             ValueError: If the provider has no model of that name.
         """
         return table.for_provider(self.provider).resolve(self.model)
-
-    def provider_from(self, factory: Callable[..., TTSProvider]) -> TTSProvider:
-        """Return the provider *factory* builds for this model (none when empty)."""
-        return factory(self.provider, model=self.model or None)
 
 
 @final

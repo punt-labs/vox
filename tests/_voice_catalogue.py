@@ -42,9 +42,10 @@ _ROSTERS: Final[dict[tuple[str, str], tuple[str, ...]]] = {
 class FakeCatalogue:
     """The design's catalogue with a credential set a test can change."""
 
-    __slots__ = ("_creds", "_faults")
+    __slots__ = ("_creds", "_emptied", "_faults")
 
     _creds: set[str]
+    _emptied: set[tuple[str, str]]
     _faults: dict[tuple[str, str], Exception]
 
     def __new__(
@@ -53,11 +54,16 @@ class FakeCatalogue:
         self = super().__new__(cls)
         self._creds = set(creds)
         self._faults = {}
+        self._emptied = set()
         return self
 
     def fail_roster(self, provider: str, model: str, fault: Exception) -> None:
         """Make the roster of *provider* and *model* raise *fault*."""
         self._faults[provider, model] = fault
+
+    def empty_roster(self, provider: str, model: str) -> None:
+        """Make the roster of *provider* and *model* offer no voice."""
+        self._emptied.add((provider, model))
 
     def heal_rosters(self) -> None:
         """Stop every roster from raising."""
@@ -91,4 +97,6 @@ class FakeCatalogue:
     def roster(self, ref: ModelRef) -> tuple[str, ...]:
         if (fault := self._faults.get((ref.provider, ref.model))) is not None:
             raise fault
+        if (ref.provider, ref.model) in self._emptied:
+            return ()
         return _ROSTERS[ref.provider, ref.model]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import final
@@ -29,12 +30,14 @@ class SelectionRequest:
 
     No field reads the choice. An empty-string model is a real request (the
     model of a provider with none), so an absent field is ``None``, never
-    ``""``. A request names the repo it comes from by that repo's root; without
-    one it acts on the machine default.
+    ``""``. A request names the repo it comes from by that repo's root, an
+    absolute path that is normalized (no trailing slash, no ``.`` or ``..``
+    segments) so every spelling of one root is one key; without a repo it acts
+    on the machine default.
 
     Raises:
         InvalidSelectionRequestError: If more than one of provider, model and
-            voice is named, or the repo is the empty string.
+            voice is named, or the repo is not an absolute path.
     """
 
     provider: str | None = None  # None: the request does not name a provider.
@@ -46,9 +49,15 @@ class SelectionRequest:
         if len(self._named()) > 1:
             msg = "select_voice takes at most one of provider, model and voice"
             raise InvalidSelectionRequestError(msg)
-        if self.repo == "":
-            msg = "repo must not be empty"
-            raise InvalidSelectionRequestError(msg)
+        self._require_absolute_repo()
+
+    @property
+    def root(self) -> str | None:  # None: the request acts on the machine default.
+        """Return the repo's normalized root: the key its choice is held under."""
+        if self.repo is None:
+            return None
+        # normpath keeps a leading "//" as is, so the slashes are collapsed first.
+        return posixpath.normpath(f"/{self.repo.lstrip('/')}")
 
     @property
     def field(self) -> VoiceField:
@@ -70,8 +79,13 @@ class SelectionRequest:
         body: dict[str, object] = {"type": "select_voice"}
         body.update({field.value: name for field, name in self._named()})
         if self.repo is not None:
-            body["repo"] = self.repo
+            body["repo"] = self.root
         return body
+
+    def _require_absolute_repo(self) -> None:
+        if self.repo is not None and not self.repo.startswith("/"):
+            msg = f"repo must be an absolute path: {self.repo!r}"
+            raise InvalidSelectionRequestError(msg)
 
     def _choice(self) -> tuple[VoiceField, str]:
         return next(iter(self._named()), (VoiceField.read, ""))

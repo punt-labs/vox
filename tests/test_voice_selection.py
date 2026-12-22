@@ -16,7 +16,10 @@ import pytest
 from _voice_catalogue import ALL_PROVIDERS, FakeCatalogue
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_request import (
+    InvalidSelectionRequestError,
+    SelectionRequest,
+)
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
@@ -452,6 +455,41 @@ def test_unreadable_store_file_is_a_fault(
     assert rig.path.read_text() == before
 
 
+def test_non_utf8_store_file_is_read_as_absent(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    rig.path.write_bytes(b"\xff\xfe not utf-8 \x80")
+
+    restarted = rig.restarted()
+    reply = restarted.select(VoiceRequest(SelectionRequest()))
+
+    assert reply.triple == ELEVEN_V3_MATILDA
+
+
+def test_a_surviving_default_needs_no_roster_fetch_when_a_repo_choice_is_lost(
+    rig: _Rig,
+) -> None:
+    rig.ask(repo="/work/a", provider="polly")
+    rig.catalogue.set_credentials({"elevenlabs", "say"})
+    rig.catalogue.fail_roster("elevenlabs", "v3", ValueError("outage"))
+
+    reply = rig.ask(repo="/work/a")
+
+    assert reply.triple == ELEVEN_V3_MATILDA
+
+
+def test_a_surviving_default_is_kept_when_no_first_model_roster_has_a_voice(
+    rig: _Rig,
+) -> None:
+    rig.ask(model="turbo")
+    rig.ask(repo="/work/a", provider="say")
+    rig.catalogue.set_credentials({"elevenlabs"})
+    rig.catalogue.empty_roster("elevenlabs", "v3")
+
+    reply = rig.ask(repo="/work/a")
+
+    assert reply.triple == VoiceTriple("elevenlabs", "turbo", "george")
+
+
 def test_failing_save_leaves_the_held_selection_unchanged(
     rig: _Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -541,11 +579,25 @@ def test_repo_choices_survive_a_restart(rig: _Rig) -> None:
     assert reply.triple == VoiceTriple("polly", "", "joanna")
 
 
-def test_request_rejects_an_empty_repo() -> None:
-    with pytest.raises(ValueError, match="repo must not be empty"):
-        VoiceRequest.from_wire({"type": "select_voice", "repo": ""})
-    with pytest.raises(ValueError, match="repo must not be empty"):
-        SelectionRequest(repo="")
+@pytest.mark.parametrize("repo", ["", ".", "repo", "work/a", "./work/a"])
+def test_request_rejects_a_repo_that_is_not_an_absolute_path(repo: str) -> None:
+    with pytest.raises(InvalidSelectionRequestError, match="absolute path"):
+        SelectionRequest(repo=repo)
+    with pytest.raises(InvalidSelectionRequestError, match="absolute path"):
+        VoiceRequest.from_wire({"type": "select_voice", "repo": repo})
+
+
+@pytest.mark.parametrize(
+    "spelling", ["/work/a/", "/work//a", "/work/./a", "/work/b/../a", "//work/a"]
+)
+def test_request_normalizes_every_spelling_of_a_repo_to_one_key(spelling: str) -> None:
+    assert SelectionRequest(repo=spelling).root == "/work/a"
+
+
+def test_spellings_of_one_repo_share_one_choice(rig: _Rig) -> None:
+    rig.ask(repo="/work/a/", provider="polly")
+
+    assert rig.ask(repo="/work/b/../a").triple == VoiceTriple("polly", "", "joanna")
 
 
 def test_request_wire_frame_names_only_what_was_given() -> None:

@@ -76,7 +76,7 @@ class VoiceRequest:
     @property
     def repo(self) -> str | None:  # None: the machine default.
         """Return the repo root the request comes from, if it names one."""
-        return self._request.repo
+        return self._request.root
 
     def transition(
         self, cascade: VoiceCascade, current: VoiceChoice, creds: frozenset[str]

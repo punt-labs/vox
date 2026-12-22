@@ -55,17 +55,30 @@ class SelectionStore:
     def load(self, catalogue: VoiceCatalogue) -> SelectionBook:
         """Return the stored choices; an empty book when none is usable.
 
+        Text that is not UTF-8 or not the expected JSON is logged and read as
+        absent.
+
         Raises:
             OSError: If the file exists and cannot be read.
             Exception: Whatever the catalogue raises while fetching a roster.
         """
         name = self._file.path.name
-        entries = self._entries(self._file.read(), name)
+        entries = self._entries(self._text(), name)
         choices = self._backed_all(catalogue, entries, name)
         return SelectionBook(
             choices.pop(None, None),
             {repo: choice for repo, choice in choices.items() if repo is not None},
         )
+
+    def _text(self) -> str:
+        """Return the file's text; empty when it is absent or is not UTF-8."""
+        try:
+            return self._file.read()
+        except UnicodeDecodeError as exc:  # undecodable text reads as no file
+            logger.warning(
+                "ignoring stored voice selection %s: %s", self._file.path.name, exc
+            )
+            return ""
 
     def save(self, book: SelectionBook) -> None:
         """Replace the stored choices atomically; an empty book removes the file."""

@@ -129,11 +129,11 @@ def test_select_voice_rpc_keeps_one_choice_per_repo(tmp_path: Path) -> None:
     assert machine["provider"] == "elevenlabs"
 
 
-def test_select_voice_rpc_rejects_an_empty_repo(tmp_path: Path) -> None:
-    reply = _call(_handler(tmp_path), {"type": "select_voice", "id": "r4", "repo": ""})
+def test_select_voice_rpc_rejects_a_relative_repo(tmp_path: Path) -> None:
+    reply = _call(_handler(tmp_path), {"type": "select_voice", "id": "r4", "repo": "."})
 
     assert reply["type"] == "error"
-    assert "repo must not be empty" in str(reply["message"])
+    assert "absolute path" in str(reply["message"])
 
 
 @pytest.mark.parametrize("fault", [ValueError("down"), LookupError("gone")])
