@@ -285,9 +285,9 @@ class TestScene:
             model="tts-1",
         )
         scene = state.scene()
-        assert scene.notify == "c"
-        assert scene.speak == "n"
-        assert scene.voice == "aria"
-        assert scene.roster == ("aria",)
-        assert scene.provider == "openai"
-        assert scene.model == "tts-1"
+        assert scene.state.notify == "c"
+        assert scene.state.speak == "n"
+        assert scene.state.voice == "aria"
+        assert scene.state.roster == ("aria",)
+        assert scene.state.provider == "openai"
+        assert scene.state.model == "tts-1"

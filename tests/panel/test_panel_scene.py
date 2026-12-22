@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_scene import PanelScene
+from punt_vox.panel.state import PanelState
 
 
 def _scene(
@@ -16,13 +17,16 @@ def _scene(
     ``None`` for *notice* means "no notice given", which the scene renders
     as its own silent default -- not a notice that failed to be produced.
     """
-    return PanelScene(
+    state = PanelState(
         notify="y",
         speak="n",
         voice="aria",
         roster=("aria", "roger"),
         provider=provider,
         model=model,
+    )
+    return PanelScene(
+        state,
         notice=notice if notice is not None else PanelNotice.silent(),
     )
 

@@ -103,11 +103,4 @@ class PanelState:
 
     def scene(self) -> PanelScene:
         """Return this state as the scene it projects onto."""
-        return PanelScene(
-            notify=self.notify,
-            speak=self.speak,
-            voice=self.voice,
-            roster=self.roster,
-            provider=self.provider,
-            model=self.model,
-        )
+        return PanelScene(self)

@@ -261,7 +261,7 @@ class TestPrefetch:
     def test_reads_settings_into_held_state(self) -> None:
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
         service.prefetch()
-        assert service.scene().voice == "roger"
+        assert service.scene().state.voice == "roger"
 
     def test_daemon_unavailable_keeps_the_empty_default(self) -> None:
         class _BrokenClient:
@@ -274,7 +274,7 @@ class TestPrefetch:
 
         service = VoxPanelService(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.prefetch()
-        assert service.scene().voice == PanelState.empty().voice
+        assert service.scene().state.voice == PanelState.empty().voice
 
     def test_daemon_unavailable_sets_the_notice(self) -> None:
         class _BrokenClient:
@@ -325,20 +325,20 @@ class TestApplyEvent:
         config = store.read()
         scene = service.scene()
         assert (config.notify, config.speak) == (notify, speak)
-        assert (scene.notify, scene.speak) == (notify, speak)
+        assert (scene.state.notify, scene.state.speak) == (notify, speak)
 
     def test_mic_mode_writes_the_code_and_updates_state(self) -> None:
         service = VoxPanelService(_FakeDaemonClient(), (store := _FakeStore(_config())))
         service.apply_event(PanelTopic.MIC_MODE, {"value": 0})
         assert store.written["speak"] == "n"
-        assert service.scene().speak == "n"
+        assert service.scene().state.speak == "n"
 
     def test_voice_writes_the_name_and_updates_state(self) -> None:
         service = VoxPanelService(_FakeDaemonClient(), (store := _FakeStore(_config())))
         service.prefetch()
         service.apply_event(PanelTopic.VOICE, {"value": 1})
         assert store.written["voice"] == "aria"
-        assert service.scene().voice == "aria"
+        assert service.scene().state.voice == "aria"
 
     def test_voice_pick_rejects_a_model_changed_on_disk(self, tmp_path: Path) -> None:
         """RejectStaleVoice leaves the saved target and voice unchanged."""
@@ -392,7 +392,7 @@ class TestApplyEvent:
         store.write_fields({"provider": "elevenlabs", "voice": "roger"})
         service = VoxPanelService(client, store)
         service.prefetch()
-        assert service.scene().roster == ("aria", "roger")
+        assert service.scene().state.roster == ("aria", "roger")
 
         store.write_field("provider", "")
 
@@ -463,9 +463,9 @@ class TestApplyEvent:
         # Voice cascades to roster[0].
         assert store.written["voice"] == "alloy"
         scene = service.scene()
-        assert scene.provider == "openai"
-        assert scene.model == "tts-1"
-        assert scene.voice == "alloy"
+        assert scene.state.provider == "openai"
+        assert scene.state.model == "tts-1"
+        assert scene.state.voice == "alloy"
 
     def test_provider_refetches_roster_and_updates_scene(self) -> None:
         """A provider switch pulls the new roster into the panel scene."""
@@ -483,8 +483,8 @@ class TestApplyEvent:
         # espeak has index 4 in PROVIDER_NAMES (elevenlabs, openai, polly, say, espeak).
         service.apply_event(PanelTopic.PROVIDER, {"value": 5})
         scene = service.scene()
-        assert scene.provider == "espeak"
-        assert scene.roster == ("en", "en-us")
+        assert scene.state.provider == "espeak"
+        assert scene.state.roster == ("en", "en-us")
         # The roster refetch queried voxd for the new provider by name.
         assert "espeak" in client.roster_reads_by_provider
 
@@ -508,7 +508,7 @@ class TestApplyEvent:
         service.prefetch()
         service.apply_event(PanelTopic.PROVIDER, {"value": 5})  # espeak
         assert store.written["voice"] == "en"
-        assert service.scene().voice == "en"
+        assert service.scene().state.voice == "en"
 
     def test_provider_cascades_voice_to_first_even_when_prior_is_valid(self) -> None:
         """A voice that happens to exist in the new roster is still overwritten.
@@ -529,7 +529,7 @@ class TestApplyEvent:
         service.prefetch()
         service.apply_event(PanelTopic.PROVIDER, {"value": 4})  # say
         assert store.written["voice"] == "alloy"  # say roster[0]
-        assert service.scene().voice == "alloy"
+        assert service.scene().state.voice == "alloy"
 
     def test_provider_no_op_when_unchanged_leaves_roster_and_voice_intact(self) -> None:
         """Re-publish of the same provider does not rewrite the disk or drop state."""
@@ -544,7 +544,7 @@ class TestApplyEvent:
         assert "voice" not in store.written
         # And no wasteful roster refetch for a no-op switch.
         assert client.roster_reads_by_provider == []
-        assert service.scene().voice == "benno"
+        assert service.scene().state.voice == "benno"
 
     def test_provider_no_op_clearing_a_stale_notice_asks_for_a_repush(self) -> None:
         """Clearing a displayed notice IS a scene change, so it needs a push.
@@ -633,8 +633,8 @@ class TestApplyEvent:
         service.refresh()
         scene = service.scene()
         assert scene.notice == PanelNotice.voxd_rejected(detail)
-        assert scene.provider == "openai"
-        assert scene.roster == ()
+        assert scene.state.provider == "openai"
+        assert scene.state.roster == ()
         model_combo = next(
             element
             for element in scene.render_request().elements
@@ -673,8 +673,8 @@ class TestApplyEvent:
         service.refresh()
 
         assert store.written["model"] == "gpt-4o-mini-tts"
-        assert service.scene().model == "gpt-4o-mini-tts"
-        assert service.scene().roster == ("alloy", "marin")
+        assert service.scene().state.model == "gpt-4o-mini-tts"
+        assert service.scene().state.roster == ("alloy", "marin")
 
     def test_provider_roster_fetch_error_aborts_the_write(self) -> None:
         """VoxdConnectionError on the roster fetch surfaces a notice, no disk write.
@@ -713,8 +713,8 @@ class TestApplyEvent:
         assert "voice" not in store.written
         assert service.scene().notice == PanelNotice.voxd_unavailable()
         # Original state is intact -- the failed switch left nothing changed.
-        assert service.scene().provider == "elevenlabs"
-        assert service.scene().voice == "benno"
+        assert service.scene().state.provider == "elevenlabs"
+        assert service.scene().state.voice == "benno"
 
     def test_model_writes_the_name_and_updates_state(self) -> None:
         """PanelSwitchTarget installs the model from the shown target."""
@@ -725,7 +725,7 @@ class TestApplyEvent:
         service.prefetch()
         service.apply_event(PanelTopic.MODEL, {"value": 2})  # tts-1-hd
         assert store.written["model"] == "tts-1-hd"
-        assert service.scene().model == "tts-1-hd"
+        assert service.scene().state.model == "tts-1-hd"
 
     @pytest.mark.parametrize(
         ("saved_provider", "saved_model", "saved_voice", "changed"),
@@ -1148,7 +1148,7 @@ class TestRefreshAndRecover:
         service = VoxPanelService(_FakeDaemonClient(), store)
         service.recover_from_write_failure("notify")
         scene = service.scene()
-        assert scene.voice == "roger"  # re-read from the real source of truth
+        assert scene.state.voice == "roger"  # re-read from the real source of truth
         assert scene.notice == PanelNotice.write_failed("notify")
 
     def test_recover_from_write_failure_when_resync_also_fails_composes_both(
@@ -1214,7 +1214,7 @@ class TestNoteRejection:
 
         service.note_rejection("unexpected reply")
         assert client.roster_reads == reads_before
-        assert service.scene().voice == "roger"
+        assert service.scene().state.voice == "roger"
 
 
 class TestConcurrentApplyEvent:
@@ -1271,8 +1271,8 @@ class TestConcurrentApplyEvent:
 
         scene = service.scene()
         assert batches == [{"notify": "c", "speak": "y"}]
-        assert scene.notify == "c"
-        assert scene.speak == "n"
+        assert scene.state.notify == "c"
+        assert scene.state.speak == "n"
         assert store.written == {"notify": "c", "speak": "n"}
 
 
@@ -1294,7 +1294,7 @@ class TestAcknowledgeAndService:
         latency: ClickLatency = ClickLatency("vox-panel")
         await service.acknowledge(cast("LuxClient", rest), latency)
         await service.service(cast("LuxClient", rest), latency)
-        assert service.scene().voice == "aria"
+        assert service.scene().state.voice == "aria"
         # The fresh read fills the voice roster, a new combo, so the open panel
         # takes it as a whole tree rather than a patch.
         assert len(rest.rendered) == 2

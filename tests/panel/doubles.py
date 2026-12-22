@@ -26,6 +26,7 @@ from punt_vox.core.lux_common import MenuEntry
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_scene import PanelScene
+from punt_vox.panel.state import PanelState
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -261,7 +262,7 @@ class FakeService:
         await self.push_scene(client)
 
     def scene(self) -> PanelScene:
-        return PanelScene(notify="n", speak="y", voice=None, roster=())
+        return PanelScene(PanelState.empty())
 
     def apply_event(self, topic: str, payload: Mapping[str, object]) -> ControlPush:
         if self._raise_on == "apply":

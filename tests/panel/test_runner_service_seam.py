@@ -246,8 +246,8 @@ class TestRunnerServiceSeam:
         assert _selected(rest.rendered[1], "vox.panel.provider") == (
             PROVIDER_NAMES.index("espeak") + 1
         )
-        assert service.scene().model is None
-        assert service.scene().voice == "af"
+        assert service.scene().state.model is None
+        assert service.scene().state.voice == "af"
 
     @pytest.mark.parametrize("external", [True, False], ids=["external", "panel"])
     async def test_a_delayed_roster_event_resyncs_without_writing(
@@ -337,7 +337,7 @@ class TestRunnerServiceSeam:
         finally:
             release.set()
             await click
-        assert service.scene().voice == "benno"
+        assert service.scene().state.voice == "benno"
 
     async def test_a_menu_install_lost_to_lux_keeps_the_poll_on_the_open_panel(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -417,7 +417,7 @@ class TestRunnerServiceSeam:
             if click is not None:
                 await click
             await poll
-        assert service.scene().provider == "espeak"
+        assert service.scene().state.provider == "espeak"
         assert len(calls) == 2  # the click's install, then the poll's
         assert await service.reconcile() is False  # nothing new on disk
 
@@ -490,9 +490,9 @@ class TestRunnerServiceSeam:
         store.write_fields({"provider": "openai", "voice": "alloy"})
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.voxd_rejected("roster refused")
-        assert service.scene().roster == before.roster
-        assert service.scene().provider == before.provider
-        assert service.scene().voice == before.voice
+        assert service.scene().state.roster == before.state.roster
+        assert service.scene().state.provider == before.state.provider
+        assert service.scene().state.voice == before.state.voice
 
     async def test_an_external_rejected_model_can_be_repaired_on_the_first_pick(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -547,9 +547,9 @@ class TestRunnerServiceSeam:
         assert await service.reconcile()
         scene = service.scene()
         assert scene.notice == PanelNotice.voxd_rejected(reason)
-        assert scene.model == "tts-1"
-        assert scene.roster == ("alloy", "ash")
-        assert scene.voice == "alloy"
+        assert scene.state.model == "tts-1"
+        assert scene.state.roster == ("alloy", "ash")
+        assert scene.state.voice == "alloy"
 
     async def test_an_unreadable_config_and_control_notices_both_show(
         self, tmp_path: Path
@@ -617,14 +617,14 @@ class TestRunnerServiceSeam:
             assert await service.reconcile()
         else:
             assert service.refresh()
-        assert service.scene().voice == "benno"
+        assert service.scene().state.voice == "benno"
         assert service.scene().notice == PanelNotice.config_unreadable()
         assert diagnostic in caplog.text
         assert not await service.reconcile()
 
         path.write_bytes(original)
         assert await service.reconcile()
-        assert service.scene().voice == "benno"
+        assert service.scene().state.voice == "benno"
         assert not service.scene().notice.is_present
 
     async def test_an_unreadable_local_file_blocks_strict_refresh(
@@ -638,7 +638,7 @@ class TestRunnerServiceSeam:
 
         (tmp_path / "vox.local.md").write_bytes(b"\xff")
         assert await service.reconcile()
-        assert service.scene().voice == "benno"
+        assert service.scene().state.voice == "benno"
         assert service.scene().notice == PanelNotice.config_unreadable()
 
     async def test_a_roster_fetch_failure_during_a_provider_commit_corrects(

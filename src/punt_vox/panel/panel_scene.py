@@ -25,7 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import ClassVar, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_lux.wire.model import SeparatorElement, TextElement
 from punt_lux.wire.operations import FrameSpec, RenderRequest
@@ -38,6 +38,9 @@ from punt_vox.panel.provider_control import ProviderControl
 from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.panel.voice_control import VoiceControl
+
+if TYPE_CHECKING:
+    from punt_vox.panel.state import PanelState
 
 __all__ = ["PanelScene"]
 
@@ -60,34 +63,31 @@ class PanelScene:
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
 
-    notify: str
-    speak: str
-    voice: str | None
-    roster: tuple[str, ...]
-    provider: str | None = None
-    model: str | None = None
+    state: PanelState
     notice: PanelNotice = field(default_factory=PanelNotice.silent)
 
     def roster_combo_id(self, topic: PanelTopic) -> str:
         """Bind a roster-indexed combo to the options that give indices meaning."""
-        roster = json.dumps((self.provider, self.model, self.roster))
+        state = self.state
+        roster = json.dumps((state.provider, state.model, state.roster))
         revision = hashlib.sha256(roster.encode()).hexdigest()[:16]
         return f"{self.FRAME_ID}.{topic.field_name}.{revision}"
 
     def render_request(self) -> RenderRequest:
         """Return the whole panel scene: status, radios, Voice engine trio."""
+        state = self.state
         elements = [
             TextElement(id=_STATUS_ID, content=self.notice.message).to_dict(),
-            NOTIFY_SPEC.control_for(self.notify).to_dict(),
+            NOTIFY_SPEC.control_for(state.notify).to_dict(),
             SeparatorElement(id="vox.panel.sep1").to_dict(),
-            MIC_MODE_SPEC.control_for(self.speak).to_dict(),
+            MIC_MODE_SPEC.control_for(state.speak).to_dict(),
             SeparatorElement(id="vox.panel.sep2").to_dict(),
             TextElement(id=_ENGINE_LABEL_ID, content=_ENGINE_LABEL).to_dict(),
-            ProviderControl(providers=PROVIDER_NAMES, current=self.provider).to_dict(),
+            ProviderControl(providers=PROVIDER_NAMES, current=state.provider).to_dict(),
             ModelControl(
-                models=MODEL_TABLE.available(self.provider), current=self.model
+                models=MODEL_TABLE.available(state.provider), current=state.model
             ).to_dict(element_id=self.roster_combo_id(PanelTopic.MODEL)),
-            VoiceControl(roster=self.roster, current=self.voice).to_dict(
+            VoiceControl(roster=state.roster, current=state.voice).to_dict(
                 element_id=self.roster_combo_id(PanelTopic.VOICE)
             ),
         ]
