@@ -264,7 +264,8 @@ class DaemonConfig:
         self._auth_token = token
         return token
 
-    def log_environment(self) -> None:
+    @staticmethod
+    def log_environment() -> None:
         """Log startup metadata and environment presence without identity values."""
         logger.info("voxd starting (pid %d, v%s)", os.getpid(), installed_version())
         env = {k: k in os.environ for k in _STARTUP_ENV_KEYS}
