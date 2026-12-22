@@ -460,11 +460,13 @@ class TestConfigStoreConstruction:
         import punt_vox.core.config as config_mod
 
         ConfigStore().write_fields({"voice": "matilda"})
-        assert any(config_mod.DEFAULT_CONFIG_DIR.iterdir())
+        assert (
+            ConfigStore(config_mod.DEFAULT_CONFIG_DIR).read_field("voice") == "matilda"
+        )
 
     def test_custom_dir(self, tmp_path: Path) -> None:
         ConfigStore(tmp_path).write_fields({"voice": "matilda"})
-        assert any(tmp_path.iterdir())
+        assert ConfigStore(tmp_path).read_field("voice") == "matilda"
 
 
 class TestConfigStoreRead:
