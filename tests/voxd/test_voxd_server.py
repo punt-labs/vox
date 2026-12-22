@@ -13,6 +13,7 @@ import pytest
 import uvicorn
 from starlette.applications import Starlette
 
+from punt_vox.daemon.config import BindAddress
 from punt_vox.daemon.server import DaemonServer
 
 if TYPE_CHECKING:
@@ -34,7 +35,9 @@ async def test_no_port_published_when_startup_does_not_bind(
 
     monkeypatch.setattr(uvicorn.Server, "startup", start_without_binding)
     published: list[int] = []
-    await DaemonServer(Starlette(), "127.0.0.1", 0, published.append).serve()
+    await DaemonServer(
+        Starlette(), BindAddress("127.0.0.1", 0), published.append
+    ).serve()
 
     assert not published
     assert "Server started but no bound sockets; shutting down" in caplog.text
@@ -50,7 +53,9 @@ async def test_the_port_a_real_bind_chose_is_published_once(
 
     monkeypatch.setattr(uvicorn.Server, "main_loop", main_loop)
     published: list[int] = []
-    await DaemonServer(Starlette(), "127.0.0.1", 0, published.append).serve()
+    await DaemonServer(
+        Starlette(), BindAddress("127.0.0.1", 0), published.append
+    ).serve()
 
     assert len(published) == 1
     assert published[0] > 0
@@ -74,7 +79,9 @@ async def test_a_stop_signal_during_serve_ends_the_process_normally(
         server.handle_exit(signal.SIGTERM, None)
 
     monkeypatch.setattr(uvicorn.Server, "startup", stop_on_a_signal)
-    await DaemonServer(Starlette(), "127.0.0.1", 0, lambda _port: None).serve()
+    await DaemonServer(
+        Starlette(), BindAddress("127.0.0.1", 0), lambda _port: None
+    ).serve()
 
     # uvicorn held the signal while serving (its own bound handler), the
     # process is still here after the re-raise, and the handler from before
@@ -103,7 +110,7 @@ async def test_a_stop_signal_before_uvicorn_installs_its_handler_still_stops(
 
     monkeypatch.setattr(uvicorn.Server, "main_loop", main_loop)
     monkeypatch.setattr(uvicorn.Server, "startup", startup)
-    daemon = DaemonServer(Starlette(), "127.0.0.1", 0, lambda _port: None)
+    daemon = DaemonServer(Starlette(), BindAddress("127.0.0.1", 0), lambda _port: None)
     with daemon._stop_signals_end_normally():  # pyright: ignore[reportPrivateUsage]
         os.kill(os.getpid(), signal.SIGTERM)
         await daemon._server.serve()  # pyright: ignore[reportPrivateUsage]
@@ -128,13 +135,15 @@ async def test_a_child_spawned_during_serve_can_be_stopped_by_sigterm(
         server.handle_exit(signal.SIGTERM, None)
 
     monkeypatch.setattr(uvicorn.Server, "startup", spawn_then_stop)
-    await DaemonServer(Starlette(), "127.0.0.1", 0, lambda _port: None).serve()
+    await DaemonServer(
+        Starlette(), BindAddress("127.0.0.1", 0), lambda _port: None
+    ).serve()
     assert seen == [str(int(signal.SIG_DFL))]
 
 
 def test_signal_setup_off_the_main_thread_installs_nothing_and_does_not_raise() -> None:
     """Signals are a main-thread affair; a worker thread serves without them."""
-    daemon = DaemonServer(Starlette(), "127.0.0.1", 0, lambda _port: None)
+    daemon = DaemonServer(Starlette(), BindAddress("127.0.0.1", 0), lambda _port: None)
     failures: list[ValueError] = []
 
     def enter_on_a_thread() -> None:

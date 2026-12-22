@@ -8,8 +8,9 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import Self, final
 
 from punt_vox.core.keys import PROVIDER_KEY_NAMES, parse_keys_env
 from punt_vox.core.paths import (
@@ -18,6 +19,8 @@ from punt_vox.core.paths import (
     log_dir as _user_log_dir,
     run_dir as _user_run_dir,
 )
+
+__all__ = ["BindAddress", "DaemonConfig"]
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +80,22 @@ _STARTUP_ENV_KEYS: tuple[str, ...] = (
 _KEYS_UNREADABLE = "Could not read %s: %s -- daemon will use system TTS only"
 _ACCESS_FORMAT = '%s - "%s %s HTTP/%s" %d'
 _ROUTE_LABELS = {"/health": "/health", "/ws": "/ws"}
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class BindAddress:
+    """Where voxd's listening socket binds: *host* and *port*.
+
+    Port 0 asks the kernel for a free one; the daemon publishes the port it got.
+    """
+
+    host: str
+    port: int
+
+    def label(self) -> str:
+        """Return ``host:port`` for a log line."""
+        return f"{self.host}:{self.port}"
 
 
 class _AccessLogFilter(logging.Filter):

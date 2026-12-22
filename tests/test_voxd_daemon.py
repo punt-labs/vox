@@ -25,6 +25,7 @@ from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.background_tasks import BackgroundTasks
+from punt_vox.daemon.config import BindAddress
 from punt_vox.daemon.daemon import VoxDaemon, entrypoint
 from punt_vox.daemon.daemon_lifetime import DaemonLifetime
 from punt_vox.daemon.daemon_settings import DaemonSettings
@@ -200,7 +201,7 @@ async def test_port_zero_reports_the_bound_port(
         reports.extend([port, response.json()["port"], health.port])
 
     monkeypatch.setattr(uvicorn.Server, "main_loop", query_health)
-    await _daemon(tmp_path).daemon.run("127.0.0.1", 0)
+    await _daemon(tmp_path).daemon.run(BindAddress("127.0.0.1", 0))
 
     bound_port, http_port, websocket_port = reports
     assert (http_port, websocket_port) == (bound_port, bound_port)
