@@ -143,7 +143,8 @@ class DaemonProbe:
         """Return a handle on *pid*; ``None`` when it is gone or is not voxd."""
         return self._process_mgr.open_voxd(pid)
 
-    def service_owned(self, pid: int) -> bool:
+    @staticmethod
+    def service_owned(pid: int) -> bool:
         """Return True when systemd counts *pid* in voxd.service's cgroup.
 
         ``False`` when the process is gone or the host has no ``/proc``

@@ -24,7 +24,7 @@ from punt_vox.daemon.providers import get_provider
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from punt_vox.core.types.provider_protocols import HealthCheck, TTSProvider
+    from punt_vox.core.types.provider_protocols import TTSProvider
 
 __all__ = ["LiveCheck"]
 
@@ -91,7 +91,7 @@ class LiveCheck:
             return row
         try:
             probe = asyncio.get_running_loop().run_in_executor(
-                self._pool, self._health, row.name
+                self._pool, lambda: self._build(row.name).check_health()
             )
             checks = await asyncio.wait_for(probe, self._deadline_s)
         except TimeoutError:
@@ -107,9 +107,6 @@ class LiveCheck:
         if not failures:
             return row
         return self._failed(row, "; ".join(failures))
-
-    def _health(self, name: str) -> list[HealthCheck]:
-        return self._build(name).check_health()
 
     @staticmethod
     def _failed(row: ProviderReadiness, detail: str) -> ProviderReadiness:
