@@ -6,7 +6,7 @@ import re
 import unicodedata
 from functools import cache, partial
 from itertools import pairwise, starmap
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._currency_dashed_word import (
     EM_DASH,
@@ -72,6 +72,15 @@ _PREFIX_RANGE = CurrencyGrammar("").spaced_prose_pattern()
 class SuffixCurrency:
     """Canonicalize trailing signs using the prefix range grammar as authority."""
 
+    __slots__ = ("_tag",)
+    _tag: str
+
+    def __new__(cls, tag_pattern: str) -> Self:
+        """Move signs at prose boundaries and at the tags *tag_pattern* matches."""
+        self = super().__new__(cls)
+        self._tag = tag_pattern
+        return self
+
     @staticmethod
     def amount_pattern(symbols: str) -> str:
         """Match suffix amounts and candidate ranges before a trailing sign."""
@@ -86,18 +95,18 @@ class SuffixCurrency:
             rf"(?P<symbol>[{symbols}])"
         )
 
-    @classmethod
-    def move_signs(cls, prose: str, tag_pattern: str) -> str:
+    def move_signs(self, prose: str) -> str:
         """Move suffix signs at prose and tag boundaries."""
+        tag_pattern = self._tag
         boundary = rf"(?P<boundary>(?<![^\s{EM_DASH}])|{tag_pattern})"
-        words = DashedWords(prose, cls.blocks, tag_pattern)
+        words = DashedWords(prose, self.blocks, tag_pattern)
         return re.sub(
-            rf"{boundary}{cls.amount_pattern(_SYMBOLS)}(?:{_OWN_UNIT}|{_NAMED_UNIT})"
+            rf"{boundary}{self.amount_pattern(_SYMBOLS)}(?:{_OWN_UNIT}|{_NAMED_UNIT})"
             rf"(?:(?P<before_tag>{_RATE}{_TRAILING_PUNCTUATION})"
             rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d|{EM_DASH}))"
             rf"|(?={_RATE}(?:{_TRAILING_PUNCTUATION}(?:(?!\S)|{tag_pattern})"
             rf"|{_CLOSING_MARKS}{EM_DASH})))",
-            partial(cls._prefix_amount, words),
+            partial(self._prefix_amount, words),
             prose,
         )
 

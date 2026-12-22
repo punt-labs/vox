@@ -111,7 +111,7 @@ class MovedSigns:
         return "".join(parts)
 
     def _move(self, prose: str) -> str:
-        return SuffixCurrency.move_signs(prose, self._tag)
+        return SuffixCurrency(self._tag).move_signs(prose)
 
     def _is_worse(self, word: re.Match[str]) -> bool:
         """Report whether moving signs in a dashed word renders it worse.

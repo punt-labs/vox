@@ -203,7 +203,7 @@ def test_every_sign_is_spoken_or_left_as_written(expressive: bool) -> None:
     assert lost == []
 
 
-def _keep_signs(prose: str, _tag_pattern: str) -> str:
+def _keep_signs(_self: SuffixCurrency, prose: str) -> str:
     return prose
 
 
