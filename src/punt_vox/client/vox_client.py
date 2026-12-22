@@ -374,9 +374,9 @@ class VoxClient:
         msg: dict[str, object] = {"type": "rec_list", "id": uuid.uuid4().hex[:12]}
         with self._commands.guard():
             async with self._transport.exchange(msg) as exchange:
-                return await RecordingWire.read_listing(
+                return await RecordingWire(
                     exchange, timeout=_TIMEOUT_SHORT
-                )
+                ).read_listing()
 
     async def rec_remove(self, ref: str) -> None:
         """Delete recording *ref* from the store (a hostile/absent ref raises).

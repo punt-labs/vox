@@ -137,7 +137,7 @@ class DoctorCheck:
         The check lives in :class:`~punt_vox.setup.doctor_mpv.MpvCheck`; ``doctor``
         holds the run_all schedule and delegates the mpv verdict there.
         """
-        return MpvCheck().run()
+        return MpvCheck.located().run()
 
     def check_espeak_fallback(self) -> list[CheckResult]:
         """Check espeak on Linux when no cloud API keys are set."""
