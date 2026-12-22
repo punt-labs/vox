@@ -7,8 +7,7 @@ import math
 from typing import TYPE_CHECKING, Final, Self, final
 
 if TYPE_CHECKING:
-    from array import array
-
+    from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
     from punt_vox.daemon.voice_call.echo_control import EchoControl
 
 __all__ = ["CaptureLevel"]
@@ -29,8 +28,9 @@ class CaptureLevel:
     loud first second contradicts it: the speaker is feeding the microphone.
     """
 
-    __slots__ = ("_echo_control", "_peak", "_samples", "_squares")
+    __slots__ = ("_echo_control", "_elapsed_s", "_peak", "_samples", "_squares")
     _echo_control: EchoControl
+    _elapsed_s: float
     _peak: int
     _squares: int
     _samples: int
@@ -40,18 +40,20 @@ class CaptureLevel:
         self = super().__new__(cls)
         self._echo_control = echo_control
         self._peak, self._squares, self._samples = 0, 0, 0
+        self._elapsed_s = 0.0
         return self
 
-    def measure(
-        self, samples: array[int], window_start_s: float, seen_s: float
-    ) -> None:
-        """Fold a block starting at ``window_start_s``; log once the second is in."""
+    def measure(self, chunk: AudioChunk) -> None:
+        """Fold the next block of the capture; log once the first second is in."""
+        window_start_s = self._elapsed_s
+        self._elapsed_s += chunk.duration_s
         if window_start_s >= _WINDOW_S:
             return
+        samples = chunk.samples()
         self._samples += len(samples)
         self._peak = max(self._peak, max(map(abs, samples), default=0))
         self._squares += sum(sample * sample for sample in samples)
-        if seen_s >= _WINDOW_S:
+        if self._elapsed_s >= _WINDOW_S:
             self._report()
 
     def _report(self) -> None:

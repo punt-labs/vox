@@ -65,6 +65,16 @@ class AlbumTags:
         if self.name is not None:
             object.__setattr__(self, "name", self.canonical(self.name) or None)
 
+    def made_unique(self, taken: Container[str]) -> AlbumTags:
+        """Return a copy with any curated name auto-suffixed around ``taken``."""
+        if self.name is None:
+            return self
+        return AlbumTags(
+            style=self.style,
+            vibe=self.vibe,
+            name=self.mint_unique_name(self.name, taken),
+        )
+
     def with_auto_name(
         self, created: datetime, taken: Container[str] = frozenset()
     ) -> AlbumTags:
