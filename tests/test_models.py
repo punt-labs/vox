@@ -2,7 +2,7 @@
 
 The table is provider-scoped, so an ``elevenlabs`` shorthand never resolves
 against an ``openai`` call, and a provider with no user-selectable model
-(``polly``/``say``/``espeak``) refuses any ``resolve_model`` call with a
+(``polly``/``say``/``espeak``) refuses any ``MODEL_TABLE.resolve`` call with a
 "no user-selectable model" message. Both the CLI and the MCP tool share this
 one function -- a regression here breaks both surfaces at once.
 """
@@ -13,7 +13,7 @@ from types import MappingProxyType
 
 import pytest
 
-from punt_vox.core.models import MODEL_TABLE, ModelTable, ProviderModels, resolve_model
+from punt_vox.core.models import MODEL_TABLE, ModelTable, ProviderModels
 from punt_vox.core.types.synthesis_errors import ModelNotAvailableError
 
 _EMPTY: MappingProxyType[str, str] = MappingProxyType({})
@@ -49,7 +49,7 @@ def test_unknown_provider_returns_empty_tuple() -> None:
 
 
 # ---------------------------------------------------------------------------
-# resolve_model -- shorthand resolution
+# MODEL_TABLE.resolve -- shorthand resolution
 # ---------------------------------------------------------------------------
 
 
@@ -63,44 +63,44 @@ def test_unknown_provider_returns_empty_tuple() -> None:
     ],
 )
 def test_elevenlabs_shorthand_resolves_to_full_name(shorthand: str, full: str) -> None:
-    assert resolve_model(shorthand, "elevenlabs") == full
+    assert MODEL_TABLE.resolve(shorthand, "elevenlabs") == full
 
 
 def test_elevenlabs_full_name_is_returned_unchanged() -> None:
-    assert resolve_model("eleven_v3", "elevenlabs") == "eleven_v3"
+    assert MODEL_TABLE.resolve("eleven_v3", "elevenlabs") == "eleven_v3"
 
 
 def test_openai_full_name_is_returned_unchanged() -> None:
-    assert resolve_model("tts-1", "openai") == "tts-1"
+    assert MODEL_TABLE.resolve("tts-1", "openai") == "tts-1"
 
 
 def test_openai_has_no_shorthand_so_only_full_names_resolve() -> None:
     """OpenAI's table advertises no shorthand -- ``v3`` is unknown here."""
     with pytest.raises(ValueError, match="unknown model 'v3'"):
-        resolve_model("v3", "openai")
+        MODEL_TABLE.resolve("v3", "openai")
 
 
 def test_shorthand_is_provider_scoped() -> None:
     """``v3`` is an elevenlabs shorthand; passing it to openai must not resolve."""
     with pytest.raises(ValueError, match="openai"):
-        resolve_model("v3", "openai")
+        MODEL_TABLE.resolve("v3", "openai")
 
 
 def test_unknown_shorthand_names_the_offending_input() -> None:
     with pytest.raises(ValueError, match="unknown model 'made-up'"):
-        resolve_model("made-up", "elevenlabs")
+        MODEL_TABLE.resolve("made-up", "elevenlabs")
 
 
 @pytest.mark.parametrize("provider", ["polly", "say", "espeak"])
 def test_modelless_provider_refuses_any_name(provider: str) -> None:
     """A modelless provider never accepts a model -- the message names it."""
     with pytest.raises(ValueError, match=f"provider {provider!r}"):
-        resolve_model("anything", provider)
+        MODEL_TABLE.resolve("anything", provider)
 
 
 def test_unknown_provider_refuses_any_name() -> None:
     with pytest.raises(ValueError, match="no user-selectable model"):
-        resolve_model("eleven_v3", "nonesuch")
+        MODEL_TABLE.resolve("eleven_v3", "nonesuch")
 
 
 # ---------------------------------------------------------------------------
