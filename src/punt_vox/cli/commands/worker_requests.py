@@ -28,8 +28,9 @@ class WorkerRequests:
 
     async def request(self, operation: str, **fields: str | bool | int) -> object:
         """Return a registry result or surface the daemon's refusal."""
+        budgets = {"start": WorkerDeadlines.START, "retire": WorkerDeadlines.RETIRE}
         return await self._rpc.request(
-            operation, timeout=WorkerDeadlines.budget(operation), **fields
+            operation, timeout=budgets.get(operation, WorkerDeadlines.CONTROL), **fields
         )
 
     @staticmethod
