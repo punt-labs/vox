@@ -65,7 +65,11 @@ never partial.
 One daemon RPC, `select_voice`, takes a partial choice and returns the whole
 triple. The request carries at most one field: a provider, a model or a voice,
 or none, and optionally the `repo` it acts for. The reply is the full
-`VoiceChoice` in force for that repo plus a result code.
+`VoiceChoice` in force for that repo plus a result code. `repo` must be an
+absolute path; a relative one is refused. The daemon normalizes it lexically
+(`SelectionRequest.root`: trailing slash, `.`, `..` and `//` collapse), so every
+spelling of one repo shares one choice. It does not resolve symlinks, because it
+does not see the client's filesystem; clients send resolved roots.
 
 | Request | Effect | Model operation |
 |---|---|---|
