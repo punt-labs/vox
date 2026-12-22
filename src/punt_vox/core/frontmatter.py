@@ -133,10 +133,6 @@ class Frontmatter:
         block = self._file.fenced_block() if strict else self._file.readable_block()
         return None if block is None else block.field(field)
 
-    def write_field(self, key: str, value: str) -> None:
-        """Write a single key-value pair into the frontmatter."""
-        self.write_fields({key: value})
-
     def write_fields(
         self,
         updates: dict[str, str],

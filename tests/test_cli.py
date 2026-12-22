@@ -1386,7 +1386,7 @@ class TestVibeCommand:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
-        ConfigStore(tmp_path).write_field("vibe_tags", "[excited]")
+        ConfigStore(tmp_path).write_fields({"vibe_tags": "[excited]"})
 
         runner = CliRunner()
         result = runner.invoke(app, ["vibe", "auto"])
@@ -1406,7 +1406,7 @@ class TestVibeCommand:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
-        ConfigStore(tmp_path).write_field("vibe_tags", "[excited]")
+        ConfigStore(tmp_path).write_fields({"vibe_tags": "[excited]"})
 
         runner = CliRunner()
         result = runner.invoke(app, ["vibe", "off"])
@@ -2475,8 +2475,8 @@ class TestStatusCommand:
     ) -> None:
         """The daemon's view, never the CLI host's config file."""
         mock_client_cls.return_value.health.side_effect = VoxdRefusedError("refused")
-        ConfigStore(ConfigStore.global_dir()).write_field(
-            "worker_repos", repr(["/srv/vox-demo"])
+        ConfigStore(ConfigStore.global_dir()).write_fields(
+            {"worker_repos": repr(["/srv/vox-demo"])}
         )
         with patch.object(
             WorkerRequests,

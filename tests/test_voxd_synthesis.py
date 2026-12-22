@@ -30,6 +30,7 @@ from punt_vox.daemon.direct_play import DirectPlayInvocation
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.providers.openai import OpenAIProvider
 from punt_vox.daemon.speech.normalize import SpeechText
 from punt_vox.daemon.speech_preparation import SpeechPreparation
@@ -241,22 +242,15 @@ def _make_pipeline() -> SynthesisPipeline:
 
 def _record_result(results: list[dict[str, object]]) -> Callable[..., None]:
     """Return a record_result callback that appends to results."""
-    import time
 
-    def _record(
-        *,
-        path: Path,
-        rc: int,
-        elapsed: float,
-        stderr: str,
-    ) -> None:
+    def _record(result: PlaybackResult) -> None:
         results.append(
             {
-                "file": str(path),
-                "rc": rc,
-                "elapsed_s": round(elapsed, 4),
-                "stderr": stderr,
-                "ts": time.time(),
+                "file": str(result.path),
+                "rc": result.rc,
+                "elapsed_s": result.elapsed_s,
+                "stderr": result.stderr,
+                "ts": result.ts,
             }
         )
 

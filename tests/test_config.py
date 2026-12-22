@@ -34,21 +34,21 @@ class TestWriteFieldRouting:
 
     def test_write_field_routes_durable_to_vox_md(self, tmp_path: Path) -> None:
         """Test 1: write durable team policy 'worker_repos' lands in vox.md only."""
-        ConfigStore(tmp_path).write_field("worker_repos", "/tmp/a")
+        ConfigStore(tmp_path).write_fields({"worker_repos": "/tmp/a"})
         assert (tmp_path / "vox.md").exists()
         assert not (tmp_path / "vox.local.md").exists()
         assert ConfigStore(tmp_path).read_field("worker_repos") == "/tmp/a"
 
     def test_write_field_routes_personal_to_vox_local_md(self, tmp_path: Path) -> None:
         """Personal prefs like 'voice' land in gitignored vox.local.md only."""
-        ConfigStore(tmp_path).write_field("voice", "charlie")
+        ConfigStore(tmp_path).write_fields({"voice": "charlie"})
         assert (tmp_path / "vox.local.md").exists()
         assert not (tmp_path / "vox.md").exists()
         assert ConfigStore(tmp_path).read_field("voice") == "charlie"
 
     def test_write_field_routes_ephemeral_to_vox_local_md(self, tmp_path: Path) -> None:
         """Test 2: write 'vibe_nudge_turns' lands in vox.local.md only."""
-        ConfigStore(tmp_path).write_field("vibe_nudge_turns", "3")
+        ConfigStore(tmp_path).write_fields({"vibe_nudge_turns": "3"})
         assert (tmp_path / "vox.local.md").exists()
         assert not (tmp_path / "vox.md").exists()
         assert ConfigStore(tmp_path).read_field("vibe_nudge_turns") == "3"
@@ -56,18 +56,18 @@ class TestWriteFieldRouting:
     def test_write_field_creates_dir(self, tmp_path: Path) -> None:
         """Test 11: write to nonexistent dir creates it."""
         deep = tmp_path / "a" / "b" / "c"
-        ConfigStore(deep).write_field("voice", "fin")
+        ConfigStore(deep).write_fields({"voice": "fin"})
         assert (deep / "vox.local.md").exists()
         assert ConfigStore(deep).read_field("voice") == "fin"
 
     def test_write_field_rejects_unknown_key(self, tmp_path: Path) -> None:
         """Test 12: ValueError for unknown key."""
         with pytest.raises(ValueError, match="Unknown config key 'bogus'"):
-            ConfigStore(tmp_path).write_field("bogus", "val")
+            ConfigStore(tmp_path).write_fields({"bogus": "val"})
 
     def test_write_field_rejects_newline_in_value(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="must not contain newlines"):
-            ConfigStore(tmp_path).write_field("voice", "fin\nevil: injection")
+            ConfigStore(tmp_path).write_fields({"voice": "fin\nevil: injection"})
 
     def test_write_fields_rejects_newline_in_value(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="must not contain newlines"):
@@ -459,12 +459,14 @@ class TestConfigStoreConstruction:
         """
         import punt_vox.core.config as config_mod
 
-        store = ConfigStore()
-        assert store.dir == config_mod.DEFAULT_CONFIG_DIR
+        ConfigStore().write_fields({"voice": "matilda"})
+        assert (
+            ConfigStore(config_mod.DEFAULT_CONFIG_DIR).read_field("voice") == "matilda"
+        )
 
     def test_custom_dir(self, tmp_path: Path) -> None:
-        store = ConfigStore(tmp_path)
-        assert store.dir == tmp_path
+        ConfigStore(tmp_path).write_fields({"voice": "matilda"})
+        assert ConfigStore(tmp_path).read_field("voice") == "matilda"
 
 
 class TestConfigStoreRead:
@@ -524,31 +526,31 @@ class TestConfigStoreWrite:
         path.write_bytes(original)
 
         with pytest.raises(UnicodeDecodeError):
-            ConfigStore(tmp_path).write_field("worker_repos", "/tmp/b")
+            ConfigStore(tmp_path).write_fields({"worker_repos": "/tmp/b"})
 
         assert path.read_bytes() == original
 
     def test_write_field_durable(self, tmp_path: Path) -> None:
         store = ConfigStore(tmp_path)
-        store.write_field("worker_repos", "/tmp/a")
+        store.write_fields({"worker_repos": "/tmp/a"})
         assert (tmp_path / "vox.md").exists()
         assert not (tmp_path / "vox.local.md").exists()
         assert store.read_field("worker_repos") == "/tmp/a"
 
     def test_write_field_ephemeral(self, tmp_path: Path) -> None:
         store = ConfigStore(tmp_path)
-        store.write_field("vibe", "happy")
+        store.write_fields({"vibe": "happy"})
         assert (tmp_path / "vox.local.md").exists()
         assert not (tmp_path / "vox.md").exists()
         assert store.read_field("vibe") == "happy"
 
     def test_write_field_rejects_unknown_key(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="Unknown config key"):
-            ConfigStore(tmp_path).write_field("bogus", "val")
+            ConfigStore(tmp_path).write_fields({"bogus": "val"})
 
     def test_write_field_rejects_newline(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="must not contain newlines"):
-            ConfigStore(tmp_path).write_field("voice", "bad\nvalue")
+            ConfigStore(tmp_path).write_fields({"voice": "bad\nvalue"})
 
     def test_write_fields_mixed(self, tmp_path: Path) -> None:
         store = ConfigStore(tmp_path)
@@ -582,7 +584,7 @@ class TestConfigStoreWrite:
         """
         store = ConfigStore(tmp_path)
         mood = "café-résumé-你好-\U0001f60a"
-        store.write_field("vibe", mood)
+        store.write_fields({"vibe": mood})
         assert store.read_field("vibe") == mood
         assert (tmp_path / "vox.local.md").read_text(encoding="utf-8").count(mood) == 1
 
@@ -591,8 +593,8 @@ class TestConfigStoreWrite:
         store = ConfigStore(tmp_path)
         first = "こんにちは"  # konnichiwa
         second = "ça-va"  # ça-va
-        store.write_field("vibe", first)
-        store.write_field("vibe_tags", second)
+        store.write_fields({"vibe": first})
+        store.write_fields({"vibe_tags": second})
         assert store.read_field("vibe") == first
         assert store.read_field("vibe_tags") == second
 
@@ -716,7 +718,7 @@ class TestCheckedWriteSeesTheMergedView:
         seen: list[dict[str, str]] = []
         store = ConfigStore(repo_dir)
 
-        store.write_field("voice", "joanna", check=seen.append)
+        store.write_fields({"voice": "joanna"}, check=seen.append)
 
         assert seen
         assert all(view == {"provider": "polly"} for view in seen)

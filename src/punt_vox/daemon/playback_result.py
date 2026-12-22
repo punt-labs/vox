@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ class PlaybackResult:
     rc: int
     elapsed_s: float
     stderr: str
-    ts: float
+    ts: float = field(default_factory=time.time)
     dropped: bool = False  # True: a voice call took the output, so nothing played.
 
     @classmethod

@@ -54,7 +54,7 @@ class TestRepoConfig:
         assert not (inner / ".punt-labs").exists()
 
     def test_write_lands_in_the_inner_repo(self, workspace: Path, inner: Path) -> None:
-        RepoConfig().write_field("voice", "matilda")
+        RepoConfig().write_fields({"voice": "matilda"})
         assert (workspace / ".punt-labs" / "vox" / "vox.md").read_text() == _INHERITED
         own = ConfigStore(inner / ".punt-labs" / "vox")
         assert own.read_field("voice") == "matilda"
@@ -94,5 +94,5 @@ class TestReadWhatAWriteStartsFrom:
         self, unreadable: Path, inner: Path
     ) -> None:
         with pytest.raises(ConfigEncodingError):
-            RepoConfig(strict=True).write_field("voice", "matilda")
+            RepoConfig(strict=True).write_fields({"voice": "matilda"})
         assert not (inner / ".punt-labs").exists()

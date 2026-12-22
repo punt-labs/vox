@@ -7,7 +7,7 @@ daemon, no socket. Asserts:
 * the no-arg path returns ``{"available", "current"}`` for model/provider and
   ``{"provider", "current", "available", "featured"}`` for voice;
 * the name-given path writes to the session AND to the config file, matching
-  the ``ConfigStore.write_field`` choke-point the CLI already uses;
+  the ``ConfigStore.write_fields`` choke-point the CLI already uses;
 * shorthand resolution on ``mic:model``, closed-enum rejection on
   ``mic:provider`` (schema layer is tested in ``test_switches_schema.py``);
 * a daemon fault on the voice roster returns ``{"error": ...}``, matching
@@ -544,7 +544,7 @@ def test_voice_set_rejects_provider_change_during_roster_fetch(
 
 def test_voice_set_writes_session_and_config(tmp_path: Path) -> None:
     session = _FakeSession(provider="elevenlabs")
-    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+    ConfigStore(tmp_path).write_fields({"provider": "elevenlabs"})
     _, _, voice = _tools(session, tmp_path, voices=["matilda"])
 
     result = json.loads(voice.dispatch("matilda"))
@@ -557,7 +557,7 @@ def test_voice_set_writes_session_and_config(tmp_path: Path) -> None:
 def test_voice_set_strips_leading_at_sigil(tmp_path: Path) -> None:
     """A ``@`` prefix is a common typo -- the tool strips it before writing."""
     session = _FakeSession(provider="elevenlabs")
-    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+    ConfigStore(tmp_path).write_fields({"provider": "elevenlabs"})
     _, _, voice = _tools(session, tmp_path, voices=["sarah"])
 
     result = json.loads(voice.dispatch("@sarah"))
@@ -569,7 +569,7 @@ def test_voice_set_strips_leading_at_sigil(tmp_path: Path) -> None:
 def test_voice_set_accepts_raw_elevenlabs_id_without_a_roster(tmp_path: Path) -> None:
     voice_id = "XrExE9yKIg1WjnnlVkGX"
     session = _FakeSession(provider="elevenlabs")
-    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+    ConfigStore(tmp_path).write_fields({"provider": "elevenlabs"})
     client = MagicMock()
     client.voices.side_effect = VoxdConnectionError("voxd unreachable")
     voice = VoiceTool(
@@ -801,7 +801,7 @@ def test_voice_carries_provider_and_model_from_session(
 def test_voice_set_reply_carries_a_notice_raised_by_the_write(tmp_path: Path) -> None:
     """The switch tools pass a seed notice through, as the mode tools do."""
     session = _FakeSession(provider="elevenlabs")
-    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+    ConfigStore(tmp_path).write_fields({"provider": "elevenlabs"})
 
     def finder() -> Path:
         SeedNotices.report("vox.local.md left trackable: git said why")

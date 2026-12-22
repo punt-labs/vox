@@ -124,7 +124,7 @@ class SynthesizeHandler(MessageHandler):
             req.text,
             req.spec,
             admission=admission,
-            record_result=self._playback.record_result,
+            record_result=self._playback.record,
         )
         if result is None:
             return False

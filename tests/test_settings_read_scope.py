@@ -74,7 +74,7 @@ class TestThePanelStore:
         tracked = hermetic_config / "vox.md"
         tracked.chmod(0)
         try:
-            RepoConfig(durable_only=True).write_field("notify", "c")
+            RepoConfig(durable_only=True).write_fields({"notify": "c"})
         finally:
             tracked.chmod(0o600)
 

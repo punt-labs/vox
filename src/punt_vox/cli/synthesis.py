@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
 import typer
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
 
     from punt_vox.cli.api_key_resolver import ApiKeyResolver
     from punt_vox.cli.output_formatter import OutputFormatter
-    from punt_vox.core.types.cli_synthesis import VoiceSettings
 
 
 @final
@@ -42,12 +42,12 @@ class CliSynthesis:
         self,
         text: str | None,  # File and stdin inputs do not require positional text.
         from_file: Path | None,  # Absent without --from.
-        settings: VoiceSettings,
+        settings: SynthesisSpec,
         api_key: str | None = None,  # Omit to use the provider's configured key.
     ) -> tuple[list[str], SynthesisSpec]:
         """Resolve segments first, then validate options and fill repo defaults."""
         segments = self._text_input.resolve(text, from_file)
-        spec = settings.spec(api_key)
+        spec = replace(settings, api_key=api_key)
         try:
             spec.validate()
         except ValueError as exc:

@@ -31,7 +31,6 @@ domain = [
     "punt_vox.core.types.audio",
     "punt_vox.core.types.caller_errors",
     "punt_vox.core.types.capture",
-    "punt_vox.core.types.cli_synthesis",
     "punt_vox.core.types.direct_play",
     "punt_vox.core.types.errors",
     "punt_vox.core.types.export_result",

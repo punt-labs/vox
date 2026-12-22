@@ -20,6 +20,7 @@ from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.health import DaemonHealth
 from punt_vox.daemon.output_health import OutputHealth
 from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.daemon.system_handlers import (
     ChimeHandler,
@@ -54,7 +55,7 @@ class TestChimeInfoBudget:
         """A PlaybackQueue whose consumer runs but plays no real audio."""
 
         async def _noop(self: PlaybackQueue, path: Path, **_kw: object) -> None:
-            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+            self.record(PlaybackResult(path, 0, 1.0, ""))
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _noop)
         yield PlaybackQueue(SystemPlaybackHost())
@@ -189,7 +190,7 @@ class TestChimeReply:
 
         async def _record(self: PlaybackQueue, path: Path, **_kw: object) -> None:
             played.append(path)
-            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+            self.record(PlaybackResult(path, 0, 1.0, ""))
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _record)
         pb = PlaybackQueue(SystemPlaybackHost())

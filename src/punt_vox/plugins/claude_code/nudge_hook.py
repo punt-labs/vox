@@ -85,8 +85,8 @@ class NudgeHook:
         if self._config_dir is None:
             return False
         try:
-            ConfigStore(self._config_dir).write_field(
-                "vibe_nudge_turns", str(next_turns)
+            ConfigStore(self._config_dir).write_fields(
+                {"vibe_nudge_turns": str(next_turns)}
             )
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning(

@@ -4,7 +4,7 @@
 ``vox say`` also takes three ways to pass a per-call API key. On each verb's
 signature they push it far past the parameter cap. :class:`SpeechCommand`
 adds the voice options to the verb and hands it one
-:class:`~punt_vox.core.types.cli_synthesis.VoiceSettings`;
+:class:`~punt_vox.core.types.synthesis.SynthesisSpec`;
 :class:`KeyedSpeechCommand` also hands it one
 :class:`~punt_vox.cli.api_key_resolver.ApiKeyResolver`.
 """
@@ -30,7 +30,7 @@ from punt_vox.cli.options import (
     VoiceOpt,
 )
 from punt_vox.cli.output_command import OutputCommand
-from punt_vox.core.types.cli_synthesis import VoiceSettings
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
 
 if TYPE_CHECKING:
@@ -47,14 +47,14 @@ class SpeechCommand(OutputCommand):
     _SETTINGS_KEY: ClassVar[str] = "punt_vox.speech.settings"
 
     @staticmethod
-    def settings(ctx: Context) -> VoiceSettings:
+    def settings(ctx: Context) -> SynthesisSpec:
         """Return the voice settings this command parsed for *ctx*.
 
         Raises:
             TypeError: The verb is not registered with ``SpeechCommand``.
         """
         settings = ctx.meta.get(SpeechCommand._SETTINGS_KEY)
-        if not isinstance(settings, VoiceSettings):
+        if not isinstance(settings, SynthesisSpec):
             msg = f"verb {ctx.info_name!r} reads voice settings but is not speech"
             raise TypeError(msg)
         return settings
@@ -67,11 +67,11 @@ class SpeechCommand(OutputCommand):
         return (*super()._added(), voice)
 
     @staticmethod
-    # Any: the parsed voice options, typed by VoiceSettings' fields.
+    # Any: the parsed voice options, typed by SynthesisSpec's fields.
     def _store(ctx: Context, values: dict[str, Any]) -> None:
-        """Keep the parsed voice options in *ctx* as one VoiceSettings."""
+        """Keep the parsed voice options in *ctx* as one SynthesisSpec."""
         tuning = VoiceTuning.from_options(values)
-        ctx.meta[SpeechCommand._SETTINGS_KEY] = VoiceSettings(tuning=tuning, **values)
+        ctx.meta[SpeechCommand._SETTINGS_KEY] = SynthesisSpec(tuning=tuning, **values)
 
     @staticmethod
     def _choice(

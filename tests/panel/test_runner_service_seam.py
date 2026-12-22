@@ -332,7 +332,7 @@ class TestRunnerServiceSeam:
         click = asyncio.create_task(runner.clicked())
         try:
             await asyncio.wait_for(started.wait(), timeout=5)
-            store.write_field("voice", "aria")
+            store.write_fields({"voice": "aria"})
             assert not await service.reconcile()
         finally:
             release.set()
@@ -441,7 +441,7 @@ class TestRunnerServiceSeam:
         assert rest.patched == []
 
         await service.install_scene(rest_factory())
-        ConfigStore(tmp_path).write_field("voice", "aria")
+        ConfigStore(tmp_path).write_fields({"voice": "aria"})
         await runner.reconciled()
         await runner.reconciled()
 
@@ -457,21 +457,21 @@ class TestRunnerServiceSeam:
         self, tmp_path: Path
     ) -> None:
         store = ConfigStore(tmp_path)
-        store.write_field("provider", "elevenlabs")
+        store.write_fields({"provider": "elevenlabs"})
         service = VoxPanelService(_RosterFailsAfterPrefetch(), store)
         service.prefetch()
         await service.install_scene(cast("LuxClient", _Rest()))
 
-        store.write_field("provider", "espeak")
+        store.write_fields({"provider": "espeak"})
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.voxd_unavailable()
 
-        store.write_field("provider", "elevenlabs")
+        store.write_fields({"provider": "elevenlabs"})
         assert await service.reconcile()
         assert not service.scene().notice.is_present
 
         service.note_control_rejected("voice")
-        store.write_field("voice", "aria")
+        store.write_fields({"voice": "aria"})
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.control_rejected("voice")
 
@@ -524,7 +524,7 @@ class TestRunnerServiceSeam:
         )
         await runner.warmed()
         await service.install_scene(rest_factory())
-        store.write_field("model", "unknown-model")
+        store.write_fields({"model": "unknown-model"})
         await runner.reconciled()
         assert service.scene().notice == PanelNotice.voxd_rejected("unknown model")
         model_id, _ = _engine_combo(rest.rendered[-1], "Model")
@@ -543,7 +543,7 @@ class TestRunnerServiceSeam:
         service.prefetch()
         await service.install_scene(cast("LuxClient", _Rest()))
 
-        store.write_field("model", "tts-1-hd")
+        store.write_fields({"model": "tts-1-hd"})
         assert await service.reconcile()
         scene = service.scene()
         assert scene.notice == PanelNotice.voxd_rejected(reason)

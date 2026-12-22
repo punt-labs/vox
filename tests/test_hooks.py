@@ -116,7 +116,7 @@ class TestHandleStop:
             result = SessionHooks(config).stop(_stop())
         assert result is not None
         mock_cs.return_value.write_fields.assert_not_called()
-        mock_cs.return_value.write_field.assert_not_called()
+        mock_cs.return_value.write_fields.assert_not_called()
 
     def test_continuous_mode_blocks(self) -> None:
         config = _make_config(notify="c")
@@ -409,7 +409,7 @@ class TestHandleVibeNudge:
         config = self._seed(tmp_path, mode="auto", turns=0)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
@@ -427,7 +427,7 @@ class TestHandleVibeNudge:
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
@@ -699,8 +699,8 @@ class TestHandleSessionEnd:
         config_dir = Path("/fake/.punt-labs/vox")
         SessionHooks(config).session_end(config_dir)
         mock_cs.assert_called_once_with(config_dir)
-        mock_cs.return_value.write_field.assert_called_once_with(
-            "vibe_nudge_turns", "0"
+        mock_cs.return_value.write_fields.assert_called_once_with(
+            {"vibe_nudge_turns": "0"}
         )
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
@@ -730,7 +730,7 @@ class TestHandleSessionEnd:
         """Does not write config if the cadence counter is already zero."""
         config = _make_config(notify="y", speak="y", vibe_nudge_turns=0)
         SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
-        mock_cs.return_value.write_field.assert_not_called()
+        mock_cs.return_value.write_fields.assert_not_called()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_reset_failure_warns_and_returns(
@@ -740,7 +740,7 @@ class TestHandleSessionEnd:
         config = _make_config(notify="y", speak="y", vibe_nudge_turns=2)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"

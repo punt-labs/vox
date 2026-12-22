@@ -41,7 +41,7 @@ class TestConsumerResilience:
             if path.name == "bad.mp3":
                 raise RuntimeError("boom")
             # A clean, real-duration success for the following item.
-            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+            self.record(PlaybackResult(path, 0, 1.0, ""))
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", fake_play)
 

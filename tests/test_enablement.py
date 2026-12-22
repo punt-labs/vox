@@ -87,7 +87,7 @@ def test_enable_gitignores_local_config(tmp_path: Path) -> None:
 def test_enable_keeps_runtime_locks_out_of_git_status(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "--quiet", "--template="], cwd=tmp_path, check=True)
     RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable()
-    _config_store(tmp_path).write_field("vibe", "[focused]")
+    _config_store(tmp_path).write_fields({"vibe": "[focused]"})
     (tmp_path / "example.lock").touch()
 
     result = subprocess.run(
@@ -220,7 +220,7 @@ def test_enable_preserves_a_continuous_level(tmp_path: Path) -> None:
     # normal: a re-enable over notify=c leaves it continuous.
     enablement = RepoEnablements(tmp_path, INSTALLERS).scoped("project")
     enablement.enable()
-    _config_store(tmp_path).write_field("notify", "c")
+    _config_store(tmp_path).write_fields({"notify": "c"})
     enablement.enable()
     assert _config_store(tmp_path).read().notify == "c"
 

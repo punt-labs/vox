@@ -324,7 +324,7 @@ async def test_direct_subprocess_error_signal(
             record_result=record_result,
         )
     assert result == (1 if error else 5)
-    assert record_result.call_args.kwargs["rc"] == result
+    assert record_result.call_args.args[0].rc == result
     operation.assert_called_once()
     [span] = _spans(captured, "vox.daemon.synthesize")
     assert span.attributes is not None
