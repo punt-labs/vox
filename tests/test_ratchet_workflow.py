@@ -33,7 +33,7 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 ALLOWANCE_CEILING = {
     "layers": 0,
     "design": 0,
-    "design-advisory": 332,
+    "design-advisory": 331,
     "oo": 0,
     "coupling": 89,
     "suppressions": 57,
