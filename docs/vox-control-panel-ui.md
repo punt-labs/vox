@@ -192,34 +192,16 @@ spawn block (a non-git `cwd`, malformed stdin, an unreadable stdin fd, and a
 relative `cwd` all aborting or hanging the hook before the panel could ever
 spawn).
 
-**Frame sizing (confirmed with the lux agent, 2026-08-07):** lux's default
-frame size, when `frame_size` isn't passed, is a fixed 75% of the window's
-content region (`display/server.py`, `_FRAME_FILL = 0.75`) — not derived from
-the scene's actual content. `frame_flags: {"auto_resize": true}` fixes the
-*height* but cannot fix the *width* here: this panel's section labels use
-`style="heading"`, which `text_renderer.py` routes through ImGui's
-`separator_text` widget — a labeled divider whose correct, by-design behavior
-is to span the full available width (same as a plain `separator`). That
-intentional full-width element feeds back into `auto_resize`'s size
-computation, so the frame cannot converge narrower regardless of how compact
-the actual controls are. This is **not a lux bug** — a `separator_text` that
-didn't span the panel would look broken.
+**Frame sizing:** the panel's frame floats and declares no size. Lux tiles
+every frame unless its sender sets the `floating` frame flag; `PanelScene`
+sets it (`FrameFlags(floating=True)`), so the panel opens above the tiles
+instead of being tiled with them. A floating frame that declares no
+`frame_size` is fitted by Lux to its content, so the panel opens tight around
+its rows: the widest row (the Voice combo plus its inline preview button) sets
+the width, and the stack of controls sets the height.
 
-The fix for a static settings panel like this one: **skip `auto_resize`
-entirely and pass an explicit `frame_size`** sized to the real content — from
-`inspect_scene(want_geometry=true)` on the mockup, the widest row (the Voice
-combo, 288px, plus the inline preview button) needs roughly 330–350px wide by
-~220–260px tall; `vox-panel`'s actual `show`/`update` calls should use a
-fixed `frame_size` in that range rather than any `frame_flags.auto_resize`.
-`auto_resize` remains the right tool for content whose size genuinely varies
-(tables, lists) — just not for this panel's static heading+separator layout.
-
-**Caveat, confirmed by direct reproduction:** `frame_size` only takes effect
-on a frame's **first** creation. Re-pushing to an existing `frame_id` with a
-different `frame_size` is silently ignored — verified by re-pushing the same
-scene to an already-created `frame_id` with `frame_size:[340,240]` and
-getting the unchanged prior geometry back, then creating a fresh `frame_id`
-with identical elements and the same `frame_size` and getting the correct
-result. `vox-panel`'s applet must pick its `frame_id`'s size correctly on
-first registration — it cannot rely on a later `show`/`update` call to
-correct a wrong initial size.
+The panel sets neither `frame_size` nor `frame_flags.auto_resize`. Both are
+unnecessary here, and `PanelScene`'s tests assert that no size is declared and
+`auto_resize` is off. The frame's `lifetime` is `owned` and its `end_action`
+is `owner`, so the user's close reaches the panel and the window stays closed
+until the Vox menu entry reopens it.
