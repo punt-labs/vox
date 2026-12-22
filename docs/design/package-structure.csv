@@ -211,6 +211,7 @@ src/punt_vox/core/types/synthesis.py,core,domain,src/punt_vox/core/types/synthes
 src/punt_vox/core/types/synthesis_errors.py,core,domain,src/punt_vox/core/types/synthesis_errors.py
 src/punt_vox/core/types/voice_call_catalog.py,core,domain,src/punt_vox/core/types/voice_call_catalog.py
 src/punt_vox/core/types/voice_roster.py,core,domain,src/punt_vox/core/types/voice_roster.py
+src/punt_vox/core/types/voice_selection.py,core,domain,src/punt_vox/core/types/voice_selection.py
 src/punt_vox/core/types/voice_tuning.py,core,domain,src/punt_vox/core/types/voice_tuning.py
 src/punt_vox/core/types/vox_config.py,core,domain,src/punt_vox/core/types/vox_config.py
 src/punt_vox/core/types/worker_cleanup.py,core,domain,src/punt_vox/core/types/worker_cleanup.py
@@ -218,6 +219,8 @@ src/punt_vox/core/types/worker_deadlines.py,core,domain,src/punt_vox/core/types/
 src/punt_vox/core/usage.py,core,adapters,src/punt_vox/core/usage.py
 src/punt_vox/core/vibe.py,core,domain,src/punt_vox/core/vibe.py
 src/punt_vox/core/vibe_trace.py,core,adapters,src/punt_vox/core/vibe_trace.py
+src/punt_vox/core/voice_catalogue.py,core,domain,src/punt_vox/core/voice_catalogue.py
+src/punt_vox/core/voice_choice.py,core,domain,src/punt_vox/core/voice_choice.py
 src/punt_vox/core/voice_roster.py,core,application,src/punt_vox/core/voice_roster.py
 src/punt_vox/core/voice_target.py,core,domain,src/punt_vox/core/voice_target.py
 src/punt_vox/core/voices.py,core,domain,src/punt_vox/core/voices.py
@@ -641,6 +644,13 @@ src/punt_vox/daemon/voice_call/word_slip.py,daemon,domain,src/punt_vox/daemon/vo
 src/punt_vox/daemon/voice_call/worker_activity.py,daemon,domain,src/punt_vox/daemon/voice_call/worker_activity.py
 src/punt_vox/daemon/voice_call/worker_brief.py,daemon,domain,src/punt_vox/daemon/voice_call/worker_brief.py
 src/punt_vox/daemon/voice_call/worker_directory.py,daemon,adapters,src/punt_vox/daemon/voice_call/worker_directory.py
+src/punt_vox/daemon/voice_selection/__init__.py,daemon,application,src/punt_vox/daemon/voice_selection/__init__.py
+src/punt_vox/daemon/voice_selection/cascade.py,daemon,application,src/punt_vox/daemon/voice_selection/cascade.py
+src/punt_vox/daemon/voice_selection/catalogue.py,daemon,adapters,src/punt_vox/daemon/voice_selection/catalogue.py
+src/punt_vox/daemon/voice_selection/handler.py,daemon,adapters,src/punt_vox/daemon/voice_selection/handler.py
+src/punt_vox/daemon/voice_selection/request.py,daemon,adapters,src/punt_vox/daemon/voice_selection/request.py
+src/punt_vox/daemon/voice_selection/selector.py,daemon,adapters,src/punt_vox/daemon/voice_selection/selector.py
+src/punt_vox/daemon/voice_selection/store.py,daemon,adapters,src/punt_vox/daemon/voice_selection/store.py
 src/punt_vox/daemon/wire_fault.py,daemon,adapters,src/punt_vox/daemon/wire_fault.py
 src/punt_vox/daemon/wire_reply.py,daemon,adapters,src/punt_vox/daemon/wire_reply.py
 src/punt_vox/daemon/wire_text.py,daemon,adapters,src/punt_vox/daemon/wire_text.py

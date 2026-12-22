@@ -150,11 +150,13 @@ the default one.  It exists only when something is usable.
 
 \begin{schema}{NothingUsable}
   \Xi Daemon \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   selection = \emptyset \\
   usableIn~creds = \emptyset \\
-  result! = nothingUsable
+  result! = nothingUsable \\
+  answer! = \emptyset
 \end{schema}
 
 \section{Operations}
@@ -169,7 +171,8 @@ chosen model and voice.
   \Delta Daemon \\
   Current \\
   provider? : Provider \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   provider? \in usableIn~creds \\
   provider? \neq cur!.provider \\
@@ -179,46 +182,53 @@ chosen model and voice.
       voice' = head~(roster (provider?, firstModel~provider?)) @
     selection' = \{ \theta Triple~' \} \\
   creds' = creds \\
-  result! = ok
+  result! = ok \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetProviderSame}
   \Delta Daemon \\
   Current \\
   provider? : Provider \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   provider? = cur!.provider \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = ok
+  result! = ok \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetProviderNoCredentials}
   \Delta Daemon \\
   Current \\
   provider? : Provider \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   provider? \notin creds \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = noCredentials
+  result! = noCredentials \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetProviderEmptyRoster}
   \Delta Daemon \\
   Current \\
   provider? : Provider \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   provider? \in creds \\
   provider? \notin rosterOk \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = emptyRoster
+  result! = emptyRoster \\
+  answer! = selection'
 \end{schema}
 
 \begin{zed}
-  SetProvider \defs SetProviderOk \lor SetProviderSame
-      \lor SetProviderNoCredentials \lor SetProviderEmptyRoster
+  SetProvider \defs (SetProviderOk \lor SetProviderSame
+      \lor SetProviderNoCredentials \lor SetProviderEmptyRoster) \hide (cur!)
       \lor (NothingUsable \land [ provider? : Provider ])
 \end{zed}
 
@@ -233,7 +243,8 @@ is empty, is refused.
   \Delta Daemon \\
   Current \\
   model? : Model \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   model? \neq cur!.model \\
   model? \in \ran (models~(cur!.provider)) \\
@@ -244,46 +255,53 @@ is empty, is refused.
       voice' = head~(roster (cur!.provider, model?)) @
     selection' = \{ \theta Triple~' \} \\
   creds' = creds \\
-  result! = ok
+  result! = ok \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetModelSame}
   \Delta Daemon \\
   Current \\
   model? : Model \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   model? = cur!.model \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = ok
+  result! = ok \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetModelUnknown}
   \Delta Daemon \\
   Current \\
   model? : Model \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   model? \notin \ran (models~(cur!.provider)) \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = unknownModel
+  result! = unknownModel \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetModelEmptyRoster}
   \Delta Daemon \\
   Current \\
   model? : Model \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   model? \in \ran (models~(cur!.provider)) \\
   roster (cur!.provider, model?) = \langle \rangle \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = emptyRoster
+  result! = emptyRoster \\
+  answer! = selection'
 \end{schema}
 
 \begin{zed}
-  SetModel \defs SetModelOk \lor SetModelSame \lor SetModelUnknown
-      \lor SetModelEmptyRoster
+  SetModel \defs (SetModelOk \lor SetModelSame \lor SetModelUnknown
+      \lor SetModelEmptyRoster) \hide (cur!)
       \lor (NothingUsable \land [ model? : Model ])
 \end{zed}
 
@@ -293,7 +311,8 @@ is empty, is refused.
   \Delta Daemon \\
   Current \\
   voice? : Voice \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   voice? \in \ran (roster (cur!.provider, cur!.model)) \\
   \exists Triple~' |
@@ -301,22 +320,25 @@ is empty, is refused.
       voice' = voice? @
     selection' = \{ \theta Triple~' \} \\
   creds' = creds \\
-  result! = ok
+  result! = ok \\
+  answer! = selection'
 \end{schema}
 
 \begin{schema}{SetVoiceUnknown}
   \Delta Daemon \\
   Current \\
   voice? : Voice \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
   voice? \notin \ran (roster (cur!.provider, cur!.model)) \\
   selection' = \{ cur! \} \land creds' = creds \\
-  result! = unknownVoice
+  result! = unknownVoice \\
+  answer! = selection'
 \end{schema}
 
 \begin{zed}
-  SetVoice \defs SetVoiceOk \lor SetVoiceUnknown
+  SetVoice \defs (SetVoiceOk \lor SetVoiceUnknown) \hide (cur!)
       \lor (NothingUsable \land [ voice? : Voice ])
 \end{zed}
 
@@ -415,9 +437,11 @@ when nothing can be chosen.
 \begin{schema}{Read}
   \Xi Daemon \\
   triple! : Triple \\
-  result! : Result
+  result! : Result \\
+  answer! : \finset Triple
 \where
-  \# selection = 1 \land triple! \in selection \land result! = ok
+  \# selection = 1 \land triple! \in selection \land result! = ok \\
+  answer! = selection
 \end{schema}
 
 \begin{schema}{ReadEmpty}
@@ -426,5 +450,23 @@ when nothing can be chosen.
 \where
   selection = \emptyset \land result! = nothingStored
 \end{schema}
+
+\subsection{The public read path}
+
+The daemon re-reads which providers have working credentials on every
+request and on load, so every read and every set request begins with
+$SetCredentials$.  $Refresh$ is $SetCredentials$ with its result named
+$refresh!$, so that the read that follows keeps its own $result!$.  The
+public read is then $Refresh$, followed by $Default$ (which changes
+nothing when a selection is held), followed by $Read$.  When nothing is
+usable the answer is empty: $answer!$ is the empty set, so no triple is
+reported with $nothingUsable$.
+
+\begin{zed}
+  Refresh \defs SetCredentials [ refresh! / result! ]
+\also
+  PublicRead \defs (Refresh \semi ((Default \hide (result!, answer!)) \semi Read))
+      \lor (Refresh \semi NothingUsable)
+\end{zed}
 
 \end{document}

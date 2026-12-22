@@ -13,6 +13,7 @@ from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 from punt_vox.daemon.system_routes import SystemRoutes
+from punt_vox.daemon.voice_selection.handler import SelectVoiceHandler
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.output_health import OutputHealth
 
 
-def test_handlers_returns_the_four_system_routes() -> None:
+def test_handlers_returns_the_five_system_routes() -> None:
     playback = PlaybackQueue(SystemPlaybackHost())
     routes = SystemRoutes(
         playback=playback,
@@ -28,9 +29,10 @@ def test_handlers_returns_the_four_system_routes() -> None:
         health=DaemonHealth(playback, lambda: 0, 0),
     ).handlers()
 
-    assert set(routes) == {"chime", "voices", "health", "mic_probe"}
+    assert set(routes) == {"chime", "voices", "select_voice", "health", "mic_probe"}
     assert isinstance(routes["chime"], ChimeHandler)
     assert isinstance(routes["voices"], VoicesHandler)
+    assert isinstance(routes["select_voice"], SelectVoiceHandler)
     assert isinstance(routes["health"], HealthHandler)
     assert isinstance(routes["mic_probe"], MicProbeHandler)
 

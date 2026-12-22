@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs import PromptSet
     from punt_vox.core.types.provider_status_view import ProviderStatusView
     from punt_vox.core.types.synthesis import SynthesisSpec
+    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_target import VoiceTarget
 
 __all__ = ["SyncClient"]
@@ -72,6 +73,16 @@ class SyncClient(Protocol):
 
     def voices(self, target: VoiceTarget) -> list[str]:
         """List the voices of *target*."""
+        ...
+
+    def select_voice(
+        self,
+        *,
+        provider: str | None = None,  # None: this request does not name a provider.
+        model: str | None = None,  # None: this request does not name a model.
+        voice: str | None = None,  # None: this request does not name a voice.
+    ) -> VoiceSelection:
+        """Change one of the daemon's provider, model or voice; return all three."""
         ...
 
     def health(

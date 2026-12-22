@@ -54,7 +54,15 @@ or none. The reply is the full `VoiceChoice` plus a result code.
 model states this in `Current`: the effective current triple is the stored one,
 or the default one when the store is empty. A refused set request on an empty
 store therefore still leaves the default stored. When no provider is usable
-the default fails and the result is `nothingUsable` for every request.
+the default fails and the result is `nothingUsable` for every request. That
+reply carries no triple: the wire frame omits `provider`, `model` and `voice`,
+and the model's `answer!` is the empty set (`NothingUsable`).
+
+The daemon re-checks credentials on every read and on load, so a credential
+lost between requests is noticed by the next request. The model composes
+`SetCredentials` into the read path (`Refresh \semi ... \semi Read`, schema
+`PublicRead`). A read after a reselection returns `reselected`; a set request
+after one returns its own result with the reply's `reselected` flag true.
 
 The cascade rules move from `core/cascade.py` into the daemon. The
 roster-fetch error sentinels (`RosterError`, `RosterRejectedError`) and
@@ -159,6 +167,21 @@ Decided by the leader (round 2):
 2. **An empty roster is refused with `emptyRoster`.** Today the code writes an
    empty voice, which the config treats as absent, and synthesis picks a
    provider default silently.
+
+Decided during implementation:
+
+1. **`NothingUsable` carries no triple.** The reply omits the triple in code
+   and in the model (`answer! = \emptyset`); the unconstrained `cur!` is gone.
+2. **Credentials are re-checked on every read and on load.** Only credentials
+   are re-checked each time; a roster is validated when a `VoiceChoice` is
+   built and when the stored choice is loaded.
+3. **The selection is persisted by the daemon** in its own file,
+   `voice-selection.json`, in the daemon's config directory (mode 0600). It is
+   machine-wide, not per repository. An unreadable or unbacked stored triple
+   is logged and read as empty, so the default is chosen again.
+4. **A roster fetch failure is a fault, not a fallthrough.** A provider whose
+   roster cannot be fetched (network) fails the request; the daemon does not
+   fall to a lower-preference provider on a transient error.
 
 Open escalations: none.
 

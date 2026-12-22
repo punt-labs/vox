@@ -1,6 +1,6 @@
-"""Build the daemon's system routes: chime, voices, health and the mic probe.
+"""Build the daemon's system routes: chime, voices, voice selection, health, probe.
 
-These four routes share nothing with synthesis or programs. Assembling them
+These five routes share nothing with synthesis or programs. Assembling them
 here, with the chime collaborators they need, keeps the handler registry's
 fan-out within the module coupling limit: it imports one name.
 """
@@ -13,6 +13,7 @@ from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.mic_probe import MicProbeHandler
 from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
+from punt_vox.daemon.voice_selection.handler import SelectVoiceHandler
 
 if TYPE_CHECKING:
     from punt_vox.daemon.call_line import CallLine
@@ -51,7 +52,7 @@ class SystemRoutes:
         return self
 
     def handlers(self) -> dict[str, MessageHandler]:
-        """Return the chime, voices, health and mic probe routes."""
+        """Return the chime, voices, voice selection, health and mic probe routes."""
         return {
             "chime": ChimeHandler(
                 chimes=ChimeResolver(),
@@ -60,6 +61,7 @@ class SystemRoutes:
                 call_line=self._call_line,
             ),
             "voices": VoicesHandler(),
+            "select_voice": SelectVoiceHandler.installed(),
             "health": HealthHandler(
                 health=self._health, output_health=self._output_health
             ),
