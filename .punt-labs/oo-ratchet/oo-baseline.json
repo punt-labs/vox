@@ -6434,7 +6434,7 @@
   },
   "src/punt_vox/daemon/wire_text.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 0.75,
     "max_complexity": 2.0,
     "avg_complexity": 1.38,
     "module_size": 52.0,
