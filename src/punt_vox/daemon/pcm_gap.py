@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import struct
 from collections import deque
+from dataclasses import dataclass
 from typing import Literal, Self, final
 
 from punt_vox.daemon.pcm_audio import BYTES_PER_FRAME, PCM_SAMPLE_RATE_HZ, PcmDuration
@@ -55,6 +56,15 @@ _SAMPLE = struct.Struct("<h")
 @final
 class GapSmoother:
     """Fade audio out of and back in across silences, and count the spells."""
+
+    @dataclass(frozen=True, slots=True)
+    class Block:
+        """One output block: its bytes and what the stream says about it."""
+
+        out: memoryview
+        filled: int  # The first *filled* bytes are audio, the rest zeros.
+        starving: bool  # The block ran short while the response is still arriving.
+        played: int  # The stream offset of the block's first byte.
 
     __slots__ = (
         "_held",
@@ -146,15 +156,14 @@ class GapSmoother:
             self._end_spell("trailing")
         self._mode = "playing"
 
-    def shape(
-        self, out: memoryview, filled: int, *, starving: bool, played: int
-    ) -> None:
-        """Smooth one block whose first *filled* bytes are audio, the rest zeros.
+    def shape(self, block: Block) -> None:
+        """Smooth one block whose first ``filled`` bytes are audio, the rest zeros.
 
-        *starving* is whether the block ran short because the response is
-        still arriving and audio has already played: a dry spell. *played* is
+        ``starving`` is whether the block ran short because the response is
+        still arriving and audio has already played: a dry spell. ``played`` is
         the stream offset of the block's first byte.
         """
+        out, filled, played = block.out, block.filled, block.played
         frames = filled // BYTES_PER_FRAME
         if frames:
             is_pause = self._take_marks(played, played + filled)
@@ -163,7 +172,7 @@ class GapSmoother:
             if self._mode == "resuming":
                 self._fade_in(out, frames)
             (self._last,) = _SAMPLE.unpack_from(out, (frames - 1) * BYTES_PER_FRAME)
-        if starving:
+        if block.starving:
             if self._mode != "cut":
                 self._begin_tail("cut")
             self._missing += len(out) // BYTES_PER_FRAME - frames
