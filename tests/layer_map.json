@@ -704,7 +704,6 @@
   "punt_vox.mcp": "mcp_entry",
   "punt_vox.mcp.audio_tools": "mcp_entry",
   "punt_vox.mcp.call_gate": "mcp_entry",
-  "punt_vox.mcp.config_dir": "mcp_entry",
   "punt_vox.mcp.enablement": "mcp_entry",
   "punt_vox.mcp.flat_tool": "mcp_entry",
   "punt_vox.mcp.input_error": "mcp_entry",

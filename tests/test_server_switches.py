@@ -912,7 +912,7 @@ def test_a_switch_tool_refuses_an_unreadable_vox_md_by_name(
     """Listing or setting, an unreadable vox.md is an error naming it."""
     from punt_vox.mcp.session_config import SessionConfig as RealSession
 
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
     tracked = tmp_path / "vox.md"
     content = _BAD_VOX_MD[shape]
     if content is None:

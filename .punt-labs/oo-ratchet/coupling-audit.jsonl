@@ -1765,3 +1765,6 @@
 {"ts":"2026-12-22T05:27:30Z","commit":"b127183a","source":null,"files_scored":868,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-22T05:47:46Z","commit":"57f760af","source":null,"files_scored":868,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/core/models.py":{"public_names":[4.0,3.0]}}}
 {"ts":"2026-12-22T06:37:50Z","commit":"ce346cfd","source":null,"files_scored":868,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-22T06:42:26Z","commit":"c06938ba","source":null,"files_scored":867,"files_improved":1,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/mcp/session_config.py":{"efferent_coupling":[4.0,5.0]}},"removed":["src/punt_vox/mcp/config_dir.py"]}
+{"ts":"2026-12-22T06:43:19Z","commit":"c06938ba","source":null,"files_scored":867,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/mcp/server.py":{"efferent_coupling":[20.0,19.0]}}}
+{"ts":"2026-12-22T06:44:24Z","commit":"c06938ba","source":null,"files_scored":867,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

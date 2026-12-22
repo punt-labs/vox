@@ -55,7 +55,7 @@ def test_hook_role(configured: MagicMock) -> None:
 
 def test_mcp_role(configured: MagicMock) -> None:
     with (
-        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
+        patch("punt_vox.core.dirs.resolve_config_dir", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
         patch.object(server, "_installers"),
@@ -105,7 +105,7 @@ def test_the_mcp_server_routes_fastmcp_into_vox_log(
     fastmcp_logger: logging.Logger,
 ) -> None:
     with (
-        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
+        patch("punt_vox.core.dirs.resolve_config_dir", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
         patch.object(server, "_installers"),

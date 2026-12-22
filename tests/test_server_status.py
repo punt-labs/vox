@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 def _empty_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the session's refresh at an empty config dir, repository and global."""
     monkeypatch.setattr(punt_vox.core.config, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
 
 
 def _unreachable_client() -> VoxClientSync:

@@ -706,7 +706,6 @@ src/punt_vox/daemon/ws_session.py,daemon,adapters,src/punt_vox/daemon/ws_session
 src/punt_vox/mcp/__init__.py,mcp,entry,src/punt_vox/mcp/__init__.py
 src/punt_vox/mcp/audio_tools.py,mcp,entry,src/punt_vox/mcp/audio_tools.py
 src/punt_vox/mcp/call_gate.py,mcp,entry,src/punt_vox/mcp/call_gate.py
-src/punt_vox/mcp/config_dir.py,mcp,entry,src/punt_vox/mcp/config_dir.py
 src/punt_vox/mcp/enablement.py,mcp,entry,src/punt_vox/mcp/enablement.py
 src/punt_vox/mcp/flat_tool.py,mcp,entry,src/punt_vox/mcp/flat_tool.py
 src/punt_vox/mcp/input_error.py,mcp,entry,src/punt_vox/mcp/input_error.py

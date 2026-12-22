@@ -116,7 +116,7 @@ def test_an_undecodable_vox_md_is_an_error_naming_the_file(
     tool: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A vox.md that is not UTF-8 is refused, never read as the defaults."""
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
     (tmp_path / "vox.md").write_bytes(b"---\nvoice: caf\xe9\n---\n")
     session = SessionConfig()
     tools = _tools(session, tmp_path)
@@ -132,7 +132,7 @@ def test_an_undecodable_vox_md_is_an_error_naming_the_file(
 def test_an_unreadable_vox_md_is_an_error_naming_the_file(
     tool: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
     tracked = tmp_path / "vox.md"
     if shape == "directory":
         tracked.mkdir()
@@ -149,7 +149,7 @@ def test_an_unreadable_vox_md_is_an_error_naming_the_file(
 def test_a_refusal_is_a_clean_file_and_cause_without_errno_noise(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
     tracked = tmp_path / "vox.md"
     tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
 
@@ -161,7 +161,7 @@ def test_a_refusal_is_a_clean_file_and_cause_without_errno_noise(
 def test_a_refusal_logs_a_warning_without_a_traceback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
     (tmp_path / "vox.md").write_bytes(b"---\nvoice: caf\xe9\n---\n")
 
     _tools(SessionConfig(), tmp_path).speak("y")
