@@ -6,6 +6,7 @@ import asyncio
 import logging
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Self
 
@@ -45,16 +46,7 @@ class SynthesisCache:
         vibe_tags: str | None = None,  # None means no cue affects provider audio.
     ) -> Self:
         """Build the anonymous identity from all audio-affecting settings."""
-        key = CacheKey(
-            normalized,
-            spec.voice or "",
-            spec.provider or "",
-            rate=spec.rate,
-            model=spec.model,
-            language=spec.language,
-            tuning=spec.tuning,
-            vibe_tags=vibe_tags,
-        )
+        key = CacheKey(normalized, replace(spec, api_key=None, vibe_tags=vibe_tags))
         return cls(key, spec, chars_in)
 
     async def store(self, output: SynthesisOutcome) -> Path | None:

@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.output_discard import OutputDiscard
@@ -129,7 +130,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "source.mp3"
     source.write_bytes(b"audio")
-    cached = cache.CacheKey("hello", "", "elevenlabs").store(source)
+    cached = cache.CacheKey("hello", SynthesisSpec(provider="elevenlabs")).store(source)
     assert cached is not None
     store = _store(tmp_path)
     loop = asyncio.get_running_loop()
@@ -179,7 +180,9 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     try:
         snapshot = await asyncio.wait_for(started, timeout=2)
         os.utime(cached, (1, 1))
-        assert cache.CacheKey("later", "", "elevenlabs").store(source)
+        assert cache.CacheKey("later", SynthesisSpec(provider="elevenlabs")).store(
+            source
+        )
         assert not cached.exists()
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
