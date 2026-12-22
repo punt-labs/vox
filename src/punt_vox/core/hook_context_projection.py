@@ -6,7 +6,7 @@ import hashlib
 import hmac
 from dataclasses import dataclass
 from string import hexdigits
-from typing import TypedDict, cast
+from typing import Self, TypedDict, cast, final
 
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -32,46 +32,63 @@ class HookToolUpdate(TypedDict):
     completed: bool
 
 
+@final
 class HookToolSubject:
     """Match retries without exposing redacted input values."""
 
-    @staticmethod
+    __slots__ = ("_payload",)
+    _payload: dict[str, object]
+
+    def __new__(cls, payload: dict[str, object]) -> Self:
+        """Match the tool call that *payload* describes."""
+        self = super().__new__(cls)
+        self._payload = payload
+        return self
+
     def fingerprint(
-        payload: dict[str, object],
+        self,
         *,
         key: bytes | None = None,  # None for unkeyed hashes of sanitized inputs.
     ) -> str:
         """Hash canonical tool input, keying the hash if it contains secrets."""
-        raw = payload.get("tool_input")
+        raw = self._payload.get("tool_input")
         fields = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
         canonical = JsonObject(fields, "tool input").canonical().encode("ascii")
         if key is not None:
             return hmac.digest(key, canonical, "sha256").hex()
         return hashlib.sha256(canonical).hexdigest()
 
-    @classmethod
-    def from_payload(cls, payload: dict[str, object]) -> str:
+    def resolved(self) -> str:
         """Prefer a valid sender fingerprint for clipped or redacted inputs."""
-        subject = payload.get("relay_tool_subject")
+        subject = self._payload.get("relay_tool_subject")
         if (
             isinstance(subject, str)
             and len(subject) == 64
             and all(char in hexdigits for char in subject)
         ):
             return subject.lower()
-        return cls.fingerprint(payload)
+        return self.fingerprint()
 
 
+@final
 class HookText:
-    """Project bounded, UTF-8-safe text from sanitized JSON."""
+    """Project bounded, UTF-8-safe text from one sanitized JSON value."""
 
     LIMIT = 1000
     ELLIPSIS = "..."  # What ``clip`` adds where it cut a field.
 
-    @staticmethod
-    def clip(value: object, *, tail: bool = False) -> str:
+    __slots__ = ("_value",)
+    _value: object
+
+    def __new__(cls, value: object) -> Self:
+        """Project text from *value*, which need not be a string."""
+        self = super().__new__(cls)
+        self._value = value
+        return self
+
+    def clip(self, *, tail: bool = False) -> str:
         """Keep at most the useful head or tail of a text field."""
-        text = HookText.whole(value)
+        text = self._utf8(self._value)
         if len(text) > HookText.LIMIT:
             text = (
                 HookText.ELLIPSIS + text[-HookText.LIMIT :]
@@ -80,30 +97,32 @@ class HookText:
             )
         return text
 
-    @staticmethod
-    def whole(value: object) -> str:
+    def whole(self) -> str:
         """Return a text field uncut, with anything not valid UTF-8 replaced."""
+        return self._utf8(self._value)
+
+    @staticmethod
+    def _utf8(value: object) -> str:
         if not isinstance(value, str):
             return ""
         return value.encode("utf-8", errors="replace").decode("utf-8")
 
-    @classmethod
-    def result(cls, value: object) -> str:
+    def result(self) -> str:
         """Prefer shell output text and compact other tool results."""
+        value = self._value
         if isinstance(value, str):
-            return cls.clip(value, tail=True)
-        if streams := cls._streams(value):
-            return cls.clip(
+            return self.clip(tail=True)
+        if streams := self._streams(value):
+            return HookText(
                 "\n".join(
                     part
                     for field in ("stdout", "stderr")
-                    if (part := cls.clip(streams.get(field), tail=True))
-                ),
-                tail=True,
-            )
+                    if (part := HookText(streams.get(field)).clip(tail=True))
+                )
+            ).clip(tail=True)
         if value is None:
             return ""
-        return cls.clip(JsonObject.literal(value), tail=True)
+        return HookText(JsonObject.literal(value)).clip(tail=True)
 
     @staticmethod
     def _streams(value: object) -> dict[str, object]:
@@ -151,15 +170,15 @@ class ToolUpdate:
         """Project Claude's explicit success/failure and file-path fields."""
         raw = payload.get("tool_input")
         tool_input = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
-        file = HookText.clip(tool_input.get("file_path"))
-        subject = HookToolSubject.from_payload(payload)
+        file = HookText(tool_input.get("file_path")).clip()
+        subject = HookToolSubject(payload).resolved()
         failed = event == "PostToolUseFailure"
         if failed:
-            result = HookText.clip(payload.get("error"), tail=True) or "tool failed"
+            result = HookText(payload.get("error")).clip(tail=True) or "tool failed"
         else:
-            result = HookText.result(payload.get("tool_response"))
+            result = HookText(payload.get("tool_response")).result()
         return cls(
-            HookText.clip(payload.get("tool_name")),
+            HookText(payload.get("tool_name")).clip(),
             subject,
             file,
             result,

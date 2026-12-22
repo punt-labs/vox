@@ -40,7 +40,7 @@ class HookDecisions:
             self._epoch = seq
             self._pending = {
                 "notification_type": str(kind),
-                "message": HookText.clip(payload.get("message")),
+                "message": HookText(payload.get("message")).clip(),
                 "seq": seq,
             }
 
