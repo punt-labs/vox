@@ -178,7 +178,6 @@
   "punt_vox.core.types.caller_errors": "core_domain",
   "punt_vox.core.types.capture": "core_domain",
   "punt_vox.core.types.track_request": "core_domain",
-  "punt_vox.core.types.cli_synthesis": "core_domain",
   "punt_vox.core.types.direct_play": "core_domain",
   "punt_vox.core.types.errors": "core_domain",
   "punt_vox.core.types.export_result": "core_domain",
