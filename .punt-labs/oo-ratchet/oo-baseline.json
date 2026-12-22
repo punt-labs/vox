@@ -2294,10 +2294,10 @@
   },
   "src/punt_vox/daemon/boot.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.5,
     "max_complexity": 2.0,
     "avg_complexity": 1.25,
-    "module_size": 74.0,
+    "module_size": 71.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2534,10 +2534,10 @@
   },
   "src/punt_vox/daemon/crash_logging.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.57,
-    "max_complexity": 5.0,
-    "avg_complexity": 1.86,
-    "module_size": 64.0,
+    "avg_params": 1.33,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.56,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -34,24 +34,21 @@ __all__ = ["DaemonBoot"]
 class DaemonBoot:
     """Bring voxd up in the one order that keeps every failure visible."""
 
-    __slots__ = ("_host", "_port")
-    _host: str
-    _port: int
+    __slots__ = ("_bind",)
+    _bind: BindAddress
 
-    def __new__(cls, host: str, port: int) -> Self:
-        """Create a daemon boot."""
+    def __new__(cls, bind: BindAddress) -> Self:
+        """Create a daemon boot that serves on *bind*."""
         self = super().__new__(cls)
-        self._host = host
-        self._port = port
+        self._bind = bind
         return self
 
     def run(self) -> None:
         """Boot the daemon and serve until shutdown."""
         config = self._prepare_logging_and_config()
         daemon = self._compose(config)
-        bind = BindAddress(self._host, self._port)
-        logger.info("Starting voxd on %s", bind.label())
-        asyncio.run(daemon.run(bind))
+        logger.info("Starting voxd on %s", self._bind.label())
+        asyncio.run(daemon.run(self._bind))
 
     @staticmethod
     def _prepare_logging_and_config() -> DaemonConfig:
@@ -97,7 +94,7 @@ class DaemonBoot:
 
         # Health needs the router's client_count and the router needs health, so
         # the count is read through a lambda that resolves after both exist.
-        health = DaemonHealth(playback, lambda: router.client_count, self._port)
+        health = DaemonHealth(playback, lambda: router.client_count, self._bind.port)
         lifetime = ExitStack()
         router = WebSocketRouter(
             handlers=HandlerRegistry(

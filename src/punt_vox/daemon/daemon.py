@@ -188,7 +188,7 @@ def main(
     # class it composes, so a top-level import back would be a cycle.
     from punt_vox.daemon.boot import DaemonBoot
 
-    DaemonBoot(host, port).run()
+    DaemonBoot(BindAddress(host, port)).run()
 
 
 if __name__ == "__main__":
