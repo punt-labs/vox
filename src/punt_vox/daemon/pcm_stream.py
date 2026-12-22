@@ -425,7 +425,7 @@ class PcmStreamSink:
         # Starved mid-response: the network fell behind real time. A short
         # block before any audio played is the response arriving.
         starving = is_short and phase == "streaming" and bool(self._played)
-        self._gap.shape(out, filled, starving=starving, played=offset)
+        self._gap.shape(GapSmoother.Block(out, filled, starving, offset))
         if not self._gap.needs_fade_out:
             self._settle_block(phase, is_short=is_short)
 
