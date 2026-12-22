@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.conversation_mode.device_pair import DevicePair
 from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 
 __all__ = [
@@ -203,9 +204,13 @@ class FakeBackend:
     def devices(self) -> DevicePair:
         return DevicePair(FAKE_DEVICE, FAKE_OUTPUT)
 
-    def open(self, device: InputDevice, **kwargs: object) -> FakeInputStream:
+    def open(self, device: InputDevice, request: InputRequest) -> FakeInputStream:
         assert device == FAKE_DEVICE, device
-        return self.raw_input_stream(**kwargs)
+        return self.raw_input_stream(
+            samplerate=request.samplerate,
+            blocksize=request.blocksize,
+            callback=request.callback,
+        )
 
     def raw_input_stream(self, **kwargs: object) -> FakeInputStream:
         """Stand in for ``sounddevice.RawInputStream``: construct and record."""

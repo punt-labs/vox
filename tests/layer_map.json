@@ -236,6 +236,7 @@
   "punt_vox.daemon.containment": "daemon_adapters",
   "punt_vox.daemon.conversation_mode": "daemon_application",
   "punt_vox.daemon.conversation_mode.audio_chunk": "daemon_domain",
+  "punt_vox.daemon.conversation_mode.input_request": "daemon_domain",
   "punt_vox.daemon.conversation_mode.block_queue": "daemon_adapters",
   "punt_vox.daemon.conversation_mode.counted_output": "daemon_adapters",
   "punt_vox.daemon.conversation_mode.counted_stream": "daemon_adapters",

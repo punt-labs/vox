@@ -244,6 +244,7 @@ src/punt_vox/daemon/conversation_mode/counted_stream.py,daemon,adapters,src/punt
 src/punt_vox/daemon/conversation_mode/device_pair.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/device_pair.py
 src/punt_vox/daemon/conversation_mode/device_table.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/device_table.py
 src/punt_vox/daemon/conversation_mode/input_device.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/input_device.py
+src/punt_vox/daemon/conversation_mode/input_request.py,daemon,domain,src/punt_vox/daemon/conversation_mode/input_request.py
 src/punt_vox/daemon/conversation_mode/mic_audio_source.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/mic_audio_source.py
 src/punt_vox/daemon/conversation_mode/mic_capture.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/mic_capture.py
 src/punt_vox/daemon/conversation_mode/output_device.py,daemon,adapters,src/punt_vox/daemon/conversation_mode/output_device.py

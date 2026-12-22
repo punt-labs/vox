@@ -24,6 +24,7 @@ from conversation_mode._mic_fakes import (
 from punt_vox.core.types.capture import CaptureWindow
 from punt_vox.core.types.mic import MicProbeReport
 from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 from punt_vox.daemon.conversation_mode.portaudio import PortAudio
 from punt_vox.daemon.mic_probe import MicProbeError, MicProbeHandler, SoundDeviceCapture
 
@@ -191,10 +192,14 @@ class _RecordingBackend:
         return self._kwargs
 
     def open_default_input(
-        self, **kwargs: object
+        self, request: InputRequest
     ) -> tuple[InputDevice, _RecordingStream]:
         self._events.append("open_default_input")
-        self._kwargs = kwargs
+        self._kwargs = {
+            "samplerate": request.samplerate,
+            "blocksize": request.blocksize,
+            "callback": request.callback,
+        }
         return FAKE_DEVICE, _RecordingStream(self._events)
 
 
@@ -257,7 +262,7 @@ def test_a_backend_refusal_becomes_a_mic_probe_error(
     """A device the backend refuses is a probe error carrying its text."""
 
     class _Refusing(_RecordingBackend):
-        def open_default_input(self, **_kwargs: object) -> NoReturn:
+        def open_default_input(self, request: InputRequest) -> NoReturn:
             raise OSError("cannot open input device Fake Microphone: busy")
 
     _install_sleep(monkeypatch, lambda _msec: None)
@@ -399,7 +404,7 @@ def test_a_stream_that_will_not_close_is_a_mic_probe_error(
 
     class _Backend(_RecordingBackend):
         def open_default_input(
-            self, **kwargs: object
+            self, request: InputRequest
         ) -> tuple[InputDevice, _RecordingStream]:
             return FAKE_DEVICE, _Unclosable(self.events)
 
@@ -420,7 +425,7 @@ async def test_a_stream_that_will_not_close_crosses_as_an_error_frame(
 
     class _Backend(_RecordingBackend):
         def open_default_input(
-            self, **kwargs: object
+            self, request: InputRequest
         ) -> tuple[InputDevice, _RecordingStream]:
             return FAKE_DEVICE, _Unplugged(self.events)
 
@@ -444,10 +449,10 @@ def test_capture_counts_the_callbacks_that_overflowed(
 
     class _Overflowing(_RecordingBackend):
         def open_default_input(
-            self, **kwargs: object
+            self, request: InputRequest
         ) -> tuple[InputDevice, _RecordingStream]:
-            callback = kwargs["callback"]
-            assert callable(callback)
+            # The fake delivers its own flags double, not sounddevice's type.
+            callback = cast("Callable[..., None]", request.callback)
             callback(b"\x05\x00", 1, None, FakeCallbackFlags(input_overflow=True))
             callback(b"\x02\x00", 1, None, FakeCallbackFlags())
             return FAKE_DEVICE, _RecordingStream(self.events)

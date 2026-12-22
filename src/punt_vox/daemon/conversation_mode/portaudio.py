@@ -27,8 +27,9 @@ if TYPE_CHECKING:
 
     # Type-only: the name is declared in ``typings/sounddevice/__init__.pyi``
     # for the type checkers; the stub-free runtime module has no such attribute.
-    from sounddevice import DeviceInfo, RawInputCallback
+    from sounddevice import DeviceInfo
 
+    from punt_vox.daemon.conversation_mode.input_request import InputRequest
     from punt_vox.daemon.conversation_mode.mic_audio_source import InputStreamHandle
 
 __all__ = ["PortAudio"]
@@ -170,10 +171,7 @@ class PortAudio:
     def open(
         self,
         device: InputDevice,
-        *,
-        samplerate: float,
-        blocksize: int,
-        callback: RawInputCallback,
+        request: InputRequest,
     ) -> InputStreamHandle:
         """Open and start a raw mono int16 stream on *device*, counted on the table.
 
@@ -190,17 +188,11 @@ class PortAudio:
         return self._opened_counted(
             self._table,
             lambda: device,
-            samplerate=samplerate,
-            blocksize=blocksize,
-            callback=callback,
+            request,
         )[1]
 
     def open_default_input(
-        self,
-        *,
-        samplerate: float,
-        blocksize: int,
-        callback: RawInputCallback,
+        self, request: InputRequest
     ) -> tuple[InputDevice, InputStreamHandle]:
         """Re-read the table, then select and open the default input as one step.
 
@@ -219,19 +211,14 @@ class PortAudio:
         return self._opened_counted(
             self._table,
             self.device,
-            samplerate=samplerate,
-            blocksize=blocksize,
-            callback=callback,
+            request,
         )
 
     @staticmethod
     def _opened_counted(
         table: DeviceTable,
         select: Callable[[], InputDevice],
-        *,
-        samplerate: float,
-        blocksize: int,
-        callback: RawInputCallback,
+        request: InputRequest,
     ) -> tuple[InputDevice, InputStreamHandle]:
         """Select a device and open its stream under one reservation on *table*.
 
@@ -246,9 +233,7 @@ class PortAudio:
         reservation = table.reserve()
         try:
             device = select()
-            stream = device.opened(
-                samplerate=samplerate, blocksize=blocksize, callback=callback
-            )
+            stream = device.opened(request)
         except BaseException:
             reservation.release()
             raise

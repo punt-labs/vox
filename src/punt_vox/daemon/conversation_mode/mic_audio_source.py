@@ -20,11 +20,10 @@ if TYPE_CHECKING:
 
     # Type-only: the name exists only in ``typings/sounddevice/__init__.pyi``
     # for the type checkers; importing it at runtime would raise ImportError.
-    from sounddevice import RawInputCallback
-
     from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
     from punt_vox.daemon.conversation_mode.device_pair import DevicePair
     from punt_vox.daemon.conversation_mode.input_device import InputDevice
+    from punt_vox.daemon.conversation_mode.input_request import InputRequest
 
 __all__ = ["MicAudioSource"]
 
@@ -72,10 +71,7 @@ class CaptureBackend(Protocol):
     def open(
         self,
         device: InputDevice,
-        *,
-        samplerate: float,
-        blocksize: int,
-        callback: RawInputCallback,
+        request: InputRequest,
     ) -> InputStreamHandle:
         """Open and start a raw mono int16 stream on *device*, or raise."""
         ...

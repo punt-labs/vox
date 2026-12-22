@@ -73,6 +73,7 @@ domain = [
     "punt_vox.daemon.cache_reply_types",
     "punt_vox.daemon.call_line",
     "punt_vox.daemon.conversation_mode.audio_chunk",
+    "punt_vox.daemon.conversation_mode.input_request",
     "punt_vox.daemon.conversation_mode.stt_provider",
     "punt_vox.daemon.dedup",
     "punt_vox.daemon.dedup.once_window",
