@@ -327,12 +327,13 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 ClientSession(rx, tx) as client,
             ):
                 await client.initialize()
-                unset = await client.call_tool("unmute", {"text": "Desktop proof."})
-                refusal = unset.content[0]
-                assert refusal.type == "text"
-                assert (
-                    "no TTS provider is configured" in json.loads(refusal.text)["error"]
+                # No provider is set anywhere: voxd speaks with its default.
+                first_speech = await client.call_tool(
+                    "unmute", {"text": "Desktop proof."}
                 )
+                spoken = first_speech.content[0]
+                assert spoken.type == "text"
+                assert json.loads(spoken.text)[0]["provider"] == "espeak"
                 selected = await client.call_tool("provider", {"name": "espeak"})
                 choice = selected.content[0]
                 assert choice.type == "text"
@@ -345,7 +346,8 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
             repo_provider = subprocess.check_output(
                 [binary, "provider", "--json"], cwd=repo, env=env, text=True
             )
-            assert json.loads(repo_provider)["current"] is None
+            # A repo with nothing set reports the daemon's default, not "unset".
+            assert json.loads(repo_provider)["current"] == "espeak"
             subprocess.run(
                 [binary, "provider", "espeak"], cwd=repo, env=env, check=True
             )

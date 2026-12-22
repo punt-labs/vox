@@ -45,10 +45,24 @@ def test_choice_is_never_partial() -> None:
     )
 
 
-def test_choice_equal_triples_are_equal() -> None:
+def test_choices_with_equal_triples_are_equal() -> None:
     catalogue = FakeCatalogue()
-    assert VoiceChoice(catalogue, "polly", "", "joanna") == VoiceChoice(
-        catalogue, "polly", "", "joanna"
+    built = VoiceChoice(catalogue, "polly", "", "joanna")
+    rebuilt = VoiceChoice(
+        catalogue,
+        built.triple().provider,
+        built.triple().model,
+        built.triple().voice,
+    )
+
+    assert built == rebuilt
+
+
+def test_choices_with_different_voices_differ() -> None:
+    catalogue = FakeCatalogue()
+
+    assert VoiceChoice(catalogue, "elevenlabs", "v3", "matilda") != VoiceChoice(
+        catalogue, "elevenlabs", "v3", "roger"
     )
 
 
