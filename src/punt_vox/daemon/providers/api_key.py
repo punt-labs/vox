@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Self, final
 
 from punt_vox.core.provider_credential_requirements import ApiKeyRequirement
-from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS
 from punt_vox.core.types.caller_errors import ProviderConfigError
 from punt_vox.core.types.provider_errors import ProviderUnavailableError
 from punt_vox.core.types.provider_protocols import HealthCheck
@@ -53,7 +53,7 @@ class ApiKeyCheck:
 
         names it -- the one place a provider's key variable is spelled.
         """
-        return cls(ProviderCredentials().api_key_env_vars()[provider])
+        return cls(PROVIDER_KEY_VARS[provider])
 
     @property
     def source(self) -> str:

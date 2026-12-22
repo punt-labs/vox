@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.daemon.daemon import VoxDaemon
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.part_tags import PartTags
@@ -95,10 +94,10 @@ def test_build_programs_reads_the_key_variable_credentials_names(
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
     monkeypatch.setattr("punt_vox.daemon.daemon.run_dir", lambda: tmp_path)
 
-    def _renamed(_self: ProviderCredentials) -> dict[str, str]:
-        return {"elevenlabs": "VOX_TEST_ELEVENLABS_KEY"}
-
-    monkeypatch.setattr(ProviderCredentials, "api_key_env_vars", _renamed)
+    monkeypatch.setattr(
+        "punt_vox.daemon.programs.music_wiring.PROVIDER_KEY_VARS",
+        {"elevenlabs": "VOX_TEST_ELEVENLABS_KEY"},
+    )
     monkeypatch.setenv("VOX_TEST_ELEVENLABS_KEY", "from-credentials")
     monkeypatch.setenv("ELEVENLABS_API_KEY", "from-literal")
     keys: list[str | None] = []

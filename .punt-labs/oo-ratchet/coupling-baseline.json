@@ -1072,7 +1072,7 @@
   },
   "src/punt_vox/core/models.py": {
     "efferent_coupling": 1.0,
-    "public_names": 4.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.8,
     "avg_lcom": 0.8

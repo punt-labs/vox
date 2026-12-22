@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.cascade import Cascade, RosterError
 from punt_vox.core.config_writer import ConfigWriter
-from punt_vox.core.models import MODEL_TABLE, resolve_model
+from punt_vox.core.models import MODEL_TABLE
 from punt_vox.core.types.provider_names import PROVIDER_NAMES, ProviderName
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
@@ -53,7 +53,7 @@ class ModelTool:
     ``dispatch(None)`` returns ``{"available", "current"}`` for the current
     session provider -- a modelless provider still lists (``available`` is
     ``[]``), never errors. ``dispatch("<name>")`` resolves shorthand via
-    :func:`resolve_model`, writes to the session and to
+    :meth:`ModelTable.resolve`, writes to the session and to
     ``.punt-labs/vox/vox.md`` alongside a cascaded voice default (first from
     the current provider's roster), and returns
     ``{"model": "<full-name>", "voice": "<first-voice>"}``. A write against a
@@ -125,7 +125,7 @@ class ModelTool:
     def _set(self, session: SessionConfig, provider: str, name: str) -> str:
         """Resolve *name*, then write it with the roster's first voice."""
         try:
-            resolved = resolve_model(name, provider)
+            resolved = MODEL_TABLE.resolve(name, provider)
         except ValueError as exc:
             return _error(str(exc))
 

@@ -4,19 +4,14 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
 __all__ = ["ApiKeyEnv"]
-
-# provider -> the variable it reads its API key from. Derived from
-# ProviderCredentials, so this and the readiness gate cannot name different
-# variables for one provider; adding an API-key provider there reaches here.
-_KEY_VARS: Final = ProviderCredentials().api_key_env_vars()
 
 
 @final
@@ -39,7 +34,7 @@ class ApiKeyEnv:
         """Create an api key env."""
         self = super().__new__(cls)
         self._api_key = api_key or None
-        self._var = _KEY_VARS.get(provider_name)
+        self._var = PROVIDER_KEY_VARS.get(provider_name)
         return self
 
     @property

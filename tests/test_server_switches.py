@@ -183,7 +183,7 @@ def test_model_set_refuses_when_provider_unset(tmp_path: Path) -> None:
 
 
 def test_model_shorthand_resolves_and_persists(tmp_path: Path) -> None:
-    """A shorthand resolves via resolve_model and lands on both surfaces.
+    """A shorthand resolves via the model table and lands on both surfaces.
 
     The cascade rule also sets voice to first-from-roster on
     every model set. Here the roster is ``["matilda"]``, so voice lands as

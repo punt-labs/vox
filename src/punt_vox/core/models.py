@@ -23,7 +23,6 @@ __all__ = [
     "MODEL_TABLE",
     "ModelTable",
     "ProviderModels",
-    "resolve_model",
 ]
 
 
@@ -170,8 +169,3 @@ MODEL_TABLE: Final[ModelTable] = ModelTable(
         "espeak": ProviderModels(full=(), shorthands=_EMPTY_SHORTHANDS),
     }
 )
-
-
-def resolve_model(name: str, provider: str) -> str:
-    """Resolve *name* against *provider*'s shorthand and full-name tables."""
-    return MODEL_TABLE.resolve(name, provider)

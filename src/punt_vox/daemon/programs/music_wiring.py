@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS
 from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
@@ -48,7 +48,7 @@ class PlaylistMusic:
         daemon's own key -- never one a synthesis request has swapped into the
         environment for its own duration.
         """
-        key_var = ProviderCredentials().api_key_env_vars()["elevenlabs"]
+        key_var = PROVIDER_KEY_VARS["elevenlabs"]
         return cls(ElevenLabsMusicProvider(api_key=os.environ.get(key_var)))
 
     def finished(self) -> MusicProvider:

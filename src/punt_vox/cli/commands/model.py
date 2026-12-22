@@ -11,7 +11,7 @@ from typing import Self, final
 
 from punt_vox.cli.commands._result import CommandResult, Ctx, SwitchList
 from punt_vox.core.cascade import Cascade, RosterError
-from punt_vox.core.models import MODEL_TABLE, resolve_model
+from punt_vox.core.models import MODEL_TABLE
 from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
 from punt_vox.core.voice_target import VoiceTarget
 
@@ -49,7 +49,7 @@ class ModelCommand:
             return CommandResult.failure(str(ProviderNotConfiguredError.for_cli()))
 
         try:
-            resolved = resolve_model(name, provider)
+            resolved = MODEL_TABLE.resolve(name, provider)
         except ValueError as exc:
             return CommandResult.failure(str(exc))
 
