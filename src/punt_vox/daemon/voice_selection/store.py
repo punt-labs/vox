@@ -10,13 +10,14 @@ from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.paths import config_dir
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.core.types.voice_selection import VoiceTriple
-from punt_vox.core.voice_choice import UnbackedChoiceError, VoiceChoice
-from punt_vox.daemon.voice_selection.book import SelectionBook
+from punt_vox.daemon.voice_selection.stored_choices import StoredChoices
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.voice_catalogue import VoiceCatalogue
+    from punt_vox.daemon.voice_selection.book import SelectionBook
+    from punt_vox.daemon.voice_selection.stored_choices import LoadedSelection
 
 __all__ = ["SelectionStore"]
 
@@ -30,11 +31,12 @@ class SelectionStore:
     """One JSON file holding the machine default and each repo's choice.
 
     The daemon alone writes it. A stored triple the catalogue says it can no
-    longer back (a voice withdrawn, a model dropped) and a file that is not the
-    expected JSON are logged and read as absent, so the daemon chooses again
-    instead of holding a triple that breaks its invariants. A fault in
-    reading the file, or in fetching a roster to check a triple, is not that
-    verdict: it propagates and the file is left as it was.
+    longer back (a voice withdrawn, a model dropped), one whose provider lost
+    its credentials, and a file that is not the expected JSON are logged and
+    read as absent, so the daemon chooses again instead of holding a triple
+    that breaks its invariants. A fault in reading the file, or in fetching a
+    roster to check a triple, is not that verdict: it propagates and the file
+    is left as it was.
     """
 
     __slots__ = ("_file",)
@@ -52,7 +54,7 @@ class SelectionStore:
         """Return the store in the daemon's own config directory."""
         return cls(config_dir() / "voice-selection.json")
 
-    def load(self, catalogue: VoiceCatalogue) -> SelectionBook:
+    def load(self, catalogue: VoiceCatalogue) -> LoadedSelection:
         """Return the stored choices; an empty book when none is usable.
 
         Text that is not UTF-8 or not the expected JSON is logged and read as
@@ -64,11 +66,7 @@ class SelectionStore:
         """
         name = self._file.path.name
         entries = self._entries(self._text(), name)
-        choices = self._backed_all(catalogue, entries, name)
-        return SelectionBook(
-            choices.pop(None, None),
-            {repo: choice for repo, choice in choices.items() if repo is not None},
-        )
+        return StoredChoices(catalogue, name).loaded(entries)
 
     def _text(self) -> str:
         """Return the file's text; empty when it is absent or is not UTF-8."""
@@ -116,29 +114,3 @@ class SelectionStore:
             entry = JsonObject.coerce(item, f"{name} repo entry")
             found[entry.require_str("repo")] = VoiceTriple.from_record(entry)
         return found
-
-    @staticmethod
-    def _backed_all(
-        catalogue: VoiceCatalogue,
-        entries: dict[str | None, VoiceTriple],
-        name: str,
-    ) -> dict[str | None, VoiceChoice]:
-        return {
-            key: choice
-            for key, triple in entries.items()
-            if (choice := SelectionStore._backed(catalogue, key, triple, name))
-            is not None
-        }
-
-    @staticmethod
-    def _backed(
-        catalogue: VoiceCatalogue, key: str | None, triple: VoiceTriple, name: str
-    ) -> VoiceChoice | None:  # None: the catalogue no longer backs the triple.
-        try:
-            return VoiceChoice.from_triple(catalogue, triple)
-        except UnbackedChoiceError as exc:
-            where = "default" if key is None else key
-            logger.warning(
-                "dropping stored voice choice for %r in %s: %s", where, name, exc
-            )
-            return None

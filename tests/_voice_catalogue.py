@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
+
 if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import ModelRef
 
@@ -36,6 +38,23 @@ _ROSTERS: Final[dict[tuple[str, str], tuple[str, ...]]] = {
     ("say", ""): ("samantha",),
     ("espeak", ""): ("espeakDefault",),
 }
+
+
+@final
+class _Unmet:
+    """The credential requirement the fake catalogue's gate reports as unmet."""
+
+    __slots__ = ("_catalogue",)
+
+    _catalogue: FakeCatalogue
+
+    def __new__(cls, catalogue: FakeCatalogue) -> Self:
+        self = super().__new__(cls)
+        self._catalogue = catalogue
+        return self
+
+    def unmet_message(self, provider: str) -> str:
+        return self._catalogue.unmet_reason(provider)
 
 
 @final
@@ -95,6 +114,10 @@ class FakeCatalogue:
         raise ValueError(msg)
 
     def roster(self, ref: ModelRef) -> tuple[str, ...]:
+        # The real catalogue builds the provider to list its voices, and the
+        # provider gate refuses one whose credentials are gone.
+        if ref.provider not in self._creds:
+            raise ProviderUnavailableError.missing(ref.provider, _Unmet(self))
         if (fault := self._faults.get((ref.provider, ref.model))) is not None:
             raise fault
         if (ref.provider, ref.model) in self._emptied:

@@ -16,6 +16,7 @@ import pytest
 from _voice_catalogue import ALL_PROVIDERS, FakeCatalogue
 
 from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
 from punt_vox.core.types.voice_request import (
     InvalidSelectionRequestError,
     SelectionRequest,
@@ -355,6 +356,85 @@ def test_load_rechecks_credentials(rig: _Rig) -> None:
     restarted = VoiceSelector(rig.catalogue, SelectionStore(rig.path))
     reply = restarted.select(VoiceRequest(SelectionRequest()))
     assert reply.triple == VoiceTriple("say", "", "samantha")
+    assert reply.reselected is True
+
+
+def _store_file(path: Path, default: VoiceTriple, repo: str, own: VoiceTriple) -> None:
+    """Write a store file holding *default* and one repo's own choice."""
+    path.write_text(
+        json.dumps(
+            {
+                "default": default.to_record(),
+                "repos": [{"repo": repo, **own.to_record()}],
+            }
+        )
+    )
+
+
+def test_stored_choices_with_lost_credentials_are_dropped_on_load(
+    tmp_path: Path,
+) -> None:
+    """A restart with the stored providers' keys gone does not fault.
+
+    The repo's own choice is dropped, so the repo follows the default again;
+    the lost default is chosen again from what still works.
+    """
+    rig = _Rig(tmp_path, creds={"say"})
+    _store_file(
+        rig.path,
+        ELEVEN_V3_MATILDA,
+        "/work/a",
+        VoiceTriple("polly", "", "joanna"),
+    )
+
+    reply = rig.ask(repo="/work/a")
+
+    assert reply.triple == VoiceTriple("say", "", "samantha")
+    assert reply.reselected is True
+    assert rig.stored() == {"provider": "say", "model": "", "voice": "samantha"}
+    assert rig.stored_repos() == {}
+
+
+def test_stored_choices_with_lost_credentials_and_nothing_usable_report_it(
+    tmp_path: Path,
+) -> None:
+    rig = _Rig(tmp_path, creds=set())
+    _store_file(
+        rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
+    )
+
+    reply = rig.ask(repo="/work/a")
+
+    assert reply.result is SelectionResult.nothing_usable
+    assert reply.triple is None
+
+
+def test_a_repo_choice_with_lost_credentials_follows_the_default_after_load(
+    tmp_path: Path,
+) -> None:
+    rig = _Rig(tmp_path, creds={"elevenlabs", "say"})
+    _store_file(
+        rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
+    )
+
+    first = rig.ask(repo="/work/a")
+    second = rig.ask(repo="/work/a")
+
+    assert first.triple == ELEVEN_V3_MATILDA
+    assert first.reselected is True
+    assert second.reselected is False
+
+
+def test_a_provider_gate_refusal_on_load_drops_the_choice(tmp_path: Path) -> None:
+    """The gate can refuse a roster fetch the credential check let through."""
+    rig = _Rig(tmp_path)
+    rig.ask(provider="polly")
+    gate = ProviderUnavailableError("POLLY gate refused")
+    rig.catalogue.fail_roster("polly", "", gate)
+
+    reply = rig.restarted().select(VoiceRequest(SelectionRequest()))
+
+    assert reply.triple == ELEVEN_V3_MATILDA
     assert reply.reselected is True
 
 

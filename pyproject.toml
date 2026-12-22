@@ -646,6 +646,7 @@ prefixes = [
     "daemon.voice_selection.request",
     "daemon.voice_selection.selector",
     "daemon.voice_selection.store",
+    "daemon.voice_selection.stored_choices",
     "daemon.wire_fault",
     "daemon.wire_reply",
     "daemon.wire_text",

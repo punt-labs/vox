@@ -652,6 +652,7 @@ src/punt_vox/daemon/voice_selection/handler.py,daemon,adapters,src/punt_vox/daem
 src/punt_vox/daemon/voice_selection/request.py,daemon,adapters,src/punt_vox/daemon/voice_selection/request.py
 src/punt_vox/daemon/voice_selection/selector.py,daemon,adapters,src/punt_vox/daemon/voice_selection/selector.py
 src/punt_vox/daemon/voice_selection/store.py,daemon,adapters,src/punt_vox/daemon/voice_selection/store.py
+src/punt_vox/daemon/voice_selection/stored_choices.py,daemon,adapters,src/punt_vox/daemon/voice_selection/stored_choices.py
 src/punt_vox/daemon/wire_fault.py,daemon,adapters,src/punt_vox/daemon/wire_fault.py
 src/punt_vox/daemon/wire_reply.py,daemon,adapters,src/punt_vox/daemon/wire_reply.py
 src/punt_vox/daemon/wire_text.py,daemon,adapters,src/punt_vox/daemon/wire_text.py

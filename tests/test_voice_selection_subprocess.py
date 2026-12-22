@@ -6,6 +6,7 @@ so the only usable provider is espeak: no credentials, no network, no audio.
 
 from __future__ import annotations
 
+import json
 import socket
 import stat
 import subprocess
@@ -149,3 +150,26 @@ def test_select_voice_choices_are_per_repo_and_survive_a_daemon_restart(
         assert vox.select_voice(SelectionRequest()).triple == VoiceTriple(
             "espeak", "", "en"
         )
+
+
+def test_stored_choices_whose_providers_lost_credentials_do_not_fault_a_restart(
+    tmp_path: Path,
+) -> None:
+    """A store naming providers with no key loads; the daemon speaks with espeak.
+
+    The file holds a default and one repo's choice, both for providers this
+    daemon has no credentials for, as after a key was removed between runs.
+    """
+    env = espeak_env(tmp_path)
+    store = Path(env["HOME"]) / ".punt-labs" / "vox" / "voice-selection.json"
+    store.parent.mkdir(parents=True, exist_ok=True)
+    elevenlabs = {"provider": "elevenlabs", "model": "eleven_v3", "voice": "matilda"}
+    polly = {"provider": "polly", "model": "", "voice": "Joanna"}
+    store.write_text(
+        json.dumps({"default": elevenlabs, "repos": [{"repo": "/work/a", **polly}]})
+    )
+    with running_voxd(env) as vox:
+        reply = vox.select_voice(SelectionRequest(repo="/work/a"))
+        assert reply.result is SelectionResult.reselected
+        assert reply.triple == VoiceTriple("espeak", "", "en")
+        assert reply.reselected is True

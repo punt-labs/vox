@@ -650,6 +650,7 @@
   "punt_vox.daemon.voice_selection.request": "daemon_adapters",
   "punt_vox.daemon.voice_selection.selector": "daemon_adapters",
   "punt_vox.daemon.voice_selection.store": "daemon_adapters",
+  "punt_vox.daemon.voice_selection.stored_choices": "daemon_adapters",
   "punt_vox.daemon.wire_fault": "daemon_adapters",
   "punt_vox.daemon.wire_reply": "daemon_adapters",
   "punt_vox.daemon.wire_text": "daemon_adapters",

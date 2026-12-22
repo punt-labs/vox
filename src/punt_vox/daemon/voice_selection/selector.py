@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.voice_selection.book import SelectionBook
     from punt_vox.daemon.voice_selection.request import VoiceRequest
     from punt_vox.daemon.voice_selection.store import SelectionStore
+    from punt_vox.daemon.voice_selection.stored_choices import LoadedSelection
 
 __all__ = ["VoiceSelector"]
 
@@ -31,13 +32,14 @@ class VoiceSelector:
     reached the store, so a failed write leaves the held choices as they were.
     """
 
-    __slots__ = ("_book", "_cascade", "_catalogue", "_lock", "_store")
+    __slots__ = ("_book", "_cascade", "_catalogue", "_dropped", "_lock", "_store")
 
     _catalogue: VoiceCatalogue
     _store: SelectionStore
     _cascade: VoiceCascade
     _lock: threading.Lock
     _book: SelectionBook | None  # None: the store has not been read yet.
+    _dropped: LoadedSelection | None  # None: no dropped entry awaits its report.
 
     def __new__(cls, catalogue: VoiceCatalogue, store: SelectionStore) -> Self:
         """Create a selector that has not yet read its store."""
@@ -47,6 +49,7 @@ class VoiceSelector:
         self._cascade = VoiceCascade(catalogue)
         self._lock = threading.Lock()
         self._book = None
+        self._dropped = None
         return self
 
     def select(self, request: VoiceRequest) -> VoiceSelection:
@@ -61,22 +64,51 @@ class VoiceSelector:
         with self._lock:
             creds = self._catalogue.credentialed()
             book = self._loaded()
-            reselected = book.is_lost(request.repo, creds)
-            book = self._commit(book.replacing_lost(creds, self._cascade))
-            if book.default is None:  # None: no default has been computed yet.
-                default = self._cascade.default(creds)
-                if default is None:  # None: no provider is usable.
-                    return self._cascade.nothing_usable(creds)
-                book = self._commit(book.with_choice(None, default))
-            current = book.in_force(request.repo)
-            transition = request.transition(self._cascade, current, creds)
-            self._commit(transition.applied_to(book, request.repo))
-            return transition.reply(reselected=reselected)
+            reselected = self._reselected(book, request.repo, creds)
+            held = self._commit(book.replacing_lost(creds, self._cascade))
+            reply = self._answer(request, held, creds, reselected=reselected)
+            self._dropped = None  # reported: only a faulted request leaves it.
+            return reply
+
+    def _answer(
+        self,
+        request: VoiceRequest,
+        book: SelectionBook,
+        creds: frozenset[str],
+        *,
+        reselected: bool,
+    ) -> VoiceSelection:
+        """Apply *request* to *book*, choosing the machine default first if needed."""
+        if book.default is None:  # None: no default has been computed yet.
+            default = self._cascade.default(creds)
+            if default is None:  # None: no provider is usable.
+                return self._cascade.nothing_usable(creds)
+            book = self._commit(book.with_choice(None, default))
+        current = book.in_force(request.repo)
+        transition = request.transition(self._cascade, current, creds)
+        self._commit(transition.applied_to(book, request.repo))
+        return transition.reply(reselected=reselected)
+
+    def _reselected(
+        self, book: SelectionBook, repo: str | None, creds: frozenset[str]
+    ) -> bool:
+        """Return whether the entry a request for *repo* acts on was lost."""
+        if book.is_lost(repo, creds):
+            return True
+        return self._dropped is not None and self._dropped.lost_for(repo)
 
     def _loaded(self) -> SelectionBook:
-        """Return the held book, reading the store on first use."""
+        """Return the held book, reading the store on first use.
+
+        An entry the load dropped because its provider lost its credentials is
+        dropped from the file too, and the first reply reports it.
+        """
         if self._book is None:
-            self._book = self._store.load(self._catalogue)
+            loaded = self._store.load(self._catalogue)
+            if loaded.has_lost:
+                self._store.save(loaded.book)
+                self._dropped = loaded
+            self._book = loaded.book
         return self._book
 
     def _commit(self, book: SelectionBook) -> SelectionBook:

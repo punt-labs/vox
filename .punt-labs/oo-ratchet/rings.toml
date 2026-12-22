@@ -678,6 +678,7 @@ adapters = [
     "punt_vox.daemon.voice_selection.request",
     "punt_vox.daemon.voice_selection.selector",
     "punt_vox.daemon.voice_selection.store",
+    "punt_vox.daemon.voice_selection.stored_choices",
     "punt_vox.daemon.wire_fault",
     "punt_vox.daemon.wire_reply",
     "punt_vox.daemon.wire_text",
