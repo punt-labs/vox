@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.direct_play import KeyScope
     from punt_vox.core.types.provider_protocols import AudioResult
     from punt_vox.daemon.call_line import Admission
+    from punt_vox.daemon.playback_result import PlaybackResult
 
 __all__ = [
     "LOCAL_PROVIDERS",
@@ -176,7 +177,7 @@ class SynthesisPipeline:
         spec: SynthesisSpec,
         *,
         admission: Admission,
-        record_result: Callable[..., object],
+        record_result: Callable[[PlaybackResult], object],
     ) -> int | Exception | None:
         """Attempt direct-to-device playback via the provider.
 

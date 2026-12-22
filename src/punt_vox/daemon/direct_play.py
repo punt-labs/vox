@@ -13,6 +13,7 @@ from punt_vox.core.types.direct_play import (
     KeyScope,
 )
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
+from punt_vox.daemon.playback_result import PlaybackResult
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +50,15 @@ class DirectPlayResult:
     elapsed: float
     rc: int
 
-    def publish(self, record_result: Callable[..., object]) -> None:
+    def publish(self, record: Callable[[PlaybackResult], object]) -> None:
         """Record the completed playback and log its exit status."""
-        record_result(
-            path=Path(f"<direct:{self.provider}>"),
-            rc=self.rc,
-            elapsed=self.elapsed,
-            stderr="" if self.rc == 0 else f"play_directly rc={self.rc}",
+        record(
+            PlaybackResult(
+                Path(f"<direct:{self.provider}>"),
+                self.rc,
+                round(self.elapsed, 4),
+                "" if self.rc == 0 else f"play_directly rc={self.rc}",
+            )
         )
         if self.rc == 0:
             logger.info(

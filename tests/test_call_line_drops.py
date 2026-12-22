@@ -22,6 +22,7 @@ from punt_vox.daemon.dedup import ChimeDedup, OnceDedup
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.play_handler import PlayHandler
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.synthesis import SynthesisPipeline
 from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
@@ -80,7 +81,7 @@ async def speaker(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Speaker]:
         if claim is not None and not claim():  # As the real player does.
             raise CallDroppedError
         heard.played.append(path)
-        self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+        self.record(PlaybackResult(path, 0, 1.0, ""))
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)
     consumer = asyncio.create_task(pq.consumer())

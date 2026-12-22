@@ -15,6 +15,7 @@ from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.system_handlers import ChimeHandler
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
@@ -47,7 +48,7 @@ async def test_a_chime_is_dropped_between_call_start_and_stop_and_plays_after(
         if claim is not None and not claim():  # As the real player does.
             raise CallDroppedError
         played.append(path)
-        self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+        self.record(PlaybackResult(path, 0, 1.0, ""))
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)
 

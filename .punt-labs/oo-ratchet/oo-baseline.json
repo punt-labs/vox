@@ -2587,7 +2587,7 @@
     "avg_params": 0.33,
     "max_complexity": 3.0,
     "avg_complexity": 2.33,
-    "module_size": 52.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3384,10 +3384,10 @@
   },
   "src/punt_vox/daemon/playback.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.15,
+    "avg_params": 1.0,
     "max_complexity": 7.0,
     "avg_complexity": 2.75,
-    "module_size": 282.0,
+    "module_size": 266.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5107,7 +5107,7 @@
     "avg_params": 1.85,
     "max_complexity": 5.0,
     "avg_complexity": 1.85,
-    "module_size": 146.0,
+    "module_size": 147.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

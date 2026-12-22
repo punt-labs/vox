@@ -247,9 +247,7 @@ class PlaybackQueue:
             return
 
         rc, elapsed, stderr_text = result
-        recorded = self.record_result(
-            path=path, rc=rc, elapsed=elapsed, stderr=stderr_text
-        )
+        recorded = self.record(PlaybackResult(path, rc, round(elapsed, 4), stderr_text))
         recorded.log_outcome(size=size, cmd=cmd, env_snapshot=env_snapshot)
 
     def _validate_file(self, path: Path) -> int | None:
@@ -258,9 +256,7 @@ class PlaybackQueue:
             size = path.stat().st_size
         except OSError as exc:
             logger.error("Playback aborted: cannot stat %s: %s", path, exc)
-            self.record_result(
-                path=path, rc=-1, elapsed=0.0, stderr=f"stat failed: {exc}"
-            )
+            self.record(PlaybackResult(path, -1, 0.0, f"stat failed: {exc}"))
             return None
 
         if size == 0:
@@ -268,7 +264,7 @@ class PlaybackQueue:
                 "Playback aborted: 0-byte audio file %s -- synthesis bug upstream",
                 path,
             )
-            self.record_result(path=path, rc=-1, elapsed=0.0, stderr="0-byte file")
+            self.record(PlaybackResult(path, -1, 0.0, "0-byte file"))
             return None
 
         return size
@@ -316,11 +312,13 @@ class PlaybackQueue:
                 cmd,
                 env_snapshot,
             )
-            self.record_result(
-                path=path,
-                rc=-1,
-                elapsed=_monotonic() - start,
-                stderr=f"{type(exc).__name__}: {exc}",
+            self.record(
+                PlaybackResult(
+                    path,
+                    -1,
+                    round(_monotonic() - start, 4),
+                    f"{type(exc).__name__}: {exc}",
+                )
             )
             return None
 
@@ -343,11 +341,10 @@ class PlaybackQueue:
                 path.name,
                 env_snapshot,
             )
-            self.record_result(
-                path=path,
-                rc=-1,
-                elapsed=elapsed,
-                stderr=f"timeout after {timeout:.1f}s",
+            self.record(
+                PlaybackResult(
+                    path, -1, round(elapsed, 4), f"timeout after {timeout:.1f}s"
+                )
             )
             return None
 
@@ -407,22 +404,9 @@ class PlaybackQueue:
         finally:
             self._queue.task_done()
 
-    def record_result(
-        self,
-        *,
-        path: Path,
-        rc: int,
-        elapsed: float,
-        stderr: str,
-    ) -> PlaybackResult:
+    def record(self, result: PlaybackResult) -> PlaybackResult:
         """Store and return a freshly-observed playback result as ``last_result``."""
-        self._last_result = PlaybackResult(
-            path=path,
-            rc=rc,
-            elapsed_s=round(elapsed, 4),
-            stderr=stderr,
-            ts=time.time(),
-        )
-        return self._last_result
+        self._last_result = result
+        return result
 
     # -- Private helpers -----------------------------------------------------
