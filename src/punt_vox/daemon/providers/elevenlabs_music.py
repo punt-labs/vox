@@ -8,6 +8,7 @@ import logging
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.types.provider_protocols import MusicProvider
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.providers.elevenlabs_client import ElevenLabsClient
 from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
@@ -59,7 +60,7 @@ class ElevenLabsMusicProvider(MusicProvider):
         self._client = ElevenLabsClient(api_key=api_key, sdk=client)
         return self
 
-    def _generate_sync(self, prompt: str, duration_ms: int, output_path: Path) -> Path:
+    def _generate_sync(self, request: TrackRequest, output_path: Path) -> Path:
         """Run the synchronous SDK call and file write.
 
         Extracted so ``generate_track`` can delegate to a thread via
@@ -67,6 +68,8 @@ class ElevenLabsMusicProvider(MusicProvider):
         """
         # The prompt is agent-authored content sent to ElevenLabs: never at INFO
         # (the durable file). INFO gets length + a short hash; full text at DEBUG.
+        prompt = request.prompt
+        duration_ms = request.duration_ms
         prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()[:12]
         logger.info(
             "Generating music track: path=%s, duration_ms=%d, format=%s, "
@@ -96,17 +99,14 @@ class ElevenLabsMusicProvider(MusicProvider):
         logger.info("Wrote music track: %s (%d bytes)", output_path, bytes_written)
         return output_path
 
-    async def generate_track(
-        self, prompt: str, duration_ms: int, output_path: Path
-    ) -> Path:
+    async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         """Generate a music track and write it to output_path.
 
         Delegates to a worker thread so the synchronous ElevenLabs SDK
         call and file I/O do not block the event loop.
 
         Args:
-            prompt: Descriptive prompt for the track.
-            duration_ms: Desired track length in milliseconds.
+            request: The prompt and length of the track.
             output_path: Where to write the audio file.
 
         Returns:
@@ -122,6 +122,4 @@ class ElevenLabsMusicProvider(MusicProvider):
             ProviderTransportError: When the request fails in transport.
             RuntimeError: When the API returns no audio data.
         """
-        return await asyncio.to_thread(
-            self._generate_sync, prompt, duration_ms, output_path
-        )
+        return await asyncio.to_thread(self._generate_sync, request, output_path)

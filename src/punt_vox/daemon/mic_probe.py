@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.capture import CaptureWindow
 from punt_vox.core.types.mic import MicProbeReport
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 from punt_vox.daemon.conversation_mode.portaudio import PortAudio
 from punt_vox.daemon.conversation_mode.probe_backend import ProbeBackend
 from punt_vox.daemon.sounddevice_import import IncompleteInstallError, SoundDeviceImport
@@ -96,7 +97,7 @@ class SoundDeviceCapture:
         # cannot decode, a device that will not open -- as one OSError.
         try:
             device, stream = self._backend.open_default_input(
-                samplerate=float(_SAMPLE_RATE_HZ), blocksize=0, callback=_callback
+                InputRequest(float(_SAMPLE_RATE_HZ), 0, _callback)
             )
         except OSError as exc:
             raise MicProbeError(str(exc)) from exc

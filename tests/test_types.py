@@ -20,6 +20,7 @@ from punt_vox.core.types.provider_protocols import (
     generate_filename,
     validate_language,
 )
+from punt_vox.core.types.track_request import TrackRequest
 
 
 class TestHealthCheck:
@@ -232,7 +233,7 @@ class TestMusicProvider:
     def test_conforming_class_is_recognized(self) -> None:
         class FakeMusic:
             async def generate_track(
-                self, prompt: str, duration_ms: int, output_path: Path
+                self, request: TrackRequest, output_path: Path
             ) -> Path:
                 return output_path
 

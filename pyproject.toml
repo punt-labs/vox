@@ -736,6 +736,7 @@ prefixes = [
     "daemon.cache_reply_types",
     "daemon.call_line",
     "daemon.conversation_mode.audio_chunk",
+    "daemon.conversation_mode.input_request",
     "daemon.conversation_mode.stt_provider",
     "daemon.dedup",
     "daemon.hook_context_types",
@@ -1094,4 +1095,4 @@ mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 394
+allow = 381

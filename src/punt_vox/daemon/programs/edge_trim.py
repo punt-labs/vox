@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.provider_protocols import MusicProvider
+    from punt_vox.core.types.track_request import TrackRequest
 
 __all__ = ["EdgeTrim", "EdgeTrimmedMusic"]
 
@@ -173,11 +174,9 @@ class EdgeTrimmedMusic:
         self._level = level
         return self
 
-    async def generate_track(
-        self, prompt: str, duration_ms: int, output_path: Path
-    ) -> Path:
+    async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         """Generate the track, then level and trim it in place."""
-        path = await self._inner.generate_track(prompt, duration_ms, output_path)
+        path = await self._inner.generate_track(request, output_path)
         gain_db = await self._level.gain_for(path)
         await asyncio.to_thread(self._trim.apply, path, gain_db)
         return path

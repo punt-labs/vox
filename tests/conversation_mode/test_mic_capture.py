@@ -13,6 +13,7 @@ from conversation_mode._mic_fakes import FakeBackend, FakeInputStream
 from punt_vox.daemon.conversation_mode.block_queue import BlockQueue
 from punt_vox.daemon.conversation_mode.device_pair import DevicePair
 from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 from punt_vox.daemon.conversation_mode.mic_capture import MicCapture
 from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 from punt_vox.daemon.conversation_mode.portaudio import PortAudio
@@ -66,9 +67,13 @@ class _NamedBackend:
     def devices(self) -> DevicePair:
         return self._devices
 
-    def open(self, device: InputDevice, **kwargs: object) -> FakeInputStream:
+    def open(self, device: InputDevice, request: InputRequest) -> FakeInputStream:
         assert device == self._devices.input
-        return FakeInputStream(**kwargs)
+        return FakeInputStream(
+            samplerate=request.samplerate,
+            blocksize=request.blocksize,
+            callback=request.callback,
+        )
 
 
 async def test_open_logs_the_echo_configuration_when_the_legs_are_different_hardware(

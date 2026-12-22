@@ -16,6 +16,7 @@ from pydub.exceptions import CouldntEncodeError
 from pydub.generators import Sine
 from pydub.silence import detect_leading_silence
 
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon._audio import AudioSegment
 from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.daemon.programs.loudness_level import LoudnessTarget
@@ -48,9 +49,7 @@ class PaddedMusicProvider:
 
     __slots__ = ()
 
-    async def generate_track(
-        self, prompt: str, duration_ms: int, output_path: Path
-    ) -> Path:
+    async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         return _track(output_path, lead_ms=2000, tone_ms=1000, tail_ms=3000)
 
 

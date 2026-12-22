@@ -18,8 +18,9 @@ from punt_vox.daemon.sounddevice_import import SoundDeviceImport
 if TYPE_CHECKING:
     # Type-only: the name is declared in ``typings/sounddevice/__init__.pyi``
     # for the type checkers; the stub-free runtime module has no such attribute.
-    from sounddevice import RawInputCallback, RawInputStream
+    from sounddevice import RawInputStream
 
+    from punt_vox.daemon.conversation_mode.input_request import InputRequest
     from punt_vox.daemon.conversation_mode.mic_audio_source import NativeInputStream
 
 __all__ = ["InputDevice"]
@@ -87,9 +88,7 @@ class InputDevice:
         index = "" if self._index is None else f", index={self._index!r}"
         return f"InputDevice({self._name!r}, {self._default_samplerate_hz!r}{index})"
 
-    def opened(
-        self, *, samplerate: float, blocksize: int, callback: RawInputCallback
-    ) -> NativeInputStream:
+    def opened(self, request: InputRequest) -> NativeInputStream:
         """Create and start a raw mono int16 stream on this device, or refuse.
 
         A device with an index is opened by that index, so the stream is
@@ -117,11 +116,11 @@ class InputDevice:
         bound = {} if self._index is None else {"device": self._index}
         try:
             stream = RawInputStream(
-                samplerate=samplerate,
-                blocksize=blocksize,
+                samplerate=request.samplerate,
+                blocksize=request.blocksize,
                 channels=1,
                 dtype="int16",
-                callback=callback,
+                callback=request.callback,
                 **bound,
             )
         except PortAudioError as exc:

@@ -16,6 +16,7 @@ from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
 )
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.part_tags import PartTags
@@ -48,9 +49,7 @@ class FakeMusicProvider:
         self._error = error
         return self
 
-    async def generate_track(
-        self, prompt: str, duration_ms: int, output_path: Path
-    ) -> Path:
+    async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         if self._error is not None:
             raise self._error
         output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -149,7 +149,7 @@ class TestPanelSettings:
         assert changed is ControlPush.CORRECT
         assert store.read_field("provider") is None
         assert store.read_field("voice") is None
-        assert settings.scene().provider == "openai"
+        assert settings.scene().state.provider == "openai"
 
     def test_model_click_with_no_provider_selected_corrects(
         self, tmp_path: Path
@@ -206,6 +206,6 @@ class TestPanelSettings:
         assert changed is ControlPush.CORRECT
         assert store.read_field("model") is None
         assert store.read_field("voice") is None
-        assert settings.scene().provider == provider
-        assert settings.scene().model == model
+        assert settings.scene().state.provider == provider
+        assert settings.scene().state.model == model
         assert settings.snapshot().roster == ("new",)

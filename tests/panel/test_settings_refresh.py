@@ -45,6 +45,10 @@ def test_recovering_a_write_failure_rereads_without_persisting(
         assert settings.snapshot() is before
         assert scene.notice == PanelNotice.write_failed_and_voxd_unavailable("voice")
     else:
-        assert (scene.provider, scene.voice, scene.roster) == ("espeak", "af", ("af",))
+        assert (scene.state.provider, scene.state.voice, scene.state.roster) == (
+            "espeak",
+            "af",
+            ("af",),
+        )
         assert scene.notice == PanelNotice.write_failed("voice")
     assert store.read() == saved

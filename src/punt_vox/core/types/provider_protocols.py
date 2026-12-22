@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.core.types.audio import AudioRequest, AudioResult
 from punt_vox.core.types.errors import VoiceNotFoundError
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.track_request import TrackRequest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -228,14 +229,11 @@ class MusicResult:
 class MusicProvider(Protocol):
     """Provider-agnostic interface for music generation engines."""
 
-    async def generate_track(
-        self, prompt: str, duration_ms: int, output_path: Path
-    ) -> Path:
+    async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         """Generate a music track and write it to output_path.
 
         Args:
-            prompt: Descriptive prompt for the track.
-            duration_ms: Desired track length in milliseconds.
+            request: The prompt and length of the track.
             output_path: Where to write the audio file.
 
         Returns:

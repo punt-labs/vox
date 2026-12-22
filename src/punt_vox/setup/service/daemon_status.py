@@ -76,7 +76,7 @@ class DaemonStatus:
     def to_json(self) -> dict[str, object]:  # wire boundary: json.dumps input
         """Return the ``--json`` payload: the health snapshot, else the reason."""
         if self.health is not None:
-            return self._snapshot(self.health)
+            return self.health.snapshot()
         payload: dict[str, object] = {"status": self.state.value, "reason": self.reason}
         if self.pids:
             payload["pids"] = list(self.pids)
@@ -94,20 +94,3 @@ class DaemonStatus:
             f"  Uptime:   {health.uptime_seconds}s\n"
             f"  Sessions: {health.active_sessions}"
         )
-
-    @staticmethod
-    def _snapshot(health: HealthStatus) -> dict[str, object]:
-        """Return the fields the daemon reports over ``health()``.
-
-        ``provider`` is not here: the daemon has no provider of its own;
-        per-provider readiness is the ``provider_status`` op.
-        """
-        return {
-            "status": health.status,
-            "port": health.port,
-            "pid": health.pid,
-            "daemon_version": health.daemon_version,
-            "uptime_seconds": health.uptime_seconds,
-            "queued": health.queued,
-            "active_sessions": health.active_sessions,
-        }
