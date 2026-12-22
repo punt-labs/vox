@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.plugins.claude_code.vibe_nudge import (
     DEFAULT_THRESHOLD,
     VIBE_NUDGE_REMINDER,
@@ -12,17 +13,32 @@ from punt_vox.plugins.claude_code.vibe_nudge import (
 )
 
 
+def _config(mode: str, turns: int) -> VoxConfig:
+    """A config with *mode* and the cadence counter at *turns*."""
+    return VoxConfig(
+        notify="y",
+        speak="y",
+        vibe_mode=mode,
+        voice=None,
+        provider=None,
+        model=None,
+        vibe=None,
+        vibe_tags=None,
+        vibe_nudge_turns=turns,
+    )
+
+
 class TestVibeNudgeAdvance:
     def test_manual_leaves_counter_and_stays_silent(self) -> None:
-        decision = VibeNudge().advance(mode="manual", turns=3)
+        decision = VibeNudge().advance(_config("manual", 3))
         assert decision == NudgeDecision(next_turns=3, reminder=None)
 
     def test_off_leaves_counter_and_stays_silent(self) -> None:
-        decision = VibeNudge().advance(mode="off", turns=0)
+        decision = VibeNudge().advance(_config("off", 0))
         assert decision == NudgeDecision(next_turns=0, reminder=None)
 
     def test_auto_below_threshold_increments_silently(self) -> None:
-        decision = VibeNudge().advance(mode="auto", turns=0)
+        decision = VibeNudge().advance(_config("auto", 0))
         assert decision.next_turns == 1
         assert decision.reminder is None
 
@@ -30,19 +46,19 @@ class TestVibeNudgeAdvance:
         nudge = VibeNudge()
         turns = 0
         for _ in range(DEFAULT_THRESHOLD - 1):
-            decision = nudge.advance(mode="auto", turns=turns)
+            decision = nudge.advance(_config("auto", turns))
             assert decision.reminder is None
             turns = decision.next_turns
-        fired = nudge.advance(mode="auto", turns=turns)
+        fired = nudge.advance(_config("auto", turns))
         assert fired.reminder == VIBE_NUDGE_REMINDER
         assert fired.next_turns == 0
 
     def test_custom_threshold_fires_at_custom_count(self) -> None:
         nudge = VibeNudge(threshold=2)
-        first = nudge.advance(mode="auto", turns=0)
+        first = nudge.advance(_config("auto", 0))
         assert first.reminder is None
         assert first.next_turns == 1
-        second = nudge.advance(mode="auto", turns=first.next_turns)
+        second = nudge.advance(_config("auto", first.next_turns))
         assert second.reminder == VIBE_NUDGE_REMINDER
         assert second.next_turns == 0
 
