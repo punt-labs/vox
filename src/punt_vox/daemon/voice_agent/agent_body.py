@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_agent._decode import EventDecoder
 from punt_vox.daemon.voice_agent.settings import (
-    LLM,
     SKIP_TURN_WAIT,
     TURN_EAGERNESS,
     TURN_TIMEOUT,
@@ -84,17 +83,7 @@ class AgentBody:
         return {
             "name": name,
             "conversation_config": {
-                "agent": {
-                    "first_message": settings.first_message,
-                    "language": "en",
-                    "prompt": {
-                        "prompt": settings.prompt,
-                        "llm": LLM,
-                        "timezone": settings.timezone,
-                        "tool_ids": list(tool_ids),
-                        "built_in_tools": _BUILT_IN_TOOLS,
-                    },
-                },
+                "agent": settings.agent_section(tool_ids, _BUILT_IN_TOOLS),
                 "tts": {
                     "voice_id": VOICE_ID,
                     "agent_output_audio_format": "pcm_16000",
