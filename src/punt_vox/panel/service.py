@@ -36,7 +36,6 @@ from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.panel.panel_settings import PanelSettings
 from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 from punt_vox.panel.settings_refresh import RefreshNotices, SettingsRefresh
-from punt_vox.panel.state import PanelState
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.panel.voice_preview import VoicePreview
 
@@ -194,9 +193,9 @@ class VoxPanelService:
                 NOTIFY_SPEC.code_for_index(self._index(payload))
             )
         if topic == PanelTopic.MIC_MODE:
-            code = MIC_MODE_SPEC.code_for_index(self._index(payload))
-            self._settings.commit("speak", code, PanelState.with_speak)
-            return ControlPush.REFRESH
+            return self._settings.commit_speak(
+                MIC_MODE_SPEC.code_for_index(self._index(payload))
+            )
         if topic == PanelTopic.VOICE:
             return self._commit_voice(self._index(payload))
         if topic == PanelTopic.PROVIDER:
