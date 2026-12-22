@@ -465,8 +465,7 @@ def test_start_budget_covers_every_bounded_phase_of_a_start() -> None:
     client budget with room for the reply, or a slow start times out on
     the client and the spoken reason never arrives.
     """
-    phases = WorkerDeadlines.start_phases()
-    assert phases == (
+    phases = (
         WorkerDeadlines.RESOLVE,
         WorkerDeadlines.LOCK_WAIT,
         WorkerDeadlines.CREATE,

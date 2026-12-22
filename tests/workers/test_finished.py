@@ -173,7 +173,7 @@ async def test_actor_retire_refuses_a_running_worker_with_the_reason(
 
 
 def test_a_retire_reply_may_outlast_a_control_reply() -> None:
-    assert WorkerDeadlines.budget("retire") > WorkerDeadlines.budget("stop")
+    assert WorkerDeadlines.RETIRE > WorkerDeadlines.CONTROL
 
 
 def _commit(worktree: Path, name: str = "work.txt") -> None:
