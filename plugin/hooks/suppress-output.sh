@@ -133,7 +133,8 @@ if [[ "$TOOL_NAME" =~ ^(provider|model|voice)$ ]] \
     [.provider, .model, .voice | select(type == "string" and . != "")]
     | join(" · ")')
   CODE=$(printf '%s' "$RESULT" | jq -r '.result | select(. != "ok") // empty')
-  MSG="♪ ${SELECTION}"
+  MSG="♪"
+  [[ -n "$SELECTION" ]] && MSG+=" ${SELECTION}"
   [[ -n "$CODE" ]] && MSG+=" (${CODE})"
   emit "$MSG" "$RESULT"
   exit 0

@@ -594,3 +594,9 @@ class TestSelectionReplyIsNotAnEnvelope:
         out = _run_hook("speak", {"result": json.dumps(inner)})
         assert out["updatedMCPToolOutput"] == "♪ chimes only"
         assert json.loads(out["additionalContext"]) == inner
+
+    def test_refusal_with_no_selection_has_no_empty_segment(self) -> None:
+        reply: dict[str, object] = {"result": "emptyRoster", "message": ""}
+        out = _invoke("provider", json.dumps(reply), tool_input={"name": "polly"})
+        assert out["updatedMCPToolOutput"] == "♪ (emptyRoster)"
+        assert json.loads(out["additionalContext"]) == reply
