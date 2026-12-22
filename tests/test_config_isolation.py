@@ -38,7 +38,7 @@ class TestSuiteDoesNotTouchRealConfig:
 
     def test_default_write_lands_in_tmp(self, hermetic_config: Path) -> None:
         """A dir-less write reaches the tmp config, not the repo config."""
-        ConfigStore().write_field("vibe", "SENTINEL")
+        ConfigStore().write_fields({"vibe": "SENTINEL"})
         ConfigStore().write_fields({"vibe_mode": "manual", "vibe_tags": "[excited]"})
 
         local = hermetic_config / "vox.local.md"
@@ -54,7 +54,7 @@ class TestSuiteDoesNotTouchRealConfig:
 
         # Exercise the exact paths that leaked: dir-less read + dir-less writes.
         ConfigStore().read()
-        ConfigStore().write_field("vibe", "leak-check")
+        ConfigStore().write_fields({"vibe": "leak-check"})
         ConfigStore().write_fields({"vibe": "leak-check-2", "vibe_mode": "off"})
 
         after = real_local.read_bytes() if real_local.exists() else None

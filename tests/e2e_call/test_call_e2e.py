@@ -156,7 +156,9 @@ def _daemon_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, st
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     repo = _git_repo(tmp_path / "repo")
-    ConfigStore(ConfigStore.global_dir()).write_field("worker_repos", repr([str(repo)]))
+    ConfigStore(ConfigStore.global_dir()).write_fields(
+        {"worker_repos": repr([str(repo)])}
+    )
     coverage = {name: os.environ[name] for name in _COVERAGE_VARS if name in os.environ}
     return {
         "HOME": str(home),

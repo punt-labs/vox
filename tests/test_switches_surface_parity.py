@@ -1,7 +1,7 @@
 """Parity: ``vox {model, provider, voice}`` CLI and ``mic:*`` MCP tools agree.
 
 Both surfaces are thin adapters over the same three switch tools plus the
-same ``ConfigStore.write_field`` choke-point. Driving both against one
+same ``ConfigStore.write_fields`` choke-point. Driving both against one
 in-memory session + one tmp-path config dir puts the same underlying state
 behind both, and lets the two answers be compared field for field. A field
 one surface reports and the other omits is the bug this file exists to catch
@@ -309,7 +309,7 @@ def test_voice_set_writes_the_same_field(
     """``matilda`` on both surfaces writes ``voice: matilda`` to the config."""
     session = _FakeSession(provider="elevenlabs")
     store = ConfigStore(tmp_path)
-    store.write_field("provider", "elevenlabs")
+    store.write_fields({"provider": "elevenlabs"})
     client = _stub_client(["matilda"])
     voice_tool = VoiceTool(
         _session_provider(session), lambda: tmp_path, _client_factory(client)
@@ -317,7 +317,7 @@ def test_voice_set_writes_the_same_field(
     tool_payload = cast("dict[str, Any]", json.loads(voice_tool.dispatch("matilda")))
     tool_written = ConfigStore(tmp_path).read_field("voice")
 
-    store.write_field("voice", "")
+    store.write_fields({"voice": ""})
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr(f"{_CLI}.VoxClientSync", lambda: client)
@@ -338,7 +338,7 @@ def test_voice_set_strips_leading_at_on_both_surfaces(
     choke-point -- both surfaces write the sigil-stripped name."""
     session = _FakeSession(provider="elevenlabs")
     store = ConfigStore(tmp_path)
-    store.write_field("provider", "elevenlabs")
+    store.write_fields({"provider": "elevenlabs"})
     client = _stub_client(["sarah"])
     voice_tool = VoiceTool(
         _session_provider(session),
@@ -348,7 +348,7 @@ def test_voice_set_strips_leading_at_on_both_surfaces(
     tool_payload = cast("dict[str, Any]", json.loads(voice_tool.dispatch("@sarah")))
     tool_written = ConfigStore(tmp_path).read_field("voice")
 
-    store.write_field("voice", "")
+    store.write_fields({"voice": ""})
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr(f"{_CLI}.VoxClientSync", lambda: client)

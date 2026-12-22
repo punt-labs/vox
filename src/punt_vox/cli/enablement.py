@@ -281,7 +281,7 @@ class EnablementCli:
             typer.echo("Error: mode must be y or n.", err=True)
             raise typer.Exit(code=1)
 
-        RepoConfig(strict=True).write_field("speak", mode)
+        RepoConfig(strict=True).write_fields({"speak": mode})
         label = "Voice on." if mode == "y" else "Muted — chimes only."
         self._formatter.emit({"speak": mode}, label)
 

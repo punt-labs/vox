@@ -135,7 +135,7 @@ class TestSet:
         self, tmp_path: Path
     ) -> None:
         ctx = _ctx(tmp_path)
-        ctx.store.write_field("voice", "matilda")
+        ctx.store.write_fields({"voice": "matilda"})
         config_path = tmp_path / "vox.md"
         before = config_path.read_bytes()
 

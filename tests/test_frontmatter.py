@@ -52,7 +52,7 @@ def _concurrent_writer(
         patch.object(ConfigText, "read", paused_read),
         patch("punt_vox.core.sibling_lock.fcntl.flock", observed_flock),
     ):
-        Frontmatter(path).write_field(key, value)
+        Frontmatter(path).write_fields({key: value})
 
 
 def _wait_for_either(first: Event, second: Event, timeout: float) -> bool:
@@ -191,7 +191,7 @@ class TestRead:
     ) -> None:
         path = tmp_path / ".punt-labs" / "vox" / "vox.md"
         config = Frontmatter(path)
-        config.write_field("voice", "fin")
+        config.write_fields({"voice": "fin"})
         lock = tmp_path / ".punt-labs" / "local" / "vox" / "vox.md.lock"
         read = ConfigText.read
 
@@ -215,7 +215,7 @@ class TestRead:
         def read_with_possible_writer(file: ConfigFile) -> FrontmatterBlock | None:
             block = fenced_block(file)
             if block is None and racing_writer:
-                config.write_field("voice", "fin")
+                config.write_fields({"voice": "fin"})
             return block
 
         monkeypatch.setattr(ConfigFile, "fenced_block", read_with_possible_writer)
@@ -232,7 +232,7 @@ class TestWrite:
         path.write_text(original)
         path.chmod(0o400)
         with pytest.raises(PermissionError):
-            Frontmatter(path).write_field("voice", "fin")
+            Frontmatter(path).write_fields({"voice": "fin"})
         assert path.read_text() == original
         assert list(tmp_path.iterdir()) == [path]
 
@@ -274,7 +274,7 @@ class TestWrite:
 
         monkeypatch.setattr(io, "open", open_then_fail)
         with pytest.raises(OSError, match="No space left") as failed:
-            Frontmatter(path).write_field("voice", "fin")
+            Frontmatter(path).write_fields({"voice": "fin"})
         assert failed.value.errno == errno.ENOSPC
         assert path.read_text(encoding="utf-8") == original
         assert sorted(tmp_path.iterdir()) == [path]
@@ -306,9 +306,9 @@ class TestWrite:
         with monkeypatch.context() as scoped:
             scoped.setattr(ConfigFile, "replace", _boom)
             with pytest.raises(PermissionError):
-                Frontmatter(path).write_field("provider", "polly")
+                Frontmatter(path).write_fields({"provider": "polly"})
         assert path.read_text() == original
-        Frontmatter(path).write_field("voice", "fin")
+        Frontmatter(path).write_fields({"voice": "fin"})
         assert Frontmatter(path).read_field("voice") == "fin"
 
     @pytest.mark.parametrize("filename", ["vox.md", "vox.local.md"])
@@ -316,7 +316,7 @@ class TestWrite:
         self, tmp_path: Path, filename: str
     ) -> None:
         directory = tmp_path / ".punt-labs" / "vox"
-        Frontmatter(directory / filename).write_field("voice", "fin")
+        Frontmatter(directory / filename).write_fields({"voice": "fin"})
         assert list(directory.iterdir()) == [directory / filename]
         lock = tmp_path / ".punt-labs" / "local" / "vox" / f"{filename}.lock"
         assert lock.is_file()
@@ -326,7 +326,7 @@ class TestWrite:
     ) -> None:
         monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
         path = tmp_path / ".punt-labs" / "vox" / "vox.md"
-        Frontmatter(path).write_field("voice", "fin")
+        Frontmatter(path).write_fields({"voice": "fin"})
         assert (tmp_path / ".punt-labs/local/vox/vox.md.lock").is_file()
 
     def test_custom_configs_use_distinct_home_locks(
@@ -337,8 +337,8 @@ class TestWrite:
         monkeypatch.setenv("VOX_STATE_DIR", str(tmp_path / "other state"))
         first = Frontmatter(tmp_path / "one" / "vox.md")
         second = Frontmatter(tmp_path / "two" / "vox.md")
-        first.write_field("voice", "fin")
-        second.write_field("voice", "roger")
+        first.write_fields({"voice": "fin"})
+        second.write_fields({"voice": "roger"})
         locks = tmp_path / "home/.punt-labs/vox/run/config-locks"
         assert len(list(locks.iterdir())) == 2
         for config in (first, second):
@@ -365,7 +365,7 @@ class TestWrite:
         directory.chmod(0o555)
         try:
             with pytest.raises(PermissionError):
-                Frontmatter(path).write_field("voice", "fin")
+                Frontmatter(path).write_fields({"voice": "fin"})
             assert path.read_text() == original
             assert list(directory.iterdir()) == [path]
         finally:
@@ -377,7 +377,7 @@ class TestWrite:
         control = tmp_path / "control"
         control.write_text("")
         path = tmp_path / "vox.md"
-        Frontmatter(path).write_field("voice", "fin")
+        Frontmatter(path).write_fields({"voice": "fin"})
         assert path.stat().st_mode == control.stat().st_mode
 
     def test_lock_error_does_not_write(
@@ -386,7 +386,7 @@ class TestWrite:
         path = tmp_path / "vox.md"
         monkeypatch.setattr(SiblingLock, "_acquire", _boom)
         with pytest.raises(PermissionError):
-            Frontmatter(path).write_field("provider", "polly")
+            Frontmatter(path).write_fields({"provider": "polly"})
         assert not path.exists()
 
     @pytest.mark.parametrize("existing", [False, True])
@@ -455,7 +455,7 @@ class TestWrite:
 
     def test_write_field_round_trips(self, tmp_path: Path) -> None:
         fm = Frontmatter(tmp_path / "vox.md")
-        fm.write_field("voice", "fin")
+        fm.write_fields({"voice": "fin"})
         assert fm.read_field("voice") == "fin"
         assert (
             fm.path.read_bytes()
@@ -465,7 +465,7 @@ class TestWrite:
     @pytest.mark.parametrize("key", ["sample-rate", "sample.rate"])
     def test_custom_field_round_trips(self, tmp_path: Path, key: str) -> None:
         fm = Frontmatter(tmp_path / "vox.md")
-        fm.write_field(key, "16000")
+        fm.write_fields({key: "16000"})
         assert fm.read_field(key) == "16000"
         assert fm.read_fields() == {key: "16000"}
 
@@ -477,7 +477,7 @@ class TestWrite:
         path.write_text('voice:\u00a0"fin"\u00a0' + tail, encoding="utf-8")
         fm = Frontmatter(path)
         assert fm.read_field("voice") == "fin"
-        fm.write_field("voice", "charlie")
+        fm.write_fields({"voice": "charlie"})
         assert path.read_text(encoding="utf-8") == 'voice: "charlie"' + tail
 
     @pytest.mark.parametrize("newline", ["\r\n", "\r"], ids=["crlf", "cr"])
@@ -491,7 +491,7 @@ class TestWrite:
         fm = Frontmatter(path)
         assert fm.read_field("voice") == "fin"
         assert fm.read_fields() == {"voice": "fin"}
-        fm.write_field("voice", "charlie")
+        fm.write_fields({"voice": "charlie"})
         assert path.read_text(encoding="utf-8") == '---\nvoice: "charlie"\n---\n' + body
         assert path.read_bytes() == (
             ('---\nvoice: "charlie"\n---\n' + body).replace("\n", newline).encode()
@@ -509,7 +509,7 @@ class TestWrite:
         tail = b"---" + newline + "# Notes\nRésumé".encode()
         path.write_bytes(header + tail)
 
-        Frontmatter(path).write_field("notify", "y")
+        Frontmatter(path).write_fields({"notify": "y"})
 
         assert path.read_bytes() == header + b'notify: "y"' + newline + tail
 
@@ -533,18 +533,18 @@ class TestWrite:
         fm = Frontmatter(path)
         assert fm.read_field("voice") == expected
         assert fm.read_fields() == {"voice": expected, "notify": "c"}
-        fm.write_field("voice", "charlie")
+        fm.write_fields({"voice": "charlie"})
         assert path.read_text(encoding="utf-8") == f'{opening}voice: "charlie"\n{tail}'
 
     def test_write_creates_parent_dir(self, tmp_path: Path) -> None:
         fm = Frontmatter(tmp_path / "a" / "b" / "vox.md")
-        fm.write_field("voice", "fin")
+        fm.write_fields({"voice": "fin"})
         assert fm.read_field("voice") == "fin"
 
     def test_write_fields_updates_in_place(self, tmp_path: Path) -> None:
         fm = Frontmatter(tmp_path / "vox.md")
         fm.write_fields({"voice": "fin", "notify": "y"})
-        fm.write_field("voice", "roger")
+        fm.write_fields({"voice": "roger"})
         assert fm.read_field("voice") == "roger"
         assert fm.read_field("notify") == "y"
 
@@ -576,7 +576,7 @@ class TestWrite:
         path = tmp_path / "vox.md"
         path.write_text("no frontmatter fence here\n")
         with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
-            Frontmatter(path).write_field("voice", "fin")
+            Frontmatter(path).write_fields({"voice": "fin"})
         assert Frontmatter(path).read_field("voice") == "fin"
         assert any("Malformed config" in r.getMessage() for r in caplog.records)
 
@@ -593,7 +593,7 @@ class TestWrite:
         path.write_text('---\nvoice: "charlie"\nnotify: "y"\n---\n')
         monkeypatch.setattr(ConfigText, "read", _boom)
         with pytest.raises(PermissionError):
-            Frontmatter(path).write_field("voice", "fin")
+            Frontmatter(path).write_fields({"voice": "fin"})
 
     def test_an_unfenced_file_keeps_a_field_it_already_holds(
         self, tmp_path: Path
@@ -601,7 +601,7 @@ class TestWrite:
         """A field already present is edited where it sits, fence or no fence."""
         path = tmp_path / "vox.md"
         path.write_text('voice: "charlie"\nsome prose below\n')
-        Frontmatter(path).write_field("voice", "fin")
+        Frontmatter(path).write_fields({"voice": "fin"})
         assert Frontmatter(path).read_field("voice") == "fin"
         assert "some prose below" in path.read_text()
 
@@ -611,7 +611,7 @@ class TestWrite:
         """A new field lands in the frontmatter, never above a body rule."""
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n\n# Notes\n\n---\n\ntail\n')
-        Frontmatter(path).write_field("notify", "y")
+        Frontmatter(path).write_fields({"notify": "y"})
         assert path.read_text() == (
             '---\nvoice: "charlie"\nnotify: "y"\n---\n\n# Notes\n\n---\n\ntail\n'
         )
@@ -627,7 +627,7 @@ class TestWrite:
         path = tmp_path / "vox.md"
         path.write_text("# Notes\n\nabove\n\n---\n\nbelow\n")
         with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
-            Frontmatter(path).write_field("voice", "fin")
+            Frontmatter(path).write_fields({"voice": "fin"})
         assert path.read_text() == '---\nvoice: "fin"\n---\n'
         assert any("Malformed config" in r.getMessage() for r in caplog.records)
 
@@ -647,13 +647,13 @@ class TestWrite:
         """
         path = tmp_path / "vox.md"
         with pytest.raises(ConfigValueError, match="double-quotes"):
-            Frontmatter(path).write_field("vibe", 'say "hi"')
+            Frontmatter(path).write_fields({"vibe": 'say "hi"'})
         assert not path.exists()
 
     def test_write_field_accepts_apostrophe_round_trips(self, tmp_path: Path) -> None:
         """Apostrophes are safe -- mood text like ``I'm tired`` survives."""
         fm = Frontmatter(tmp_path / "vox.md")
-        fm.write_field("vibe", "I'm tired")
+        fm.write_fields({"vibe": "I'm tired"})
         assert fm.read_field("vibe") == "I'm tired"
 
 

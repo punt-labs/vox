@@ -124,7 +124,7 @@ def test_every_record_names_repo_and_session(
     repo = _plain_repo(tmp_path / "vox")
     # vibe-nudge logs only when it cannot persist its cadence, so force that.
     with patch(
-        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_field",
+        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_fields",
         side_effect=OSError("disk"),
     ):
         _run(event, repo, _PAYLOADS[event])

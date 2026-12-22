@@ -242,7 +242,7 @@ class TestWriteConfigField:
     """Tests for write_field in-place YAML editing."""
 
     def test_creates_file_when_missing(self, _patch_config: Path) -> None:
-        ConfigStore().write_field("vibe_tags", "[excited]")
+        ConfigStore().write_fields({"vibe_tags": "[excited]"})
         local_md = _patch_config / "vox.local.md"
         assert local_md.exists()
         text = local_md.read_text()
@@ -253,7 +253,7 @@ class TestWriteConfigField:
     def test_updates_existing_field(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text('---\nvibe_tags: "[tired]"\n---\n')
-        ConfigStore().write_field("vibe_tags", "[excited]")
+        ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe_tags: "[excited]"' in text
         assert "[tired]" not in text
@@ -261,7 +261,7 @@ class TestWriteConfigField:
     def test_updates_unquoted_field(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text("---\nvibe_tags: [whispers]\n---\n")
-        ConfigStore().write_field("vibe_tags", "[excited]")
+        ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe_tags: "[excited]"' in text
         assert "[whispers]" not in text
@@ -269,7 +269,7 @@ class TestWriteConfigField:
     def test_inserts_new_field_before_closing_fence(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text('---\nvibe: "happy"\n---\n')
-        ConfigStore().write_field("vibe_tags", "[excited]")
+        ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe_tags: "[excited]"' in text
         assert 'vibe: "happy"' in text
@@ -279,7 +279,7 @@ class TestWriteConfigField:
         local_md.write_text(
             '---\nvibe: "happy"\nvibe_tags: "[tired]"\nvibe_nudge_turns: "2"\n---\n'
         )
-        ConfigStore().write_field("vibe_tags", "[excited]")
+        ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe: "happy"' in text
         assert 'vibe_nudge_turns: "2"' in text
@@ -288,7 +288,7 @@ class TestWriteConfigField:
     def test_clears_field_with_empty_string(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text('---\nvibe_tags: "[tired]"\n---\n')
-        ConfigStore().write_field("vibe_tags", "")
+        ConfigStore().write_fields({"vibe_tags": ""})
         text = local_md.read_text()
         assert 'vibe_tags: ""' in text
 
@@ -296,11 +296,11 @@ class TestWriteConfigField:
         vox_md = _patch_config / "vox.md"
         vox_md.write_text("---\n---\n")
         with pytest.raises(ValueError, match="Unknown config key"):
-            ConfigStore().write_field("bad_key", "value")
+            ConfigStore().write_fields({"bad_key": "value"})
 
     def test_creates_parent_directory(self, tmp_path: Path) -> None:
         nested = tmp_path / "deep" / "dir"
-        ConfigStore(nested).write_field("notify", "y")
+        ConfigStore(nested).write_fields({"notify": "y"})
         vox_local = nested / "vox.local.md"
         assert vox_local.exists()
         assert 'notify: "y"' in vox_local.read_text()
@@ -313,7 +313,7 @@ class TestWriteConfigField:
         import logging
 
         with caplog.at_level(logging.WARNING, logger="punt_vox.core.config"):
-            ConfigStore(_patch_config).write_field("notify", "y")
+            ConfigStore(_patch_config).write_fields({"notify": "y"})
         assert 'notify: "y"' in vox_local.read_text()
         assert "Malformed config" in caplog.text
 
@@ -2372,7 +2372,7 @@ class TestRefreshFromConfig:
         import punt_vox.mcp.server as srv
 
         srv._session.provider = "openai"
-        ConfigStore(_refresh_config).write_field("model", "gpt-4o-mini-tts")
+        ConfigStore(_refresh_config).write_fields({"model": "gpt-4o-mini-tts"})
 
         srv._session.refresh_from_config()
 
@@ -2410,7 +2410,7 @@ class TestRefreshIntegrationWithTools:
 
         srv._session._notify = "n"
 
-        ConfigStore(_refresh_config).write_field("notify", "c")
+        ConfigStore(_refresh_config).write_fields({"notify": "c"})
 
         result = json.loads(status())
 
@@ -2451,7 +2451,7 @@ class TestRefreshIntegrationWithTools:
 
         srv._session.voice = "matilda"
 
-        ConfigStore(_refresh_config).write_field("voice", "roger")
+        ConfigStore(_refresh_config).write_fields({"voice": "roger"})
 
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")

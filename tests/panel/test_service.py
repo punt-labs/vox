@@ -394,7 +394,7 @@ class TestApplyEvent:
         service.prefetch()
         assert service.scene().state.roster == ("aria", "roger")
 
-        store.write_field("provider", "")
+        store.write_fields({"provider": ""})
 
         assert service.apply_event(PanelTopic.VOICE_PREVIEW, {}) is ControlPush.REFRESH
         assert client.synth_calls == []
@@ -954,7 +954,7 @@ class TestPushScene:
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         await service.push_scene(cast("LuxClient", _FakeRest(refuse=True)))
 
-        store.write_field("notify", "n")
+        store.write_fields({"notify": "n"})
         assert not await service.reconcile()
         assert not await service.reconcile()
         await service.install_scene(rest)

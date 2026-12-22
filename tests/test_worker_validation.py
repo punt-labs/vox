@@ -210,7 +210,7 @@ def test_disallow_removes_by_resolved_path_even_when_gone(tmp_path: Path) -> Non
     config = ConfigStore(tmp_path / "config")
     gone = tmp_path / "gone"
     kept = tmp_path / "kept"
-    config.write_field("worker_repos", repr([str(gone), str(kept)]))
+    config.write_fields({"worker_repos": repr([str(gone), str(kept)])})
     policy = WorkerRepoPolicy(config)
     assert policy.disallow(RepoSpellings(str(tmp_path / "x" / ".." / "gone"))) == (
         str(kept),
@@ -235,7 +235,7 @@ def test_bad_allowlist_entries_are_rejected_by_name(
 ) -> None:
     """A blank, relative or root entry never becomes a repository."""
     config = ConfigStore(tmp_path / "config")
-    config.write_field("worker_repos", repr([entry]))
+    config.write_fields({"worker_repos": repr([entry])})
     policy = WorkerRepoPolicy(config)
     with pytest.raises(ValueError, match=f"worker_repos entry {reason}: {entry!r}"):
         policy.repos()
@@ -318,7 +318,7 @@ def test_an_unreadable_allowlist_file_raises_instead_of_reading_as_empty(
     """H2: a policy file that will not open is a fault, never an empty policy."""
     config, path = _global_config(tmp_path)
     path.write_text(_FENCED + "", encoding="utf-8")
-    config.write_field("worker_repos", repr([str(tmp_path)]))
+    config.write_fields({"worker_repos": repr([str(tmp_path)])})
     path.chmod(0)
     policy = WorkerRepoPolicy(config)
     try:
@@ -462,7 +462,7 @@ def test_allow_refuses_to_rebuild_an_unfenced_file_that_lacks_the_field(
 def test_allow_holds_the_file_lock_across_read_and_write(tmp_path: Path) -> None:
     """An allow that lands between our read and write waits; nothing is lost."""
     config = ConfigStore(tmp_path / "config")
-    config.write_field("worker_repos", "['/a']")
+    config.write_fields({"worker_repos": "['/a']"})
     policy = WorkerRepoPolicy(config)
     repo_a, repo_b = tmp_path / "a", tmp_path / "b"
     repo_a.mkdir()
@@ -513,7 +513,7 @@ def test_disallow_removes_a_stored_relative_entry_and_keeps_the_rest(
     """
     config = ConfigStore(tmp_path / "config")
     kept = tmp_path / "kept"
-    config.write_field("worker_repos", repr(["relative/repo", str(kept)]))
+    config.write_fields({"worker_repos": repr(["relative/repo", str(kept)])})
     policy = WorkerRepoPolicy(config)
     with pytest.raises(ValueError, match="not absolute"):
         policy.repos()
@@ -528,7 +528,9 @@ def test_disallow_matches_a_stored_entry_by_resolved_path(tmp_path: Path) -> Non
     repo.mkdir()
     alias = tmp_path / "alias"
     alias.symlink_to(repo, target_is_directory=True)
-    config.write_field("worker_repos", repr([str(alias), "   ", str(tmp_path / "x")]))
+    config.write_fields(
+        {"worker_repos": repr([str(alias), "   ", str(tmp_path / "x")])}
+    )
     policy = WorkerRepoPolicy(config)
     assert policy.disallow(RepoSpellings(str(repo))) == ("   ", str(tmp_path / "x"))
     with pytest.raises(ValueError, match="not allowlisted"):

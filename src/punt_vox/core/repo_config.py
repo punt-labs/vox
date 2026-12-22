@@ -70,17 +70,6 @@ class RepoConfig:
             durable_only=self._durable_only,
         )
 
-    def write_field(
-        self,
-        key: str,
-        value: str,
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write one field where a write from this directory lands."""
-        self.read_what_a_write_starts_from()
-        self._writable().write_field(key, value, check=check)
-
     def write_fields(
         self,
         updates: dict[str, str],
