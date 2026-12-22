@@ -129,19 +129,19 @@ and an empty roster is refused with `emptyRoster`.
 
 ## Findings from the model
 
-The specification is `fuzz -t` clean. ProB (`-model_check`, with
-`MAX_INITIALISATIONS` 40 and `MAX_OPERATIONS` 2000 so that all 32 credential
-sets and all inputs are explored) analysed 113 states and 11835 transitions,
-found no counterexample, and covered every operation: `Coherent`, `Default`,
-`SetProvider`, `SetModel`, `SetVoice`, `SetCredentials`, `Read` and
-`ReadEmpty`. The state graph export shows these result codes on transitions:
-`ok`, `noCredentials`, `emptyRoster` (from `SetProvider` and from `SetModel`),
-`unknownModel`, `unknownVoice`, `reselected` and `nothingUsable` (from
-`SetCredentials`). `nothingUsable` from `Default` and from a set request on an
-empty store, and `nothingStored` from `ReadEmpty`, change no state, and the
-graph export omits such transitions; ProB's coverage count shows `Default` and
-`ReadEmpty` fired in every empty-store state, but it does not separate the
-result codes, so those three are not confirmed individually. Findings:
+The specification is `fuzz -t` clean. The per-repo state (a map from repo to
+triple, with the machine default under the key `machine`) is larger than the
+single-triple state the first model checked: ProB's `-model_check` (with
+`MAX_INITIALISATIONS` 40, `MAX_OPERATIONS` 2000) did not finish within 20 to 35
+minutes on either three repos or two, so the whole state space of the per-repo
+model has not been explored. ProB's coverage report did confirm the operations
+`Coherent`, `SetProvider`, `SetModel`, `SetVoice`, `ReadEmpty` and `PublicRead`
+all fire ("ALL OPERATIONS COVERED"). The exhaustive result below, 113 states and
+11835 transitions with no counterexample, is from the single-triple model
+before the per-repo change; the findings that follow came from it, and the
+per-repo invariant (`held` non-empty implies the machine default is held) is
+checked by `fuzz -t` and asserted by tests, not by a completed model check.
+Findings:
 
 1. **Re-selecting the current provider reset the voice (first draft).** From
    `elevenlabs/v3/roger`, `SetProvider(elevenlabs)` returned to `matilda`.
