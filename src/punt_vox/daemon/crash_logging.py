@@ -38,18 +38,17 @@ class CrashLogger:
       event loop would otherwise only print, via ``loop.set_exception_handler``.
     """
 
-    __slots__ = ("_emergency", "_logger")
+    __slots__ = ("_logger",)
     _logger: logging.Logger
-    _emergency: AtomicAppendLog | None
 
     def __new__(cls, logger: logging.Logger) -> Self:
         """Create a crash logger."""
         self = super().__new__(cls)
         self._logger = logger
-        self._emergency = None
         return self
 
-    def install_bootstrap_excepthook(self, emergency_path: Path) -> None:
+    @staticmethod
+    def install_bootstrap_excepthook(emergency_path: Path) -> None:
         """Route uncaught exceptions to *emergency_path* before logging exists.
 
         Install this FIRST, before ``dictConfig``: the emergency sink writes with
@@ -58,8 +57,7 @@ class CrashLogger:
         vanishing (the daemon has no stderr). :meth:`install_excepthook` replaces
         it once the file handler is live.
         """
-        self._emergency = AtomicAppendLog(emergency_path)
-        sys.excepthook = self._handle_bootstrap
+        _EmergencySink(emergency_path).install()
 
     def install_excepthook(self) -> None:
         """Route uncaught synchronous exceptions to the file-backed logger."""
@@ -68,25 +66,6 @@ class CrashLogger:
     def install_loop_handler(self, loop: asyncio.AbstractEventLoop) -> None:
         """Route unhandled event-loop exceptions to the logger."""
         loop.set_exception_handler(self._handle_loop_exception)
-
-    def _handle_bootstrap(
-        self,
-        exc_type: type[BaseException],
-        exc: BaseException,
-        tb: TracebackType | None,
-    ) -> None:
-        """Write the traceback to the emergency file, one escaped line per line.
-
-        ``KeyboardInterrupt`` defers to the default hook. Each physical traceback
-        line is appended separately (the sink keeps each to one line), so a
-        multi-frame traceback stays readable in the emergency file.
-        """
-        if issubclass(exc_type, KeyboardInterrupt) or self._emergency is None:
-            sys.__excepthook__(exc_type, exc, tb)
-            return
-        for chunk in traceback.format_exception(exc_type, exc, tb):
-            for physical in chunk.splitlines():
-                self._emergency.append(physical)
 
     def _handle_excepthook(
         self,
@@ -121,3 +100,40 @@ class CrashLogger:
             self._logger.error("Event-loop exception: %s", message, exc_info=exc)
         else:
             self._logger.error("Event-loop error: %s", message)
+
+
+@final
+class _EmergencySink:
+    """The excepthook that writes a crash to the emergency file, before logging."""
+
+    __slots__ = ("_log",)
+    _log: AtomicAppendLog
+
+    def __new__(cls, path: Path) -> Self:
+        """Open the emergency file at *path*."""
+        self = super().__new__(cls)
+        self._log = AtomicAppendLog(path)
+        return self
+
+    def install(self) -> None:
+        """Make this sink the process's excepthook."""
+        sys.excepthook = self._handle
+
+    def _handle(
+        self,
+        exc_type: type[BaseException],
+        exc: BaseException,
+        tb: TracebackType | None,
+    ) -> None:
+        """Write the traceback to the emergency file, one escaped line per line.
+
+        ``KeyboardInterrupt`` defers to the default hook. Each physical traceback
+        line is appended separately (the sink keeps each to one line), so a
+        multi-frame traceback stays readable in the emergency file.
+        """
+        if issubclass(exc_type, KeyboardInterrupt):
+            sys.__excepthook__(exc_type, exc, tb)
+            return
+        for chunk in traceback.format_exception(exc_type, exc, tb):
+            for physical in chunk.splitlines():
+                self._log.append(physical)
