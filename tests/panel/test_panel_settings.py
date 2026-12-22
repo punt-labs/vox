@@ -18,6 +18,7 @@ from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_selection import PanelSelection
 from punt_vox.panel.panel_settings import PanelSettings
+from punt_vox.panel.selection_pick import PickOutcome
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -59,3 +60,20 @@ class TestPanelSettings:
             SelectionRequest(provider="openai", repo="/work/repo")
         )
         assert settings.snapshot().voice == "alloy"
+
+    def test_a_notify_click_during_a_pick_is_not_shown_stale(
+        self, tmp_path: Path
+    ) -> None:
+        """The reply carries the notify the pick began with; the click came after."""
+        settings = PanelSettings(ConfigStore(tmp_path))
+        began_with = settings.snapshot()
+        settings.commit_notify("c")
+        reply = began_with.with_provider(
+            "openai", roster=("alloy",), model="tts-1", voice="alloy"
+        )
+
+        settings.install_pick(PickOutcome(reply, PanelNotice.silent(), corrects=False))
+
+        held = settings.snapshot()
+        assert (held.notify, held.speak) == ("c", "y")
+        assert held.provider == "openai"

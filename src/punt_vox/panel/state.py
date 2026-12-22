@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.panel.panel_scene import PanelScene
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.panel.ports import SettingsSource
 
 __all__ = ["PanelState"]
@@ -52,10 +53,6 @@ class PanelState:
         """Return a copy with ``speak`` set to ``code``."""
         return replace(self, speak=code)
 
-    def with_voice(self, voice: str) -> Self:
-        """Return a copy with ``voice`` set to ``voice``."""
-        return replace(self, voice=voice)
-
     def with_provider(
         self,
         provider: str,
@@ -71,6 +68,13 @@ class PanelState:
         provider; None means no model or no available voice.
         """
         return replace(self, provider=provider, model=model, roster=roster, voice=voice)
+
+    def draws_roster_for(self, triple: VoiceTriple) -> bool:
+        """Say whether the voice list on screen already serves *triple*."""
+        return (self.provider, self.model) == (
+            triple.provider,
+            triple.model or None,
+        ) and triple.voice in self.roster
 
     def without_choice(self) -> Self:
         """Return a copy that holds no provider, model, voice or roster."""

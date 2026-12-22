@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, final
 
 from punt_vox.panel.state import PanelState
@@ -69,3 +70,39 @@ class TestRead:
             "alloy",
             ("alloy",),
         )
+
+
+class TestWithFields:
+    def test_with_notify_changes_only_notify(self) -> None:
+        state = PanelState.empty().with_notify("c")
+
+        assert state == replace(PanelState.empty(), notify="c")
+
+    def test_with_speak_changes_only_speak(self) -> None:
+        state = PanelState.empty().with_speak("n")
+
+        assert state == replace(PanelState.empty(), speak="n")
+
+    def test_with_provider_stores_every_field_even_for_the_same_provider(self) -> None:
+        first = PanelState.empty().with_provider(
+            "openai", roster=("alloy",), model="tts-1", voice="alloy"
+        )
+
+        again = first.with_provider(
+            "openai", roster=("alloy", "nova"), model="tts-1", voice="nova"
+        )
+
+        assert (again.provider, again.model, again.voice, again.roster) == (
+            "openai",
+            "tts-1",
+            "nova",
+            ("alloy", "nova"),
+        )
+        assert (again.notify, again.speak) == (first.notify, first.speak)
+
+    def test_with_provider_accepts_no_model_and_no_voice(self) -> None:
+        state = PanelState.empty().with_provider(
+            "espeak", roster=(), model=None, voice=None
+        )
+
+        assert (state.provider, state.model, state.voice) == ("espeak", None, None)

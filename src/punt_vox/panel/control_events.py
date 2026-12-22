@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.panel.control_push import ControlPush
-from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_selection import PanelSelection
 from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 from punt_vox.panel.topics import PanelTopic
@@ -13,10 +12,12 @@ from punt_vox.panel.voice_preview import VoicePreview
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from punt_vox.panel.panel_settings import PanelSettings
     from punt_vox.panel.ports import PanelDaemonClient
+
+    type ControlHandler = Callable[[PanelSettings, Mapping[str, object]], ControlPush]
 
 __all__ = ["ControlEvents"]
 
@@ -25,10 +26,9 @@ __all__ = ["ControlEvents"]
 class ControlEvents:
     """Apply one control event to the held settings; answer the push it needs."""
 
-    _selection: PanelSelection
-    _voice_preview: VoicePreview
     _logger: logging.Logger
-    __slots__ = ("_logger", "_selection", "_voice_preview")
+    _handlers: Mapping[str, ControlHandler]
+    __slots__ = ("_handlers", "_logger")
 
     def __new__(
         cls,
@@ -38,55 +38,57 @@ class ControlEvents:
     ) -> Self:
         """Apply events for the repo rooted at *repo*."""
         self = super().__new__(cls)
-        self._selection = PanelSelection(client, repo)
-        self._voice_preview = VoicePreview(client, logger)
+        selection = PanelSelection(client, repo)
+        preview = VoicePreview(client, logger)
         self._logger = logger
+        self._handlers = {
+            PanelTopic.NOTIFY: self._notify,
+            PanelTopic.MIC_MODE: self._mic_mode,
+            PanelTopic.VOICE: self._indexed(selection.voice),
+            PanelTopic.PROVIDER: self._indexed(selection.provider),
+            PanelTopic.MODEL: self._indexed(selection.model),
+            PanelTopic.VOICE_PREVIEW: lambda settings, _: settings.preview(
+                preview.play
+            ),
+        }
         return self
 
     def apply(
         self, settings: PanelSettings, topic: str, payload: Mapping[str, object]
     ) -> ControlPush:
         """Apply *topic*'s event to *settings*; an unknown topic changes nothing."""
-        if topic == PanelTopic.NOTIFY:
-            return settings.commit_notify(
-                NOTIFY_SPEC.code_for_index(self._index(payload))
-            )
-        if topic == PanelTopic.MIC_MODE:
-            return settings.commit_speak(
-                MIC_MODE_SPEC.code_for_index(self._index(payload))
-            )
-        if topic == PanelTopic.VOICE:
-            return self._selection.voice(settings, self._index(payload))
-        if topic == PanelTopic.PROVIDER:
-            return self._selection.provider(settings, self._index(payload))
-        if topic == PanelTopic.MODEL:
-            return self._selection.model(settings, self._index(payload))
-        if topic == PanelTopic.VOICE_PREVIEW:
-            return self._preview(settings)
-        self._logger.warning("vox-panel: no handler for topic %r", topic)
-        return ControlPush.NONE
+        handler = self._handlers.get(topic)
+        if handler is None:
+            self._logger.warning("vox-panel: no handler for topic %r", topic)
+            return ControlPush.NONE
+        return handler(settings, payload)
 
-    def _preview(self, settings: PanelSettings) -> ControlPush:
-        """Play the held voice back; answer the push the notice band needs.
+    @staticmethod
+    def _notify(settings: PanelSettings, payload: Mapping[str, object]) -> ControlPush:
+        return settings.commit_notify(
+            NOTIFY_SPEC.code_for_index(ControlEvents._index(payload))
+        )
 
-        :class:`~punt_vox.panel.voice_preview.VoicePreview` speaks the line
-        and names the notice its outcome earns; this method only decides what
-        that notice does to the band.
+    @staticmethod
+    def _mic_mode(
+        settings: PanelSettings, payload: Mapping[str, object]
+    ) -> ControlPush:
+        return settings.commit_speak(
+            MIC_MODE_SPEC.code_for_index(ControlEvents._index(payload))
+        )
 
-        A preview the caller just *heard* is the strongest evidence there is
-        that voxd is reachable, so success clears any warning still standing
-        -- otherwise a "voxd is unreachable" line outlives its own cause,
-        contradicted by the audio that just played. Every outcome here says
-        something, including the one where no voice is selected: a button
-        press that changes nothing on screen reads as a broken panel.
-        """
-        shown = settings.snapshot()
-        voice = shown.voice
-        if voice is None:
-            self._logger.info("vox-panel: no voice selected yet; preview skipped")
-            settings.note(PanelNotice.no_voice_selected())
-            return ControlPush.REFRESH
-        return settings.note_preview(self._voice_preview.play(voice, shown))
+    @staticmethod
+    def _indexed(
+        pick: Callable[[PanelSettings, int], ControlPush],
+    ) -> ControlHandler:
+        """Return a handler that reads the click's index and hands it to *pick*."""
+
+        def handle(
+            settings: PanelSettings, payload: Mapping[str, object]
+        ) -> ControlPush:
+            return pick(settings, ControlEvents._index(payload))
+
+        return handle
 
     @staticmethod
     def _index(payload: Mapping[str, object]) -> int:

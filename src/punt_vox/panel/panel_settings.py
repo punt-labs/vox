@@ -11,6 +11,8 @@ from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.state import PanelState
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.panel.panel_scene import PanelScene
     from punt_vox.panel.ports import SettingsStore
     from punt_vox.panel.selection_pick import PickOutcome
@@ -87,8 +89,23 @@ class PanelSettings:
         with self._lock:
             self._notice = notice
 
-    def note_preview(self, notice: PanelNotice) -> ControlPush:
-        """Apply a preview outcome and report whether the notice band changed."""
+    def preview(self, play: Callable[[str, PanelState], PanelNotice]) -> ControlPush:
+        """Play the held voice back with *play*; answer the push the band needs.
+
+        *play* runs outside the lock and returns the notice its outcome earns.
+        A preview the caller just *heard* is the strongest evidence there is
+        that voxd is reachable, so success clears any warning still standing
+        -- otherwise a "voxd is unreachable" line outlives its own cause,
+        contradicted by the audio that just played. Every other outcome says
+        something, including the one where no voice is selected: a button
+        press that changes nothing on screen reads as a broken panel.
+        """
+        shown = self.snapshot()
+        notice = (
+            PanelNotice.no_voice_selected()
+            if shown.voice is None
+            else play(shown.voice, shown)
+        )
         with self._lock:
             if not notice.is_present:
                 return self._cleared_notice()
@@ -120,13 +137,19 @@ class PanelSettings:
         """Show the daemon's reply; answer the push the control needs.
 
         The daemon serializes selection changes, so the reply is the confirmed
-        state and replaces the held one. A control the user already moved on
-        screen is put back (:attr:`~ControlPush.CORRECT`) unless the pick was
-        taken as asked; a taken pick that changes nothing asks for no push.
+        voice choice and replaces the held one. Notify and speak are not the
+        daemon's: a click on either while the pick was in flight is newer than the
+        state the pick began with, so the held values are kept. A control the
+        user already moved on screen is put back (:attr:`~ControlPush.CORRECT`)
+        unless the pick was taken as asked; a taken pick that changes nothing
+        asks for no push.
         """
         with self._lock:
-            changed = (outcome.state, outcome.notice) != (self._state, self._notice)
-            self._state = outcome.state
+            state = replace(
+                outcome.state, notify=self._state.notify, speak=self._state.speak
+            )
+            changed = (state, outcome.notice) != (self._state, self._notice)
+            self._state = state
             self._notice = outcome.notice
         if outcome.corrects:
             return ControlPush.CORRECT

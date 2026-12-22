@@ -62,6 +62,7 @@ class _Daemon:
         self.requests: list[SelectionRequest] = []
         self.spoken: list[SynthesisSpec | None] = []
         self.held: VoiceSelection = _reply(_ELEVEN)
+        self.roster_fault: Exception | None = None
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         if request.is_read:
@@ -73,6 +74,8 @@ class _Daemon:
         return reply
 
     def voices(self, target: VoiceTarget, /) -> list[str]:
+        if self.roster_fault is not None:
+            raise self.roster_fault
         return _ROSTERS[(target.provider, target.model)]
 
     def synthesize(
@@ -342,3 +345,38 @@ class TestFeed:
         assert [(s.provider, s.model, s.voice) for s in daemon.spoken if s] == [
             ("openai", "tts-1", "alloy")
         ]
+
+
+class TestRosterIsOnlyDisplayData:
+    """The voices listing draws the voice list; it never decides a selection."""
+
+    def test_a_voice_the_roster_lacks_is_still_shown_as_the_daemon_chose_it(
+        self,
+    ) -> None:
+        daemon = _Daemon()
+        daemon.held = _reply(VoiceTriple("openai", "tts-1", "ghost"))  # not in roster
+        service = _service(daemon)
+
+        state = service.scene().state
+
+        assert (state.provider, state.model, state.voice) == (
+            "openai",
+            "tts-1",
+            "ghost",
+        )
+        assert state.roster == ("alloy", "nova")
+
+    def test_a_roster_that_cannot_be_read_still_shows_the_daemons_choice(self) -> None:
+        daemon = _Daemon(_reply(_OPENAI))
+        service = _service(daemon)
+        daemon.roster_fault = VoxdConnectionError("voxd gone")
+
+        service.apply_event(PanelTopic.PROVIDER, _provider("openai"))
+
+        state = service.scene().state
+        assert (state.provider, state.model, state.voice) == (
+            "openai",
+            "tts-1",
+            "alloy",
+        )
+        assert state.roster == ()

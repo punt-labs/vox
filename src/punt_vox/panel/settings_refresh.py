@@ -6,7 +6,6 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.client_errors import VoxdRejectionError
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.selection_pick import SelectionPick
 from punt_vox.panel.state import PanelState
@@ -16,6 +15,7 @@ if TYPE_CHECKING:
 
     from punt_vox.panel.panel_settings import PanelSettings
     from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.selection_pick import PickOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,18 @@ class RefreshNotices:
             PanelNotice.write_failed_and_voxd_unavailable(field),
             lambda detail: PanelNotice.write_failed_and_voxd_rejected(field, detail),
         )
+
+    def for_unreadable_config(self) -> PanelNotice:
+        """Name the notice for a config file that could not be read."""
+        return (
+            self.success if self.success.is_present else PanelNotice.config_unreadable()
+        )
+
+    def for_read(self, outcome: PickOutcome) -> PanelNotice:
+        """Name the notice for a daemon read: its fault, else success, else its own."""
+        if outcome.fault is not None:
+            return outcome.fault_notice(self.unavailable, self.rejected)
+        return self.success if self.success.is_present else outcome.notice
 
 
 _NORMAL_NOTICES = RefreshNotices(
@@ -94,16 +106,7 @@ class SettingsRefresh:
         try:
             fresh = PanelState.read(self._store, choice=before)
         except (OSError, UnicodeDecodeError) as exc:
-            notice = (
-                notices.success
-                if notices.success.is_present
-                else PanelNotice.config_unreadable()
-            )
-            return before, notice, exc
+            return before, notices.for_unreadable_config(), exc
         outcome = self._pick.read(fresh)
-        if isinstance(outcome.fault, VoxdRejectionError):
-            return before, notices.rejected(str(outcome.fault)), outcome.fault
-        if outcome.fault is not None:
-            return before, notices.unavailable, outcome.fault
-        notice = notices.success if notices.success.is_present else outcome.notice
-        return outcome.state, notice, None
+        state = before if outcome.fault is not None else outcome.state
+        return state, notices.for_read(outcome), outcome.fault

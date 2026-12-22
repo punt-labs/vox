@@ -2,14 +2,15 @@
 
 A provider, model or voice control sends the daemon one partial request and
 shows what the daemon answers: the whole triple and a result code. The panel
-holds no cascade rule and checks nothing against a roster. The roster it fetches
-afterwards is only what the voice list draws, never a check on the pick.
+holds no cascade rule and checks nothing against a roster. The voices listing it
+reads is display data for the dropdowns only: it never chooses, validates or
+repairs a selection, because every choice comes from ``select_voice``'s reply.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
@@ -25,6 +26,8 @@ from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.panel_notice import PanelNotice
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.core.types.voice_selection import VoiceSelection, VoiceTriple
     from punt_vox.panel.ports import PanelDaemonClient
     from punt_vox.panel.state import PanelState
@@ -60,6 +63,23 @@ class PickOutcome:
     notice: PanelNotice
     corrects: bool
     fault: Exception | None = None  # None: the daemon answered.
+
+    @classmethod
+    def failed(cls, shown: PanelState, fault: Exception) -> Self:
+        """Return the outcome of a daemon that was down or refused the request."""
+        silent = cls(shown, PanelNotice.silent(), corrects=True, fault=fault)
+        notice = silent.fault_notice(
+            PanelNotice.voxd_unavailable(), PanelNotice.voxd_rejected
+        )
+        return replace(silent, notice=notice)
+
+    def fault_notice(
+        self, unavailable: PanelNotice, rejected: Callable[[str], PanelNotice]
+    ) -> PanelNotice:
+        """Name the notice for this outcome's fault: *rejected* or *unavailable*."""
+        if isinstance(self.fault, VoxdRejectionError):
+            return rejected(str(self.fault))
+        return unavailable
 
 
 @final
@@ -112,20 +132,11 @@ class SelectionPick:
         try:
             reply = self._client.select_voice(request)
         except VoxdRejectionError as exc:
-            return self._failed(shown, exc)
+            return PickOutcome.failed(shown, exc)
         except self._faults as exc:
             logger.warning("vox-panel: select_voice failed: %s", exc, exc_info=exc)
-            return self._failed(shown, exc)
+            return PickOutcome.failed(shown, exc)
         return self._shown(reply, shown)
-
-    @staticmethod
-    def _failed(shown: PanelState, fault: Exception) -> PickOutcome:
-        notice = (
-            PanelNotice.voxd_rejected(str(fault))
-            if isinstance(fault, VoxdRejectionError)
-            else PanelNotice.voxd_unavailable()
-        )
-        return PickOutcome(shown, notice, corrects=True, fault=fault)
 
     def _shown(self, reply: VoiceSelection, shown: PanelState) -> PickOutcome:
         corrects = reply.result is not SelectionResult.ok
@@ -138,9 +149,8 @@ class SelectionPick:
             return PickOutcome(shown.without_choice(), notice, corrects=True)
         state, fault = self._with_roster(shown, reply.triple)
         if fault is not None:
-            return PickOutcome(
-                state, self._failed(shown, fault).notice, corrects=True, fault=fault
-            )
+            failed = PickOutcome.failed(shown, fault)
+            return PickOutcome(state, failed.notice, corrects=True, fault=fault)
         return PickOutcome(state, notice, corrects)
 
     @staticmethod
@@ -157,30 +167,18 @@ class SelectionPick:
         """
         model = triple.model or None
         roster = shown.roster
-        if not self._roster_serves(shown, triple):
+        if not shown.draws_roster_for(triple):
             try:
                 roster = tuple(self._client.voices(VoiceTarget(triple.provider, model)))
             except VoxdRejectionError as exc:
-                return self._rostered(shown, triple, ()), exc
+                return shown.with_provider(
+                    triple.provider, roster=(), model=model, voice=triple.voice
+                ), exc
             except self._faults as exc:
                 logger.warning("vox-panel: roster fetch failed: %s", exc, exc_info=exc)
-                return self._rostered(shown, triple, ()), exc
-        return self._rostered(shown, triple, roster), None
-
-    @staticmethod
-    def _roster_serves(shown: PanelState, triple: VoiceTriple) -> bool:
-        return (shown.provider, shown.model) == (
-            triple.provider,
-            triple.model or None,
-        ) and triple.voice in shown.roster
-
-    @staticmethod
-    def _rostered(
-        shown: PanelState, triple: VoiceTriple, roster: tuple[str, ...]
-    ) -> PanelState:
+                return shown.with_provider(
+                    triple.provider, roster=(), model=model, voice=triple.voice
+                ), exc
         return shown.with_provider(
-            triple.provider,
-            roster=roster,
-            model=triple.model or None,
-            voice=triple.voice,
-        )
+            triple.provider, roster=roster, model=model, voice=triple.voice
+        ), None
