@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from _speech_defaults import held_defaults
 from test_call_line import ended_call, live_call
 
 from punt_vox.client import vox_client as client_module
@@ -162,6 +163,7 @@ def _speech(synthesis: SynthesisPipeline, line: CallLine) -> SynthesizeHandler:
         synthesis=synthesis,
         playback=PlaybackQueue(SystemPlaybackHost()),
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
 
@@ -233,6 +235,7 @@ async def test_queued_speech_dropped_by_a_call_replies_dropped_not_playing(
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
     msg: dict[str, object] = {"id": "s2", "text": "hello", "provider": "elevenlabs"}
@@ -401,6 +404,7 @@ async def test_speech_behind_a_long_backlog_is_answered_queued_within_the_budget
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=CallLine(),
     )
     msg: dict[str, object] = {"id": "s4", "text": "hello", "provider": "elevenlabs"}
@@ -428,6 +432,7 @@ def _speech_handler(speaker: _Speaker, names: list[str]) -> SynthesizeHandler:
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=CallLine(),
     )
 
@@ -481,6 +486,7 @@ async def test_speech_dropped_after_it_was_answered_queued_logs_a_warning(
         synthesis=handler._synthesis,  # pyright: ignore[reportPrivateUsage]
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
     msg: dict[str, object] = {"id": "s5", "text": "hello", "provider": "elevenlabs"}

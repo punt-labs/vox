@@ -425,6 +425,28 @@ def test_a_repo_choice_with_lost_credentials_follows_the_default_after_load(
     assert second.reselected is False
 
 
+def test_each_repo_is_told_once_of_a_choice_lost_before_the_load(
+    tmp_path: Path,
+) -> None:
+    """The dropped-choice report is per requester, not for the first asker only.
+
+    The default is lost, and /work/a's own choice with it. /work/b has no
+    choice of its own, so it follows the lost default.
+    """
+    rig = _Rig(tmp_path, creds={"say"})
+    _store_file(
+        rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
+    )
+
+    first_for_a = rig.ask(repo="/work/a")
+    first_for_b = rig.ask(repo="/work/b")
+    again_for_a = rig.ask(repo="/work/a")
+    again_for_b = rig.ask(repo="/work/b")
+
+    assert [first_for_a.reselected, first_for_b.reselected] == [True, True]
+    assert [again_for_a.reselected, again_for_b.reselected] == [False, False]
+
+
 def test_a_provider_gate_refusal_on_load_drops_the_choice(tmp_path: Path) -> None:
     """The gate can refuse a roster fetch the credential check let through."""
     rig = _Rig(tmp_path)

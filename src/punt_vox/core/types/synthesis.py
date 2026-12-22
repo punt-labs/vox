@@ -39,6 +39,9 @@ class SynthesisSpec:
     tuning: VoiceTuning = field(default_factory=VoiceTuning)
     api_key: str | None = None
     vibe_tags: str | None = None
+    # The root of the repo the request comes from: which held choice fills the
+    # provider, model and voice the request leaves unset. Absent: the machine default.
+    repo: str | None = None
     once: bool = False
 
     def __post_init__(self) -> None:
@@ -96,6 +99,7 @@ class SynthesisSpec:
             **self.tuning.wire(),
             "api_key": self.api_key,
             "vibe_tags": self.vibe_tags,
+            "repo": self.repo,
             "rate": self.rate if self.rate is not None else DEFAULT_RATE,
         }
         return {k: v for k, v in optional.items() if v is not None}

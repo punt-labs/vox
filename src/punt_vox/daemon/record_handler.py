@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.record_store import RecordStore, RecordWrite
     from punt_vox.daemon.synthesis_result import SynthesisOutcome
+    from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 
 __all__ = ["RecordHandler"]
 
@@ -36,14 +37,22 @@ class RecordHandler(MessageHandler):
     the terminal 'audio' reply carries the landed locator.
     """
 
-    __slots__ = ("_store", "_synthesis")
+    __slots__ = ("_defaults", "_store", "_synthesis")
 
+    _defaults: SpeechDefaults
     _synthesis: SynthesisPipeline
     _store: RecordStore
 
-    def __new__(cls, *, synthesis: SynthesisPipeline, store: RecordStore) -> Self:
-        """Create a record handler."""
+    def __new__(
+        cls,
+        *,
+        synthesis: SynthesisPipeline,
+        store: RecordStore,
+        defaults: SpeechDefaults,
+    ) -> Self:
+        """Create a record handler; *defaults* fills a request's unset voice."""
         self = super().__new__(cls)
+        self._defaults = defaults
         self._synthesis = synthesis
         self._store = store
         return self
@@ -54,7 +63,7 @@ class RecordHandler(MessageHandler):
         # Keep an explicit "" distinct from absence so only unnamed takes
         # content-address. Defer hashing unnamed takes to place().
         try:
-            req = SpeechRequest.from_msg(msg, websocket)
+            req = await SpeechRequest.from_msg(msg, websocket).resolved(self._defaults)
             name = WireMessage(msg).present_str("name")
             await self._validate_name(name, req.text)
         except (ValueError, OSError) as exc:

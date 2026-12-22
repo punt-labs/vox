@@ -1,0 +1,98 @@
+"""A real voxd speaks from the choice it holds when a request names none.
+
+The daemon is the one ``test_voice_selection_subprocess`` runs: an empty home and
+a PATH holding one fake ``espeak-ng``. This fake also writes each speaking
+invocation's voice to a file, so the test reads which voice the daemon chose.
+"""
+
+from __future__ import annotations
+
+import shutil
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+from test_voice_selection_subprocess import espeak_env, running_voxd
+
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_selection import VoiceTriple
+
+pytestmark = pytest.mark.subprocess
+
+_VOICES = (
+    "Pty Language Age/Gender VoiceName          File        Other Languages\n"
+    " 5  en            --/M      English                gmw/en      (en 2)\n"
+    " 5  de            --/M      German                 gmw/de      (de 2)\n"
+)
+
+
+def _recording_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    """Return a daemon env whose espeak-ng logs the ``-v`` voice of each speech."""
+    env = espeak_env(tmp_path)
+    log = tmp_path / "spoken.log"
+    binary = shutil.which("espeak-ng", path=env["PATH"])
+    assert binary is not None
+    script = Path(binary)
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "args = sys.argv[1:]\n"
+        "if '--voices' in args:\n"
+        f"    sys.stdout.write({_VOICES!r})\n"
+        "else:\n"
+        f"    open({str(log)!r}, 'a').write(args[args.index('-v') + 1] + '\\n')\n"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return env, log
+
+
+def _spoken(log: Path) -> list[str]:
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def test_speech_with_no_voice_uses_the_voice_held_for_its_repo(tmp_path: Path) -> None:
+    """The repo's held voice speaks when the request names no provider or voice."""
+    env, log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        held = vox.select_voice(SelectionRequest(repo="/work/a")).triple
+        vox.synthesize("hello", SynthesisSpec(repo="/work/a"))
+        assert held == VoiceTriple("espeak", "", "en")
+    assert _spoken(log) == ["en"]
+
+
+def test_speech_with_no_provider_at_all_speaks_the_default_without_fault(
+    tmp_path: Path,
+) -> None:
+    """A request naming no provider, voice or repo is answered, not refused."""
+    env, log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        result = vox.synthesize("hello")
+        assert result.request_id
+    assert len(_spoken(log)) == 1
+
+
+def test_an_explicit_voice_wins_and_leaves_the_held_choice_unchanged(
+    tmp_path: Path,
+) -> None:
+    """A request naming a voice speaks it for that request only."""
+    env, log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        vox.synthesize("hello", SynthesisSpec(repo="/work/a", voice="de"))
+        after = vox.select_voice(SelectionRequest(repo="/work/a")).triple
+        assert after == VoiceTriple("espeak", "", "en")
+    assert _spoken(log) == ["de"]
+
+
+def test_a_repo_with_no_choice_speaks_with_the_machine_default(tmp_path: Path) -> None:
+    """Another repo's choice does not leak: a repo with none speaks the default."""
+    env, log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        vox.synthesize("hello", SynthesisSpec(repo="/work/b"))
+        default = vox.select_voice(SelectionRequest()).triple
+        assert default == VoiceTriple("espeak", "", "de")
+    assert _spoken(log) == ["de"]

@@ -1862,6 +1862,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/core/types/no_voice_error.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 3.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/core/types/programs/__init__.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.0,
@@ -2067,7 +2077,7 @@
     "avg_params": 0.4,
     "max_complexity": 4.0,
     "avg_complexity": 3.0,
-    "module_size": 54.0,
+    "module_size": 56.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2677,7 +2687,7 @@
     "avg_params": 2.5,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 71.0,
+    "module_size": 76.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4784,10 +4794,10 @@
   },
   "src/punt_vox/daemon/record_handler.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.2,
+    "avg_params": 2.4,
     "max_complexity": 3.0,
     "avg_complexity": 2.4,
-    "module_size": 91.0,
+    "module_size": 100.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4814,10 +4824,10 @@
   },
   "src/punt_vox/daemon/recording_handlers.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.5,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 47.0,
+    "module_size": 53.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5144,10 +5154,10 @@
   },
   "src/punt_vox/daemon/speech_request.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.14,
+    "avg_params": 1.12,
     "max_complexity": 4.0,
-    "avg_complexity": 2.14,
-    "module_size": 99.0,
+    "avg_complexity": 2.0,
+    "module_size": 103.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5194,10 +5204,10 @@
   },
   "src/punt_vox/daemon/synthesize_handler.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 3.0,
+    "avg_params": 3.22,
     "max_complexity": 4.0,
-    "avg_complexity": 2.88,
-    "module_size": 148.0,
+    "avg_complexity": 2.89,
+    "module_size": 166.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5224,10 +5234,10 @@
   },
   "src/punt_vox/daemon/system_routes.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.25,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 50.0,
+    "module_size": 73.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6484,10 +6494,10 @@
   },
   "src/punt_vox/daemon/voice_selection/handler.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.5,
     "max_complexity": 3.0,
-    "avg_complexity": 1.67,
-    "module_size": 42.0,
+    "avg_complexity": 2.0,
+    "module_size": 34.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6504,10 +6514,20 @@
   },
   "src/punt_vox/daemon/voice_selection/selector.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.83,
+    "avg_params": 1.5,
     "max_complexity": 3.0,
-    "avg_complexity": 2.17,
-    "module_size": 75.0,
+    "avg_complexity": 2.0,
+    "module_size": 83.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/voice_selection/speech_defaults.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.25,
+    "max_complexity": 7.0,
+    "avg_complexity": 3.5,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6524,10 +6544,10 @@
   },
   "src/punt_vox/daemon/voice_selection/stored_choices.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.1,
+    "avg_params": 1.18,
     "max_complexity": 6.0,
-    "avg_complexity": 1.9,
-    "module_size": 76.0,
+    "avg_complexity": 1.91,
+    "module_size": 87.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

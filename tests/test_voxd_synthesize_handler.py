@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _speech_defaults import held_defaults
 from _unmet_credential import Unmet
 
 from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
@@ -50,7 +51,11 @@ def _make_synthesize_handler(
     )
     od = once_dedup or OnceDedup()
     return SynthesizeHandler(
-        synthesis=syn, playback=pb, once_dedup=od, call_line=CallLine()
+        synthesis=syn,
+        playback=pb,
+        once_dedup=od,
+        call_line=CallLine(),
+        defaults=held_defaults(),
     )
 
 

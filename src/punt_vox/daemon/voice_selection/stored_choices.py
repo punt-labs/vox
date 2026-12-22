@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.core.voice_catalogue import VoiceCatalogue
 
-__all__ = ["LoadedSelection", "StoredChoices"]
+__all__ = ["LoadedSelection", "StoredChoices", "UnmetCredentials"]
 
 logger = logging.getLogger(__name__)
 
@@ -27,16 +27,27 @@ class LoadedSelection:
     the store names them: the machine default as ``None``, a repo by its root.
     """
 
-    __slots__ = ("_book", "_lost")
+    __slots__ = ("_book", "_lost", "_told")
 
     _book: SelectionBook
     _lost: frozenset[str | None]
+    _told: frozenset[str | None]  # the requesters already told of the loss.
 
-    def __new__(cls, book: SelectionBook, lost: frozenset[str | None]) -> Self:
-        """Create the selection holding *book*, from which *lost* were dropped."""
+    def __new__(
+        cls,
+        book: SelectionBook,
+        lost: frozenset[str | None],
+        told: frozenset[str | None] = frozenset(),
+    ) -> Self:
+        """Create the selection holding *book*, from which *lost* were dropped.
+
+        *told* names the requesters (a repo, or ``None`` for a request naming
+        none) that were already told of the loss.
+        """
         self = super().__new__(cls)
         self._book = book
         self._lost = lost
+        self._told = told
         return self
 
     @property
@@ -50,13 +61,20 @@ class LoadedSelection:
         return bool(self._lost)
 
     def lost_for(self, repo: str | None) -> bool:
-        """Return whether the entry a request for *repo* acts on was dropped.
+        """Return whether *repo* is yet to be told its entry was dropped.
 
         A repo with an entry of its own (kept or dropped) acts on it; any
-        other repo, like ``None``, acts on the machine default.
+        other repo, like ``None``, acts on the machine default. Each repo is
+        told once, whichever repo asked before it.
         """
+        if repo in self._told:
+            return False
         has_own = repo in self._book.repos or repo in self._lost
         return (repo if has_own else None) in self._lost
+
+    def told(self, repo: str | None) -> LoadedSelection:
+        """Return this selection once *repo* has been told what was dropped."""
+        return LoadedSelection(self._book, self._lost, self._told | {repo})
 
 
 @final
@@ -101,7 +119,7 @@ class StoredChoices:
     def _backed(self, triple: VoiceTriple) -> VoiceChoice:
         if triple.provider not in self._creds:
             raise ProviderUnavailableError.missing(
-                triple.provider, _Unmet(self._catalogue)
+                triple.provider, UnmetCredentials(self._catalogue)
             )
         return VoiceChoice.from_triple(self._catalogue, triple)
 
@@ -113,7 +131,7 @@ class StoredChoices:
 
 
 @final
-class _Unmet:
+class UnmetCredentials:
     """The credential requirement in the words the catalogue gives for it."""
 
     __slots__ = ("_catalogue",)

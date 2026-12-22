@@ -5,14 +5,16 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.daemon.voice_selection.cascade import VoiceCascade
+from punt_vox.daemon.voice_selection.catalogue import ProviderCatalogue
+from punt_vox.daemon.voice_selection.request import VoiceRequest
+from punt_vox.daemon.voice_selection.store import SelectionStore
 
 if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_catalogue import VoiceCatalogue
     from punt_vox.daemon.voice_selection.book import SelectionBook
-    from punt_vox.daemon.voice_selection.request import VoiceRequest
-    from punt_vox.daemon.voice_selection.store import SelectionStore
     from punt_vox.daemon.voice_selection.stored_choices import LoadedSelection
 
 __all__ = ["VoiceSelector"]
@@ -39,7 +41,7 @@ class VoiceSelector:
     _cascade: VoiceCascade
     _lock: threading.Lock
     _book: SelectionBook | None  # None: the store has not been read yet.
-    _dropped: LoadedSelection | None  # None: no dropped entry awaits its report.
+    _dropped: LoadedSelection | None  # None: the load dropped nothing.
 
     def __new__(cls, catalogue: VoiceCatalogue, store: SelectionStore) -> Self:
         """Create a selector that has not yet read its store."""
@@ -51,6 +53,19 @@ class VoiceSelector:
         self._book = None
         self._dropped = None
         return self
+
+    @classmethod
+    def installed(cls) -> Self:
+        """Return the selector over this machine's providers and the daemon's store."""
+        return cls(ProviderCatalogue.installed(), SelectionStore.installed())
+
+    def held_for(self, repo: str | None) -> VoiceSelection:
+        """Return the whole choice in force for *repo*, changing nothing.
+
+        This is the read speech makes: the same code that answers a
+        ``select_voice`` naming no field, so one rule decides the choice.
+        """
+        return self.select(VoiceRequest(SelectionRequest(repo=repo)))
 
     def select(self, request: VoiceRequest) -> VoiceSelection:
         """Apply *request* and return the whole choice now in force for its repo.
@@ -67,7 +82,8 @@ class VoiceSelector:
             reselected = self._reselected(book, request.repo, creds)
             held = self._commit(book.replacing_lost(creds, self._cascade))
             reply = self._answer(request, held, creds, reselected=reselected)
-            self._dropped = None  # reported: only a faulted request leaves it.
+            if self._dropped is not None:  # told: only a faulted request leaves it.
+                self._dropped = self._dropped.told(request.repo)
             return reply
 
     def _answer(
@@ -101,7 +117,7 @@ class VoiceSelector:
         """Return the held book, reading the store on first use.
 
         An entry the load dropped because its provider lost its credentials is
-        dropped from the file too, and the first reply reports it.
+        dropped from the file too, and each repo's first reply reports it.
         """
         if self._book is None:
             loaded = self._store.load(self._catalogue)

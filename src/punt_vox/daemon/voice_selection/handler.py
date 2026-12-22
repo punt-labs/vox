@@ -8,14 +8,13 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.provider_errors import UnknownProviderError
 from punt_vox.core.types.voice_request import InvalidSelectionRequestError
-from punt_vox.daemon.voice_selection.catalogue import ProviderCatalogue
 from punt_vox.daemon.voice_selection.request import VoiceRequest
-from punt_vox.daemon.voice_selection.selector import VoiceSelector
-from punt_vox.daemon.voice_selection.store import SelectionStore
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
+
+    from punt_vox.daemon.voice_selection.selector import VoiceSelector
 
 __all__ = ["SelectVoiceHandler"]
 
@@ -48,14 +47,6 @@ class SelectVoiceHandler:
         self = super().__new__(cls)
         self._selector = selector
         return self
-
-    @classmethod
-    def installed(cls) -> Self:
-        """Return the handler over this machine's providers and the daemon's store."""
-        selector = VoiceSelector(
-            ProviderCatalogue.installed(), SelectionStore.installed()
-        )
-        return cls(selector)
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Apply the request off the event loop and reply with the whole choice."""

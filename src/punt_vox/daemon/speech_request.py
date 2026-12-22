@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.types.synthesis import SynthesisSpec
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.dedup import DedupHit
     from punt_vox.daemon.synthesis import SynthesisPipeline
     from punt_vox.daemon.synthesis_result import SynthesisOutcome
+    from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 
 __all__ = ["SpeechRequest"]
 
@@ -70,14 +71,12 @@ class SpeechRequest:
         except UnicodeEncodeError:
             raise ValueError("text must be valid UTF-8") from None
         boost = msg.get("speaker_boost")
-        # ``provider`` is required on the wire (design §3.7): every client
-        # surface (MCP, hook, CLI, panel, record) fills it from state via
-        # :class:`SessionSpec` before crossing the wire. A hand-rolled
-        # client that omits it gets an id-stamped rejection here rather
-        # than a daemon-side guess .
+        # An unset provider, model or voice is filled from the daemon's held choice
+        # by :meth:`resolved`; only a field the client names is its own.
         spec = SynthesisSpec(
             voice=WireMessage(msg).optional_str("voice"),
-            provider=WireMessage(msg).required_str("provider"),
+            provider=WireMessage(msg).optional_str("provider"),
+            repo=WireMessage(msg).optional_str("repo"),
             model=WireMessage(msg).optional_str("model"),
             rate=WireMessage(msg).optional_int("rate"),
             language=WireMessage(msg).optional_str("language"),
@@ -93,6 +92,14 @@ class SpeechRequest:
         spec.validate()
         request_id = str(msg.get("id", ""))
         return cls(text=text, spec=spec, request_id=request_id, websocket=websocket)
+
+    async def resolved(self, defaults: SpeechDefaults) -> SpeechRequest:
+        """Return this request with its unset provider, model and voice filled.
+
+        Raises:
+            NoVoiceAvailableError: If a field is unset and no provider is usable.
+        """
+        return replace(self, spec=await defaults.fill(self.spec))
 
     async def synthesize(
         self,
