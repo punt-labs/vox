@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_agent.host_zone import HostZone
+
+if TYPE_CHECKING:
+    from punt_vox.daemon.voice_agent.contracts import BuiltInTools, RegisteredAgent
 
 __all__ = ["AgentSettings"]
 
@@ -69,15 +72,21 @@ class AgentSettings:
         """Return the baseline system prompt, replaced by the prompt of each call."""
         return self._prompt
 
-    @property
-    def first_message(self) -> str:
-        """Return the agent's own greeting, for a conversation voxd did not start."""
-        return self._first_message
-
-    @property
-    def timezone(self) -> str:
-        """Return the IANA zone the agent starts with."""
-        return self._timezone
+    def agent_section(
+        self, tool_ids: tuple[str, ...], built_in_tools: BuiltInTools
+    ) -> RegisteredAgent:
+        """Return the ``agent`` block of the create body: greeting, prompt, zone."""
+        return {
+            "first_message": self._first_message,
+            "language": "en",
+            "prompt": {
+                "prompt": self._prompt,
+                "llm": LLM,
+                "timezone": self._timezone,
+                "tool_ids": list(tool_ids),
+                "built_in_tools": built_in_tools,
+            },
+        }
 
     def with_zone(self, timezone: str) -> Self:
         """Return the same settings in another zone."""

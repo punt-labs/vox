@@ -178,7 +178,7 @@ class _RegisteredPrompt(TypedDict):
     built_in_tools: BuiltInTools
 
 
-class _RegisteredAgent(TypedDict):
+class RegisteredAgent(TypedDict):
     first_message: str
     language: str
     prompt: _RegisteredPrompt
@@ -203,7 +203,7 @@ class _ClientEvents(TypedDict):
 
 
 class _AgentConfig(TypedDict):
-    agent: _RegisteredAgent
+    agent: RegisteredAgent
     tts: _TTSConfig
     asr: _ASRConfig
     turn: _TurnConfig
