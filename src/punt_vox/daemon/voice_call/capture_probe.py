@@ -80,7 +80,7 @@ class CaptureProbe:
         """
         try:
             while (chunk := await self._next(chunks)) is not None:
-                self.observe(chunk.pcm, chunk.duration_s)
+                self.observe(chunk)
                 yield chunk.pcm
         finally:
             await chunks.aclose()
@@ -102,7 +102,7 @@ class CaptureProbe:
         finally:
             self._waited_s += asyncio.get_running_loop().time() - started
 
-    def observe(self, pcm: bytes, duration_s: float) -> None:
+    def observe(self, chunk: AudioChunk) -> None:
         """Account for one captured block.
 
         Raises:
@@ -110,6 +110,7 @@ class CaptureProbe:
         """
         if self._seen_s >= _SILENCE_LIMIT_S:
             return
+        pcm, duration_s = chunk.pcm, chunk.duration_s
         samples = array("h", pcm[: len(pcm) - len(pcm) % 2])
         self._seen_s += duration_s
         self._heard = self._heard or any(samples)
