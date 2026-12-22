@@ -55,6 +55,7 @@ domain = [
     "punt_vox.core.types.provider_errors",
     "punt_vox.core.types.provider_names",
     "punt_vox.core.types.provider_protocols",
+    "punt_vox.core.types.provider_status_view",
     "punt_vox.core.types.recording",
     "punt_vox.core.types.synthesis",
     "punt_vox.core.types.synthesis_errors",

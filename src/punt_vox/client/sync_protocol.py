@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     )
     from punt_vox.core.types.health import HealthStatus
     from punt_vox.core.types.programs import PromptSet
-    from punt_vox.core.types.provider import ProviderStatusPayload
+    from punt_vox.core.types.provider_status_view import ProviderStatusView
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.voice_target import VoiceTarget
 
@@ -82,7 +82,7 @@ class SyncClient(Protocol):
 
     def provider_status(
         self, provider: str | None = None, *, verify: bool = False
-    ) -> ProviderStatusPayload:
+    ) -> ProviderStatusView:
         """Return the daemon's provider readiness."""
         ...
 

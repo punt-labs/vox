@@ -24,7 +24,7 @@ from punt_vox.core.client_errors import (
     VoxdRefusedError,
 )
 from punt_vox.core.paths import installed_version
-from punt_vox.core.types.provider import ProviderStatusPayload
+from punt_vox.core.types.provider_status_view import ProviderStatusView
 from punt_vox.setup.desktop_install import DesktopInstaller
 from punt_vox.setup.doctor_call import CallChecks
 from punt_vox.setup.doctor_guide_files import GuideFiles
@@ -247,7 +247,7 @@ class DoctorCheck:
 
     @staticmethod
     def _render_provider_readiness(
-        payload: ProviderStatusPayload,
+        payload: ProviderStatusView,
     ) -> list[CheckResult]:
         """Turn a ``provider_status`` payload into per-provider check lines.
 
