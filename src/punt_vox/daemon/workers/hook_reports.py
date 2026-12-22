@@ -58,7 +58,7 @@ class HookReports:
                 session,
                 seq,
                 "finished",
-                HookText.clip(payload.get("last_assistant_message")),
+                HookText(payload.get("last_assistant_message")).clip(),
             )
         if (
             payload.get("hook_event_name") == "Notification"

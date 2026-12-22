@@ -23,7 +23,7 @@ class HookInputHistory:
 
     def ingest(self, sequence: int, prompt: object) -> None:
         """Keep the first observation of each retained sequence."""
-        self._inputs.setdefault(sequence, HookText.clip(prompt))
+        self._inputs.setdefault(sequence, HookText(prompt).clip())
         if len(self._inputs) > self.LIMIT:
             del self._inputs[min(self._inputs)]
 

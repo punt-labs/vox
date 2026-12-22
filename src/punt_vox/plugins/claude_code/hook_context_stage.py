@@ -75,11 +75,11 @@ class HookContextStage:
         if identity.event in HOOK_TOOL_EVENTS:
             compact.update(cls._tool_fields(staged))
         elif identity.event == "UserPromptSubmit":
-            compact["prompt"] = HookText.clip(staged.get("prompt"))
+            compact["prompt"] = HookText(staged.get("prompt")).clip()
         elif identity.event == "Stop":
-            compact["last_assistant_message"] = HookText.clip(
+            compact["last_assistant_message"] = HookText(
                 staged.get("last_assistant_message")
-            )
+            ).clip()
         return compact
 
     @staticmethod
@@ -88,8 +88,8 @@ class HookContextStage:
         tool_input = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
         return {
             "relay_tool_subject": staged["relay_tool_subject"],
-            "tool_name": HookText.clip(staged.get("tool_name")),
-            "tool_input": {"file_path": HookText.clip(tool_input.get("file_path"))},
-            "tool_response": HookText.result(staged.get("tool_response")),
-            "error": HookText.clip(staged.get("error"), tail=True),
+            "tool_name": HookText(staged.get("tool_name")).clip(),
+            "tool_input": {"file_path": HookText(tool_input.get("file_path")).clip()},
+            "tool_response": HookText(staged.get("tool_response")).result(),
+            "error": HookText(staged.get("error")).clip(tail=True),
         }
