@@ -22,6 +22,7 @@ from punt_vox.core.types.provider_errors import (
     ProviderUnavailableError,
     UnknownProviderError,
 )
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.dedup import OnceDedup
@@ -735,7 +736,7 @@ async def test_queued_cache_hit_survives_eviction(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "speech.mp3"
     source.write_bytes(b"speech")
-    queued = cache.CacheKey("hello", "", "elevenlabs").store(source)
+    queued = cache.CacheKey("hello", SynthesisSpec(provider="elevenlabs")).store(source)
     assert queued is not None
 
     monkeypatch.setattr(PlaybackQueue, "_compute_timeout", AsyncMock(return_value=1.0))
@@ -768,7 +769,9 @@ async def test_queued_cache_hit_survives_eviction(
                 await asyncio.sleep(0)
             assert not request.done()
             os.utime(queued, (1, 1))
-            assert cache.CacheKey("later", "", "elevenlabs").store(source)
+            assert cache.CacheKey("later", SynthesisSpec(provider="elevenlabs")).store(
+                source
+            )
             assert not queued.exists()
             consumer = asyncio.create_task(playback.consumer())
             try:

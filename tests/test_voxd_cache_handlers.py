@@ -122,7 +122,9 @@ async def test_clear_waits_for_synthesis_cache_publish(
         return cache.cache_clear()
 
     monkeypatch.setattr(shutil, "copy2", pause_write)
-    lookup = SynthesisCache(CacheKey("text", None, None), SynthesisSpec(), 4)
+    lookup = SynthesisCache(
+        CacheKey("text", SynthesisSpec(voice=None, provider=None)), SynthesisSpec(), 4
+    )
     ws, sent = _capturing_ws()
     store = asyncio.create_task(lookup.store(SynthesisOutcome(source, False)))
     try:

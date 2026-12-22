@@ -26,7 +26,11 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
     source = tmp_path / "output.mp3"
     source.write_bytes(b"audio")
     output = SynthesisOutcome(source, False)
-    lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
+    lookup = SynthesisCache(
+        CacheKey("hello", SynthesisSpec(voice="", provider="openai")),
+        SynthesisSpec(),
+        5,
+    )
     loop = asyncio.get_running_loop()
     started, discarded = asyncio.Event(), asyncio.Event()
     resume = threading.Event()
@@ -167,7 +171,7 @@ class TestSynthesisCache:
     """A lookup reads fresh state each time and never crosses billing scopes."""
 
     async def test_miss_then_hit(self, tmp_path: Path) -> None:
-        key = CacheKey("hello", "", "openai")
+        key = CacheKey("hello", SynthesisSpec(voice="", provider="openai"))
         lookup = SynthesisCache.for_request(
             "hello", SynthesisSpec(provider="openai"), 5
         )
@@ -186,7 +190,7 @@ class TestSynthesisCache:
         assert path.read_bytes() == b"audio"
 
     async def test_empty_entry_is_a_miss(self, tmp_path: Path) -> None:
-        key = CacheKey("hello", "", "openai")
+        key = CacheKey("hello", SynthesisSpec(voice="", provider="openai"))
         path = key.path_in(tmp_path)
         path.touch()
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
@@ -195,7 +199,9 @@ class TestSynthesisCache:
 
     async def test_override_never_reads_cache(self) -> None:
         spec = SynthesisSpec(api_key="scoped")
-        lookup = SynthesisCache(CacheKey("hello", "", "openai"), spec, 5)
+        lookup = SynthesisCache(
+            CacheKey("hello", SynthesisSpec(voice="", provider="openai")), spec, 5
+        )
         with (
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup") as get,
             patch("punt_vox.daemon.quip_cache.CacheKey.store") as put,
@@ -207,7 +213,11 @@ class TestSynthesisCache:
         put.assert_not_called()
 
     async def test_cache_error_propagates(self) -> None:
-        lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
+        lookup = SynthesisCache(
+            CacheKey("hello", SynthesisSpec(voice="", provider="openai")),
+            SynthesisSpec(),
+            5,
+        )
         with (
             patch(
                 "punt_vox.daemon.quip_cache.CacheKey.lookup",
@@ -223,7 +233,11 @@ class TestSynthesisCache:
         source = tmp_path / "output.mp3"
         source.write_bytes(b"audio")
         output = SynthesisOutcome(source, False)
-        lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
+        lookup = SynthesisCache(
+            CacheKey("hello", SynthesisSpec(voice="", provider="openai")),
+            SynthesisSpec(),
+            5,
+        )
         denied = PermissionError("cache write denied")
         with (
             patch("punt_vox.daemon.quip_cache.CacheKey.store", side_effect=denied),
@@ -239,7 +253,11 @@ class TestSynthesisCache:
         source = tmp_path / "output.mp3"
         source.write_bytes(b"audio")
         output = SynthesisOutcome(source, False)
-        lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
+        lookup = SynthesisCache(
+            CacheKey("hello", SynthesisSpec(voice="", provider="openai")),
+            SynthesisSpec(),
+            5,
+        )
         failure = RuntimeError("cache executor unavailable")
         with (
             patch.object(

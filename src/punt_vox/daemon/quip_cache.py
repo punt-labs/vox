@@ -24,13 +24,15 @@ import logging
 import os
 import shutil
 import tempfile
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from punt_vox.core.paths import user_state_dir
-from punt_vox.core.types.voice_tuning import VoiceTuning
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.synthesis import SynthesisSpec
 
 logger = logging.getLogger(__name__)
 
@@ -42,30 +44,40 @@ MAX_ENTRIES = 500
 class CacheKey:
     """Content-addressed identity for an anonymous synthesis.
 
-    Includes text, voice, provider, and all audio-affecting settings, never
-    credentials. The payload is versioned so legacy entries are not served.
+    Includes text, voice, provider, and all audio-affecting settings of the
+    spec, never its credential. The payload is versioned so legacy entries are
+    not served.
     """
 
     text: str
-    voice: str | None
-    provider: str | None
-    rate: int | None = None
-    model: str | None = None
-    language: str | None = None
-    tuning: VoiceTuning = field(default_factory=VoiceTuning)
-    vibe_tags: str | None = None  # Omit absent session cues to retain no-cue keys.
+    spec: SynthesisSpec
 
     @property
     def filename(self) -> str:
         """On-disk filename: 32-char MD5 hex + .mp3."""
-        fields = asdict(self)
-        if self.vibe_tags is None:
-            del fields["vibe_tags"]
         payload = json.dumps(
-            {"version": 3, **fields}, sort_keys=True, separators=(",", ":")
+            {"version": 3, "text": self.text, **self._settings(), **self._cue()},
+            sort_keys=True,
+            separators=(",", ":"),
         ).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         return f"{digest}.mp3"
+
+    def _settings(self) -> dict[str, object]:
+        spec = self.spec
+        return {
+            "voice": spec.voice or "",
+            "provider": spec.provider or "",
+            "rate": spec.rate,
+            "model": spec.model,
+            "language": spec.language,
+            "tuning": asdict(spec.tuning),
+        }
+
+    def _cue(self) -> dict[str, str]:
+        """Return the session cue, or nothing so a no-cue key keeps its digest."""
+        tags = self.spec.vibe_tags
+        return {} if tags is None else {"vibe_tags": tags}
 
     def path_in(self, cache_dir: Path) -> Path:
         """Absolute path for this key in the given cache directory."""
