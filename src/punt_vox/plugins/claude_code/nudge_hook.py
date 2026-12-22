@@ -56,9 +56,7 @@ class NudgeHook:
         """
         if not self._audible(config):
             return None
-        decision = self._nudge.advance(
-            mode=config.vibe_mode, turns=config.vibe_nudge_turns
-        )
+        decision = self._nudge.advance(config)
         if config.vibe_mode == "auto" and not self.persist(decision.next_turns):
             return None
         return NudgeHook._fire(config, decision)
