@@ -253,7 +253,7 @@ unless stated.
 | `test_the_first_default_is_stored_whichever_repo_asks` | `DefaultOk` |
 | `test_a_repo_whose_provider_lost_credentials_follows_the_default_again` | `SetCredentialsReselected` for a repo choice |
 | `test_roster_fetch_fault_leaves_the_held_selection_unchanged` | a fetch fault is not a transition |
-| `test_roster_fetch_fault_on_load_keeps_the_stored_choice` | only an unbacked triple is discarded on load |
+| `test_roster_fetch_fault_on_load_keeps_the_stored_choice` | an unbacked triple, or a choice whose provider lost its credentials (reported as `reselected`), is dropped on load; a roster fault keeps the stored choice |
 | `test_roster_fetch_fault_is_a_fault_not_a_fall_through` | decision 4 |
 | `test_unreadable_store_file_is_a_fault` and `test_failing_save_leaves_the_held_selection_unchanged` | a store fault leaves the held choices and the file as they were |
 | `test_selection_provider_holds_credentials` | `Daemon`: the stored provider is in the credential set |
