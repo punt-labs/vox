@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Music player and the Vox settings panel float above Lux's tiled frames. Lux tiles every frame unless its sender sets the `floating` frame flag; both scenes now set it, so each opens at its own size. The Vox panel no longer declares a fixed size, so Lux fits it to its rows. Content, ids and handlers are unchanged. Vox now requires `punt-lux` 0.37, the first release with the flag.
+
 ### Fixed
 
 - The development plugin's commands and music-create skill call the development plugin's own tools. Each command and skill has a `-dev` copy naming the `mcp__plugin_vox-dev_mic__*` tools, as the plugin standard requires; before, a command loaded from the working tree was allowed the installed plugin's tools instead. The release removes the copies from the tagged plugin and restores them afterwards.

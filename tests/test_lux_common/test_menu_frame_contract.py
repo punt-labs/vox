@@ -47,10 +47,14 @@ class _ValidatingRest:
         self.posted: list[RegisterCallbackRequest] = []
 
     def register_callback(
-        self, callback_id: str, label: str, frame_id: str | None = None
+        self,
+        callback_id: str,
+        label: str,
+        frame_id: str | None = None,
+        shortcut: str = "",
     ) -> Ok | OpError:
         request = RegisterCallbackRequest.parse(
-            CallbackFields(callback_id, label, frame_id)
+            CallbackFields(callback_id, label, frame_id, shortcut)
         )
         if isinstance(request, OpError):
             return request
