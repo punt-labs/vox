@@ -1779,3 +1779,4 @@
 {"ts":"2026-12-22T10:47:56Z","commit":"c67e48f2","source":null,"files_scored":870,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/config.py":{"max_lcom":[0.679,0.571],"avg_lcom":[0.679,0.571]}}}
 {"ts":"2026-12-22T11:10:08Z","commit":"c8ef39bf","source":null,"files_scored":870,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-22T11:12:22Z","commit":"0fd6f510","source":null,"files_scored":870,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-22T11:43:00Z","commit":"4f69c233","source":null,"files_scored":870,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/core/models.py":{"max_lcom":[0.8,0.5],"avg_lcom":[0.8,0.5]}}}
