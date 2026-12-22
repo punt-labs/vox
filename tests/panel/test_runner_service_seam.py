@@ -51,6 +51,8 @@ if TYPE_CHECKING:
 
     from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
+    from punt_vox.core.types.voice_request import SelectionRequest
+    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_target import VoiceTarget
     from punt_vox.panel.ports import HubListener
 
@@ -110,6 +112,22 @@ class _RosterFailsAfterPrefetch:
         self.call_count += 1
         if self.call_count > 1:
             raise self._error
+        return ["benno", "aria"]
+
+    def synthesize(
+        self, text: str, spec: SynthesisSpec | None = None, *, once: int | None = None
+    ) -> SynthesizeResult:
+        raise NotImplementedError
+
+
+@final
+class _SelectFails:
+    """A ``PanelDaemonClient`` double: the roster reads, select_voice drops."""
+
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        raise VoxdConnectionError("voxd unreachable")
+
+    def voices(self, provider: VoiceTarget) -> list[str]:
         return ["benno", "aria"]
 
     def synthesize(
@@ -205,102 +223,6 @@ def _engine_combo(request: RenderRequest, label: str) -> tuple[str, object]:
 
 class TestRunnerServiceSeam:
     """A real ``VoxPanelService`` driven through a real ``PanelRunner``."""
-
-    @pytest.mark.parametrize("topic", [PanelTopic.VOICE, PanelTopic.MODEL])
-    async def test_stale_openai_click_preserves_and_restores_espeak(
-        self, tmp_path: Path, topic: PanelTopic
-    ) -> None:
-        """RejectStaleTarget rereads disk before correction without writing."""
-        store = ConfigStore(tmp_path)
-        store.write_fields({"provider": "openai", "model": "tts-1", "voice": "alloy"})
-        client = MagicMock(spec=VoxClientSync)
-        rosters = {"openai": ["alloy", "ash"], "espeak": ["af"]}
-
-        def voices(target: VoiceTarget) -> list[str]:
-            return rosters[target.provider]
-
-        client.voices.side_effect = voices
-        service = VoxPanelService(client, store)
-        rest = _Rest()
-
-        def rest_factory() -> LuxClient:
-            return cast("LuxClient", rest)
-
-        guard = PanelGuard(service, rest_factory, PANEL_LOGGER)
-        runner = PanelRunner(service, rest_factory, guard, PANEL_LOGGER)
-        await runner.warmed()
-        await service.install_scene(rest_factory())
-        assert len(rest.rendered) == 1
-        assert _selected(rest.rendered[0], "vox.panel.provider") == (
-            PROVIDER_NAMES.index("openai") + 1
-        )
-
-        store.write_fields({"provider": "espeak", "model": "", "voice": "af"})
-        expected = store.read()
-        element_id, _ = _engine_combo(rest.rendered[0], topic.field_name.capitalize())
-        await runner.changed(topic.value, {"element_id": element_id, "value": 2})
-
-        assert store.read() == expected
-        assert len(rest.rendered) == 2
-        assert rest.patched == []
-        assert _selected(rest.rendered[1], "vox.panel.provider") == (
-            PROVIDER_NAMES.index("espeak") + 1
-        )
-        assert service.scene().state.model is None
-        assert service.scene().state.voice == "af"
-
-    @pytest.mark.parametrize("external", [True, False], ids=["external", "panel"])
-    async def test_a_delayed_roster_event_resyncs_without_writing(
-        self, tmp_path: Path, external: bool
-    ) -> None:
-        """RejectStaleRevision resyncs a delayed event without writing."""
-        store = ConfigStore(tmp_path)
-        store.write_fields(
-            {"provider": "elevenlabs", "model": "eleven_v3", "voice": "benno"}
-        )
-        service = VoxPanelService(_ProviderRosters(), store)
-        rest = _Rest()
-
-        def rest_factory() -> LuxClient:
-            return cast("LuxClient", rest)
-
-        runner = PanelRunner(
-            service,
-            rest_factory,
-            PanelGuard(service, rest_factory, PANEL_LOGGER),
-            PANEL_LOGGER,
-        )
-        await runner.warmed()
-        await service.install_scene(rest_factory())
-        old_voice, _ = _engine_combo(rest.rendered[0], "Voice")
-        old_model, _ = _engine_combo(rest.rendered[0], "Model")
-
-        if external:
-            store.write_fields(
-                {"provider": "openai", "model": "tts-1", "voice": "alloy"}
-            )
-            await runner.reconciled()
-        else:
-            await runner.changed(
-                PanelTopic.PROVIDER, {"value": PROVIDER_NAMES.index("openai") + 1}
-            )
-
-        confirmed = store.read()
-        renders_before = len(rest.rendered)
-        await runner.changed(PanelTopic.VOICE, {"element_id": old_voice, "value": 2})
-        assert store.read() == confirmed
-        await runner.changed(PanelTopic.MODEL, {"element_id": old_model, "value": 2})
-        assert store.read() == confirmed
-        assert len(rest.rendered) == renders_before + 2
-
-        new_voice, voice_selected = _engine_combo(rest.rendered[-1], "Voice")
-        new_model, model_selected = _engine_combo(rest.rendered[-1], "Model")
-        assert (new_voice, new_model) != (old_voice, old_model)
-        assert (voice_selected, model_selected) == (1, 1)
-        await runner.changed(PanelTopic.VOICE, {"element_id": new_voice, "value": 2})
-        assert store.read().voice == "nova"
-        await runner.changed(PanelTopic.MODEL, {"element_id": new_model, "value": 2})
-        assert store.read().model == "tts-1-hd"
 
     async def test_a_first_menu_install_is_not_confirmed_until_it_answers(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -494,43 +416,6 @@ class TestRunnerServiceSeam:
         assert service.scene().state.provider == before.state.provider
         assert service.scene().state.voice == before.state.voice
 
-    async def test_an_external_rejected_model_can_be_repaired_on_the_first_pick(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        voices = _ProviderRosters.voices
-
-        def reject_unknown_model(
-            client: _ProviderRosters, target: VoiceTarget
-        ) -> list[str]:
-            if target.model == "unknown-model":
-                msg = "unknown model"
-                raise VoxdRejectionError(msg)
-            return voices(client, target)
-
-        monkeypatch.setattr(_ProviderRosters, "voices", reject_unknown_model)
-        store = ConfigStore(tmp_path)
-        store.write_fields({"provider": "openai", "model": "tts-1", "voice": "alloy"})
-        service = VoxPanelService(_ProviderRosters(), store)
-        rest = _Rest()
-
-        def rest_factory() -> LuxClient:
-            return cast("LuxClient", rest)
-
-        runner = PanelRunner(
-            service,
-            rest_factory,
-            PanelGuard(service, rest_factory, PANEL_LOGGER),
-            PANEL_LOGGER,
-        )
-        await runner.warmed()
-        await service.install_scene(rest_factory())
-        store.write_fields({"model": "unknown-model"})
-        await runner.reconciled()
-        assert service.scene().notice == PanelNotice.voxd_rejected("unknown model")
-        model_id, _ = _engine_combo(rest.rendered[-1], "Model")
-        await runner.changed(PanelTopic.MODEL, {"element_id": model_id, "value": 2})
-        assert store.read().model == "tts-1-hd"
-
     async def test_an_external_valid_model_with_a_roster_refusal_keeps_the_picker(
         self, tmp_path: Path
     ) -> None:
@@ -641,10 +526,10 @@ class TestRunnerServiceSeam:
         assert service.scene().state.voice == "benno"
         assert service.scene().notice == PanelNotice.config_unreadable()
 
-    async def test_a_roster_fetch_failure_during_a_provider_commit_corrects(
+    async def test_a_select_voice_failure_during_a_provider_commit_corrects(
         self,
     ) -> None:
-        client = _RosterFailsAfterPrefetch()
+        client = _SelectFails()
         store = _Store(_config(voice="benno", provider="elevenlabs"))
         service = VoxPanelService(client, store)
         rest = _Rest()

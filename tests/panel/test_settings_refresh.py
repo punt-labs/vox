@@ -27,7 +27,7 @@ def test_recovering_a_write_failure_rereads_without_persisting(
     store.write_fields({"provider": "openai", "model": "tts-1", "voice": "alloy"})
     client = MagicMock(spec=VoxClientSync)
     client.voices.return_value = ["alloy"]
-    settings = PanelSettings(client, store)
+    settings = PanelSettings(store)
     refresh = SettingsRefresh(client, store)
     assert refresh.refresh(settings)
     before = settings.snapshot()

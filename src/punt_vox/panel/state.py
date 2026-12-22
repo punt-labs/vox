@@ -102,6 +102,10 @@ class PanelState:
         """
         return replace(self, provider=provider, model=model, roster=roster, voice=voice)
 
+    def without_choice(self) -> Self:
+        """Return a copy that holds no provider, model, voice or roster."""
+        return replace(self, provider=None, model=None, voice=None, roster=())
+
     def scene(self) -> PanelScene:
         """Return this state as the scene it projects onto."""
         return PanelScene(self)
