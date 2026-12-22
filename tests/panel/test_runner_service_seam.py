@@ -33,6 +33,11 @@ from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.panel_notice import PanelNotice
@@ -52,7 +57,6 @@ if TYPE_CHECKING:
     from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.voice_request import SelectionRequest
-    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_target import VoiceTarget
     from punt_vox.panel.ports import HubListener
 
@@ -103,10 +107,14 @@ class _RosterFailsAfterPrefetch:
     def __init__(
         self, error: VoxdConnectionError | VoxdRejectionError | None = None
     ) -> None:
+        self.held = _BENNO
         self.call_count = 0
         self._error = (
             error if error is not None else VoxdConnectionError("voxd unreachable")
         )
+
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        return _held(self.held)
 
     def voices(self, provider: VoiceTarget) -> list[str]:
         self.call_count += 1
@@ -125,6 +133,8 @@ class _SelectFails:
     """A ``PanelDaemonClient`` double: the roster reads, select_voice drops."""
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        if request.is_read:
+            return _held(_BENNO)
         raise VoxdConnectionError("voxd unreachable")
 
     def voices(self, provider: VoiceTarget) -> list[str]:
@@ -138,6 +148,14 @@ class _SelectFails:
 
 @final
 class _ProviderRosters:
+    """A ``PanelDaemonClient`` double: a mutable held choice, a roster per provider."""
+
+    def __init__(self) -> None:
+        self.held = _BENNO
+
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        return _held(self.held)
+
     def voices(self, target: VoiceTarget) -> list[str]:
         return (
             ["benno", "aria"] if target.provider == "elevenlabs" else ["alloy", "nova"]
@@ -201,6 +219,13 @@ class _Rest:
         raise NotImplementedError
 
 
+_BENNO = VoiceTriple("elevenlabs", "", "benno")
+
+
+def _held(triple: VoiceTriple) -> VoiceSelection:
+    return VoiceSelection(triple, SelectionResult.ok, False, "")
+
+
 def _selected(request: RenderRequest, element_id: str) -> object:
     """Return ``element_id``'s ``selected`` field from a full render, or raise."""
     for element in request.elements:
@@ -229,7 +254,8 @@ class TestRunnerServiceSeam:
     ) -> None:
         store = ConfigStore(tmp_path)
         store.write_fields({"provider": "elevenlabs", "voice": "benno"})
-        service = VoxPanelService(_ProviderRosters(), store)
+        client = _ProviderRosters()
+        service = VoxPanelService(client, store)
         service.prefetch()
         rest = _Rest()
         started, release = asyncio.Event(), asyncio.Event()
@@ -254,7 +280,7 @@ class TestRunnerServiceSeam:
         click = asyncio.create_task(runner.clicked())
         try:
             await asyncio.wait_for(started.wait(), timeout=5)
-            store.write_fields({"voice": "aria"})
+            client.held = VoiceTriple("elevenlabs", "", "aria")
             assert not await service.reconcile()
         finally:
             release.set()
@@ -285,6 +311,7 @@ class TestRunnerServiceSeam:
             return ["af"]
 
         client.voices.side_effect = voices
+        client.select_voice.return_value = _held(_BENNO)
         service = VoxPanelService(client, store)
         service.prefetch()
         rest = _Rest()
@@ -323,7 +350,7 @@ class TestRunnerServiceSeam:
 
         monkeypatch.setattr(_SceneAccessor, "show", failed_install)
         monkeypatch.setattr(PanelPush, "refresh", track_refresh)
-        store.write_fields({"provider": "espeak", "voice": "af"})
+        client.select_voice.return_value = _held(VoiceTriple("espeak", "", "af"))
         poll = asyncio.create_task(runner.reconciled())
         click: asyncio.Task[None] | None = None
         try:
@@ -341,7 +368,7 @@ class TestRunnerServiceSeam:
             await poll
         assert service.scene().state.provider == "espeak"
         assert len(calls) == 2  # the click's install, then the poll's
-        assert await service.reconcile() is False  # nothing new on disk
+        assert await service.reconcile() is False  # nothing new in the daemon
 
     async def test_an_external_voice_write_patches_only_an_installed_panel(
         self, tmp_path: Path
@@ -363,7 +390,7 @@ class TestRunnerServiceSeam:
         assert rest.patched == []
 
         await service.install_scene(rest_factory())
-        ConfigStore(tmp_path).write_fields({"voice": "aria"})
+        client.held = VoiceTriple("elevenlabs", "", "aria")
         await runner.reconciled()
         await runner.reconciled()
 
@@ -380,20 +407,21 @@ class TestRunnerServiceSeam:
     ) -> None:
         store = ConfigStore(tmp_path)
         store.write_fields({"provider": "elevenlabs"})
-        service = VoxPanelService(_RosterFailsAfterPrefetch(), store)
+        client = _RosterFailsAfterPrefetch()
+        service = VoxPanelService(client, store)
         service.prefetch()
         await service.install_scene(cast("LuxClient", _Rest()))
 
-        store.write_fields({"provider": "espeak"})
+        client.held = VoiceTriple("espeak", "", "af")
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.voxd_unavailable()
 
-        store.write_fields({"provider": "elevenlabs"})
+        client.held = _BENNO
         assert await service.reconcile()
         assert not service.scene().notice.is_present
 
         service.note_control_rejected("voice")
-        store.write_fields({"voice": "aria"})
+        client.held = VoiceTriple("elevenlabs", "", "aria")
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.control_rejected("voice")
 
@@ -402,14 +430,13 @@ class TestRunnerServiceSeam:
     ) -> None:
         store = ConfigStore(tmp_path)
         store.write_fields({"provider": "elevenlabs", "voice": "benno"})
-        service = VoxPanelService(
-            _RosterFailsAfterPrefetch(VoxdRejectionError("roster refused")), store
-        )
+        client = _RosterFailsAfterPrefetch(VoxdRejectionError("roster refused"))
+        service = VoxPanelService(client, store)
         service.prefetch()
         await service.install_scene(cast("LuxClient", _Rest()))
         before = service.scene()
 
-        store.write_fields({"provider": "openai", "voice": "alloy"})
+        client.held = VoiceTriple("openai", "tts-1", "alloy")
         assert await service.reconcile()
         assert service.scene().notice == PanelNotice.voxd_rejected("roster refused")
         assert service.scene().state.roster == before.state.roster
@@ -424,11 +451,16 @@ class TestRunnerServiceSeam:
         reason = "OpenAI credentials unavailable"
         client = MagicMock(spec=VoxClientSync)
         client.voices.side_effect = [["alloy", "ash"], VoxdRejectionError(reason)]
+        client.select_voice.return_value = _held(
+            VoiceTriple("openai", "tts-1", "alloy")
+        )
         service = VoxPanelService(client, store)
         service.prefetch()
         await service.install_scene(cast("LuxClient", _Rest()))
 
-        store.write_fields({"model": "tts-1-hd"})
+        client.select_voice.return_value = _held(
+            VoiceTriple("openai", "tts-1-hd", "alloy")
+        )
         assert await service.reconcile()
         scene = service.scene()
         assert scene.notice == PanelNotice.voxd_rejected(reason)

@@ -19,8 +19,6 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.core.voice_target import RosterClient
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.voice_request import SelectionRequest
@@ -59,15 +57,10 @@ class SettingsSource(Protocol):
 
 @runtime_checkable
 class SettingsStore(SettingsSource, Protocol):
-    """The config-store read and write ``VoxPanelService`` needs."""
+    """The config-store read and write the notify and speak controls need."""
 
-    def write_fields(
-        self,
-        updates: dict[str, str],
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write fields atomically, checking the current file when requested."""
+    def write_fields(self, updates: dict[str, str]) -> None:
+        """Write fields atomically."""
         ...
 
 

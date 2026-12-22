@@ -10,6 +10,11 @@ import pytest
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_settings import PanelSettings
 from punt_vox.panel.settings_refresh import RefreshNotices, SettingsRefresh
@@ -18,25 +23,30 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _held(provider: str, model: str, voice: str) -> VoiceSelection:
+    return VoiceSelection(
+        VoiceTriple(provider, model, voice), SelectionResult.ok, False, ""
+    )
+
+
 @pytest.mark.parametrize("unavailable", [False, True], ids=["reread", "retain"])
-def test_recovering_a_write_failure_rereads_without_persisting(
+def test_recovering_a_write_failure_rereads_the_daemons_choice(
     tmp_path: Path, unavailable: bool
 ) -> None:
-    """RejectStaleTarget updates the held snapshot only on a usable read."""
+    """The held snapshot changes only on a usable read of what the daemon holds."""
     store = ConfigStore(tmp_path)
-    store.write_fields({"provider": "openai", "model": "tts-1", "voice": "alloy"})
     client = MagicMock(spec=VoxClientSync)
+    client.select_voice.return_value = _held("openai", "tts-1", "alloy")
     client.voices.return_value = ["alloy"]
     settings = PanelSettings(store)
-    refresh = SettingsRefresh(client, store)
+    refresh = SettingsRefresh(client, store, None)
     assert refresh.refresh(settings)
     before = settings.snapshot()
 
-    store.write_fields({"provider": "espeak", "model": "", "voice": "af"})
-    saved = store.read()
     if unavailable:
-        client.voices.side_effect = VoxdConnectionError("roster unavailable")
+        client.select_voice.side_effect = VoxdConnectionError("daemon unavailable")
     else:
+        client.select_voice.return_value = _held("espeak", "", "af")
         client.voices.return_value = ["af"]
 
     assert refresh.refresh(settings, RefreshNotices.write_failure("voice"))
@@ -51,4 +61,3 @@ def test_recovering_a_write_failure_rereads_without_persisting(
             ("af",),
         )
         assert scene.notice == PanelNotice.write_failed("voice")
-    assert store.read() == saved

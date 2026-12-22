@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 _REPO = "/work/repo"
 _ELEVEN = VoiceTriple("elevenlabs", "eleven_v3", "matilda")
 _OPENAI = VoiceTriple("openai", "tts-1", "alloy")
-_ROSTERS = {
+_ROSTERS: dict[tuple[str, str | None], list[str]] = {
     ("elevenlabs", "eleven_v3"): ["matilda", "roger"],
     ("openai", "tts-1"): ["alloy", "nova"],
     ("openai", "tts-1-hd"): ["alloy", "nova"],
@@ -60,8 +60,12 @@ class _Daemon:
     def __init__(self, *replies: VoiceSelection | Exception) -> None:
         self._replies = list(replies)
         self.requests: list[SelectionRequest] = []
+        self.spoken: list[SynthesisSpec | None] = []
+        self.held: VoiceSelection = _reply(_ELEVEN)
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        if request.is_read:
+            return self.held
         self.requests.append(request)
         reply = self._replies.pop(0)
         if isinstance(reply, Exception):
@@ -74,7 +78,8 @@ class _Daemon:
     def synthesize(
         self, text: str, spec: SynthesisSpec | None = None, *, once: int | None = None
     ) -> SynthesizeResult:
-        raise NotImplementedError
+        self.spoken.append(spec)
+        return {}  # type: ignore[return-value]
 
 
 @final
@@ -287,3 +292,53 @@ class TestDaemonFaults:
         assert service.scene().notice == PanelNotice.voxd_rejected(
             "repo must be absolute"
         )
+
+
+class TestFeed:
+    """What the panel shows comes from the daemon's choice, never from config."""
+
+    def test_a_refresh_shows_the_choice_the_daemon_holds(self) -> None:
+        daemon = _Daemon()
+        daemon.held = _reply(_OPENAI)
+        service = _service(daemon)
+
+        state = service.scene().state
+        assert (state.provider, state.model, state.voice) == (
+            "openai",
+            "tts-1",
+            "alloy",
+        )
+        assert state.roster == ("alloy", "nova")
+        assert [r.to_wire() for r in daemon.requests] == []  # reads are not picks
+
+    def test_a_refresh_follows_a_change_made_elsewhere(self) -> None:
+        daemon = _Daemon()
+        service = _service(daemon)
+        daemon.held = _reply(_OPENAI)
+
+        service.refresh()
+
+        assert service.scene().state.provider == "openai"
+
+    def test_a_refresh_with_nothing_usable_clears_the_choice_and_says_why(
+        self,
+    ) -> None:
+        daemon = _Daemon()
+        service = _service(daemon)
+        daemon.held = _reply(None, SelectionResult.nothing_usable, "no voice available")
+
+        service.refresh()
+
+        assert service.scene().state.provider is None
+        assert "no voice available" in service.scene().notice.message
+
+    def test_a_preview_speaks_in_the_provider_and_model_on_screen(self) -> None:
+        daemon = _Daemon()
+        daemon.held = _reply(_OPENAI)  # the store's config says elevenlabs
+        service = _service(daemon)
+
+        service.apply_event(PanelTopic.VOICE_PREVIEW, {})
+
+        assert [(s.provider, s.model, s.voice) for s in daemon.spoken if s] == [
+            ("openai", "tts-1", "alloy")
+        ]

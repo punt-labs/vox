@@ -9,11 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.panel_scene import PanelScene
 
 if TYPE_CHECKING:
-    from punt_vox.core.voice_target import RosterClient
     from punt_vox.panel.ports import SettingsSource
 
 __all__ = ["PanelState"]
@@ -31,48 +29,20 @@ class PanelState:
     provider: str | None = None
     model: str | None = None
 
-    @staticmethod
-    def _normalise(raw: str | None) -> str | None:
-        """Return a stripped provider or model, treating blanks as absent."""
-        return (raw or "").strip() or None
-
     @classmethod
     def empty(cls) -> Self:
         """Return the safe default held before the first successful read."""
         return cls(notify="n", speak="y", voice=None, roster=())
 
-    @classmethod
-    def read(cls, store: SettingsSource) -> Self:
-        """Read the config independently of the daemon's voice roster."""
+    @staticmethod
+    def read(store: SettingsSource, *, choice: PanelState) -> PanelState:
+        """Read notify and speak from config; keep the voice choice of *choice*.
+
+        The provider, model and voice are not in the config: the daemon holds
+        them, and :class:`~punt_vox.panel.selection_pick.SelectionPick` reads them.
+        """
         cfg = store.read()
-        return cls(
-            notify=cfg.notify,
-            speak=cfg.speak,
-            voice=cfg.voice,
-            roster=(),
-            provider=cls._normalise(cfg.provider),
-            model=cls._normalise(cfg.model),
-        )
-
-    def with_roster(
-        self, client: RosterClient, *, previous: PanelState | None = None
-    ) -> Self:
-        """Read the current roster, reusing a compatible confirmed roster."""
-        if self.provider is None:
-            return self
-        if previous is not None and previous.roster_fits(self):
-            return replace(self, roster=previous.roster)
-        return replace(
-            self, roster=tuple(client.voices(VoiceTarget(self.provider, self.model)))
-        )
-
-    def roster_fits(self, wanted: PanelState) -> bool:
-        """Return whether this confirmed roster serves ``wanted`` unchanged."""
-        return (
-            (wanted.provider, wanted.model) == (self.provider, self.model)
-            and bool(self.roster)
-            and (wanted.voice in (None, self.voice) or wanted.voice in self.roster)
-        )
+        return replace(choice, notify=cfg.notify, speak=cfg.speak)
 
     def with_notify(self, code: str) -> Self:
         """Return a copy with ``notify`` set to ``code``."""

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from punt_vox.panel.panel_settings import PanelSettings
-    from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.ports import PanelDaemonClient
 
 __all__ = ["ControlEvents"]
 
@@ -33,14 +33,13 @@ class ControlEvents:
     def __new__(
         cls,
         client: PanelDaemonClient,
-        store: SettingsStore,
         repo: str | None,  # None: outside any repo, so the machine default.
         logger: logging.Logger,
     ) -> Self:
         """Apply events for the repo rooted at *repo*."""
         self = super().__new__(cls)
         self._selection = PanelSelection(client, repo)
-        self._voice_preview = VoicePreview(client, store, logger)
+        self._voice_preview = VoicePreview(client, logger)
         self._logger = logger
         return self
 
@@ -81,12 +80,13 @@ class ControlEvents:
         something, including the one where no voice is selected: a button
         press that changes nothing on screen reads as a broken panel.
         """
-        voice = settings.snapshot().voice
+        shown = settings.snapshot()
+        voice = shown.voice
         if voice is None:
             self._logger.info("vox-panel: no voice selected yet; preview skipped")
             settings.note(PanelNotice.no_voice_selected())
             return ControlPush.REFRESH
-        return settings.note_preview(self._voice_preview.play(voice))
+        return settings.note_preview(self._voice_preview.play(voice, shown))
 
     @staticmethod
     def _index(payload: Mapping[str, object]) -> int:

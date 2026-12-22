@@ -34,13 +34,15 @@ logger = logging.getLogger(__name__)
 __all__ = ["PickOutcome", "SelectionPick"]
 
 # A daemon that is down or answers badly is not a verdict on the pick.
-_DAEMON_FAULTS = (
+_COMMIT_FAULTS: tuple[type[Exception], ...] = (
     VoxdConnectionError,
     VoxdProtocolError,
     WebSocketException,
     OSError,
     ValueError,
 )
+# A refresh swallows only the transient: a protocol bug is not hidden by it.
+_REFRESH_FAULTS: tuple[type[Exception], ...] = (VoxdConnectionError,)
 
 
 @final
@@ -49,12 +51,15 @@ class PickOutcome:
     """What a pick does to the panel: the state and notice to show.
 
     ``corrects`` is true when the control the user just touched already moved on
-    screen and must be put back to what the daemon holds.
+    screen and must be put back to what the daemon holds. ``fault`` is the daemon
+    failure behind the notice, when the notice is about the daemon being down or
+    refusing the request rather than about the pick.
     """
 
     state: PanelState
     notice: PanelNotice
     corrects: bool
+    fault: Exception | None = None  # None: the daemon answered.
 
 
 @final
@@ -63,14 +68,29 @@ class SelectionPick:
 
     _client: PanelDaemonClient
     _repo: str | None  # None: outside any repo, so the machine default.
-    __slots__ = ("_client", "_repo")
+    _faults: tuple[type[Exception], ...]
+    __slots__ = ("_client", "_faults", "_repo")
 
-    def __new__(cls, client: PanelDaemonClient, repo: str | None) -> Self:
-        """Pick over *client*, acting for the repo rooted at *repo*."""
+    def __new__(
+        cls,
+        client: PanelDaemonClient,
+        repo: str | None,
+        faults: tuple[type[Exception], ...] = _COMMIT_FAULTS,
+    ) -> Self:
+        """Pick over *client*, acting for the repo rooted at *repo*.
+
+        *faults* are the daemon failures shown as a notice; any other propagates.
+        """
         self = super().__new__(cls)
         self._client = client
         self._repo = repo
+        self._faults = faults
         return self
+
+    @classmethod
+    def for_refresh(cls, client: PanelDaemonClient, repo: str | None) -> Self:
+        """Pick for a background refresh, which hides only an unreachable daemon."""
+        return cls(client, repo, _REFRESH_FAULTS)
 
     def provider(self, name: str, shown: PanelState) -> PickOutcome:
         """Ask for provider *name*; the daemon chooses its model and voice."""
@@ -84,17 +104,28 @@ class SelectionPick:
         """Ask for voice *name*, keeping the provider and model."""
         return self._exchange(SelectionRequest(voice=name, repo=self._repo), shown)
 
+    def read(self, shown: PanelState) -> PickOutcome:
+        """Ask for nothing; show the choice the daemon holds for this repo."""
+        return self._exchange(SelectionRequest(repo=self._repo), shown)
+
     def _exchange(self, request: SelectionRequest, shown: PanelState) -> PickOutcome:
         try:
             reply = self._client.select_voice(request)
         except VoxdRejectionError as exc:
-            return PickOutcome(
-                shown, PanelNotice.voxd_rejected(str(exc)), corrects=True
-            )
-        except _DAEMON_FAULTS as exc:
+            return self._failed(shown, exc)
+        except self._faults as exc:
             logger.warning("vox-panel: select_voice failed: %s", exc, exc_info=exc)
-            return PickOutcome(shown, PanelNotice.voxd_unavailable(), corrects=True)
+            return self._failed(shown, exc)
         return self._shown(reply, shown)
+
+    @staticmethod
+    def _failed(shown: PanelState, fault: Exception) -> PickOutcome:
+        notice = (
+            PanelNotice.voxd_rejected(str(fault))
+            if isinstance(fault, VoxdRejectionError)
+            else PanelNotice.voxd_unavailable()
+        )
+        return PickOutcome(shown, notice, corrects=True, fault=fault)
 
     def _shown(self, reply: VoiceSelection, shown: PanelState) -> PickOutcome:
         corrects = reply.result is not SelectionResult.ok
@@ -106,7 +137,11 @@ class SelectionPick:
         if reply.triple is None:
             return PickOutcome(shown.without_choice(), notice, corrects=True)
         state, fault = self._with_roster(shown, reply.triple)
-        return PickOutcome(state, fault or notice, corrects or fault is not None)
+        if fault is not None:
+            return PickOutcome(
+                state, self._failed(shown, fault).notice, corrects=True, fault=fault
+            )
+        return PickOutcome(state, notice, corrects)
 
     @staticmethod
     def _default_text(reply: VoiceSelection) -> str:
@@ -114,11 +149,11 @@ class SelectionPick:
 
     def _with_roster(
         self, shown: PanelState, triple: VoiceTriple
-    ) -> tuple[PanelState, PanelNotice | None]:
+    ) -> tuple[PanelState, Exception | None]:
         """Return the triple as a state, with the voice list its provider draws.
 
-        A roster that cannot be read leaves the list empty and says why; the
-        triple stays, because the daemon already holds it.
+        A roster that cannot be read leaves the list empty and returns the
+        fault; the triple stays, because the daemon already holds it.
         """
         model = triple.model or None
         roster = shown.roster
@@ -126,12 +161,10 @@ class SelectionPick:
             try:
                 roster = tuple(self._client.voices(VoiceTarget(triple.provider, model)))
             except VoxdRejectionError as exc:
-                return self._rostered(shown, triple, ()), PanelNotice.voxd_rejected(
-                    str(exc)
-                )
-            except _DAEMON_FAULTS as exc:
+                return self._rostered(shown, triple, ()), exc
+            except self._faults as exc:
                 logger.warning("vox-panel: roster fetch failed: %s", exc, exc_info=exc)
-                return self._rostered(shown, triple, ()), PanelNotice.voxd_unavailable()
+                return self._rostered(shown, triple, ()), exc
         return self._rostered(shown, triple, roster), None
 
     @staticmethod

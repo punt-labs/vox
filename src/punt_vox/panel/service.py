@@ -72,8 +72,8 @@ class VoxPanelService:
         """Create a vox panel service for the repo rooted at *repo*."""
         self = super().__new__(cls)
         self._settings = PanelSettings(store)
-        self._events = ControlEvents(client, store, repo, logger)
-        self._refresh = SettingsRefresh(client, store)
+        self._events = ControlEvents(client, repo, logger)
+        self._refresh = SettingsRefresh(client, store, repo)
         self._push = PanelPush()
         return self
 

@@ -6,9 +6,9 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
-from punt_vox.core.models import MODEL_TABLE
+from punt_vox.core.client_errors import VoxdRejectionError
 from punt_vox.panel.panel_notice import PanelNotice
+from punt_vox.panel.selection_pick import SelectionPick
 from punt_vox.panel.state import PanelState
 
 if TYPE_CHECKING:
@@ -49,14 +49,19 @@ _NORMAL_NOTICES = RefreshNotices(
 class SettingsRefresh:
     """Read a snapshot and install it only while its predecessor is current."""
 
-    __slots__ = ("_client", "_store")
-    _client: PanelDaemonClient
+    __slots__ = ("_pick", "_store")
+    _pick: SelectionPick
     _store: SettingsStore
 
-    def __new__(cls, client: PanelDaemonClient, store: SettingsStore) -> Self:
-        """Bind the disk and roster sources used for each refresh."""
+    def __new__(
+        cls,
+        client: PanelDaemonClient,
+        store: SettingsStore,
+        repo: str | None,  # None: outside any repo, so the machine default.
+    ) -> Self:
+        """Bind the config and the daemon's choice for the repo rooted at *repo*."""
         self = super().__new__(cls)
-        self._client = client
+        self._pick = SelectionPick.for_refresh(client, repo)
         self._store = store
         return self
 
@@ -69,7 +74,7 @@ class SettingsRefresh:
     ) -> bool:
         """Read and compare-and-replace a snapshot using the caller's notices."""
         before = settings.snapshot()
-        fresh, notice, failure = self._read(before, notices, external=external)
+        fresh, notice, failure = self._read(before, notices)
         changed = settings.replace_if_current(
             before,
             fresh,
@@ -84,14 +89,10 @@ class SettingsRefresh:
         return changed
 
     def _read(
-        self, before: PanelState, notices: RefreshNotices, *, external: bool
+        self, before: PanelState, notices: RefreshNotices
     ) -> tuple[PanelState, PanelNotice, Exception | None]:
-        fresh = before
         try:
-            fresh = PanelState.read(self._store)
-            state = fresh.with_roster(
-                self._client, previous=before if external else None
-            )
+            fresh = PanelState.read(self._store, choice=before)
         except (OSError, UnicodeDecodeError) as exc:
             notice = (
                 notices.success
@@ -99,30 +100,10 @@ class SettingsRefresh:
                 else PanelNotice.config_unreadable()
             )
             return before, notice, exc
-        except VoxdRejectionError as exc:
-            return (
-                self._after_refusal(before, fresh, external=external),
-                notices.rejected(str(exc)),
-                exc,
-            )
-        except VoxdConnectionError as exc:
-            return before, notices.unavailable, exc
-        return state, notices.success, None
-
-    @staticmethod
-    def _after_refusal(
-        before: PanelState, fresh: PanelState, *, external: bool
-    ) -> PanelState:
-        """Keep the confirmed picker unless the on-disk model needs repair."""
-        if not external:
-            return fresh
-        models = MODEL_TABLE.available(fresh.provider)
-        if (
-            fresh.provider == before.provider
-            and fresh.model != before.model
-            and fresh.model is not None
-            and models
-            and fresh.model not in models
-        ):
-            return fresh
-        return before
+        outcome = self._pick.read(fresh)
+        if isinstance(outcome.fault, VoxdRejectionError):
+            return before, notices.rejected(str(outcome.fault)), outcome.fault
+        if outcome.fault is not None:
+            return before, notices.unavailable, outcome.fault
+        notice = notices.success if notices.success.is_present else outcome.notice
+        return outcome.state, notice, None
