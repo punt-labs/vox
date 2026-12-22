@@ -15,7 +15,7 @@ _RAW_SIGN_BEFORE_DIGIT = re.compile(r"[€$£¥₹₩₽]\d")
 
 
 def _speak(text: str, *, expressive: bool = False) -> str:
-    return SpeechText.for_synthesis(text, expressive=expressive)
+    return SpeechText(text).for_synthesis(expressive=expressive)
 
 
 @pytest.mark.parametrize(

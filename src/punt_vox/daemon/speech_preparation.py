@@ -93,4 +93,4 @@ class SpeechPreparation:
         cache read, so a burst of hits for one long text would otherwise stall
         every other request for the full pass each time.
         """
-        return SpeechText.for_synthesis(raw_text, expressive=expressive)
+        return SpeechText(raw_text).for_synthesis(expressive=expressive)
