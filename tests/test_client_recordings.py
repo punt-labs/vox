@@ -47,9 +47,9 @@ async def test_rec_list_times_out_only_when_a_page_stalls(
         clock.get_running_loop.return_value.time.side_effect = lambda: now
         if max(delays) > 5:
             with pytest.raises(VoxdProtocolError, match="Timeout waiting"):
-                await RecordingWire.read_listing(exchange, timeout=5)
+                await RecordingWire(exchange, timeout=5).read_listing()
         else:
-            rows = await RecordingWire.read_listing(exchange, timeout=5)
+            rows = await RecordingWire(exchange, timeout=5).read_listing()
             assert [(row.name, row.byte_count) for row in rows] == [
                 ("0.mp3", 0),
                 ("1.mp3", 1),
