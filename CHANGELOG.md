@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The daemon holds the voice selection. Provider, model and voice are one choice, kept per repo with a machine-wide default, and one `select_voice` request changes at most one of them and returns the whole triple with a result code. Before, the CLI, the MCP tools and the panel each fetched the roster and wrote the config themselves. With nothing stored, the daemon picks the usable provider of lowest preference, its first model and its first voice, so a working combination needs no setup. A refused request never changes the held choice, and a provider that loses its credentials falls back to the default.
+- `vox provider`, `vox model` and `vox voice`, the MCP tools of the same names, and the panel's three controls are thin clients of `select_voice`. `vox voice NAME --provider X` now exits 2: one request carries at most one of the three.
+
 ### Fixed
+
+- The panel line for the `provider`, `model` and `voice` tools shows the selection (`♪ polly · neural · Joanna`) and the result code of a refusal. The output hook treated the reply's `result` field as an envelope and printed `♪ error`.
 
 - The development plugin's commands and music-create skill call the development plugin's own tools. Each command and skill has a `-dev` copy naming the `mcp__plugin_vox-dev_mic__*` tools, as the plugin standard requires; before, a command loaded from the working tree was allowed the installed plugin's tools instead. The release removes the copies from the tagged plugin and restores them afterwards.
 - The Whisper speech checks filter out non-speech before transcribing. Without the filter, Whisper invented words for silence (" You" for silence alone, a whole sentence after speech ending in a pause), which failed a release's live check on correct speech.
