@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
@@ -31,6 +32,10 @@ class AudioChunk:
 
     pcm: bytes
     duration_s: float
+
+    def samples(self) -> array[int]:
+        """Return the 16-bit samples, dropping a trailing odd byte."""
+        return array("h", self.pcm[: len(self.pcm) - len(self.pcm) % 2])
 
     @classmethod
     async def as_async_iter(

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from array import array
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_call.capture_level import CaptureLevel
@@ -110,11 +109,9 @@ class CaptureProbe:
         """
         if self._seen_s >= _SILENCE_LIMIT_S:
             return
-        pcm, duration_s = chunk.pcm, chunk.duration_s
-        samples = array("h", pcm[: len(pcm) - len(pcm) % 2])
-        self._seen_s += duration_s
-        self._heard = self._heard or any(samples)
-        self._level.measure(samples, self._seen_s - duration_s, self._seen_s)
+        self._seen_s += chunk.duration_s
+        self._heard = self._heard or any(chunk.samples())
+        self._level.measure(chunk)
         if not self._heard and self._seen_s >= _SILENCE_LIMIT_S:
             logger.warning(_NO_SIGNAL)
             raise ValueError(_NO_SIGNAL)
