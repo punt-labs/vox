@@ -9,6 +9,7 @@ import pytest
 from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.steer_delivery import SteerDelivery
+from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 
 
@@ -22,7 +23,7 @@ def test_explicit_choice_never_uses_literal_input(
     record = MagicMock(spec=WorkerRecord, id="worker", session="session")
     assert (
         SteerDelivery(profile, provider).send(
-            record, "person's answer", urgent=False, choice=choice
+            record, SteerRequest("worker", "person's answer", choice=choice)
         )
         == 3
     )
@@ -38,7 +39,9 @@ def test_empty_input_history_uses_ordinary_delivery_and_zero_baseline(
     provider = MagicMock(spec=WorkerProvider)
     record = MagicMock(spec=WorkerRecord, id="worker", session="session")
     assert (
-        SteerDelivery(profile, provider).send(record, "words", urgent=True, choice=None)
+        SteerDelivery(profile, provider).send(
+            record, SteerRequest("worker", "words", urgent=True)
+        )
         == 0
     )
     provider.steer.assert_called_once_with(
@@ -56,7 +59,7 @@ def test_delivery_failure_does_not_return_a_receipt_baseline(
     provider.decide.side_effect = OSError("closed")
     with pytest.raises(OSError, match="closed"):
         SteerDelivery(profile, provider).send(
-            MagicMock(spec=WorkerRecord), "no", urgent=False, choice="deny"
+            MagicMock(spec=WorkerRecord), SteerRequest("worker", "no", choice="deny")
         )
 
 
@@ -69,9 +72,9 @@ def test_words_over_the_profile_limit_never_reach_the_provider(
     record = MagicMock(spec=WorkerRecord, id="worker", session="session")
     delivery = SteerDelivery(harness_profile, provider)
     with pytest.raises(ValueError, match=r"receipt limit.*8"):
-        delivery.send(record, "123456789", urgent=False, choice=None)
+        delivery.send(record, SteerRequest("worker", "123456789"))
     provider.steer.assert_not_called()
-    assert delivery.send(record, "12345678", urgent=False, choice=None) == 0
+    assert delivery.send(record, SteerRequest("worker", "12345678")) == 0
     provider.steer.assert_called_once_with(
         "session", "12345678", urgent=False, profile=harness_profile
     )

@@ -231,7 +231,7 @@ class WorkerRegistry:
             self._live_prompt(record, request.prompt_epoch)
         return SteerDelivery(
             self._profiles[record.harness], self._providers[record.provider]
-        ).send(record, request.words, urgent=request.urgent, choice=request.choice)
+        ).send(record, request)
 
     @staticmethod
     def _live_prompt(record: WorkerRecord, prompt_epoch: int) -> None:
