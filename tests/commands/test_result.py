@@ -41,9 +41,9 @@ class TestCtxShape:
     def test_frozen(self) -> None:
         # Ctx carries live wire objects; here we inspect the dataclass discipline
         # (frozen, slotted), so stand-ins are enough.
-        ctx = Ctx(store=object(), client=object())  # type: ignore[arg-type]
+        ctx = Ctx(client=object(), repo="/work/repo")  # type: ignore[arg-type]
         with pytest.raises((AttributeError, TypeError)):
-            ctx.store = object()  # type: ignore[misc,assignment]
+            ctx.repo = None  # type: ignore[misc]
 
 
 class TestSwitchList:

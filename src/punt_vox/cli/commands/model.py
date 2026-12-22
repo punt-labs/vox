@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import Self, final
 
 from punt_vox.cli.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.core.cascade import Cascade, RosterError
+from punt_vox.cli.commands.selection import SelectionExchange
 from punt_vox.core.models import MODEL_TABLE
-from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
-from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_selection import VoiceTriple
 
 
 @final
@@ -27,61 +27,27 @@ class ModelCommand:
         return super().__new__(cls)
 
     async def __call__(self, ctx: Ctx, name: str | None = None) -> CommandResult:
-        """List models for the current provider, or resolve and set a new one.
+        """List models for the daemon's provider, or ask it to select *name*.
 
-        No arg: list the provider's available model names, marking the current
-        selection (empty list means the provider is modelless -- Polly, say,
-        espeak).
+        No arg: list the provider's model names, marking the model the daemon
+        holds for this repo (an empty list means the provider has none --
+        Polly, say, espeak).
 
-        Name given: resolve ElevenLabs shorthand (``v3`` -> ``eleven_v3``,
-        etc.) and write the full name to ``.punt-labs/vox/vox.md``. Unknown
-        or modelless-provider names return an error result; the CLI adapter
-        exits with code 1. The cascade rule also fires: setting
-        model writes voice = first from the current provider's roster in
-        the same atomic ``write_fields`` call. A daemon fault on the roster
-        fetch aborts the write and returns an error result.
+        Name given: send the daemon a model-only request and show the whole
+        triple it answers with, and the result code. The daemon resolves
+        ElevenLabs shorthand (``v3`` -> ``eleven_v3``), cascades the voice, and
+        refuses a model the provider does not have.
         """
-        cfg = ctx.store.read()
-        provider = cfg.provider
+        exchange = SelectionExchange(ctx)
         if name is None:
-            return self._listing(provider, cfg.model)
-        if not provider:
-            return CommandResult.failure(str(ProviderNotConfiguredError.for_cli()))
-
-        try:
-            resolved = MODEL_TABLE.for_provider(provider).resolve(name)
-        except ValueError as exc:
-            return CommandResult.failure(str(exc))
-
-        voice_default = Cascade.fetch_first_voice(
-            ctx.client, VoiceTarget(provider, resolved)
-        )
-        if isinstance(voice_default, RosterError):
-            return CommandResult.failure(voice_default.message)
-
-        if (refusal := self._write(ctx, resolved, voice_default)) is not None:
-            return refusal
-        return CommandResult(
-            text=f"Model: {resolved}",
-            json_data={"model": resolved, "voice": voice_default},
-        )
+            return exchange.read(self._listing)
+        return exchange.change(SelectionRequest(model=name, repo=ctx.repo))
 
     @staticmethod
-    def _write(ctx: Ctx, model_name: str, voice: str) -> CommandResult | None:
-        """Write the model and its cascaded voice; return the refusal, if any."""
-        try:
-            ctx.store.write_fields({"model": model_name, "voice": voice})
-        except UnicodeDecodeError:
-            # A settings file that is not UTF-8 is refused by name upstream; the
-            # codec's own text quotes bytes, not the file.
-            raise
-        except ValueError as exc:
-            return CommandResult.failure(str(exc))
-        return None
-
-    @staticmethod
-    def _listing(provider: str | None, current: str | None) -> CommandResult:
-        listing = SwitchList(names=MODEL_TABLE.available(provider), current=current)
+    def _listing(held: VoiceTriple) -> CommandResult:
+        listing = SwitchList(
+            names=MODEL_TABLE.available(held.provider), current=held.model
+        )
         return CommandResult(
             text=listing.render("No models for this provider."),
             json_data=listing.payload(),

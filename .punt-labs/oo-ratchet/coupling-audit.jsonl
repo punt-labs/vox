@@ -1808,3 +1808,6 @@
 {"ts":"2026-12-22T19:17:47Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-22T19:18:01Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-22T19:30:56Z","commit":"9233e03a","source":null,"files_scored":882,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:56:25Z","commit":"bf8c9bea","source":null,"files_scored":883,"files_improved":2,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/cli/commands/provider.py":{"efferent_coupling":[4.0,5.0]},"src/punt_vox/cli/settings_cli.py":{"efferent_coupling":[8.0,9.0]}},"removed":["src/punt_vox/cli/commands/voice_settings.py"],"backfilled":["src/punt_vox/cli/commands/selection.py","src/punt_vox/cli/commands/selection_client.py"]}
+{"ts":"2026-12-22T19:56:45Z","commit":"bf8c9bea","source":null,"files_scored":883,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-22T19:57:05Z","commit":"bf8c9bea","source":null,"files_scored":883,"files_improved":1,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/cli/commands/voice.py":{"efferent_coupling":[5.0,6.0]}}}

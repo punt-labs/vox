@@ -49,7 +49,7 @@ def _fake_espeak(directory: Path) -> None:
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
 
 
-def _env(tmp_path: Path) -> dict[str, str]:
+def espeak_env(tmp_path: Path) -> dict[str, str]:
     home = tmp_path / "home"
     home.mkdir()
     path = BarePath(tmp_path)
@@ -77,7 +77,7 @@ def _wait_for_files(run_dir: Path, daemon: subprocess.Popen[bytes]) -> tuple[int
 
 
 @contextmanager
-def _voxd(env: dict[str, str]) -> Generator[VoxClientSync]:
+def running_voxd(env: dict[str, str]) -> Generator[VoxClientSync]:
     """Run a real voxd under *env* and yield a client bound to it."""
     run_dir = Path(env["HOME"]) / ".punt-labs" / "vox" / "run"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,7 @@ def _voxd(env: dict[str, str]) -> Generator[VoxClientSync]:
 
 def test_select_voice_rpc_roundtrip(tmp_path: Path) -> None:
     """One RPC: a partial request in, the whole triple and a result code out."""
-    with _voxd(_env(tmp_path)) as vox:
+    with running_voxd(espeak_env(tmp_path)) as vox:
         first = vox.select_voice(SelectionRequest())
         assert first.triple == VoiceTriple("espeak", "", "en")
         assert first.result is SelectionResult.ok
@@ -123,10 +123,10 @@ def test_select_voice_rpc_roundtrip(tmp_path: Path) -> None:
 
 def test_select_voice_choice_survives_a_daemon_restart(tmp_path: Path) -> None:
     """The daemon persists the choice itself: a new daemon returns the same triple."""
-    env = _env(tmp_path)
-    with _voxd(env) as vox:
+    env = espeak_env(tmp_path)
+    with running_voxd(env) as vox:
         vox.select_voice(SelectionRequest(voice="english"))
-    with _voxd(env) as vox:
+    with running_voxd(env) as vox:
         assert vox.select_voice(SelectionRequest()).triple == VoiceTriple(
             "espeak", "", "english"
         )
@@ -136,13 +136,13 @@ def test_select_voice_choices_are_per_repo_and_survive_a_daemon_restart(
     tmp_path: Path,
 ) -> None:
     """A repo's choice is its own; a repo with none reads the machine default."""
-    env = _env(tmp_path)
-    with _voxd(env) as vox:
+    env = espeak_env(tmp_path)
+    with running_voxd(env) as vox:
         vox.select_voice(SelectionRequest(repo="/work/a", voice="english"))
         assert vox.select_voice(SelectionRequest(repo="/work/b")).triple == VoiceTriple(
             "espeak", "", "en"
         )
-    with _voxd(env) as vox:
+    with running_voxd(env) as vox:
         assert vox.select_voice(SelectionRequest(repo="/work/a")).triple == VoiceTriple(
             "espeak", "", "english"
         )

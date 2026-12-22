@@ -19,6 +19,8 @@ src/punt_vox/cli/commands/model.py,cli,application,src/punt_vox/cli/commands/mod
 src/punt_vox/cli/commands/option_files.py,cli,application,src/punt_vox/cli/commands/option_files.py
 src/punt_vox/cli/commands/provider.py,cli,application,src/punt_vox/cli/commands/provider.py
 src/punt_vox/cli/commands/repo_path.py,cli,application,src/punt_vox/cli/commands/repo_path.py
+src/punt_vox/cli/commands/selection.py,cli,application,src/punt_vox/cli/commands/selection.py
+src/punt_vox/cli/commands/selection_client.py,cli,application,src/punt_vox/cli/commands/selection_client.py
 src/punt_vox/cli/commands/voice.py,cli,application,src/punt_vox/cli/commands/voice.py
 src/punt_vox/cli/commands/voice_call.py,cli,application,src/punt_vox/cli/commands/voice_call.py
 src/punt_vox/cli/commands/voice_call_brief.py,cli,application,src/punt_vox/cli/commands/voice_call_brief.py
@@ -45,7 +47,6 @@ src/punt_vox/cli/commands/voice_call_teardown.py,cli,application,src/punt_vox/cl
 src/punt_vox/cli/commands/voice_call_turns.py,cli,application,src/punt_vox/cli/commands/voice_call_turns.py
 src/punt_vox/cli/commands/voice_call_unresolved.py,cli,application,src/punt_vox/cli/commands/voice_call_unresolved.py
 src/punt_vox/cli/commands/voice_call_wire_line.py,cli,application,src/punt_vox/cli/commands/voice_call_wire_line.py
-src/punt_vox/cli/commands/voice_settings.py,cli,application,src/punt_vox/cli/commands/voice_settings.py
 src/punt_vox/cli/commands/worker.py,cli,application,src/punt_vox/cli/commands/worker.py
 src/punt_vox/cli/commands/worker_reply.py,cli,application,src/punt_vox/cli/commands/worker_reply.py
 src/punt_vox/cli/commands/worker_repos.py,cli,application,src/punt_vox/cli/commands/worker_repos.py
