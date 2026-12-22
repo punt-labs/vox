@@ -1792,6 +1792,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/core/types/config_field_store.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.5,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 16.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/core/types/direct_play.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.25,
@@ -5347,7 +5357,7 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 15.0,
+    "module_size": 16.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5404,10 +5414,10 @@
   },
   "src/punt_vox/daemon/voice_agent/reply.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.62,
+    "avg_params": 0.5,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 54.0,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5477,7 +5487,7 @@
     "avg_params": 2.6,
     "max_complexity": 6.0,
     "avg_complexity": 3.2,
-    "module_size": 64.0,
+    "module_size": 67.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

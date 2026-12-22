@@ -177,6 +177,7 @@ src/punt_vox/core/tracked_config.py,core,adapters,src/punt_vox/core/tracked_conf
 src/punt_vox/core/tracked_paths.py,core,adapters,src/punt_vox/core/tracked_paths.py
 src/punt_vox/core/types/__init__.py,core,domain,src/punt_vox/core/types/__init__.py
 src/punt_vox/core/types/audio.py,core,domain,src/punt_vox/core/types/audio.py
+src/punt_vox/core/types/config_field_store.py,core,domain,src/punt_vox/core/types/config_field_store.py
 src/punt_vox/core/types/caller_errors.py,core,domain,src/punt_vox/core/types/caller_errors.py
 src/punt_vox/core/types/capture.py,core,domain,src/punt_vox/core/types/capture.py
 src/punt_vox/core/types/track_request.py,core,domain,src/punt_vox/core/types/track_request.py

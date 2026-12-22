@@ -175,6 +175,7 @@
   "punt_vox.core.tracked_paths": "core_adapters",
   "punt_vox.core.types": "core_domain",
   "punt_vox.core.types.audio": "core_domain",
+  "punt_vox.core.types.config_field_store": "core_domain",
   "punt_vox.core.types.caller_errors": "core_domain",
   "punt_vox.core.types.capture": "core_domain",
   "punt_vox.core.types.track_request": "core_domain",
