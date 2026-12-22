@@ -21,7 +21,7 @@ RESULT=$(printf '%s' "$INPUT" | jq -r '
   else
     (.tool_response | unpack)
   end
-  | if type == "object" and has("result") then (.result | unpack) else . end
+  | if type == "object" and keys == ["result"] then (.result | unpack) else . end
 ')
 
 # Extract voice name from single-result JSON.
@@ -121,6 +121,21 @@ fi
 # turn it into a stay-silent directive.
 if [[ -n "$RESULT" ]] && ! printf '%s' "$RESULT" | jq -e 'type == "object" or type == "array"' >/dev/null 2>&1; then
   emit "♪ error" "$RESULT"
+  exit 0
+fi
+
+# provider/model/voice return a select_voice reply: the selection plus a
+# `result` code. The panel names what is selected, and the code when it is not
+# ok; the agent keeps the whole reply. A reply without `result` falls through.
+if [[ "$TOOL_NAME" =~ ^(provider|model|voice)$ ]] \
+  && printf '%s' "$RESULT" | jq -e 'type == "object" and has("result")' >/dev/null 2>&1; then
+  SELECTION=$(printf '%s' "$RESULT" | jq -r '
+    [.provider, .model, .voice | select(type == "string" and . != "")]
+    | join(" · ")')
+  CODE=$(printf '%s' "$RESULT" | jq -r '.result | select(. != "ok") // empty')
+  MSG="♪ ${SELECTION}"
+  [[ -n "$CODE" ]] && MSG+=" (${CODE})"
+  emit "$MSG" "$RESULT"
   exit 0
 fi
 

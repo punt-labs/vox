@@ -71,7 +71,13 @@ def _run_hook_raw(tool: str, text: str) -> dict[str, str]:
     return _invoke(tool, text)
 
 
-def _invoke(tool: str, text: str, *, subcommand: str | None = None) -> dict[str, str]:
+def _invoke(
+    tool: str,
+    text: str,
+    *,
+    subcommand: str | None = None,
+    tool_input: dict[str, object] | None = None,
+) -> dict[str, str]:
     """Run the hook for ``tool`` with ``text`` as the response content.
 
     Returns the parsed ``hookSpecificOutput`` mapping. Raises if the hook
@@ -83,6 +89,8 @@ def _invoke(tool: str, text: str, *, subcommand: str | None = None) -> dict[str,
     }
     if subcommand is not None:
         payload["tool_input"] = {"subcommand": subcommand}
+    if tool_input is not None:
+        payload["tool_input"] = tool_input
     proc = subprocess.run(
         ["bash", str(_HOOK)],
         input=json.dumps(payload),
@@ -539,3 +547,50 @@ class TestWarningReachesBothChannels:
         reply = payload | {"warning": _WARNING}
         out = _run_hook(tool, reply)
         assert json.loads(out["updatedMCPToolOutput"]) == reply
+
+
+def _selection_reply(result: str, message: str = "") -> dict[str, object]:
+    return {
+        "provider": "polly",
+        "model": "neural",
+        "voice": "Joanna",
+        "result": result,
+        "message": message,
+    }
+
+
+class TestSelectionReplyIsNotAnEnvelope:
+    """A select_voice reply carries ``result`` beside other keys.
+
+    Only an object whose sole key is ``result`` is an MCP envelope; unwrapping
+    the selection reply turned its result code into the whole payload.
+    """
+
+    @pytest.mark.parametrize("tool", ["provider", "model", "voice"])
+    @pytest.mark.parametrize("code", ["ok", "reselected"])
+    def test_success_panel_names_provider_model_voice(
+        self, tool: str, code: str
+    ) -> None:
+        reply = _selection_reply(code)
+        out = _invoke(
+            tool,
+            json.dumps(reply),
+            tool_input={"name": "polly"},
+        )
+        suffix = "" if code == "ok" else f" ({code})"
+        assert out["updatedMCPToolOutput"] == f"♪ polly · neural · Joanna{suffix}"
+        assert json.loads(out["additionalContext"]) == reply
+
+    def test_refusal_panel_shows_the_code(self) -> None:
+        reply = _selection_reply("noCredentials", "no polly credentials")
+        out = _invoke("provider", json.dumps(reply), tool_input={"name": "polly"})
+        panel = out["updatedMCPToolOutput"]
+        assert panel.startswith("♪ polly · neural · Joanna (noCredentials)")
+        assert "♪ error" not in panel
+        assert json.loads(out["additionalContext"]) == reply
+
+    def test_true_envelope_still_unwraps(self) -> None:
+        inner = {"speak": "n"}
+        out = _run_hook("speak", {"result": json.dumps(inner)})
+        assert out["updatedMCPToolOutput"] == "♪ chimes only"
+        assert json.loads(out["additionalContext"]) == inner

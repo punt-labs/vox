@@ -148,6 +148,14 @@ def test_success_returns_the_whole_triple_and_the_code(
 
 
 @pytest.mark.parametrize("index", [0, 1, 2], ids=["model", "provider", "voice"])
+def test_an_ok_reply_carries_the_daemon_notice_in_its_message(index: int) -> None:
+    daemon = _FakeDaemon(_reply(SelectionResult.ok, message="voice changed too"))
+    out = json.loads(_tools(daemon)[index].dispatch("polly"))
+    assert out["result"] == "ok"
+    assert out["message"] == "voice changed too"
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["model", "provider", "voice"])
 @pytest.mark.parametrize(
     "result",
     [
