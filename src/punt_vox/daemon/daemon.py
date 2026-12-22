@@ -20,7 +20,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
 
 from punt_vox.core.paths import run_dir
-from punt_vox.daemon.config import DaemonConfig
+from punt_vox.daemon.config import BindAddress, DaemonConfig
 from punt_vox.daemon.daemon_lifetime import DaemonLifetime
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.port_file import PortFile
@@ -69,7 +69,7 @@ class VoxDaemon:
             lifespan=self._lifetime.lifespan,
         )
 
-    async def run(self, host: str, port: int) -> None:
+    async def run(self, bind: BindAddress) -> None:
         """Start uvicorn and serve until shutdown."""
 
         def publish_bound_port(actual_port: int) -> None:
@@ -77,7 +77,7 @@ class VoxDaemon:
             self._lifetime.publish(actual_port)
 
         DaemonConfig.install_access_log_filter()
-        await DaemonServer(self.build_app(), host, port, publish_bound_port).serve()
+        await DaemonServer(self.build_app(), bind, publish_bound_port).serve()
 
     @staticmethod
     def _programs_root() -> Path:

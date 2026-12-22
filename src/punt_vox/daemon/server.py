@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from starlette.applications import Starlette
 
+    from punt_vox.daemon.config import BindAddress
+
 logger = logging.getLogger(__name__)
 
 # Inbound WebSocket frame cap (uvicorn defaults to 16 MiB). 256 KiB comfortably
@@ -61,15 +63,15 @@ class DaemonServer:
     _server: _PublishingServer
 
     def __new__(
-        cls, app: Starlette, host: str, port: int, publish_port: Callable[[int], None]
+        cls, app: Starlette, bind: BindAddress, publish_port: Callable[[int], None]
     ) -> Self:
         """Configure the ASGI transport and its bind callback."""
         self = super().__new__(cls)
         self._server = _PublishingServer(
             uvicorn.Config(
                 app,
-                host=host,
-                port=port,
+                host=bind.host,
+                port=bind.port,
                 log_config=None,
                 log_level="warning",
                 access_log=True,

@@ -16,7 +16,7 @@ from typing import Self, final
 
 from punt_vox.core.logging_config import configure_daemon_logging
 from punt_vox.core.paths import ensure_user_dirs
-from punt_vox.daemon.config import DaemonConfig
+from punt_vox.daemon.config import BindAddress, DaemonConfig
 from punt_vox.daemon.crash_logging import CrashLogger
 from punt_vox.daemon.daemon import VoxDaemon
 from punt_vox.daemon.handler_registry import HandlerRegistry
@@ -49,8 +49,9 @@ class DaemonBoot:
         """Boot the daemon and serve until shutdown."""
         config = self._prepare_logging_and_config()
         daemon = self._compose(config)
-        logger.info("Starting voxd on %s:%d", self._host, self._port)
-        asyncio.run(daemon.run(self._host, self._port))
+        bind = BindAddress(self._host, self._port)
+        logger.info("Starting voxd on %s", bind.label())
+        asyncio.run(daemon.run(bind))
 
     @staticmethod
     def _prepare_logging_and_config() -> DaemonConfig:
