@@ -60,17 +60,18 @@ class PanelState:
         """Read the current roster, reusing a compatible confirmed roster."""
         if self.provider is None:
             return self
-        if previous is not None and self._can_reuse_roster(previous):
+        if previous is not None and previous.roster_fits(self):
             return replace(self, roster=previous.roster)
         return replace(
             self, roster=tuple(client.voices(VoiceTarget(self.provider, self.model)))
         )
 
-    def _can_reuse_roster(self, previous: PanelState) -> bool:
+    def roster_fits(self, wanted: PanelState) -> bool:
+        """Return whether this confirmed roster serves ``wanted`` unchanged."""
         return (
-            (self.provider, self.model) == (previous.provider, previous.model)
-            and bool(previous.roster)
-            and (self.voice in (None, previous.voice) or self.voice in previous.roster)
+            (wanted.provider, wanted.model) == (self.provider, self.model)
+            and bool(self.roster)
+            and (wanted.voice in (None, self.voice) or wanted.voice in self.roster)
         )
 
     def with_notify(self, code: str) -> Self:
