@@ -40,20 +40,19 @@ class AlbumBinder:
         self._store = store
         return self
 
-    def bind(
-        self, style: str, vibe: str, name: str | None, fingerprint: PromptFingerprint
-    ) -> Album:
+    def bind(self, tags: AlbumTags, fingerprint: PromptFingerprint) -> Album:
         """Resolve the album to bind: named resume, tag+fingerprint resume, or mint."""
-        handle = (name or "").strip()
-        if handle:
-            existing = self._catalog.by_name(handle)
+        if tags.name is not None:
+            existing = self._catalog.by_name(tags.name)
             if existing is not None and self._safe_to_resume(existing, fingerprint):
                 return existing
-            return self._mint(style, vibe, handle, fingerprint)
-        resumed = self._catalog.resume(TagQuery(style=style, vibe=vibe), fingerprint)
+            return self._mint(tags, fingerprint)
+        resumed = self._catalog.resume(
+            TagQuery(style=tags.style, vibe=tags.vibe), fingerprint
+        )
         if resumed is not None:
             return resumed
-        return self._mint(style, vibe, None, fingerprint)
+        return self._mint(tags, fingerprint)
 
     def _safe_to_resume(self, album: Album, fingerprint: PromptFingerprint) -> bool:
         """Return whether resuming ``album`` cannot blend two prompt sets in one album.
@@ -74,13 +73,10 @@ class AlbumBinder:
         ready = self._store.open(album.locator).ready_parts()
         return len(ready) >= album.manifest.format.pool_size
 
-    def _mint(
-        self, style: str, vibe: str, name: str | None, fingerprint: PromptFingerprint
-    ) -> Album:
+    def _mint(self, wanted: AlbumTags, fingerprint: PromptFingerprint) -> Album:
         """Create a fresh album, register it, suffixing around reserved names."""
         taken = self._catalog.reserved_names()
-        final_name = None if name is None else AlbumTags.mint_unique_name(name, taken)
-        tags = AlbumTags(style=style, vibe=vibe, name=final_name)
+        tags = wanted.made_unique(taken)
         draft = ManifestDraft(
             album_id=self._catalog.mint_id(),
             tags=tags,

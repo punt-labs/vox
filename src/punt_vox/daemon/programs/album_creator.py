@@ -82,7 +82,10 @@ class AlbumCreator:
         self._creations.check_settings()
         clean_style, clean_vibe = self._tag_pair(request.style, request.vibe)
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
-        album = self._binder.bind(clean_style, clean_vibe, request.name, fingerprint)
+        album = self._binder.bind(
+            AlbumTags(style=clean_style, vibe=clean_vibe, name=request.name),
+            fingerprint,
+        )
         store = self._store.open(album.locator)
         job = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
         indices = self._creations.start(album.locator, job)
