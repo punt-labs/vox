@@ -199,6 +199,7 @@
   "punt_vox.core.types.programs.vibe_label": "core_domain",
   "punt_vox.core.types.programs.wire": "core_domain",
   "punt_vox.core.types.provider": "core_domain",
+  "punt_vox.core.types.provider_status_view": "core_domain",
   "punt_vox.core.types.provider_errors": "core_domain",
   "punt_vox.core.types.provider_names": "core_domain",
   "punt_vox.core.types.provider_protocols": "core_domain",

@@ -24,7 +24,7 @@ from punt_vox.client.results import (
 )
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.programs import PromptSet
-from punt_vox.core.types.provider import ProviderStatusPayload
+from punt_vox.core.types.provider_status_view import ProviderStatusView
 from punt_vox.core.types.synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
@@ -194,7 +194,7 @@ class VoxClientSync:
 
     def provider_status(
         self, provider: str | None = None, *, verify: bool = False
-    ) -> ProviderStatusPayload:
+    ) -> ProviderStatusView:
         """Return the daemon's provider readiness set + its preferred proposal.
 
         Sync twin of :meth:`VoxClient.provider_status`; the daemon

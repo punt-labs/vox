@@ -201,6 +201,7 @@ src/punt_vox/core/types/programs/status_views.py,core,domain,src/punt_vox/core/t
 src/punt_vox/core/types/programs/vibe_label.py,core,domain,src/punt_vox/core/types/programs/vibe_label.py
 src/punt_vox/core/types/programs/wire.py,core,domain,src/punt_vox/core/types/programs/wire.py
 src/punt_vox/core/types/provider.py,core,domain,src/punt_vox/core/types/provider.py
+src/punt_vox/core/types/provider_status_view.py,core,domain,src/punt_vox/core/types/provider_status_view.py
 src/punt_vox/core/types/provider_errors.py,core,domain,src/punt_vox/core/types/provider_errors.py
 src/punt_vox/core/types/provider_names.py,core,domain,src/punt_vox/core/types/provider_names.py
 src/punt_vox/core/types/provider_protocols.py,core,domain,src/punt_vox/core/types/provider_protocols.py
