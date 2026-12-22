@@ -248,7 +248,7 @@ class PlaybackQueue:
 
         rc, elapsed, stderr_text = result
         recorded = self.record(PlaybackResult(path, rc, round(elapsed, 4), stderr_text))
-        recorded.log_outcome(size=size, cmd=cmd, env_snapshot=env_snapshot)
+        recorded.log_outcome(PlaybackResult.Spawn(size, cmd, env_snapshot))
 
     def _validate_file(self, path: Path) -> int | None:
         """Return file size in bytes, or None after recording an error."""

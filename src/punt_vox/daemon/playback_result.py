@@ -31,6 +31,14 @@ MAX_STDERR_LEN = 2000
 class PlaybackResult:
     """Outcome of a single audio playback."""
 
+    @dataclass(frozen=True, slots=True)
+    class Spawn:
+        """What the player was started with: the context the log line adds."""
+
+        size: int
+        cmd: list[str]
+        env_snapshot: dict[str, str]
+
     path: Path
     rc: int
     elapsed_s: float
@@ -71,14 +79,12 @@ class PlaybackResult:
             base = f"played nothing (elapsed {self.elapsed_s:.3f}s)"
         return f"{base}: {self.stderr}" if self.stderr else base
 
-    def log_outcome(
-        self, *, size: int, cmd: list[str], env_snapshot: dict[str, str]
-    ) -> None:
+    def log_outcome(self, spawn: PlaybackResult.Spawn) -> None:
         """Interpret this result and log at the appropriate level.
 
         The result bundles the file, exit code, elapsed time and stderr; the
-        caller adds the spawn context it does not carry (``size``, ``cmd``,
-        ``env_snapshot``), so the log line reproduces the exact invocation
+        caller adds the *spawn* context it does not carry (size, command and
+        environment), so the log line reproduces the exact invocation
         for triage.
         """
         name = self.path.name
@@ -89,9 +95,9 @@ class PlaybackResult:
                 self.rc,
                 self.elapsed_s,
                 name,
-                size,
-                cmd,
-                env_snapshot,
+                spawn.size,
+                spawn.cmd,
+                spawn.env_snapshot,
                 self.stderr,
             )
             return
@@ -103,8 +109,8 @@ class PlaybackResult:
                 self.elapsed_s,
                 SUSPICIOUS_ELAPSED_S,
                 name,
-                size,
-                env_snapshot,
+                spawn.size,
+                spawn.env_snapshot,
                 self.stderr,
             )
             return
@@ -113,6 +119,6 @@ class PlaybackResult:
             "Playback ok: elapsed=%.3fs file=%s size=%d stderr=%r",
             self.elapsed_s,
             name,
-            size,
+            spawn.size,
             self.stderr,
         )
