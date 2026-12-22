@@ -37,7 +37,7 @@ class HookContextStage:
             key = None
             if payload.get("tool_input") != staged.get("tool_input"):
                 key = cls._key(sequence_dir)
-            staged["relay_tool_subject"] = HookToolSubject.fingerprint(payload, key=key)
+            staged["relay_tool_subject"] = HookToolSubject(payload).fingerprint(key=key)
         if (
             len(json.dumps(staged, ensure_ascii=True, allow_nan=False))
             <= _HOOK_PAYLOAD_BUDGET
