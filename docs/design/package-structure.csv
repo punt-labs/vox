@@ -110,7 +110,6 @@ src/punt_vox/client/vox_client.py,client,adapters,src/punt_vox/client/vox_client
 src/punt_vox/core/__init__.py,core,domain,src/punt_vox/core/__init__.py
 src/punt_vox/core/atomic_file.py,core,adapters,src/punt_vox/core/atomic_file.py
 src/punt_vox/core/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
-src/punt_vox/core/cascade.py,core,application,src/punt_vox/core/cascade.py
 src/punt_vox/core/catalog_gateway.py,core,domain,src/punt_vox/core/catalog_gateway.py
 src/punt_vox/core/client_errors.py,core,domain,src/punt_vox/core/client_errors.py
 src/punt_vox/core/config.py,core,adapters,src/punt_vox/core/config.py
@@ -223,7 +222,6 @@ src/punt_vox/core/vibe.py,core,domain,src/punt_vox/core/vibe.py
 src/punt_vox/core/vibe_trace.py,core,adapters,src/punt_vox/core/vibe_trace.py
 src/punt_vox/core/voice_catalogue.py,core,domain,src/punt_vox/core/voice_catalogue.py
 src/punt_vox/core/voice_choice.py,core,domain,src/punt_vox/core/voice_choice.py
-src/punt_vox/core/voice_roster.py,core,application,src/punt_vox/core/voice_roster.py
 src/punt_vox/core/voice_target.py,core,domain,src/punt_vox/core/voice_target.py
 src/punt_vox/core/voices.py,core,domain,src/punt_vox/core/voices.py
 src/punt_vox/daemon/__init__.py,daemon,application,src/punt_vox/daemon/__init__.py

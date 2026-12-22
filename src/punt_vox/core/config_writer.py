@@ -39,8 +39,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    type _ConfigCheck = Callable[[dict[str, str]], None]
-
 __all__ = ["ConfigWriter", "Written"]
 
 logger = logging.getLogger(__name__)
@@ -101,17 +99,6 @@ class ConfigWriter:
 
         fault = ConfigWriter._fault(read_strictly)
         return None if fault is None else json.dumps({"error": fault})
-
-    def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
-        """Persist *voice* after checking the current config under the write lock.
-
-        The config directory is looked up inside the guarded write, at each
-        write: a lookup that fails is reported like any other write fault.
-        """
-        find = self._config_dir_finder
-        return self._written(
-            lambda: ConfigStore(find()).write_fields({"voice": voice}, check=check)
-        )
 
     def write_fields(self, updates: dict[str, str]) -> Written:
         """Persist *updates* in one write and say how it ended."""

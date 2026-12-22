@@ -471,11 +471,9 @@ imports = [
 
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
-    "core.cascade",
     "core.host_rule",
     "core.provider_credential_requirements",
     "core.provider_credentials",
-    "core.voice_roster",
 ]
 imports = [
     "core_domain",
@@ -1100,4 +1098,4 @@ mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 330
+allow = 328

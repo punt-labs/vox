@@ -14,6 +14,7 @@ thresholds. The tools are wired into ``mcp`` in ``server.py``.
 from __future__ import annotations
 
 import json
+import random
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
@@ -26,14 +27,15 @@ from punt_vox.core.types.voice_selection import (
     VoiceSelection,
     VoiceTriple,
 )
-from punt_vox.core.voice_roster import VoiceRoster
 from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.core.voices import VOICE_BLURBS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.client.sync_protocol import SyncClient
+    from punt_vox.core.types.voice_roster import FeaturedVoice
 
 __all__ = [
     "ModelTool",
@@ -307,6 +309,16 @@ class VoiceTool:
                 "provider": held.provider,
                 "current": held.voice,
                 "available": roster,
-                "featured": VoiceRoster.featured(held.provider, roster),
+                "featured": VoiceTool._featured(held.provider, roster),
             }
         )
+
+    @staticmethod
+    def _featured(provider: str, roster: list[str]) -> list[FeaturedVoice]:
+        """Sample up to six roster names that have provider-specific blurbs."""
+        featured: list[FeaturedVoice] = [
+            {"name": name, "blurb": blurb}
+            for (prov, name), blurb in VOICE_BLURBS.items()
+            if prov == provider and name in roster
+        ]
+        return random.sample(featured, min(6, len(featured)))

@@ -1371,16 +1371,6 @@ class TestSessionConfig:
         state.set_vibe(mood="focused")
         assert (state.vibe, state.vibe_tags) == ("focused", "[calm]")
 
-    def test_set_voice_strips_sigil(self) -> None:
-        state = SessionConfig(_voice="roger")
-        assert state.set_voice("@aria") == "aria"
-        assert state.voice == "aria"
-
-    def test_set_voice_blank_leaves_voice(self) -> None:
-        state = SessionConfig(_voice="roger")
-        assert state.set_voice("@") is None
-        assert state.voice == "roger"
-
     def test_summary_sentence_notifications_off(self) -> None:
         state = SessionConfig(_notify="n")
         assert "notifications off" in state.summary_sentence()

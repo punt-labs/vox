@@ -142,19 +142,6 @@ class SessionConfig:
         if tags is not None:
             self._vibe_tags = tags
 
-    def set_voice(self, voice: str | None) -> str | None:
-        """Set the session voice, stripping a stray leading '@' sigil.
-
-        Returns the normalized name that was stored, or ``None`` when *voice*
-        carries no usable name (blank or a lone '@') -- the session voice is
-        left unchanged in that case. Shares one normalization rule with the
-        synthesis path via ``SynthesisSpec.normalize_voice``.
-        """
-        normalized = SynthesisSpec.normalize_voice(voice)
-        if normalized is not None:
-            self._voice = normalized
-        return normalized
-
     def summary_sentence(self) -> str:
         """Return the startup state as a plain sentence, not a developer dump.
 

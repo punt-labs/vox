@@ -237,6 +237,21 @@ def test_voice_lists_the_roster_of_the_held_choice() -> None:
     assert daemon.targets == [VoiceTarget("elevenlabs", "eleven_v3")]
 
 
+def test_voice_features_only_advertised_voices_of_the_held_provider() -> None:
+    daemon = _FakeDaemon(_reply())
+    daemon.roster = ["matilda", "not-featured"]
+    out = json.loads(_tools(daemon)[2].dispatch())
+    assert [entry["name"] for entry in out["featured"]] == ["matilda"]
+    assert out["featured"][0]["blurb"]
+
+
+def test_voice_features_nothing_for_a_provider_without_blurbs() -> None:
+    daemon = _FakeDaemon(_reply(triple=VoiceTriple("espeak", "", "matilda")))
+    daemon.roster = ["matilda"]
+    out = json.loads(_tools(daemon)[2].dispatch())
+    assert out["featured"] == []
+
+
 @pytest.mark.parametrize("index", [0, 1, 2], ids=["model", "provider", "voice"])
 def test_listing_nothing_usable_is_an_error(index: int) -> None:
     daemon = _FakeDaemon(
