@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.config_field_store import ConfigFieldStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,9 +22,9 @@ class RepoAllowlist:
     """Read and write ``worker_repos`` as resolved paths, never raw text."""
 
     __slots__ = ("_config",)
-    _config: ConfigStore
+    _config: ConfigFieldStore
 
-    def __new__(cls, config: ConfigStore) -> Self:
+    def __new__(cls, config: ConfigFieldStore) -> Self:
         """Bind the durable config the daemon owns."""
         self = super().__new__(cls)
         self._config = config
