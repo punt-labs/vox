@@ -179,6 +179,7 @@ src/punt_vox/core/types/__init__.py,core,domain,src/punt_vox/core/types/__init__
 src/punt_vox/core/types/audio.py,core,domain,src/punt_vox/core/types/audio.py
 src/punt_vox/core/types/caller_errors.py,core,domain,src/punt_vox/core/types/caller_errors.py
 src/punt_vox/core/types/capture.py,core,domain,src/punt_vox/core/types/capture.py
+src/punt_vox/core/types/track_request.py,core,domain,src/punt_vox/core/types/track_request.py
 src/punt_vox/core/types/cli_synthesis.py,core,domain,src/punt_vox/core/types/cli_synthesis.py
 src/punt_vox/core/types/direct_play.py,core,domain,src/punt_vox/core/types/direct_play.py
 src/punt_vox/core/types/errors.py,core,domain,src/punt_vox/core/types/errors.py

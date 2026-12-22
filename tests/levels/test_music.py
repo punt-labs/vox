@@ -11,6 +11,7 @@ import pytest
 
 from levels import meter
 from levels.transition import Transition
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 from punt_vox.daemon.programs.music_wiring import PlaylistMusic
@@ -45,8 +46,7 @@ def tracks(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             await asyncio.gather(
                 *(
                     provider.generate_track(
-                        f"{style} music, {mood}. instrumental.",
-                        TRACK_MS,
+                        TrackRequest(f"{style} music, {mood}. instrumental.", TRACK_MS),
                         folder / f"{style}.mp3",
                     )
                     for style, mood in STYLES
