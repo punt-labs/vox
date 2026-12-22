@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar, Literal, final
 
-from punt_vox.core.types.programs.control import StartRequest
+from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
+from punt_vox.core.types.programs.prompts import PromptSet
 
 __all__ = ["MusicArgs", "MusicSubcommand"]
 
@@ -136,3 +137,22 @@ class MusicArgs:
         different act, so the two words do not share one field.
         """
         return StartRequest.canonical_tag(self.title)
+
+    def selection(self) -> SelectionRequest:
+        """Return the replay selection these arguments name: tags, name or id."""
+        return SelectionRequest(
+            style=self.style, vibe=self.vibe, name=self.name, id=self.album_id
+        )
+
+    def start_request(self) -> StartRequest:
+        """Return the creation these arguments ask for, tags canonicalised.
+
+        Raises:
+            ValueError: If the authored prompts are malformed.
+        """
+        return StartRequest(
+            style=self.canonical_style,
+            vibe=StartRequest.canonical_tag(self.vibe),
+            name=self.canonical_title,
+            prompts=PromptSet.from_tool_args(self.base_prompt, self.variations),
+        )
