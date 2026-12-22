@@ -22,12 +22,14 @@ The daemon holds one `VoiceChoice` (provider, model, voice) and persists it.
 The persisted choice is the only copy of the selection; the config files are
 written by the daemon alone, as invariant 10 in `docs/WORKFLOW.md` requires.
 
-`VoiceChoice` is one frozen value class that replaces the loose provider, model,
-voice, language and rate fields that clients pass around today. Its invariants
-are the ones in the `Coherent` schema:
+`VoiceChoice` is one frozen value class that replaces the loose provider, model
+and voice fields that clients pass around today. Language and rate stay outside
+it: they are per-request synthesis parameters, not part of the stored selection,
+and the model does not cover them. Its invariants are the ones in the
+`Coherent` schema and the `Daemon` schema:
 
-- the provider is usable: its credentials work and the roster of its first
-  model is not empty;
+- the provider is usable: its credentials work (`Daemon`) and the roster of its
+  first model is not empty (`Coherent`);
 - the model belongs to the provider; a provider with no models has the empty
   model;
 - the voice belongs to the roster of that provider and model.
@@ -47,6 +49,12 @@ or none. The reply is the full `VoiceChoice` plus a result code.
 | model | voice cascades to the first voice of the new roster | `SetModel` |
 | voice | provider and model are kept | `SetVoice` |
 | none | return the current choice; if nothing is stored, choose the default first | `Read`, `Default` |
+
+**A set request on an empty store runs the default first, then the set.** The
+model states this in `Current`: the effective current triple is the stored one,
+or the default one when the store is empty. A refused set request on an empty
+store therefore still leaves the default stored. When no provider is usable
+the default fails and the result is `nothingUsable` for every request.
 
 The cascade rules move from `core/cascade.py` into the daemon. The
 roster-fetch error sentinels (`RosterError`, `RosterRejectedError`) and
@@ -75,23 +83,32 @@ reply is the confirmed state the panel shows.
 | Failure | Model result | Selection | Client shows |
 |---|---|---|---|
 | Provider has no working credentials | `noCredentials` | unchanged | The reply's message naming the provider and the missing credential. MCP: `{"error": ...}`. CLI: failure exit and message. Panel: notice band. |
-| Provider or model whose roster is empty | `emptyRoster` | unchanged | The same, naming the provider and model. The current code would write an empty voice; the design refuses. |
+| Provider or model whose roster is empty | `emptyRoster` | unchanged (the default, on an empty store) | The same, naming the provider and model. The current code would write an empty voice; the design refuses. |
 | Model not in the provider's list | `unknownModel` | unchanged | The error with the provider's model list. |
 | Voice not in the roster | `unknownVoice` | unchanged | The error with the roster. |
 | No usable provider at all | `nothingUsable` | empty | Every client shows "no voice available: set a provider's credentials" and the list of providers with the reason each is unusable. Synthesis falls to chimes. |
 | Daemon down | none (the model has no client) | unchanged, held by the daemon | The existing connection error, as every daemon call shows it today. No client writes a fallback selection to disk. |
 
-A refused request never changes the selection. A request naming what is
+A refused request never changes a held selection. A request naming what is
 already selected (same provider, same model) changes nothing and keeps the
-chosen voice.
+chosen voice. This is decided: a same-model request keeps the current voice,
+and an empty roster is refused with `emptyRoster`.
 
 ## Findings from the model
 
-The specification is `fuzz -t` clean. ProB (`-model_check`, 7 states, 103
-transitions) found no counterexample and covered every operation. A random
-animation run exhibited `ok`, `noCredentials`, `unknownModel` and
-`unknownVoice`; `emptyRoster` and `nothingUsable` are defined by the model but
-were not exhibited in that run. Findings:
+The specification is `fuzz -t` clean. ProB (`-model_check`, with
+`MAX_INITIALISATIONS` 40 and `MAX_OPERATIONS` 2000 so that all 32 credential
+sets and all inputs are explored) analysed 113 states and 11835 transitions,
+found no counterexample, and covered every operation: `Coherent`, `Default`,
+`SetProvider`, `SetModel`, `SetVoice`, `SetCredentials`, `Read` and
+`ReadEmpty`. The state graph export shows these result codes on transitions:
+`ok`, `noCredentials`, `emptyRoster` (from `SetProvider` and from `SetModel`),
+`unknownModel`, `unknownVoice`, `reselected` and `nothingUsable` (from
+`SetCredentials`). `nothingUsable` from `Default` and from a set request on an
+empty store, and `nothingStored` from `ReadEmpty`, change no state, and the
+graph export omits such transitions; ProB's coverage count shows `Default` and
+`ReadEmpty` fired in every empty-store state, but it does not separate the
+result codes, so those three are not confirmed individually. Findings:
 
 1. **Re-selecting the current provider reset the voice (first draft).** From
    `elevenlabs/v3/roger`, `SetProvider(elevenlabs)` returned to `matilda`.
@@ -99,37 +116,54 @@ were not exhibited in that run. Findings:
    existing "re-publish is a no-op" behaviour for providers. The model
    extends that to models, which the existing code does not do (it resets the
    voice). See escalation 1.
-2. **A credentialed provider whose first model has an empty roster is
-   unselectable.** `elevenlabs/flash` (empty roster) and every `openai` state
-   (no credentials in the model's catalogue) are unreachable. Designed for: the invariant
-   requires a voice in the roster, so the request is refused with
-   `emptyRoster`. See escalation 2.
-3. **Reachable states are exactly the coherent triples of usable providers.**
-   Five triples, plus the empty state before `Default`. Designed for: this is
-   the `Coherent` invariant.
-4. **The empty state is never readable.** `Read` is enabled only after
-   `Default`. Designed for: `Default` runs inside every read.
-5. **The model's catalogue is static; real credentials change.** If a stored
-   provider later loses its credentials, the stored triple is no longer
-   coherent against the catalogue. The model cannot express this. Designed
-   for in the implementation: the daemon re-checks the stored choice when it
-   loads it and on every read; a stored provider that is no longer usable
-   triggers `Default` and the reply carries a `reselected` flag so the client
-   can say the voice changed. Test below.
+2. **In the catalogue instance, `openai` has credentials available but its
+   first model (`tts1`) has an empty roster, so it can never be selected;
+   `elevenlabs/flash` has an empty roster, so it can never be the model.**
+   The two causes are separate: an empty first-model roster makes a provider
+   unusable (`SetProvider(openai)` returns `emptyRoster` when it holds
+   credentials), and an empty roster of a non-first model makes only that model
+   unselectable (`SetModel(flash)` returns `emptyRoster`). Designed for: the
+   invariant requires a voice in the roster, so both are refused.
+3. **Reachable triples are exactly the coherent triples of usable providers.**
+   With the instance's catalogue there are five: `elevenlabs/v3/matilda`,
+   `elevenlabs/v3/roger`, `polly/joanna`, `say/samantha` and
+   `espeak/espeakDefault`. Of the 113 analysed states, one is the constants
+   set-up state and 112 are the 32 empty-store states plus 80 states holding a
+   triple whose provider is in the credential set (five triples, each in the 16
+   credential sets that contain its provider).
+   Designed for: this is the `Coherent` and `Daemon` invariant.
+4. **A set request on an empty store was undefined in the first draft.**
+   The ok operations had no case for it. Designed for: `Current` resolves the
+   default when the store is empty, so every set request is defined, and the
+   store is left holding the default even when the request is then refused.
+5. **Credentials change while the daemon runs.** The first draft held the
+   catalogue static and could not say what happens when a stored provider loses
+   its credentials. The model now holds `creds` in the state and has
+   `SetCredentials`: a held selection whose provider keeps its credentials is
+   kept; otherwise the default is chosen again and the result is `reselected`;
+   when nothing is usable the store is emptied and the result is
+   `nothingUsable`. ProB exercised all three. The daemon runs this when its
+   credentials are loaded and re-checks on every read.
 6. **`rank` is a B keyword** (ProB warning). Renamed `pref` in the model.
+7. **The empty store is read only internally.** `ReadEmpty` reports
+   `nothingStored`; the public read runs `Default` first, so a client sees
+   `nothingStored` never.
 
-## Escalations to the operator
+## Decisions and escalations
 
-1. **Same-model request keeps the voice.** Today `mic:model` with the current
-   model resets the voice to the roster's first. Recommendation: keep the
-   voice (no-op), as for providers.
-2. **An empty roster refuses the selection.** Today the code writes an empty
-   voice, which the config treats as absent, and synthesis picks a provider
-   default silently. Recommendation: refuse with `emptyRoster`, so the
-   selection is always complete.
+Decided by the leader (round 2):
 
-Neither is a migration or compatibility question: the old path is deleted, not
-bridged.
+1. **A same-model request keeps the current voice.** Today `mic:model` with the
+   current model resets the voice to the roster's first; the model's
+   `SetModelSame` keeps it, as `SetProviderSame` does for providers.
+2. **An empty roster is refused with `emptyRoster`.** Today the code writes an
+   empty voice, which the config treats as absent, and synthesis picks a
+   provider default silently.
+
+Open escalations: none.
+
+Neither decision is a migration or compatibility question: the old path is
+deleted, not bridged.
 
 ## Tests that assert the modeled properties
 
@@ -140,7 +174,11 @@ unless stated.
 |---|---|
 | `test_choice_model_belongs_to_provider` | `Coherent`: model in the provider's list, or empty for a modelless provider |
 | `test_choice_voice_belongs_to_roster` | `Coherent`: voice in the roster of provider and model |
-| `test_choice_rejects_unusable_provider` | `Coherent`: provider must be usable |
+| `test_choice_rejects_unusable_provider` | `Coherent`: provider's first-model roster is not empty |
+| `test_selection_holds_at_most_one_triple` | `Daemon`: `# selection <= 1` after every request, including concurrent ones |
+| `test_selection_provider_holds_credentials` | `Daemon`: the stored provider is in the credential set |
+| `test_set_on_empty_store_runs_default_first` | `Current`: a set request on an empty store applies to the default, and a refused one still stores the default |
+| `test_set_on_empty_store_nothing_usable` | `NothingUsable` for every set request |
 | `test_choice_is_never_partial` | the triple has no absent field after any request |
 | `test_set_provider_cascades_model_and_voice` | `SetProviderOk` |
 | `test_set_provider_same_is_noop` | `SetProviderSame`: model and voice kept |
@@ -152,11 +190,16 @@ unless stated.
 | `test_set_model_empty_roster_refused` | `SetModelEmptyRoster` |
 | `test_set_voice_keeps_provider_and_model` | `SetVoiceOk` |
 | `test_set_voice_unknown_refused` | `SetVoiceUnknown` |
-| `test_default_prefers_lowest_preference_usable_provider` | `DefaultOk`: openai without credentials is skipped |
-| `test_default_nothing_usable_reports` | `DefaultNothingUsable` |
-| `test_read_never_returns_empty_selection` | `Read` after `Default` |
-| `test_refused_request_leaves_selection_unchanged` | every `Xi` error schema |
-| `test_stored_provider_losing_credentials_reselects` | finding 5 |
+| `test_default_prefers_lowest_preference_usable_provider` | `DefaultOk`: the lowest-preference usable provider |
+| `test_default_falls_through_to_lower_preference` | `DefaultOk`: with the preferred provider lacking credentials or a first-model roster, the next usable one is chosen |
+| `test_default_held_changes_nothing` | `DefaultHeld` |
+| `test_default_nothing_usable_reports` | `NothingUsable` |
+| `test_read_never_returns_empty_selection` | `Read` after `Default`; `ReadEmpty` is internal only |
+| `test_refused_request_leaves_held_selection_unchanged` | every refusal schema on a held selection |
+| `test_credentials_kept_keeps_selection` | `SetCredentialsKept` |
+| `test_credentials_lost_reselects` | `SetCredentialsReselected`: a new default is stored |
+| `test_credentials_lost_reply_carries_reselected_flag` | the reply's `reselected` flag is true exactly on `SetCredentialsReselected`, and false otherwise |
+| `test_credentials_lost_nothing_usable_empties_store` | `SetCredentialsNothingUsable` |
 | `test_clients_hold_no_cascade` | architecture: no client imports the cascade or writes the three config fields |
 | `test_select_voice_rpc_roundtrip` (e2e/subprocess tier) | one RPC, partial request in, whole triple out |
 

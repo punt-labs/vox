@@ -28,7 +28,13 @@ transition.
 
 The first model of a provider and the first voice of a roster are the
 defaults; a provider with no models uses the distinguished model
-$noModel$.
+$noModel$.  Language and rate are not part of the selection and are not
+modelled.
+
+The set of providers whose credentials work changes while the daemon
+runs, so it is part of the state ($creds$) and has its own operation.
+Every set request first resolves the default selection when the store
+is empty, and only then applies the change.
 
 \section{Basic Types}
 
@@ -40,29 +46,31 @@ $noModel$.
   Voice ::= matilda | roger | nova | alloy | joanna | samantha | espeakDefault
 \also
   Result ::= ok | noCredentials | emptyRoster | unknownModel | unknownVoice
-           | nothingStored | nothingUsable
+           | nothingStored | nothingUsable | reselected
 \end{zed}
 
 \section{The Provider Catalogue}
 
-The catalogue is an environment: the daemon reads it, never writes it
-as part of a selection.  $models$ lists a provider's models in order;
-$roster$ lists the voices of a provider and model pair in order;
-$credentialed$ holds the providers whose credentials work.  The data
-below is a small instance chosen to contain the awkward cases: a
-provider without credentials ($openai$), a modelless provider
-($polly$, $say$, $espeak$), and a model with an empty roster
-($flash$).
+The catalogue is static: $models$ lists a provider's models in order,
+$roster$ lists the voices of a provider and model in order.  The
+instance below contains the awkward cases: $openai$, whose first model
+has an empty roster, so it can hold credentials and still not be
+usable; $elevenlabs$, whose second model ($flash$) has an empty roster;
+and the modelless providers $polly$, $say$ and $espeak$.
+$rosterOk$ holds the providers for which a complete triple can be
+formed from the first model; $usableIn~C$ holds those usable when $C$
+is the set of providers with working credentials; $dProv~U$ is the
+default provider among $U$, the one of lowest preference.
 
 \begin{axdef}
-  credentialed : \finset Provider \\
   models : Provider \fun \iseq Model \\
   roster : (Provider \cross Model) \pfun \iseq Voice \\
   firstModel : Provider \fun Model \\
   pref : Provider \fun \nat \\
-  usable : \finset Provider
+  rosterOk : \power Provider \\
+  usableIn : \power Provider \fun \power Provider \\
+  dProv : \power Provider \pfun Provider
 \where
-  credentialed = \{ elevenlabs, polly, say, espeak \} \\
   models = \{ elevenlabs \mapsto \langle v3, flash \rangle,
               openai \mapsto \langle tts1, tts1hd \rangle,
               polly \mapsto \langle \rangle,
@@ -70,7 +78,7 @@ provider without credentials ($openai$), a modelless provider
               espeak \mapsto \langle \rangle \} \\
   roster = \{ (elevenlabs, v3) \mapsto \langle matilda, roger \rangle,
               (elevenlabs, flash) \mapsto \langle \rangle,
-              (openai, tts1) \mapsto \langle nova, alloy \rangle,
+              (openai, tts1) \mapsto \langle \rangle,
               (openai, tts1hd) \mapsto \langle nova \rangle,
               (polly, noModel) \mapsto \langle joanna \rangle,
               (say, noModel) \mapsto \langle samantha \rangle,
@@ -80,14 +88,14 @@ provider without credentials ($openai$), a modelless provider
   \forall p : Provider | models~p = \langle \rangle @ firstModel~p = noModel \\
   pref = \{ elevenlabs \mapsto 1, openai \mapsto 2, polly \mapsto 3,
             say \mapsto 4, espeak \mapsto 5 \} \\
-  usable = \{ p : credentialed |
+  rosterOk = \{ p : Provider |
       (p, firstModel~p) \in \dom roster \land
-      roster (p, firstModel~p) \neq \langle \rangle \}
+      roster (p, firstModel~p) \neq \langle \rangle \} \\
+  \forall C : \power Provider @ usableIn~C = C \cap rosterOk \\
+  \dom dProv = \{ U : \power rosterOk | U \neq \emptyset \} \\
+  \forall U : \dom dProv @ dProv~U \in U \land
+      (\forall q : U @ pref~(dProv~U) \leq pref~q)
 \end{axdef}
-
-A provider is $usable$ when its credentials work and the roster of its
-first model is not empty: only then can a complete triple be formed
-for it.
 
 \section{The Selection}
 
@@ -100,22 +108,24 @@ for it.
 \begin{schema}{Coherent}
   Triple
 \where
-  provider \in usable \\
+  provider \in rosterOk \\
   (provider, model) \in \dom roster \\
   model \in \ran (models~provider) \lor
       (models~provider = \langle \rangle \land model = noModel) \\
   voice \in \ran (roster (provider, model))
 \end{schema}
 
-The daemon holds at most one triple.  An empty $selection$ is the state
-before anything is stored; the daemon never exposes it, because the
-default operation below fills it before any client reads.
+The daemon holds at most one triple, and its provider has working
+credentials.  An empty $selection$ is the state before anything is
+stored; it is resolved by $Default$ before any client reads.
 
 \begin{schema}{Daemon}
+  creds : \power Provider \\
   selection : \finset Triple
 \where
   \# selection \leq 1 \\
-  selection \subseteq \{ Coherent @ \theta Triple \}
+  selection \subseteq \{ Coherent @ \theta Triple \} \\
+  \forall Triple | \theta Triple \in selection @ provider \in creds
 \end{schema}
 
 \begin{schema}{InitDaemon}
@@ -124,189 +134,283 @@ default operation below fills it before any client reads.
   selection' = \emptyset
 \end{schema}
 
+The effective current triple is the stored one, or, on an empty store,
+the default one.  It exists only when something is usable.
+
+\begin{schema}{Current}
+  Daemon \\
+  cur! : Triple
+\where
+  cur! \in selection \lor
+    (selection = \emptyset \land usableIn~creds \neq \emptyset \land
+     cur!.provider = dProv~(usableIn~creds) \land
+     cur!.model = firstModel~(cur!.provider) \land
+     cur!.voice = head~(roster (cur!.provider, cur!.model)))
+\end{schema}
+
+\begin{schema}{NothingUsable}
+  \Xi Daemon \\
+  result! : Result
+\where
+  selection = \emptyset \\
+  usableIn~creds = \emptyset \\
+  result! = nothingUsable
+\end{schema}
+
 \section{Operations}
 
 \subsection{Set provider}
 
 Setting a provider cascades the model and the voice to that
-provider's defaults.
+provider's defaults.  Naming the provider already in force keeps the
+chosen model and voice.
 
 \begin{schema}{SetProviderOk}
   \Delta Daemon \\
+  Current \\
   provider? : Provider \\
   result! : Result
 \where
-  \# selection = 1 \\
-  provider? \in usable \\
-  (\exists Triple | \theta Triple \in selection @ provider \neq provider?) \\
+  provider? \in usableIn~creds \\
+  provider? \neq cur!.provider \\
   \exists Triple~' |
       provider' = provider? \land
       model' = firstModel~provider? \land
       voice' = head~(roster (provider?, firstModel~provider?)) @
     selection' = \{ \theta Triple~' \} \\
+  creds' = creds \\
   result! = ok
 \end{schema}
 
-Naming the provider already selected changes nothing: the chosen model
-and voice are kept.
-
 \begin{schema}{SetProviderSame}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   provider? : Provider \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @ provider = provider? \\
+  provider? = cur!.provider \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = ok
 \end{schema}
 
 \begin{schema}{SetProviderNoCredentials}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   provider? : Provider \\
   result! : Result
 \where
-  provider? \notin credentialed \\
+  provider? \notin creds \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = noCredentials
 \end{schema}
 
 \begin{schema}{SetProviderEmptyRoster}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   provider? : Provider \\
   result! : Result
 \where
-  provider? \in credentialed \\
-  provider? \notin usable \\
+  provider? \in creds \\
+  provider? \notin rosterOk \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = emptyRoster
 \end{schema}
 
 \begin{zed}
   SetProvider \defs SetProviderOk \lor SetProviderSame
-      \lor SetProviderNoCredentials
-      \lor SetProviderEmptyRoster
+      \lor SetProviderNoCredentials \lor SetProviderEmptyRoster
+      \lor (NothingUsable \land [ provider? : Provider ])
 \end{zed}
 
 \subsection{Set model}
 
 Setting a model keeps the provider and cascades the voice to the first
-voice of the new roster.  A model outside the provider's list, or one
-whose roster is empty, is refused.
+voice of the new roster.  Naming the model already in force keeps the
+chosen voice.  A model outside the provider's list, or one whose roster
+is empty, is refused.
 
 \begin{schema}{SetModelOk}
   \Delta Daemon \\
+  Current \\
   model? : Model \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @
-    model? \neq model \land
-    model? \in \ran (models~provider) \land
-    (provider, model?) \in \dom roster \land
-    roster (provider, model?) \neq \langle \rangle \land
-    (\exists Triple~' |
-        provider' = provider \land model' = model? \land
-        voice' = head~(roster (provider, model?)) @
-      selection' = \{ \theta Triple~' \}) \\
+  model? \neq cur!.model \\
+  model? \in \ran (models~(cur!.provider)) \\
+  (cur!.provider, model?) \in \dom roster \\
+  roster (cur!.provider, model?) \neq \langle \rangle \\
+  \exists Triple~' |
+      provider' = cur!.provider \land model' = model? \land
+      voice' = head~(roster (cur!.provider, model?)) @
+    selection' = \{ \theta Triple~' \} \\
+  creds' = creds \\
   result! = ok
 \end{schema}
 
-Naming the model already selected changes nothing.
-
 \begin{schema}{SetModelSame}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   model? : Model \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @ model = model? \\
+  model? = cur!.model \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = ok
 \end{schema}
 
 \begin{schema}{SetModelUnknown}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   model? : Model \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @
-    model? \notin \ran (models~provider) \\
+  model? \notin \ran (models~(cur!.provider)) \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = unknownModel
 \end{schema}
 
 \begin{schema}{SetModelEmptyRoster}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   model? : Model \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @
-    model? \in \ran (models~provider) \land
-    roster (provider, model?) = \langle \rangle \\
+  model? \in \ran (models~(cur!.provider)) \\
+  roster (cur!.provider, model?) = \langle \rangle \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = emptyRoster
 \end{schema}
 
 \begin{zed}
-  SetModel \defs SetModelOk \lor SetModelSame \lor SetModelUnknown \lor SetModelEmptyRoster
+  SetModel \defs SetModelOk \lor SetModelSame \lor SetModelUnknown
+      \lor SetModelEmptyRoster
+      \lor (NothingUsable \land [ model? : Model ])
 \end{zed}
 
 \subsection{Set voice}
 
 \begin{schema}{SetVoiceOk}
   \Delta Daemon \\
+  Current \\
   voice? : Voice \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @
-    voice? \in \ran (roster (provider, model)) \land
-    (\exists Triple~' |
-        provider' = provider \land model' = model \land voice' = voice? @
-      selection' = \{ \theta Triple~' \}) \\
+  voice? \in \ran (roster (cur!.provider, cur!.model)) \\
+  \exists Triple~' |
+      provider' = cur!.provider \land model' = cur!.model \land
+      voice' = voice? @
+    selection' = \{ \theta Triple~' \} \\
+  creds' = creds \\
   result! = ok
 \end{schema}
 
 \begin{schema}{SetVoiceUnknown}
-  \Xi Daemon \\
+  \Delta Daemon \\
+  Current \\
   voice? : Voice \\
   result! : Result
 \where
-  \exists Triple | \theta Triple \in selection @
-    voice? \notin \ran (roster (provider, model)) \\
+  voice? \notin \ran (roster (cur!.provider, cur!.model)) \\
+  selection' = \{ cur! \} \land creds' = creds \\
   result! = unknownVoice
 \end{schema}
 
 \begin{zed}
   SetVoice \defs SetVoiceOk \lor SetVoiceUnknown
+      \lor (NothingUsable \land [ voice? : Voice ])
 \end{zed}
 
 \subsection{Default selection}
 
 When nothing is stored the daemon chooses the usable provider of lowest
-pref, its first model and its first voice.  When no provider is usable
-the state stays empty and the failure is reported.
+preference, its first model and its first voice.  When no provider is
+usable the store stays empty and the failure is reported.  When a
+selection is held, $Default$ changes nothing.
 
 \begin{schema}{DefaultOk}
   \Delta Daemon \\
   result! : Result
 \where
   selection = \emptyset \\
-  usable \neq \emptyset \\
+  usableIn~creds \neq \emptyset \\
   \exists Triple~' |
-      provider' \in usable \land
-      (\forall q : usable @ pref~provider' \leq pref~q) \land
+      provider' = dProv~(usableIn~creds) \land
       model' = firstModel~provider' \land
       voice' = head~(roster (provider', model')) @
     selection' = \{ \theta Triple~' \} \\
+  creds' = creds \\
   result! = ok
 \end{schema}
 
-\begin{schema}{DefaultNothingUsable}
+\begin{schema}{DefaultHeld}
   \Xi Daemon \\
   result! : Result
 \where
-  selection = \emptyset \\
-  usable = \emptyset \\
+  selection \neq \emptyset \\
+  result! = ok
+\end{schema}
+
+\begin{zed}
+  Default \defs DefaultOk \lor DefaultHeld \lor NothingUsable
+\end{zed}
+
+\subsection{Changing credentials}
+
+The set of providers with working credentials may change.  A held
+selection whose provider keeps its credentials is kept.  Otherwise the
+default is chosen again and reported as $reselected$; when nothing is
+usable the store is emptied and $nothingUsable$ is reported.
+
+\begin{schema}{SetCredentialsKept}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \forall Triple | \theta Triple \in selection @ provider \in creds? \\
+  creds' = creds? \\
+  selection' = selection \\
+  result! = ok
+\end{schema}
+
+\begin{schema}{SetCredentialsReselected}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \exists Triple | \theta Triple \in selection @ provider \notin creds? \\
+  usableIn~creds? \neq \emptyset \\
+  creds' = creds? \\
+  \exists Triple~' |
+      provider' = dProv~(usableIn~creds?) \land
+      model' = firstModel~provider' \land
+      voice' = head~(roster (provider', model')) @
+    selection' = \{ \theta Triple~' \} \\
+  result! = reselected
+\end{schema}
+
+\begin{schema}{SetCredentialsNothingUsable}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \exists Triple | \theta Triple \in selection @ provider \notin creds? \\
+  usableIn~creds? = \emptyset \\
+  creds' = creds? \\
+  selection' = \emptyset \\
   result! = nothingUsable
 \end{schema}
 
 \begin{zed}
-  Default \defs DefaultOk \lor DefaultNothingUsable
+  SetCredentials \defs SetCredentialsKept \lor SetCredentialsReselected
+      \lor SetCredentialsNothingUsable
 \end{zed}
 
 \subsection{Reading}
+
+The stored selection is read as it is.  On an empty store the internal
+read reports $nothingStored$; the daemon's public read runs $Default$
+first, so a client sees $nothingStored$ never, and $nothingUsable$
+when nothing can be chosen.
 
 \begin{schema}{Read}
   \Xi Daemon \\
@@ -314,6 +418,13 @@ the state stays empty and the failure is reported.
   result! : Result
 \where
   \# selection = 1 \land triple! \in selection \land result! = ok
+\end{schema}
+
+\begin{schema}{ReadEmpty}
+  \Xi Daemon \\
+  result! : Result
+\where
+  selection = \emptyset \land result! = nothingStored
 \end{schema}
 
 \end{document}
