@@ -134,7 +134,20 @@ triple, with the machine default under the key `machine`) is larger than the
 single-triple state the first model checked: ProB's `-model_check` (with
 `MAX_INITIALISATIONS` 40, `MAX_OPERATIONS` 2000) did not finish within 20 to 35
 minutes on either three repos or two, so the whole state space of the per-repo
-model has not been explored. ProB's coverage report did confirm the operations
+model has not been explored. A bounded variant,
+[`z-spec/voice-selection-bounded.tex`](z-spec/voice-selection-bounded.tex), has
+the same schemas and only smaller constants (two providers, two models, three
+voices, three repos including `machine`); `fuzz -t` accepts it and ProB's
+`-model_check` (`MAX_INITIALISATIONS` 20, `MAX_OPERATIONS` 3000, per-operation
+`TIME_OUT` 60 s) did not finish in a 15 minute limit, so it produced no state
+count and no counterexample. Two other runs did not finish in 15 minutes
+either: the same schemas with three providers, three models and four voices,
+and that larger catalogue without the `Refresh` and `PublicRead` compositions
+(which ProB translates from `\semi`); the second of these showed that the
+compositions are not the only cause. No exhaustive result exists for the
+per-repo model; the next attempt should shrink the number of repos to two
+including `machine`, or reduce the schemas' output components, which this
+variant deliberately did not do. ProB's coverage report did confirm the operations
 `Coherent`, `SetProvider`, `SetModel`, `SetVoice`, `ReadEmpty` and `PublicRead`
 all fire ("ALL OPERATIONS COVERED"). The exhaustive result below, 113 states and
 11835 transitions with no counterexample, is from the single-triple model
