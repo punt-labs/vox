@@ -190,12 +190,12 @@ def test_decision_delivery_invariant_permission_and_explicit_choice(
     record = MagicMock(spec=WorkerRecord)
     profile.last_input.return_value = WorkerInput(3, "", decision=True)
     delivery = SteerDelivery(profile, provider)
-    assert delivery.send(record, "answer", urgent=False, choice=choice) == 3
+    assert delivery.send(record, SteerRequest("worker", "answer", choice=choice)) == 3
     provider.decide.assert_called_once_with(record.session, choice, profile=profile)
     provider.steer.assert_not_called()
     provider.reset_mock()
     profile.last_input.return_value = WorkerInput(1, "task")
     with pytest.raises(ValueError, match="choice requires"):
-        delivery.send(record, "answer", urgent=False, choice=choice)
+        delivery.send(record, SteerRequest("worker", "answer", choice=choice))
     provider.decide.assert_not_called()
     provider.steer.assert_not_called()
