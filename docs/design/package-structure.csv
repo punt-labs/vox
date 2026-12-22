@@ -750,6 +750,7 @@ src/punt_vox/panel/applet.py,panel,adapters,src/punt_vox/panel/applet.py
 src/punt_vox/panel/choice_list.py,panel,adapters,src/punt_vox/panel/choice_list.py
 src/punt_vox/panel/click_target.py,panel,adapters,src/punt_vox/panel/click_target.py
 src/punt_vox/panel/combo_types.py,panel,adapters,src/punt_vox/panel/combo_types.py
+src/punt_vox/panel/control_events.py,panel,adapters,src/punt_vox/panel/control_events.py
 src/punt_vox/panel/control_push.py,panel,adapters,src/punt_vox/panel/control_push.py
 src/punt_vox/panel/leg.py,panel,adapters,src/punt_vox/panel/leg.py
 src/punt_vox/panel/menu_entry.py,panel,adapters,src/punt_vox/panel/menu_entry.py
@@ -759,12 +760,14 @@ src/punt_vox/panel/panel_notice.py,panel,adapters,src/punt_vox/panel/panel_notic
 src/punt_vox/panel/panel_push.py,panel,adapters,src/punt_vox/panel/panel_push.py
 src/punt_vox/panel/panel_runner.py,panel,adapters,src/punt_vox/panel/panel_runner.py
 src/punt_vox/panel/panel_scene.py,panel,adapters,src/punt_vox/panel/panel_scene.py
+src/punt_vox/panel/panel_selection.py,panel,adapters,src/punt_vox/panel/panel_selection.py
 src/punt_vox/panel/panel_settings.py,panel,adapters,src/punt_vox/panel/panel_settings.py
 src/punt_vox/panel/ports.py,panel,adapters,src/punt_vox/panel/ports.py
 src/punt_vox/panel/preview_request.py,panel,adapters,src/punt_vox/panel/preview_request.py
 src/punt_vox/panel/program.py,panel,adapters,src/punt_vox/panel/program.py
 src/punt_vox/panel/provider_control.py,panel,adapters,src/punt_vox/panel/provider_control.py
 src/punt_vox/panel/radio_control.py,panel,adapters,src/punt_vox/panel/radio_control.py
+src/punt_vox/panel/selection_pick.py,panel,adapters,src/punt_vox/panel/selection_pick.py
 src/punt_vox/panel/service.py,panel,adapters,src/punt_vox/panel/service.py
 src/punt_vox/panel/settings_refresh.py,panel,adapters,src/punt_vox/panel/settings_refresh.py
 src/punt_vox/panel/state.py,panel,adapters,src/punt_vox/panel/state.py
