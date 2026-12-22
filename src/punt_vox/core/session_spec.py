@@ -171,5 +171,5 @@ class SessionSpec:
         # stays ``""`` out; ``"   "`` in becomes ``""`` out.
         if not (candidate := raw.strip()):
             return candidate
-        MODEL_TABLE.validate(candidate, provider)
+        MODEL_TABLE.for_provider(provider).validate(candidate)
         return candidate

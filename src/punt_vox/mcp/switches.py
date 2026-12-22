@@ -125,7 +125,7 @@ class ModelTool:
     def _set(self, session: SessionConfig, provider: str, name: str) -> str:
         """Resolve *name*, then write it with the roster's first voice."""
         try:
-            resolved = MODEL_TABLE.resolve(name, provider)
+            resolved = MODEL_TABLE.for_provider(provider).resolve(name)
         except ValueError as exc:
             return _error(str(exc))
 

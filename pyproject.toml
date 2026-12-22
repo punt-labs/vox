@@ -1088,11 +1088,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 90
+allow = 89
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 349
+allow = 347

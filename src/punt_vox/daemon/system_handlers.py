@@ -140,7 +140,7 @@ class VoicesHandler(MessageHandler):
             name = WireMessage(msg).required_str("provider")
             model = (WireMessage(msg).optional_str("model") or "").strip()
             if model and name.lower() == "openai":
-                MODEL_TABLE.validate(model, "openai")
+                MODEL_TABLE.for_provider("openai").validate(model)
             provider = get_provider(name, model=model or None)
             voice_list = await asyncio.to_thread(provider.list_voices)
         except (ValueError, LookupError, OSError) as exc:

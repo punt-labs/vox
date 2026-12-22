@@ -49,7 +49,7 @@ class ModelCommand:
             return CommandResult.failure(str(ProviderNotConfiguredError.for_cli()))
 
         try:
-            resolved = MODEL_TABLE.resolve(name, provider)
+            resolved = MODEL_TABLE.for_provider(provider).resolve(name)
         except ValueError as exc:
             return CommandResult.failure(str(exc))
 
