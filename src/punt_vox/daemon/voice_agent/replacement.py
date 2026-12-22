@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.daemon.voice_agent.contracts import Registration
 from punt_vox.daemon.voice_agent.disposal import Undeleted
 from punt_vox.daemon.voice_agent.fault import (
+    UNKNOWN_CREATE,
     ConvAIError,
     SweepIncompleteError,
     UnknownCreateError,
 )
-from punt_vox.daemon.voice_agent.wire import UNKNOWN_CREATE
 
 if TYPE_CHECKING:
     from collections.abc import Callable

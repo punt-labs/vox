@@ -17,7 +17,7 @@ from punt_vox.daemon.voice_agent.fault import ForeignResourceError
 from punt_vox.daemon.voice_agent.listing import Listing
 from punt_vox.daemon.voice_agent.reply import Reply
 from punt_vox.daemon.voice_agent.settings import AgentSettings
-from punt_vox.daemon.voice_agent.wire import SIGNED_URL, UNKNOWN_CREATE, Wire
+from punt_vox.daemon.voice_agent.wire import SIGNED_URL, Wire
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,13 +98,13 @@ class ConvAIControl:
     def create_tool(self, tool: ClientTool, marker: str) -> str:
         """Register a client tool, marked as voxd's, with no remote execution."""
         response = self._wire.request("POST", "/tools", tool.create_body(marker))
-        return response.created_id("id", UNKNOWN_CREATE)
+        return response.created_id("id")
 
     def create_agent(self, tool_ids: tuple[str, ...], marker: str) -> str:
         """Provision a marked agent that needs a signed connection and 16 kHz PCM."""
         body = AgentBody(self._settings).create(tool_ids, marker)
         response = self._wire.request("POST", "/agents/create", body)
-        return response.created_id("agent_id", UNKNOWN_CREATE)
+        return response.created_id("agent_id")
 
     def registration_fingerprint(self, tools: tuple[ClientTool, ...]) -> str:
         """Identify the provisioned settings and ordered tool catalog."""

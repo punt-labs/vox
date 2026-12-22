@@ -6,16 +6,19 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 import httpx
 
-from punt_vox.daemon.voice_agent.fault import ConvAIError, UnknownCreateError
+from punt_vox.daemon.voice_agent.fault import (
+    UNKNOWN_CREATE,
+    ConvAIError,
+    UnknownCreateError,
+)
 from punt_vox.daemon.voice_agent.reply import Reply
 
 if TYPE_CHECKING:
     from punt_vox.daemon.voice_agent.contracts import CreateConfig
 
-__all__ = ["REQUEST_TIMEOUT_S", "SIGNED_URL", "UNKNOWN_CREATE", "Wire"]
+__all__ = ["REQUEST_TIMEOUT_S", "SIGNED_URL", "Wire"]
 
 SIGNED_URL: Final = "/conversation/get-signed-url"
-UNKNOWN_CREATE: Final = "; check the ElevenLabs workspace for an unrecorded resource"
 REQUEST_TIMEOUT_S: Final = 10.0  # Per request; a delete is a read, then a delete.
 _CONVAI: Final = "/v1/convai"
 

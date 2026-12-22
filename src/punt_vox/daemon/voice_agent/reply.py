@@ -5,7 +5,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
-from punt_vox.daemon.voice_agent.fault import ConvAIError, UnknownCreateError
+from punt_vox.daemon.voice_agent.fault import (
+    UNKNOWN_CREATE,
+    ConvAIError,
+    UnknownCreateError,
+)
 
 if TYPE_CHECKING:
     import httpx
@@ -48,12 +52,12 @@ class Reply:
         msg = f"ElevenLabs reply is missing {field}"
         raise ConvAIError(msg)
 
-    def created_id(self, field: str, unknown_note: str) -> str:
+    def created_id(self, field: str) -> str:
         """Return the created resource's id; on failure say it may be unrecorded."""
         try:
             return self.resource_id(self.string(field))
         except ConvAIError as exc:
-            raise UnknownCreateError(f"{exc}{unknown_note}") from None
+            raise UnknownCreateError(f"{exc}{UNKNOWN_CREATE}") from None
 
     def text_at(self, *path: str) -> str:
         """Return the string reached by *path*; an unreadable reply is an error.
