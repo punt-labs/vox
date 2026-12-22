@@ -858,6 +858,7 @@ entry = [
     "punt_vox.mcp",
     "punt_vox.mcp.audio_tools",
     "punt_vox.mcp.call_gate",
+    "punt_vox.mcp.config_dir",
     "punt_vox.mcp.enablement",
     "punt_vox.mcp.flat_tool",
     "punt_vox.mcp.input_error",

@@ -6,10 +6,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore, SpeakMode
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.mcp.config_dir import ConfigDir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -191,20 +191,6 @@ class SessionConfig:
         self._vibe_mode = updates.get("vibe_mode", self._vibe_mode)
         return updates
 
-    @staticmethod
-    def read_dir() -> Path:
-        """Return the config dir a read from cwd uses: the repo's, else the global."""
-        return dirs.resolve_config_dir()
-
-    @staticmethod
-    def write_dir() -> Path:
-        """Return the per-repo config dir a setting write from cwd lands in.
-
-        Looked up through ``dirs`` at call time, so a test that redirects
-        ``punt_vox.core.dirs`` is honoured on the next call.
-        """
-        return dirs.writable_config_dir()
-
     @classmethod
     def from_config(cls, config_dir: Path) -> SessionConfig:
         """Read per-repo config once and return a SessionConfig."""
@@ -246,7 +232,7 @@ class SessionConfig:
         read (a strict refresh raises instead).
         """
         # Resolve once: the value and its explicitness must come from one dir.
-        config_dir = dirs.resolve_config_dir()
+        config_dir = ConfigDir.resolve()
         store = ConfigStore(config_dir)
         cfg, unreadable = ConfigStore.read_reporting(config_dir, strict=strict)
 

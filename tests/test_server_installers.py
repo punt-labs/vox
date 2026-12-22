@@ -24,7 +24,7 @@ def test_the_registry_from_start_up_enables_the_repository(
         "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
     )
     with (
-        patch("punt_vox.core.dirs.resolve_config_dir", return_value=None),
+        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
         patch.object(server, "_installers"),

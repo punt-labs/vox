@@ -552,7 +552,8 @@ imports fails without the flag.
 | `server_music_tool.py:MusicTool.dispatch` | 9 parameters > 5 | `mcp/music_tool.py`: `dispatch(args: MusicArgs)`; `MusicSubcommand` lives with `MusicArgs` in `mcp/music_args.py` |
 
 `server.py` (658 lines) also splits by what it holds: `mcp/session_config.py`
-(`SessionConfig`), `mcp/unmute_tool.py`, `mcp/vibe_tool.py`,
+(`SessionConfig`), `mcp/config_dir.py` (`ConfigDir`, finding the writable
+config directory), `mcp/unmute_tool.py`, `mcp/vibe_tool.py`,
 `mcp/flat_tool.py` and `mcp/server.py` (the FastMCP app, tool registration,
 `run_server`).
 

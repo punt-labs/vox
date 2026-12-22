@@ -1,4 +1,4 @@
-"""Tests for the config-directory lookups the MCP server reads and writes through."""
+"""Tests for ConfigDir: where the MCP server reads and writes settings from cwd."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
+from punt_vox.mcp.config_dir import ConfigDir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +32,7 @@ def real_dirs(outside_repo: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path
 
 
 class TestResolve:
-    """``resolve_config_dir`` is the directory a read from cwd uses."""
+    """``ConfigDir.resolve`` is the directory a read from cwd uses."""
 
     def test_finds_the_nearest_config_above_cwd(
         self, real_dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
@@ -44,30 +45,30 @@ class TestResolve:
         nested.mkdir(parents=True)
         monkeypatch.chdir(nested)
 
-        assert dirs.resolve_config_dir() == config_dir.resolve()
+        assert ConfigDir.resolve() == config_dir.resolve()
 
     def test_falls_back_to_the_global_dir_without_a_config(
         self, real_dirs: tuple[Path, Path]
     ) -> None:
         _, global_dir = real_dirs
 
-        assert dirs.resolve_config_dir() == global_dir
+        assert ConfigDir.resolve() == global_dir
 
 
 class TestWritable:
-    """``writable_config_dir`` is the directory a setting write from cwd lands in."""
+    """``ConfigDir.writable`` is the directory a setting write from cwd lands in."""
 
     def test_outside_a_repo_without_config_writes_under_cwd(
         self, real_dirs: tuple[Path, Path]
     ) -> None:
         root, _ = real_dirs
 
-        assert dirs.writable_config_dir() == root.resolve() / ".punt-labs" / "vox"
+        assert ConfigDir.writable() == root.resolve() / ".punt-labs" / "vox"
 
     def test_never_lands_in_the_global_dir(self, real_dirs: tuple[Path, Path]) -> None:
         _, global_dir = real_dirs
 
-        assert dirs.writable_config_dir() != global_dir
+        assert ConfigDir.writable() != global_dir
 
     def test_a_refused_lookup_propagates(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A lookup that refuses the write is the caller's to report, not swallowed."""
@@ -79,4 +80,4 @@ class TestWritable:
         monkeypatch.setattr(dirs, "writable_config_dir", refuse)
 
         with pytest.raises(PermissionError, match="outside the checkout"):
-            dirs.writable_config_dir()
+            ConfigDir.writable()

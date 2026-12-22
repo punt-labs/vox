@@ -200,7 +200,7 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     * ``ConfigStore(None)`` and the module-level ``read_config`` /
       ``read_field`` / ``write_field`` / ``write_fields`` wrappers, which fall
       back to ``config.DEFAULT_CONFIG_DIR``;
-    * ``dirs.resolve_config_dir()`` and ``dirs.writable_config_dir()``,
+    * ``ConfigDir.resolve()`` and ``ConfigDir.writable()``,
       which re-import ``find_config_dir`` / ``writable_config_dir`` from
       ``dirs`` at call time;
     * the ``/vibe`` / ``notify`` / ``voice`` CLI commands, which read

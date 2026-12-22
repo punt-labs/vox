@@ -59,7 +59,7 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     import punt_vox.mcp.server as srv
 
     monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
-    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: None)
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: None)
 
 
 @final

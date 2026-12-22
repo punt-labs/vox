@@ -21,6 +21,7 @@ from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.audio_tools import RecArgs, RecTool
 from punt_vox.mcp.call_gate import MicCallGate
+from punt_vox.mcp.config_dir import ConfigDir
 from punt_vox.mcp.enablement import EnablementTool
 from punt_vox.mcp.flat_tool import FlatTool
 from punt_vox.mcp.modes import ModeTools
@@ -101,7 +102,7 @@ _rec_tool = RecTool(lambda: _voxd_client(), lambda: _session)
 _vibe_tool = VibeMcpTool(
     lambda: _session,
     lambda: _program_tools,
-    lambda: SessionConfig.write_dir(),
+    lambda: ConfigDir.writable(),
     lambda: _music_pref,
 )
 
@@ -135,20 +136,20 @@ _enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 # ``ConfigStore.write_fields`` choke-point the CLI uses. ``mic:voice`` lists voices
 # when called without an argument.
 _model_tool = ModelTool(
-    lambda: _session, lambda: SessionConfig.write_dir(), lambda: _voxd_client()
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
 )
 _provider_tool = ProviderTool(
-    lambda: _session, lambda: SessionConfig.write_dir(), lambda: _voxd_client()
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
 )
 _voice_tool = VoiceTool(
-    lambda: _session, lambda: SessionConfig.write_dir(), lambda: _voxd_client()
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
 )
 
 
 # The two mode tools. Like the switch tools they hold call-time providers and
 # write through ``ConfigWriter``, so a fault is an error envelope and a notice
 # the write raised rides the reply; the class lives in mcp/modes.py.
-_mode_tools = ModeTools(lambda: _session, lambda: SessionConfig.write_dir())
+_mode_tools = ModeTools(lambda: _session, lambda: ConfigDir.writable())
 notify = _mode_tools.notify
 speak = _mode_tools.speak
 
@@ -230,7 +231,7 @@ def run_server(installers: InstallerRegistry) -> None:
     logger.info("Starting vox MCP server (mic)")
 
     # Seed session config from per-repo config if it exists.
-    _session = SessionConfig.from_config(SessionConfig.read_dir())
+    _session = SessionConfig.from_config(ConfigDir.resolve())
 
     logger.info("%s", _session.summary_sentence())
 

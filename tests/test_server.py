@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 import punt_vox.mcp.server
 from punt_vox.client.results import RecordResult, SynthesizeResult
-from punt_vox.core import dirs
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
@@ -38,6 +37,7 @@ from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.mcp.audio_tools import RecArgs
+from punt_vox.mcp.config_dir import ConfigDir
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
 from punt_vox.mcp.music_phrases import (
@@ -737,7 +737,7 @@ class TestVibeTool:
         """Pin the vibe tool's config writes to an isolated tmp dir.
 
         The autouse ``hermetic_config`` fixture already redirects the default
-        path, but ``vibe`` writes through ``dirs.resolve_config_dir()`` -> the config
+        path, but ``vibe`` writes through ``ConfigDir.resolve()`` -> the config
         default; requesting ``_patch_config`` states that dependency explicitly
         rather than leaning on ambient redirect state.
         """
@@ -1353,7 +1353,7 @@ class TestSuiteDoesNotTouchRealDaemon:
     def test_every_switch_write_reaches_a_replaced_writable_dir(
         self, monkeypatch: pytest.MonkeyPatch, call: Callable[[], str]
     ) -> None:
-        """A switch write reads ``writable_config_dir`` at call time, not at import."""
+        """A switch write reads ``ConfigDir.writable`` at call time, not at import."""
         import punt_vox.mcp.server as srv
 
         def reached() -> NoReturn:
@@ -1363,7 +1363,7 @@ class TestSuiteDoesNotTouchRealDaemon:
         client.voices.return_value = ["roger"]
         monkeypatch.setattr(srv, "_voxd_client", lambda: client)
         monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
-        monkeypatch.setattr(dirs, "writable_config_dir", reached)
+        monkeypatch.setattr(ConfigDir, "writable", reached)
         with pytest.raises(_ReplacedWritableDirReachedError):
             call()
 
@@ -1373,7 +1373,7 @@ class _ReplacedClientReachedError(Exception):
 
 
 class _ReplacedWritableDirReachedError(Exception):
-    """Raised by a replaced ``writable_config_dir`` to prove a write looked it up."""
+    """Raised by a replaced ``ConfigDir.writable`` to prove a write looked it up."""
 
 
 # ---------------------------------------------------------------------------
@@ -2166,11 +2166,11 @@ class TestStatusProviderStatus:
 
 @pytest.fixture()
 def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  # pyright: ignore[reportUnusedFunction]
-    """Patch resolve_config_dir and DEFAULT_CONFIG_DIR for refresh tests."""
+    """Patch ConfigDir.resolve and DEFAULT_CONFIG_DIR for refresh tests."""
     import punt_vox.core.config as cfg
 
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
     monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
     return tmp_path
 
@@ -2208,7 +2208,9 @@ class TestRefreshFromConfig:
         (first / "vox.md").write_text("---\nprovider: elevenlabs\n---\n")
         (second / "vox.md").write_text('---\nspeak: "n"\n---\n')
         dirs = iter([first, second, second, second])
-        monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: next(dirs))
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: next(dirs)
+        )
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         session = SessionConfig()
 
@@ -2533,8 +2535,12 @@ class TestUnreadableSettingsOverMcp:
 
     @staticmethod
     def _bad_vox_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        monkeypatch.setattr("punt_vox.core.dirs.resolve_config_dir", lambda: tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", lambda: tmp_path)
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path
+        )
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.writable", lambda: tmp_path
+        )
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         tracked = tmp_path / "vox.md"
         tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
