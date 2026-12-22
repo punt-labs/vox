@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The Music player and the Vox settings panel float above Lux's tiled frames. Lux tiles every frame unless its sender sets the `floating` frame flag; both scenes now set it, so each opens at its own size. The Vox panel no longer declares a fixed size, so Lux fits it to its rows. Content, ids and handlers are unchanged. Vox now requires `punt-lux` 0.38, which has the flag and fits a floating frame to its content.
+- The Music player and the Vox settings panel float above Lux's tiled frames. Lux tiles every frame unless its sender sets the `floating` frame flag; both scenes now set it, so each opens at its own size. The Vox panel no longer declares a fixed size, so Lux fits it to its rows. Content, ids and handlers are unchanged. Vox now requires `punt-lux` 0.38, which has the flag and fits a floating frame to its content. The installed Lux must be 0.38 or later as well: an older Lux ignores the flag and tiles both frames.
 
 ### Fixed
 
