@@ -145,6 +145,35 @@ class RecArgs:
     speaker_boost: bool | None = None
     ref: str | None = None
 
+    def spec(self) -> SynthesisSpec:
+        """Return the validated per-call synthesis spec these arguments describe.
+
+        Raises:
+            ValueError: A voice or rate setting is out of range.
+        """
+        spec = SynthesisSpec(
+            voice=self.voice,
+            language=self.language,
+            rate=self.rate,
+            tuning=VoiceTuning(
+                self.stability, self.similarity, self.style, self.speaker_boost
+            ),
+        )
+        spec.validate()
+        return spec
+
+    def source(self) -> list[dict[str, str]] | str:
+        """Return the segments or text to record.
+
+        Raises:
+            ValueError: Neither text nor segments was given.
+        """
+        source = self.segments if self.segments is not None else self.text
+        if source is None:
+            msg = "Provide text or segments."
+            raise ValueError(msg)
+        return source
+
 
 @final
 class RecTool:
@@ -224,20 +253,7 @@ class RecTool:
         and before any round-trip, as a ``ValueError`` the caller turns into a
         clean ``{"error"}`` envelope (the sibling verbs' contract).
         """
-        spec = SynthesisSpec(
-            voice=args.voice,
-            language=args.language,
-            rate=args.rate,
-            tuning=VoiceTuning(
-                args.stability, args.similarity, args.style, args.speaker_boost
-            ),
-        )
-        spec.validate()
-        source = args.segments if args.segments is not None else args.text
-        if source is None:
-            msg = "Provide text or segments."
-            raise ValueError(msg)
-        return spec, source
+        return args.spec(), args.source()
 
     @staticmethod
     def _segments(source: list[dict[str, str]] | str) -> list[dict[str, str]]:
