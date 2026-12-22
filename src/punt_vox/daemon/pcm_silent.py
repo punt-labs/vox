@@ -20,9 +20,7 @@ from punt_vox.daemon.pcm_audio import BYTES_PER_FRAME
 from punt_vox.daemon.pcm_output import StreamCompleted
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from punt_vox.daemon.pcm_device import OutputCallback
+    from punt_vox.daemon.pcm_stream_spec import StreamSpec
 
 __all__ = ["SilentOutputStream"]
 
@@ -33,35 +31,15 @@ logger = logging.getLogger(__name__)
 class SilentOutputStream:
     """Pull one block per block period from the sink's callback, discarding it."""
 
-    __slots__ = (
-        "_blocksize",
-        "_callback",
-        "_finished",
-        "_period_s",
-        "_stop",
-        "_thread",
-    )
-    _callback: OutputCallback
-    _finished: Callable[[], None]
-    _blocksize: int
-    _period_s: float
+    __slots__ = ("_spec", "_stop", "_thread")
+    _spec: StreamSpec
     _stop: threading.Event
     _thread: threading.Thread
 
-    def __new__(
-        cls,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
-    ) -> Self:
+    def __new__(cls, spec: StreamSpec) -> Self:
         """Build an unstarted stream; this is the :class:`OutputStreamFactory` shape."""
         self = super().__new__(cls)
-        self._callback = callback
-        self._finished = finished_callback
-        self._blocksize = blocksize
-        self._period_s = blocksize / samplerate
+        self._spec = spec
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         return self
@@ -101,12 +79,14 @@ class SilentOutputStream:
         except Exception:
             logger.exception("silent output device stopped: the callback raised")
         finally:
-            self._finished()
+            self._spec.finished_callback()
 
     def _drain(self) -> None:
-        out = bytearray(self._blocksize * BYTES_PER_FRAME)
+        spec = self._spec
+        period_s = spec.blocksize / spec.samplerate
+        out = bytearray(spec.blocksize * BYTES_PER_FRAME)
         due = time.monotonic()
         while not self._stop.is_set():
-            self._callback(out, self._blocksize, None, None)
-            due += self._period_s
+            spec.callback(out, spec.blocksize, None, None)
+            due += period_s
             self._stop.wait(max(0.0, due - time.monotonic()))

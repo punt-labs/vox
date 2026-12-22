@@ -29,6 +29,8 @@ class LuxFaultBoundary:
         return self
 
     def __enter__(self) -> Self:
+        """Start a fresh operation: an earlier fault no longer counts."""
+        self._failed = False
         return self
 
     def __exit__(

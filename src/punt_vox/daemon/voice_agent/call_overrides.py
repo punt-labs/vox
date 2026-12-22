@@ -45,7 +45,8 @@ from punt_vox.daemon.pcm_silent import SilentOutputStream
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.daemon.pcm_device import OutputStreamFactory
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
+
 
 __all__ = ["CallOverrides"]
 

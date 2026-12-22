@@ -224,8 +224,8 @@ class Frontmatter:
         # the updates would destroy the existing fields we need to preserve.
         held = self._file.block()
         edit.admit(held)
-        fields = edit.fields(held)
-        self._file.replace(edit.block(held, fields))
+        fields, block = edit.apply(held)
+        self._file.replace(block)
         if held is not None:  # Creating the file is not logged as an update.
             self._log_write(fields)
         return fields

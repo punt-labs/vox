@@ -54,7 +54,7 @@ def _creations(producer: Producer, parts_at_once: int = 3) -> Creations:
 def _start(
     creations: Creations, locator: str, request: AlbumRequest
 ) -> tuple[int, ...]:
-    return creations.start(locator, request, creations.parts_at_once())
+    return creations.start(locator, request)
 
 
 async def _settle() -> None:

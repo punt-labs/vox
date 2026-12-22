@@ -26,12 +26,21 @@ from punt_vox.daemon.music_player.player_events import (
 from punt_vox.daemon.music_player.wire import ANCHOR_KEY, MusicTopic
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from punt_vox.daemon.music_player.player_events import PlayerEvent
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["AnchorUnresolvedError", "PlayerEventCodec"]
+
+# Each topic that carries nothing, with the event it names.
+_CONTROLS: Mapping[str, Callable[[], PlayerEvent]] = {
+    MusicTopic.STOP: StopMusic,
+    MusicTopic.PREV: Prev,
+    MusicTopic.NEXT: Next,
+    MusicTopic.PAUSE: Pause,
+    MusicTopic.RESUME: Resume,
+}
 
 
 @final
@@ -125,17 +134,8 @@ class PlayerEventCodec:
     @staticmethod
     def _control(topic: str) -> PlayerEvent:
         """Return the event a topic that carries nothing names, or raise."""
-        match topic:
-            case MusicTopic.STOP:
-                return StopMusic()
-            case MusicTopic.PREV:
-                return Prev()
-            case MusicTopic.NEXT:
-                return Next()
-            case MusicTopic.PAUSE:
-                return Pause()
-            case MusicTopic.RESUME:
-                return Resume()
-            case _:
-                msg = f"unknown music topic: {topic!r}"
-                raise ValueError(msg)
+        try:
+            return _CONTROLS[topic]()
+        except KeyError:
+            msg = f"unknown music topic: {topic!r}"
+            raise ValueError(msg) from None

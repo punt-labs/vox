@@ -38,7 +38,7 @@ async def test_an_idle_album_reads_as_idle(tmp_path: Path) -> None:
     creations = make_creations(ScriptedProducer(lambda _track, _call: None))
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    creations.start(_album(service).locator, request, creations.parts_at_once())
+    creations.start(_album(service).locator, request)
     await creations.join()
     overlay = CreationOverlay(service, _album(service))
 
@@ -58,7 +58,7 @@ async def test_tracks_an_outage_left_unmade_are_counted_with_the_last_reason(
     creations = make_creations(ScriptedProducer(always_transient(4)))
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    creations.start(_album(service).locator, request, creations.parts_at_once())
+    creations.start(_album(service).locator, request)
     await creations.join()
     overlay = CreationOverlay(service, _album(service))
 
@@ -74,7 +74,7 @@ async def test_a_creation_running_when_the_overlay_was_read_is_making(
     creations = make_creations(producer)
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    creations.start(_album(service).locator, request, creations.parts_at_once())
+    creations.start(_album(service).locator, request)
     before = CreationOverlay(service, _album(service))
     producer.release_all()
     await creations.join()
@@ -90,7 +90,7 @@ async def test_a_creation_that_left_a_track_unmade_between_the_reads_is_making(
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
     before = CreationOverlay(service, _album(service))
-    creations.start(_album(service).locator, request, creations.parts_at_once())
+    creations.start(_album(service).locator, request)
     await creations.join()
     later = CreationOverlay(service, _album(service))
 
@@ -104,10 +104,10 @@ async def test_a_track_recorded_between_the_reads_is_no_longer_unrecorded(
     request = faulty_record_request(tmp_path, 3, times=2)
     service = make_service(tmp_path, creations)
     locator = _album(service).locator
-    creations.start(locator, request, creations.parts_at_once())
+    creations.start(locator, request)
     await creations.join()
     before = CreationOverlay(service, _album(service))
-    creations.start(locator, request, creations.parts_at_once())  # the retry records it
+    creations.start(locator, request)  # the retry records it
     await creations.join()
     later = CreationOverlay(service, _album(service))
 

@@ -14,7 +14,8 @@ from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.daemon.pcm_device import OutputStreamFactory
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
+
 
 __all__ = ["SystemPlaybackHost"]
 

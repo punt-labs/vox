@@ -48,8 +48,12 @@ class LandingAnnouncer:
         return self
 
     def close(self) -> None:
-        """Stop announcing: later and already-posted writes reach no observer."""
+        """Stop announcing: later and already-posted writes reach no observer.
+
+        Dropping the loop as well means a later write posts nothing at all.
+        """
         self._observer = _nobody
+        self._loop = None
 
     def bind_running_loop(self) -> None:
         """Remember the loop the caller is running on."""

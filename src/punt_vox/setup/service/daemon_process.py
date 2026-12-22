@@ -192,11 +192,12 @@ class StartTimeProcess:
 
         The whole call takes at most *within_s* seconds.
         """
-        return SignalEscalation(self._pid, self._send, self._wait).run(within_s)
 
-    def _wait(self, timeout: float) -> bool:
-        """Poll the identity until the process is gone or *timeout* passes."""
-        return self._poll.until(self.exited, timeout)
+        def wait(timeout: float) -> bool:
+            """Poll the identity until the process is gone or *timeout* passes."""
+            return self._poll.until(self.exited, timeout)
+
+        return SignalEscalation(self._pid, self._send, wait).run(within_s)
 
     def _send(self, sig: signal.Signals) -> bool:
         """Signal the pid only if it is still the identified process.

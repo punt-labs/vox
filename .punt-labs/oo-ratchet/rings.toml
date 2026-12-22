@@ -89,6 +89,8 @@ domain = [
     "punt_vox.daemon.pcm_gap",
     "punt_vox.daemon.pcm_loss",
     "punt_vox.daemon.pcm_playing",
+    "punt_vox.daemon.pcm_stream_factory",
+    "punt_vox.daemon.pcm_stream_spec",
     "punt_vox.daemon.playback_result",
     "punt_vox.daemon.process_env",
     "punt_vox.daemon.programs",

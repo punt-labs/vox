@@ -44,10 +44,12 @@ from punt_vox.daemon.pcm_output import (
 )
 from punt_vox.daemon.pcm_release import StreamRelease
 from punt_vox.daemon.pcm_report import FlushReport, StreamReport
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 from punt_vox.daemon.pcm_watch import DeviceWatch
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.pcm_device import OutputStream, OutputStreamFactory
+    from punt_vox.daemon.pcm_device import OutputStream
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
 
 logger = logging.getLogger(__name__)
 
@@ -349,10 +351,12 @@ class PcmStreamSink:
     def _start_device(self, factory: OutputStreamFactory) -> OutputStream:
         """Worker thread: create and start the stream, closing it on failure."""
         stream = factory(
-            samplerate=PCM_SAMPLE_RATE_HZ,
-            blocksize=_BLOCK_FRAMES,
-            callback=self._callback,
-            finished_callback=self._device_stopped,
+            StreamSpec(
+                samplerate=PCM_SAMPLE_RATE_HZ,
+                blocksize=_BLOCK_FRAMES,
+                callback=self._callback,
+                finished_callback=self._device_stopped,
+            )
         )
         try:
             stream.start()

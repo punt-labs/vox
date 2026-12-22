@@ -750,6 +750,8 @@ prefixes = [
     "daemon.pcm_gap",
     "daemon.pcm_loss",
     "daemon.pcm_playing",
+    "daemon.pcm_stream_factory",
+    "daemon.pcm_stream_spec",
     "daemon.playback_result",
     "daemon.process_env",
     "daemon.programs",
@@ -1092,4 +1094,4 @@ mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 427
+allow = 416
