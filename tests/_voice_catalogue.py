@@ -9,7 +9,10 @@ change can succeed.
 
 from __future__ import annotations
 
-from typing import Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.voice_selection import ModelRef
 
 __all__ = ["ALL_PROVIDERS", "FakeCatalogue"]
 
@@ -39,16 +42,26 @@ _ROSTERS: Final[dict[tuple[str, str], tuple[str, ...]]] = {
 class FakeCatalogue:
     """The design's catalogue with a credential set a test can change."""
 
-    __slots__ = ("_creds",)
+    __slots__ = ("_creds", "_faults")
 
     _creds: set[str]
+    _faults: dict[tuple[str, str], Exception]
 
     def __new__(
         cls, creds: frozenset[str] | set[str] = frozenset(ALL_PROVIDERS)
     ) -> Self:
         self = super().__new__(cls)
         self._creds = set(creds)
+        self._faults = {}
         return self
+
+    def fail_roster(self, provider: str, model: str, fault: Exception) -> None:
+        """Make the roster of *provider* and *model* raise *fault*."""
+        self._faults[provider, model] = fault
+
+    def heal_rosters(self) -> None:
+        """Stop every roster from raising."""
+        self._faults.clear()
 
     def set_credentials(self, creds: set[str]) -> None:
         self._creds = set(creds)
@@ -69,11 +82,13 @@ class FakeCatalogue:
         models = _MODELS[provider]
         return models[0] if models else ""
 
-    def resolve_model(self, provider: str, name: str) -> str:
-        if name in _MODELS[provider]:
-            return name
-        msg = f"unknown model {name!r} for provider {provider!r}"
+    def resolve_model(self, ref: ModelRef) -> str:
+        if ref.model in _MODELS[ref.provider]:
+            return ref.model
+        msg = f"unknown model {ref.model!r} for provider {ref.provider!r}"
         raise ValueError(msg)
 
-    def roster(self, provider: str, model: str) -> tuple[str, ...]:
-        return _ROSTERS[provider, model]
+    def roster(self, ref: ModelRef) -> tuple[str, ...]:
+        if (fault := self._faults.get((ref.provider, ref.model))) is not None:
+            raise fault
+        return _ROSTERS[ref.provider, ref.model]

@@ -18,9 +18,32 @@ fields, and a fresh install has no defined working combination.
 
 ### The daemon owns the selection
 
-The daemon holds one `VoiceChoice` (provider, model, voice) and persists it.
-The persisted choice is the only copy of the selection; the config files are
-written by the daemon alone, as invariant 10 in `docs/WORKFLOW.md` requires.
+The daemon holds one `VoiceChoice` (provider, model, voice) for each repo, and
+one machine-wide default, and persists them. The persisted choices are the only
+copy of the selection; the config files are written by the daemon alone, as
+invariant 10 in `docs/WORKFLOW.md` requires.
+
+### One choice per repo, and a machine default
+
+The scope is per repo, with a machine-wide default (operator ruling). A request
+names the repo it comes from by that repo's root, in the optional `repo` field.
+The model keeps both in one partial function from repos to triples; the entry
+of the distinguished repo `machine` is the default (`Daemon`).
+
+- A repo with no choice of its own acts on the machine default. Reading never
+  stores a choice for the repo (`Read`).
+- A set request changes the named repo's choice only, and leaves the default
+  and every other repo as they were (`held' = base! \oplus {repo? -> t}`). A
+  set request that changes nothing stores nothing, so a repo keeps following
+  the default until it is moved off it.
+- The machine default is stored the first time any request needs one, whichever
+  repo asked (`DefaultOk`), and after that changed only by a request that names
+  no repo.
+- With no default and no usable provider, the default is the usable provider of
+  lowest preference, its first model and its first voice.
+- When a repo's provider loses its credentials, that repo's choice is dropped
+  and the repo follows the machine default again; a lost machine default is
+  chosen again (`SetCredentialsReselected`).
 
 `VoiceChoice` is one frozen value class that replaces the loose provider, model
 and voice fields that clients pass around today. Language and rate stay outside
@@ -41,7 +64,8 @@ never partial.
 
 One daemon RPC, `select_voice`, takes a partial choice and returns the whole
 triple. The request carries at most one field: a provider, a model or a voice,
-or none. The reply is the full `VoiceChoice` plus a result code.
+or none, and optionally the `repo` it acts for. The reply is the full
+`VoiceChoice` in force for that repo plus a result code.
 
 | Request | Effect | Model operation |
 |---|---|---|
@@ -51,9 +75,10 @@ or none. The reply is the full `VoiceChoice` plus a result code.
 | none | return the current choice; if nothing is stored, choose the default first | `Read`, `Default` |
 
 **A set request on an empty store runs the default first, then the set.** The
-model states this in `Current`: the effective current triple is the stored one,
-or the default one when the store is empty. A refused set request on an empty
-store therefore still leaves the default stored. When no provider is usable
+model states this in `Current`: the effective current triple is the repo's own,
+else the machine default, else the default one when the store is empty. A
+refused set request on an empty store therefore still leaves the machine
+default stored. When no provider is usable
 the default fails and the result is `nothingUsable` for every request. That
 reply carries no triple: the wire frame omits `provider`, `model` and `voice`,
 and the model's `answer!` is the empty set (`NothingUsable`).
@@ -74,8 +99,8 @@ clients show it, they do not combine it.
 
 When nothing is stored the daemon chooses the usable provider of lowest
 preference (elevenlabs, openai, polly, say, espeak), its first model and its
-first voice, stores it, and returns it. A user who sets nothing gets a working
-voice. `Default` is part of every read, so no client ever sees an empty
+first voice, stores it as the machine default, and returns it. A user who sets
+nothing gets a working voice. `Default` is part of every read, so no client ever sees an empty
 selection.
 
 ### Thin clients
@@ -176,12 +201,18 @@ Decided during implementation:
    are re-checked each time; a roster is validated when a `VoiceChoice` is
    built and when the stored choice is loaded.
 3. **The selection is persisted by the daemon** in its own file,
-   `voice-selection.json`, in the daemon's config directory (mode 0600). It is
-   machine-wide, not per repository. An unreadable or unbacked stored triple
-   is logged and read as empty, so the default is chosen again.
+   `voice-selection.json`, in the daemon's config directory (mode 0600): the
+   machine default and each repo's choice. A stored triple the catalogue says
+   it no longer backs, and a file that is not the expected JSON, are logged and
+   read as absent, so the default is chosen again. A fault in reading the file
+   or in fetching a roster to check a triple is not that verdict: it propagates
+   and the file is left as it was (`UnbackedChoiceError` is the only "unbacked"
+   signal).
 4. **A roster fetch failure is a fault, not a fallthrough.** A provider whose
    roster cannot be fetched (network) fails the request; the daemon does not
-   fall to a lower-preference provider on a transient error.
+   fall to a lower-preference provider on a transient error. The wire reply is
+   the generic `operation failed` fault, never a client rejection: only a
+   malformed request or an unknown provider is rejected.
 
 Open escalations: none.
 
@@ -198,7 +229,16 @@ unless stated.
 | `test_choice_model_belongs_to_provider` | `Coherent`: model in the provider's list, or empty for a modelless provider |
 | `test_choice_voice_belongs_to_roster` | `Coherent`: voice in the roster of provider and model |
 | `test_choice_rejects_unusable_provider` | `Coherent`: provider's first-model roster is not empty |
-| `test_selection_holds_at_most_one_triple` | `Daemon`: `# selection <= 1` after every request, including concurrent ones |
+| `test_selection_holds_at_most_one_triple` | requests are serialized: no two write the store at once, and the file ends holding the one choice the daemon holds |
+| `test_repos_hold_separate_choices` | `Daemon`, set operations: a set request changes the named repo only |
+| `test_a_repo_with_no_choice_starts_from_the_machine_default` | `Current`: a repo with no choice reads the machine default |
+| `test_a_read_for_a_repo_does_not_store_a_choice_for_it` | `Read` stores nothing |
+| `test_the_first_default_is_stored_whichever_repo_asks` | `DefaultOk` |
+| `test_a_repo_whose_provider_lost_credentials_follows_the_default_again` | `SetCredentialsReselected` for a repo choice |
+| `test_roster_fetch_fault_leaves_the_held_selection_unchanged` | a fetch fault is not a transition |
+| `test_roster_fetch_fault_on_load_keeps_the_stored_choice` | only an unbacked triple is discarded on load |
+| `test_roster_fetch_fault_is_a_fault_not_a_fall_through` | decision 4 |
+| `test_unreadable_store_file_is_a_fault` and `test_failing_save_leaves_the_held_selection_unchanged` | a store fault leaves the held choices and the file as they were |
 | `test_selection_provider_holds_credentials` | `Daemon`: the stored provider is in the credential set |
 | `test_set_on_empty_store_runs_default_first` | `Current`: a set request on an empty store applies to the default, and a refused one still stores the default |
 | `test_set_on_empty_store_nothing_usable` | `NothingUsable` for every set request |

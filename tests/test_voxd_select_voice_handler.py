@@ -46,7 +46,8 @@ def _handler(
     tmp_path: Path, catalogue: FakeCatalogue | None = None
 ) -> SelectVoiceHandler:
     selector = VoiceSelector(
-        catalogue or FakeCatalogue(), SelectionStore(tmp_path / "selection.json")
+        catalogue or FakeCatalogue(),
+        SelectionStore(tmp_path / "selection.json"),
     )
     return SelectVoiceHandler(selector)
 
@@ -111,7 +112,41 @@ def test_select_voice_rpc_rejects_an_unknown_provider(tmp_path: Path) -> None:
     )
 
     assert reply["type"] == "error"
-    assert "unknown provider" in str(reply["message"])
+    assert "Unknown provider" in str(reply["message"])
+
+
+def test_select_voice_rpc_keeps_one_choice_per_repo(tmp_path: Path) -> None:
+    handler = _handler(tmp_path)
+    _call(
+        handler,
+        {"type": "select_voice", "id": "r1", "repo": "/work/a", "provider": "polly"},
+    )
+
+    in_repo = _call(handler, {"type": "select_voice", "id": "r2", "repo": "/work/a"})
+    machine = _call(handler, {"type": "select_voice", "id": "r3"})
+
+    assert in_repo["provider"] == "polly"
+    assert machine["provider"] == "elevenlabs"
+
+
+def test_select_voice_rpc_rejects_an_empty_repo(tmp_path: Path) -> None:
+    reply = _call(_handler(tmp_path), {"type": "select_voice", "id": "r4", "repo": ""})
+
+    assert reply["type"] == "error"
+    assert "repo must not be empty" in str(reply["message"])
+
+
+@pytest.mark.parametrize("fault", [ValueError("down"), LookupError("gone")])
+def test_select_voice_rpc_roster_fetch_failure_is_a_fault(
+    tmp_path: Path, fault: Exception
+) -> None:
+    """A failed roster fetch is the daemon's fault: no client text, no rejection."""
+    catalogue = FakeCatalogue()
+    catalogue.fail_roster("elevenlabs", "v3", fault)
+
+    reply = _call(_handler(tmp_path, catalogue), {"type": "select_voice", "id": "f1"})
+
+    assert reply == {"type": "error", "message": "operation failed", "id": "f1"}
 
 
 @pytest.mark.parametrize("field", ["provider", "model", "voice"])

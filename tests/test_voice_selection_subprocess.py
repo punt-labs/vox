@@ -19,6 +19,7 @@ import pytest
 from e2e_call.bare_path import BarePath
 
 from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.core.types.voice_selection import SelectionResult, VoiceTriple
 
 if TYPE_CHECKING:
@@ -102,20 +103,20 @@ def _voxd(env: dict[str, str]) -> Generator[VoxClientSync]:
 def test_select_voice_rpc_roundtrip(tmp_path: Path) -> None:
     """One RPC: a partial request in, the whole triple and a result code out."""
     with _voxd(_env(tmp_path)) as vox:
-        first = vox.select_voice()
+        first = vox.select_voice(SelectionRequest())
         assert first.triple == VoiceTriple("espeak", "", "en")
         assert first.result is SelectionResult.ok
 
-        changed = vox.select_voice(voice="english")
+        changed = vox.select_voice(SelectionRequest(voice="english"))
         assert changed.triple == VoiceTriple("espeak", "", "english")
         assert changed.result is SelectionResult.ok
 
-        no_key = vox.select_voice(provider="elevenlabs")
+        no_key = vox.select_voice(SelectionRequest(provider="elevenlabs"))
         assert no_key.result is SelectionResult.no_credentials
         assert no_key.triple == VoiceTriple("espeak", "", "english")
         assert "elevenlabs" in no_key.message.lower()
 
-        unknown = vox.select_voice(voice="nobody")
+        unknown = vox.select_voice(SelectionRequest(voice="nobody"))
         assert unknown.result is SelectionResult.unknown_voice
         assert unknown.triple == VoiceTriple("espeak", "", "english")
 
@@ -124,11 +125,27 @@ def test_select_voice_choice_survives_a_daemon_restart(tmp_path: Path) -> None:
     """The daemon persists the choice itself: a new daemon returns the same triple."""
     env = _env(tmp_path)
     with _voxd(env) as vox:
-        vox.select_voice(voice="english")
+        vox.select_voice(SelectionRequest(voice="english"))
     with _voxd(env) as vox:
-        assert vox.select_voice().triple == VoiceTriple("espeak", "", "english")
+        assert vox.select_voice(SelectionRequest()).triple == VoiceTriple(
+            "espeak", "", "english"
+        )
 
 
-def test_select_voice_two_fields_is_refused_by_the_client(tmp_path: Path) -> None:
-    with _voxd(_env(tmp_path)) as vox, pytest.raises(ValueError, match="at most one"):
-        vox.select_voice(provider="espeak", voice="en")
+def test_select_voice_choices_are_per_repo_and_survive_a_daemon_restart(
+    tmp_path: Path,
+) -> None:
+    """A repo's choice is its own; a repo with none reads the machine default."""
+    env = _env(tmp_path)
+    with _voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="english"))
+        assert vox.select_voice(SelectionRequest(repo="/work/b")).triple == VoiceTriple(
+            "espeak", "", "en"
+        )
+    with _voxd(env) as vox:
+        assert vox.select_voice(SelectionRequest(repo="/work/a")).triple == VoiceTriple(
+            "espeak", "", "english"
+        )
+        assert vox.select_voice(SelectionRequest()).triple == VoiceTriple(
+            "espeak", "", "en"
+        )

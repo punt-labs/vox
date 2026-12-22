@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from punt_vox.core.types.programs.wire import JsonObject
 
-__all__ = ["SelectionResult", "VoiceSelection", "VoiceTriple"]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.core.models import ModelTable
+    from punt_vox.core.types.provider_protocols import TTSProvider
+
+__all__ = ["ModelRef", "SelectionResult", "VoiceSelection", "VoiceTriple"]
 
 
 class SelectionResult(StrEnum):
@@ -25,6 +31,27 @@ class SelectionResult(StrEnum):
 
 @final
 @dataclass(frozen=True, slots=True)
+class ModelRef:
+    """A provider and one of its models; the model is empty when it has none."""
+
+    provider: str
+    model: str
+
+    def resolved_in(self, table: ModelTable) -> str:
+        """Return the full model name for the shorthand or full name in ``model``.
+
+        Raises:
+            ValueError: If the provider has no model of that name.
+        """
+        return table.for_provider(self.provider).resolve(self.model)
+
+    def provider_from(self, factory: Callable[..., TTSProvider]) -> TTSProvider:
+        """Return the provider *factory* builds for this model (none when empty)."""
+        return factory(self.provider, model=self.model or None)
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class VoiceTriple:
     """A provider, a model and a voice, all present.
 
@@ -34,6 +61,23 @@ class VoiceTriple:
     provider: str
     model: str
     voice: str
+
+    def to_record(self) -> dict[str, object]:
+        """Return the three fields as the wire and the store write them."""
+        return {"provider": self.provider, "model": self.model, "voice": self.voice}
+
+    @classmethod
+    def from_record(cls, record: JsonObject) -> VoiceTriple:
+        """Read the three fields of a wire frame or a stored entry.
+
+        Raises:
+            ValueError: If a field is missing or not a string.
+        """
+        return cls(
+            record.require_str("provider"),
+            record.require_str("model"),
+            record.require_str("voice"),
+        )
 
 
 @final
@@ -61,9 +105,7 @@ class VoiceSelection:
             "message": self.message,
         }
         if self.triple is not None:
-            body["provider"] = self.triple.provider
-            body["model"] = self.triple.model
-            body["voice"] = self.triple.voice
+            body.update(self.triple.to_record())
         return body
 
     @classmethod
@@ -75,13 +117,10 @@ class VoiceSelection:
                 is not one the daemon answers with.
         """
         result = SelectionResult(reply.require_str("result"))
-        provider = reply.opt_str("provider")
         triple = (
             None
-            if provider is None
-            else VoiceTriple(
-                provider, reply.require_str("model"), reply.require_str("voice")
-            )
+            if reply.opt_str("provider") is None
+            else VoiceTriple.from_record(reply)
         )
         return cls(
             triple,

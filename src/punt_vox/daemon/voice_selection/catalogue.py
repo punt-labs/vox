@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.models import MODEL_TABLE
-from punt_vox.core.provider_credentials import ProviderCredentials
-from punt_vox.daemon.providers import get_provider
+from punt_vox.daemon.providers import ProviderRegistry, get_provider
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.voice_selection import ModelRef
+    from punt_vox.core.voice_catalogue import CredentialSource
 
 
 @final
@@ -20,13 +23,18 @@ class ProviderCatalogue:
 
     __slots__ = ("_credentials",)
 
-    _credentials: ProviderCredentials
+    _credentials: CredentialSource
 
-    def __new__(cls, credentials: ProviderCredentials | None = None) -> Self:
-        """Create a catalogue over *credentials*, the daemon's own by default."""
+    def __new__(cls, credentials: CredentialSource) -> Self:
+        """Create a catalogue over *credentials*."""
         self = super().__new__(cls)
-        self._credentials = credentials or ProviderCredentials()
+        self._credentials = credentials
         return self
+
+    @classmethod
+    def installed(cls) -> Self:
+        """Return the catalogue over the credentials the daemon's providers use."""
+        return cls(ProviderRegistry.installed_credentials())
 
     def providers(self) -> tuple[str, ...]:
         """Return every provider in preference order."""
@@ -51,15 +59,15 @@ class ProviderCatalogue:
         return next(iter(MODEL_TABLE.available(provider)), "")
 
     @staticmethod
-    def resolve_model(provider: str, name: str) -> str:
-        """Return the full model name for a shorthand or a full *name*.
+    def resolve_model(ref: ModelRef) -> str:
+        """Return the full model name for the shorthand or full name in *ref*.
 
         Raises:
-            ValueError: If the provider has no model called *name*.
+            ValueError: If the provider has no model called ``ref.model``.
         """
-        return MODEL_TABLE.for_provider(provider).resolve(name)
+        return ref.resolved_in(MODEL_TABLE)
 
     @staticmethod
-    def roster(provider: str, model: str) -> tuple[str, ...]:
-        """Return the voices *provider* offers under *model*."""
-        return tuple(get_provider(provider, model=model or None).list_voices())
+    def roster(ref: ModelRef) -> tuple[str, ...]:
+        """Return the voices ``ref.provider`` offers under ``ref.model``."""
+        return tuple(get_provider(ref.provider, model=ref.model or None).list_voices())

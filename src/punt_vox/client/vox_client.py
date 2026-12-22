@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from types import TracebackType
     from typing import IO
 
+    from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_target import VoiceTarget
 
@@ -544,18 +545,17 @@ class VoxClient:
                 raise ValueError(reason)
             return voices
 
-    async def select_voice(
-        self,
-        *,
-        provider: str | None = None,  # None: this request does not name a provider.
-        model: str | None = None,  # None: this request does not name a model.
-        voice: str | None = None,  # None: this request does not name a voice.
-    ) -> VoiceSelection:
+    async def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         """Change one of the daemon's provider, model or voice; return all three.
 
-        At most one field is named. The daemon cascades the others (a new
-        provider takes its first model and voice, a new model its first voice)
-        and answers the whole triple with a result code. With no field it
+        The daemon holds one choice per repo and a machine default. The
+        request's repo is the root of the repo it comes from: the change applies
+        to that repo's choice only, and a repo with none reads the machine
+        default. Without a repo the request acts on the machine default.
+
+        The request names at most one field. The daemon cascades the others (a
+        new provider takes its first model and voice, a new model its first
+        voice) and answers the whole triple with a result code. With no field it
         returns the choice now held, choosing a default first when nothing is
         held, so the reply is never a partial choice. A refusal
         (``noCredentials``, ``emptyRoster``, ``unknownModel``, ``unknownVoice``)
@@ -563,29 +563,12 @@ class VoxClient:
         carries the unchanged triple and the sentence to show.
 
         Raises:
-            ValueError: If more than one field is named.
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
             VoxdRejectionError: If the daemon rejects the request.
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        named = {
-            name: value
-            for name, value in (
-                ("provider", provider),
-                ("model", model),
-                ("voice", voice),
-            )
-            if value is not None
-        }
-        if len(named) > 1:
-            msg = "select_voice takes at most one of provider, model and voice"
-            raise ValueError(msg)
-        msg_out: dict[str, object] = {
-            "type": "select_voice",
-            "id": uuid.uuid4().hex[:12],
-            **named,
-        }
+        msg_out = {**request.to_wire(), "id": uuid.uuid4().hex[:12]}
         resp = await self._transport.send_and_recv(msg_out, timeout=_TIMEOUT_PROVIDER)
         return CommandChannel.read_selection(resp)
 

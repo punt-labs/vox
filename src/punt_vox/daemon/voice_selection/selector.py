@@ -1,16 +1,16 @@
-"""The one voice choice the daemon holds, and the requests that change it."""
+"""The voice choices the daemon holds, and the requests that change them."""
 
 from __future__ import annotations
 
 import threading
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.voice_selection import SelectionResult, VoiceSelection
-from punt_vox.daemon.voice_selection.cascade import Transition, VoiceCascade
+from punt_vox.daemon.voice_selection.cascade import VoiceCascade
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_catalogue import VoiceCatalogue
-    from punt_vox.core.voice_choice import VoiceChoice
+    from punt_vox.daemon.voice_selection.book import SelectionBook
     from punt_vox.daemon.voice_selection.request import VoiceRequest
     from punt_vox.daemon.voice_selection.store import SelectionStore
 
@@ -19,25 +19,25 @@ __all__ = ["VoiceSelector"]
 
 @final
 class VoiceSelector:
-    """Hold at most one coherent choice, whose provider has working credentials.
+    """Hold one coherent choice per repo and a machine default.
 
     Every request first reads which providers have credentials now. A held
-    choice whose provider lost them is replaced by the default, and the reply
-    says so; with nothing usable the store is emptied. An empty store is
-    resolved to the default before any request is applied, so a client never
-    sees an empty selection and a refused request on an empty store still
-    leaves the default stored. Requests are serialized, so concurrent clients
-    see one choice at a time.
+    choice whose provider lost them is replaced, and the reply says so; with
+    nothing usable the store is emptied. A repo with no choice of its own acts
+    on the machine default, which the daemon computes the first time any
+    request needs it and which only a request naming no repo changes. A client
+    never sees an empty selection. Requests are serialized, so concurrent
+    clients see one book at a time, and a book reaches memory only after it
+    reached the store, so a failed write leaves the held choices as they were.
     """
 
-    __slots__ = ("_cascade", "_catalogue", "_held", "_is_loaded", "_lock", "_store")
+    __slots__ = ("_book", "_cascade", "_catalogue", "_lock", "_store")
 
     _catalogue: VoiceCatalogue
     _store: SelectionStore
     _cascade: VoiceCascade
     _lock: threading.Lock
-    _held: VoiceChoice | None  # None: the store is empty.
-    _is_loaded: bool
+    _book: SelectionBook | None  # None: the store has not been read yet.
 
     def __new__(cls, catalogue: VoiceCatalogue, store: SelectionStore) -> Self:
         """Create a selector that has not yet read its store."""
@@ -46,82 +46,42 @@ class VoiceSelector:
         self._store = store
         self._cascade = VoiceCascade(catalogue)
         self._lock = threading.Lock()
-        self._held = None
-        self._is_loaded = False
+        self._book = None
         return self
 
     def select(self, request: VoiceRequest) -> VoiceSelection:
-        """Apply *request* and return the whole choice now held.
+        """Apply *request* and return the whole choice now in force for its repo.
 
         Raises:
-            ValueError: If the request names an unknown provider.
-            OSError: If a provider's roster cannot be fetched or the store
-                cannot be written; the held choice is then unchanged.
+            UnknownProviderError: If the request names an unknown provider.
+            OSError: If the store cannot be read or written.
+            Exception: Whatever the catalogue raises while fetching a roster;
+                the held choices are then unchanged.
         """
         with self._lock:
             creds = self._catalogue.credentialed()
-            reselected = self._refresh(creds)
-            current = self._held_or_default(creds)
-            if current is None:  # None: no provider is usable.
-                return self._nothing_usable(creds)
+            book = self._loaded()
+            reselected = book.is_lost(request.repo, creds)
+            book = self._commit(book.replacing_lost(creds, self._cascade))
+            if book.default is None:  # None: no default has been computed yet.
+                default = self._cascade.default(creds)
+                if default is None:  # None: no provider is usable.
+                    return self._cascade.nothing_usable(creds)
+                book = self._commit(book.with_choice(None, default))
+            current = book.in_force(request.repo)
             transition = request.transition(self._cascade, current, creds)
-            self._hold(transition.choice)
-            return self._reply(
-                transition, reselected=reselected, is_read=request.is_read
-            )
+            self._commit(transition.applied_to(book, request.repo))
+            return transition.reply(reselected=reselected)
 
-    def _refresh(self, creds: frozenset[str]) -> bool:
-        """Load on first use, then replace a choice whose provider lost credentials.
+    def _loaded(self) -> SelectionBook:
+        """Return the held book, reading the store on first use."""
+        if self._book is None:
+            self._book = self._store.load(self._catalogue)
+        return self._book
 
-        Return whether the default was chosen again.
-        """
-        if not self._is_loaded:
-            self._held = self._store.load(self._catalogue)
-            self._is_loaded = True
-        held = self._held
-        if held is None or held.provider in creds:
-            return False
-        replacement = self._cascade.default(creds)
-        if replacement is None:  # None: nothing usable, so nothing is held.
-            self._held = None
-            self._store.clear()
-            return False
-        self._hold(replacement)
-        return True
-
-    def _held_or_default(self, creds: frozenset[str]) -> VoiceChoice | None:
-        """Return the held choice, storing the default first when none is held."""
-        if self._held is None:
-            default = self._cascade.default(creds)
-            if default is not None:  # None: no provider is usable.
-                self._hold(default)
-        return self._held
-
-    def _hold(self, choice: VoiceChoice) -> None:
-        """Keep *choice*, writing the store only when the choice changed."""
-        if choice != self._held:
-            self._store.save(choice)
-            self._held = choice
-
-    def _nothing_usable(self, creds: frozenset[str]) -> VoiceSelection:
-        message = self._cascade.nothing_usable_message(creds)
-        return VoiceSelection(
-            triple=None,
-            result=SelectionResult.nothing_usable,
-            reselected=False,
-            message=message,
-        )
-
-    @staticmethod
-    def _reply(
-        transition: Transition, *, reselected: bool, is_read: bool
-    ) -> VoiceSelection:
-        result = transition.result
-        if is_read and reselected:
-            result = SelectionResult.reselected
-        return VoiceSelection(
-            triple=transition.choice.triple(),
-            result=result,
-            reselected=reselected,
-            message=transition.message,
-        )
+    def _commit(self, book: SelectionBook) -> SelectionBook:
+        """Write *book* to the store, then hold it; unchanged books are not written."""
+        if book != self._book:
+            self._store.save(book)
+            self._book = book
+        return book

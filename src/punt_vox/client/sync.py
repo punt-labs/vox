@@ -31,6 +31,7 @@ from punt_vox.core.types.voice_selection import VoiceSelection
 if TYPE_CHECKING:
     from typing import IO
 
+    from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.voice_target import VoiceTarget
 
 __all__ = ["VoxClientSync"]
@@ -173,27 +174,18 @@ class VoxClientSync:
         """
         return self._driver.drive(lambda c: c.voices(target))
 
-    def select_voice(
-        self,
-        *,
-        provider: str | None = None,  # None: this request does not name a provider.
-        model: str | None = None,  # None: this request does not name a model.
-        voice: str | None = None,  # None: this request does not name a voice.
-    ) -> VoiceSelection:
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         """Change one of the daemon's provider, model or voice; return all three.
 
         Sync twin of :meth:`VoxClient.select_voice`.
 
         Raises:
-            ValueError: If more than one field is named.
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
             VoxdRejectionError: If the daemon rejects the request.
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._driver.drive(
-            lambda c: c.select_voice(provider=provider, model=model, voice=voice)
-        )
+        return self._driver.drive(lambda c: c.select_voice(request))
 
     def health(
         self, *, timeout: float | None = None, output_dirs: bool = False

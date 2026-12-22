@@ -4,12 +4,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.voice_selection import VoiceTriple
+from punt_vox.core.types.voice_selection import ModelRef, VoiceTriple
 
 if TYPE_CHECKING:
     from punt_vox.core.voice_catalogue import VoiceCatalogue
 
-__all__ = ["VoiceChoice"]
+__all__ = ["UnbackedChoiceError", "VoiceChoice"]
+
+
+class UnbackedChoiceError(ValueError):
+    """A triple the catalogue cannot back: a verdict on the triple itself.
+
+    Raised only when the catalogue answered and the answer says no. A fault in
+    fetching a roster is not this: it is the catalogue's own exception, so a
+    caller can tell "this triple is withdrawn" from "the provider did not
+    answer".
+    """
 
 
 @final
@@ -35,30 +45,43 @@ class VoiceChoice:
         """Create a choice, refusing a triple the catalogue cannot back.
 
         Raises:
-            ValueError: If the provider is unknown or has no voices for its
+            UnbackedChoiceError: If the provider is unknown or has no voices for its
                 first model, the model is not the provider's, or the voice is
                 not in the roster of that provider and model.
         """
         if provider not in catalogue.providers():
             msg = f"unknown provider {provider!r}"
-            raise ValueError(msg)
+            raise UnbackedChoiceError(msg)
         first = catalogue.first_model(provider)
-        first_roster = catalogue.roster(provider, first)
+        first_roster = catalogue.roster(ModelRef(provider, first))
         if not first_roster:
             msg = f"provider {provider!r} has no voices for its first model {first!r}"
-            raise ValueError(msg)
+            raise UnbackedChoiceError(msg)
         if model not in (*catalogue.models(provider), first):
             msg = f"model {model!r} does not belong to provider {provider!r}"
-            raise ValueError(msg)
-        roster = first_roster if model == first else catalogue.roster(provider, model)
+            raise UnbackedChoiceError(msg)
+        roster = (
+            first_roster
+            if model == first
+            else catalogue.roster(ModelRef(provider, model))
+        )
         if voice not in roster:
             msg = f"voice {voice!r} is not in the roster of {provider!r} {model!r}"
-            raise ValueError(msg)
+            raise UnbackedChoiceError(msg)
         self = super().__new__(cls)
         self._provider = provider
         self._model = model
         self._voice = voice
         return self
+
+    @classmethod
+    def from_triple(cls, catalogue: VoiceCatalogue, triple: VoiceTriple) -> Self:
+        """Create the choice *triple* names, refusing one the catalogue cannot back.
+
+        Raises:
+            UnbackedChoiceError: As :meth:`__new__`.
+        """
+        return cls(catalogue, triple.provider, triple.model, triple.voice)
 
     @property
     def provider(self) -> str:

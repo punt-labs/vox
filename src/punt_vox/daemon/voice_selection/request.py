@@ -1,80 +1,86 @@
-"""A partial choice a client asks the daemon to apply: one field, or none."""
+"""A client's ``select_voice`` request, as the daemon applies it to a choice."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.voice_request import (
+    InvalidSelectionRequestError,
+    SelectionRequest,
+    VoiceField,
+)
 from punt_vox.daemon._parse import WireMessage
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.core.voice_choice import VoiceChoice
     from punt_vox.daemon.voice_selection.cascade import Transition, VoiceCascade
 
 __all__ = ["VoiceRequest"]
 
+type _Move = Callable[[VoiceCascade, VoiceChoice, str, frozenset[str]], Transition]
+
+# One move of the cascade for each field a request can name.
+_MOVES: Final[dict[VoiceField, _Move]] = {
+    VoiceField.read: lambda cascade, current, _name, _creds: cascade.read(current),
+    VoiceField.provider: lambda cascade, current, name, creds: cascade.set_provider(
+        current, name, creds
+    ),
+    VoiceField.model: lambda cascade, current, name, _creds: cascade.set_model(
+        current, name
+    ),
+    VoiceField.voice: lambda cascade, current, name, _creds: cascade.set_voice(
+        current, name
+    ),
+}
+
 
 @final
 class VoiceRequest:
-    """At most one of a provider, a model or a voice; none reads the choice.
+    """A :class:`SelectionRequest` the daemon turns into a move of one choice."""
 
-    An empty-string model is a real request (the model of a provider with
-    none), so absence is kept distinct from ``""``.
-    """
+    __slots__ = ("_request",)
 
-    __slots__ = ("_model", "_provider", "_voice")
+    _request: SelectionRequest
 
-    _provider: str | None  # None: the request does not name a provider.
-    _model: str | None  # None: the request does not name a model.
-    _voice: str | None  # None: the request does not name a voice.
-
-    def __new__(
-        cls,
-        *,
-        provider: str | None = None,  # None: absent from the request.
-        model: str | None = None,  # None: absent from the request.
-        voice: str | None = None,  # None: absent from the request.
-    ) -> Self:
-        """Create a request, refusing one that names more than one field.
-
-        Raises:
-            ValueError: If more than one of provider, model and voice is named.
-        """
-        if sum(field is not None for field in (provider, model, voice)) > 1:
-            msg = "select_voice takes at most one of provider, model and voice"
-            raise ValueError(msg)
+    def __new__(cls, request: SelectionRequest) -> Self:
+        """Create a daemon request over the client's *request*."""
         self = super().__new__(cls)
-        self._provider = provider
-        self._model = model
-        self._voice = voice
+        self._request = request
         return self
 
     @classmethod
     def from_wire(cls, msg: dict[str, object]) -> Self:
-        """Read the three optional fields of a ``select_voice`` frame.
+        """Read the optional fields of a ``select_voice`` frame.
 
         Raises:
-            ValueError: If a field is not a string, or more than one is named.
+            InvalidSelectionRequestError: If a field is not a string, more than
+                one choice field is named, or the repo is empty.
         """
         frame = WireMessage(msg)
-        return cls(
-            provider=frame.present_str("provider"),
-            model=frame.present_str("model"),
-            voice=frame.present_str("voice"),
-        )
+        try:
+            return cls(
+                SelectionRequest(
+                    provider=frame.present_str("provider"),
+                    model=frame.present_str("model"),
+                    voice=frame.present_str("voice"),
+                    repo=frame.present_str("repo"),
+                )
+            )
+        except InvalidSelectionRequestError:
+            raise
+        except ValueError as exc:  # a field that is not a string
+            raise InvalidSelectionRequestError(str(exc)) from exc
 
     @property
-    def is_read(self) -> bool:
-        """Return whether the request names no field and only reads the choice."""
-        return self._provider is None and self._model is None and self._voice is None
+    def repo(self) -> str | None:  # None: the machine default.
+        """Return the repo root the request comes from, if it names one."""
+        return self._request.repo
 
     def transition(
         self, cascade: VoiceCascade, current: VoiceChoice, creds: frozenset[str]
     ) -> Transition:
         """Apply the one named field to *current* under *creds*."""
-        if self._provider is not None:
-            return cascade.set_provider(current, self._provider, creds)
-        if self._model is not None:
-            return cascade.set_model(current, self._model)
-        if self._voice is not None:
-            return cascade.set_voice(current, self._voice)
-        return cascade.keep(current)
+        move = _MOVES[self._request.field]
+        return move(cascade, current, self._request.name, creds)

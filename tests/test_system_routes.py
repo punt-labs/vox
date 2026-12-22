@@ -37,6 +37,29 @@ def test_handlers_returns_the_five_system_routes() -> None:
     assert isinstance(routes["mic_probe"], MicProbeHandler)
 
 
+def test_handlers_builds_the_select_voice_handler_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each call to ``handlers()`` makes one selector, with one lock."""
+    built: list[SelectVoiceHandler] = []
+    real = SelectVoiceHandler.installed
+
+    def counting() -> SelectVoiceHandler:
+        built.append(real())
+        return built[-1]
+
+    monkeypatch.setattr(SelectVoiceHandler, "installed", counting)
+    playback = PlaybackQueue(SystemPlaybackHost())
+
+    routes = SystemRoutes(
+        playback=playback,
+        call_line=CallLine(),
+        health=DaemonHealth(playback, lambda: 0, 0),
+    ).handlers()
+
+    assert built == [routes["select_voice"]]
+
+
 @pytest.mark.asyncio
 async def test_the_health_route_carries_the_output_health_probe() -> None:
     """A health request with output_dirs set answers with the output probe's fields."""

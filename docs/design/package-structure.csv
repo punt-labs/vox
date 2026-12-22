@@ -211,6 +211,7 @@ src/punt_vox/core/types/synthesis.py,core,domain,src/punt_vox/core/types/synthes
 src/punt_vox/core/types/synthesis_errors.py,core,domain,src/punt_vox/core/types/synthesis_errors.py
 src/punt_vox/core/types/voice_call_catalog.py,core,domain,src/punt_vox/core/types/voice_call_catalog.py
 src/punt_vox/core/types/voice_roster.py,core,domain,src/punt_vox/core/types/voice_roster.py
+src/punt_vox/core/types/voice_request.py,core,domain,src/punt_vox/core/types/voice_request.py
 src/punt_vox/core/types/voice_selection.py,core,domain,src/punt_vox/core/types/voice_selection.py
 src/punt_vox/core/types/voice_tuning.py,core,domain,src/punt_vox/core/types/voice_tuning.py
 src/punt_vox/core/types/vox_config.py,core,domain,src/punt_vox/core/types/vox_config.py
@@ -645,6 +646,7 @@ src/punt_vox/daemon/voice_call/worker_activity.py,daemon,domain,src/punt_vox/dae
 src/punt_vox/daemon/voice_call/worker_brief.py,daemon,domain,src/punt_vox/daemon/voice_call/worker_brief.py
 src/punt_vox/daemon/voice_call/worker_directory.py,daemon,adapters,src/punt_vox/daemon/voice_call/worker_directory.py
 src/punt_vox/daemon/voice_selection/__init__.py,daemon,application,src/punt_vox/daemon/voice_selection/__init__.py
+src/punt_vox/daemon/voice_selection/book.py,daemon,application,src/punt_vox/daemon/voice_selection/book.py
 src/punt_vox/daemon/voice_selection/cascade.py,daemon,application,src/punt_vox/daemon/voice_selection/cascade.py
 src/punt_vox/daemon/voice_selection/catalogue.py,daemon,adapters,src/punt_vox/daemon/voice_selection/catalogue.py
 src/punt_vox/daemon/voice_selection/handler.py,daemon,adapters,src/punt_vox/daemon/voice_selection/handler.py

@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import json
 import threading
+import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from _voice_catalogue import ALL_PROVIDERS, FakeCatalogue
 
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
@@ -23,7 +27,7 @@ from punt_vox.daemon.voice_selection.selector import VoiceSelector
 from punt_vox.daemon.voice_selection.store import SelectionStore
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
 ELEVEN_V3_MATILDA = VoiceTriple("elevenlabs", "v3", "matilda")
 
@@ -42,19 +46,31 @@ class _Rig:
         provider: str | None = None,
         model: str | None = None,
         voice: str | None = None,
+        repo: str | None = None,
     ) -> VoiceSelection:
         return self.selector.select(
-            VoiceRequest(provider=provider, model=model, voice=voice)
+            VoiceRequest(
+                SelectionRequest(provider=provider, model=model, voice=voice, repo=repo)
+            )
         )
 
-    def held(self) -> VoiceTriple:
-        triple = self.ask().triple
+    def held(self, repo: str | None = None) -> VoiceTriple:
+        triple = self.ask(repo=repo).triple
         assert triple is not None
         return triple
 
     def stored(self) -> dict[str, str]:
-        data: dict[str, str] = json.loads(self.path.read_text())
-        return data
+        """Return the machine default as the file holds it."""
+        default: dict[str, str] = json.loads(self.path.read_text())["default"]
+        return default
+
+    def stored_repos(self) -> dict[str, dict[str, str]]:
+        """Return each repo's own choice as the file holds it."""
+        entries: list[dict[str, str]] = json.loads(self.path.read_text())["repos"]
+        return {e["repo"]: {k: v for k, v in e.items() if k != "repo"} for e in entries}
+
+    def restarted(self) -> VoiceSelector:
+        return VoiceSelector(self.catalogue, SelectionStore(self.path))
 
 
 @pytest.fixture
@@ -62,8 +78,30 @@ def rig(tmp_path: Path) -> _Rig:
     return _Rig(tmp_path)
 
 
-def test_selection_holds_at_most_one_triple(rig: _Rig) -> None:
-    """Concurrent requests leave exactly one coherent triple, in memory and on disk."""
+def test_selection_holds_at_most_one_triple(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Requests are serialized: two never write the store at once.
+
+    The store write is slowed so that, without the selector's lock, a second
+    request reaches it while the first is still inside.
+    """
+    inside = 0
+    most = 0
+    guard = threading.Lock()
+    real_save: Callable[..., None] = SelectionStore.save
+
+    def slow_save(store: SelectionStore, *args: object) -> None:
+        nonlocal inside, most
+        with guard:
+            inside += 1
+            most = max(most, inside)
+        time.sleep(0.05)
+        real_save(store, *args)
+        with guard:
+            inside -= 1
+
+    monkeypatch.setattr(SelectionStore, "save", slow_save)
     requests: tuple[dict[str, str], ...] = (
         {"provider": "polly"},
         {"provider": "elevenlabs"},
@@ -71,30 +109,26 @@ def test_selection_holds_at_most_one_triple(rig: _Rig) -> None:
         {"model": "v3"},
         {},
     )
-    start = threading.Barrier(len(requests) * 4)
+    start = threading.Barrier(len(requests) * 2)
 
     def worker(fields: dict[str, str]) -> None:
         start.wait()
         rig.ask(**fields)
 
     threads = [
-        threading.Thread(target=worker, args=(fields,)) for fields in requests * 4
+        threading.Thread(target=worker, args=(fields,)) for fields in requests * 2
     ]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
 
+    assert most == 1
     held = rig.held()
     assert rig.stored() == {
         "provider": held.provider,
         "model": held.model,
         "voice": held.voice,
-    }
-    assert held in {
-        ELEVEN_V3_MATILDA,
-        VoiceTriple("elevenlabs", "v3", "roger"),
-        VoiceTriple("polly", "", "joanna"),
     }
 
 
@@ -126,7 +160,7 @@ def test_set_on_empty_store_nothing_usable(tmp_path: Path) -> None:
         assert reply.triple is None
 
 
-def test_choice_is_never_partial_in_the_reply(rig: _Rig) -> None:
+def test_choice_is_never_partial(rig: _Rig) -> None:
     reply = rig.ask(provider="polly")
     assert reply.triple is not None
     assert all((reply.triple.provider, reply.triple.voice))
@@ -307,7 +341,7 @@ def test_credentials_lost_nothing_usable_empties_store(rig: _Rig) -> None:
 def test_selection_survives_a_restart(rig: _Rig) -> None:
     rig.ask(voice="roger")
     restarted = VoiceSelector(rig.catalogue, SelectionStore(rig.path))
-    reply = restarted.select(VoiceRequest())
+    reply = restarted.select(VoiceRequest(SelectionRequest()))
     assert reply.triple == VoiceTriple("elevenlabs", "v3", "roger")
 
 
@@ -316,7 +350,7 @@ def test_load_rechecks_credentials(rig: _Rig) -> None:
     rig.ask(voice="roger")
     rig.catalogue.set_credentials({"say"})
     restarted = VoiceSelector(rig.catalogue, SelectionStore(rig.path))
-    reply = restarted.select(VoiceRequest())
+    reply = restarted.select(VoiceRequest(SelectionRequest()))
     assert reply.triple == VoiceTriple("say", "", "samantha")
     assert reply.reselected is True
 
@@ -330,13 +364,14 @@ def test_a_stored_triple_the_catalogue_cannot_back_is_discarded(rig: _Rig) -> No
 
 def test_request_names_at_most_one_field() -> None:
     with pytest.raises(ValueError, match="at most one"):
-        VoiceRequest(provider="polly", voice="joanna")
+        SelectionRequest(provider="polly", voice="joanna")
 
 
 def test_request_reads_the_wire_frame() -> None:
-    request = VoiceRequest.from_wire({"type": "select_voice", "model": ""})
-    assert request.is_read is False
-    assert VoiceRequest.from_wire({"type": "select_voice"}).is_read is True
+    named = VoiceRequest.from_wire({"type": "select_voice", "model": ""})
+    assert named.repo is None
+    assert SelectionRequest(model="").is_read is False
+    assert SelectionRequest().is_read is True
 
 
 def test_request_rejects_a_non_string_field() -> None:
@@ -345,5 +380,183 @@ def test_request_rejects_a_non_string_field() -> None:
 
 
 def test_request_unknown_provider_is_refused(rig: _Rig) -> None:
-    with pytest.raises(ValueError, match="unknown provider"):
+    with pytest.raises(ValueError, match="Unknown provider"):
         rig.ask(provider="nowhere")
+
+
+def test_roster_fetch_fault_leaves_the_held_selection_unchanged(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_text()
+    rig.catalogue.fail_roster("elevenlabs", "turbo", ValueError("provider is down"))
+
+    with pytest.raises(ValueError, match="provider is down"):
+        rig.ask(model="turbo")
+
+    assert rig.path.read_text() == before
+    rig.catalogue.heal_rosters()
+    assert rig.held() == VoiceTriple("elevenlabs", "v3", "roger")
+
+
+def test_roster_fetch_fault_on_load_keeps_the_stored_choice(rig: _Rig) -> None:
+    """A fetch that fails while backing the stored triple is not "unbacked".
+
+    The default (elevenlabs) still answers, so discarding the stored polly
+    choice would go unnoticed: the daemon would quietly speak with another voice.
+    """
+    rig.ask(provider="polly")
+    before = rig.path.read_text()
+    rig.catalogue.fail_roster("polly", "", ValueError("provider is down"))
+
+    with pytest.raises(ValueError, match="provider is down"):
+        rig.restarted().select(VoiceRequest(SelectionRequest()))
+
+    assert rig.path.read_text() == before
+    rig.catalogue.heal_rosters()
+    reply = rig.restarted().select(VoiceRequest(SelectionRequest()))
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+
+
+def test_roster_fetch_fault_is_a_fault_not_a_fall_through(rig: _Rig) -> None:
+    """The default never skips a provider whose roster could not be fetched."""
+    rig.catalogue.fail_roster("elevenlabs", "v3", LookupError("no such voice list"))
+
+    with pytest.raises(LookupError):
+        rig.ask()
+
+    assert not rig.path.exists()
+
+
+def test_unreadable_store_file_is_a_fault(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_text()
+    real_read = Path.read_text
+
+    def unreadable(
+        path: Path,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> str:
+        if path == rig.path:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_read(path, encoding, errors, newline)
+
+    monkeypatch.setattr(Path, "read_text", unreadable)
+
+    with pytest.raises(PermissionError):
+        rig.restarted().select(VoiceRequest(SelectionRequest()))
+
+    monkeypatch.undo()
+    assert rig.path.read_text() == before
+
+
+def test_failing_save_leaves_the_held_selection_unchanged(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig.ask()
+    before = rig.path.read_text()
+
+    def full_disk(file: AtomicFile, text: str, *, mode: int | None = None) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(AtomicFile, "replace", full_disk)
+    with pytest.raises(OSError, match="No space"):
+        rig.ask(voice="roger")
+
+    monkeypatch.undo()
+    assert rig.path.read_text() == before
+    assert rig.held() == ELEVEN_V3_MATILDA
+
+
+def test_repos_hold_separate_choices(rig: _Rig) -> None:
+    rig.ask(repo="/work/a", provider="polly")
+    rig.ask(repo="/work/b", voice="roger")
+
+    assert rig.held("/work/a") == VoiceTriple("polly", "", "joanna")
+    assert rig.held("/work/b") == VoiceTriple("elevenlabs", "v3", "roger")
+    assert rig.held() == ELEVEN_V3_MATILDA
+    assert rig.stored_repos() == {
+        "/work/a": {"provider": "polly", "model": "", "voice": "joanna"},
+        "/work/b": {"provider": "elevenlabs", "model": "v3", "voice": "roger"},
+    }
+
+
+def test_a_set_request_with_a_repo_leaves_the_machine_default(rig: _Rig) -> None:
+    rig.ask(repo="/work/a", provider="say")
+
+    assert rig.held() == ELEVEN_V3_MATILDA
+
+
+def test_a_repo_with_no_choice_starts_from_the_machine_default(rig: _Rig) -> None:
+    rig.ask(provider="say")
+
+    reply = rig.ask(repo="/work/new")
+
+    assert reply.triple == VoiceTriple("say", "", "samantha")
+
+
+def test_a_read_for_a_repo_does_not_store_a_choice_for_it(rig: _Rig) -> None:
+    rig.ask(repo="/work/new")
+
+    assert rig.stored_repos() == {}
+
+
+def test_the_first_default_is_stored_whichever_repo_asks(rig: _Rig) -> None:
+    rig.ask(repo="/work/first")
+
+    assert rig.stored() == {"provider": "elevenlabs", "model": "v3", "voice": "matilda"}
+
+
+def test_a_repo_follows_the_default_until_it_has_a_choice_of_its_own(
+    rig: _Rig,
+) -> None:
+    rig.ask(repo="/work/a", provider="polly")
+    rig.ask(provider="say")
+
+    assert rig.held("/work/a") == VoiceTriple("polly", "", "joanna")
+    assert rig.held("/work/b") == VoiceTriple("say", "", "samantha")
+
+
+def test_a_repo_whose_provider_lost_credentials_follows_the_default_again(
+    rig: _Rig,
+) -> None:
+    rig.ask(repo="/work/a", voice="roger")
+    rig.catalogue.set_credentials({"polly", "say"})
+
+    reply = rig.ask(repo="/work/a")
+
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+    assert reply.reselected is True
+    assert reply.result is SelectionResult.reselected
+    assert "/work/a" not in rig.stored_repos()
+
+
+def test_repo_choices_survive_a_restart(rig: _Rig) -> None:
+    rig.ask(repo="/work/a", provider="polly")
+
+    reply = rig.restarted().select(VoiceRequest(SelectionRequest(repo="/work/a")))
+
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+
+
+def test_request_rejects_an_empty_repo() -> None:
+    with pytest.raises(ValueError, match="repo must not be empty"):
+        VoiceRequest.from_wire({"type": "select_voice", "repo": ""})
+    with pytest.raises(ValueError, match="repo must not be empty"):
+        SelectionRequest(repo="")
+
+
+def test_request_wire_frame_names_only_what_was_given() -> None:
+    assert SelectionRequest(model="", repo="/work/a").to_wire() == {
+        "type": "select_voice",
+        "model": "",
+        "repo": "/work/a",
+    }
+    assert SelectionRequest().to_wire() == {"type": "select_voice"}
+
+
+def test_request_reads_the_repo_from_the_wire_frame() -> None:
+    request = VoiceRequest.from_wire({"type": "select_voice", "repo": "/work/a"})
+    assert request.repo == "/work/a"

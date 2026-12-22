@@ -5,11 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.core.types.voice_selection import SelectionResult
+from punt_vox.core.types.provider_errors import UnknownProviderError
+from punt_vox.core.types.voice_selection import (
+    ModelRef,
+    SelectionResult,
+    VoiceSelection,
+)
 from punt_vox.core.voice_choice import VoiceChoice
 
 if TYPE_CHECKING:
     from punt_vox.core.voice_catalogue import VoiceCatalogue
+    from punt_vox.daemon.voice_selection.book import SelectionBook
 
 __all__ = ["Transition", "VoiceCascade"]
 
@@ -24,6 +30,29 @@ class Transition:
     choice: VoiceChoice
     result: SelectionResult
     message: str
+    is_read: bool = False
+
+    def applied_to(self, book: SelectionBook, repo: str | None) -> SelectionBook:
+        """Return *book* with this choice held for *repo*, or *book* if unchanged."""
+        if self.choice == book.effective(repo):
+            return book
+        return book.with_choice(repo, self.choice)
+
+    def reply(self, *, reselected: bool) -> VoiceSelection:
+        """Return the reply: the whole choice, how it went, and the sentence.
+
+        A read that found its provider's credentials lost answers ``reselected``;
+        any other request answers its own result and carries the flag.
+        """
+        result = (
+            SelectionResult.reselected if self.is_read and reselected else self.result
+        )
+        return VoiceSelection(
+            triple=self.choice.triple(),
+            result=result,
+            reselected=reselected,
+            message=self.message,
+        )
 
 
 @final
@@ -57,9 +86,15 @@ class VoiceCascade:
                 return choice
         return None
 
-    def keep(self, current: VoiceChoice) -> Transition:
+    @staticmethod
+    def keep(current: VoiceChoice) -> Transition:
         """Return *current* unchanged."""
         return Transition(current, SelectionResult.ok, "")
+
+    @staticmethod
+    def read(current: VoiceChoice) -> Transition:
+        """Return *current* unchanged, for a request that only reads it."""
+        return Transition(current, SelectionResult.ok, "", is_read=True)
 
     def set_provider(
         self, current: VoiceChoice, name: str, creds: frozenset[str]
@@ -67,12 +102,11 @@ class VoiceCascade:
         """Move to *name*'s first model and voice, or refuse and keep *current*.
 
         Raises:
-            ValueError: If *name* is not a provider.
+            UnknownProviderError: If *name* is not a provider.
         """
         provider = name.lower()
         if provider not in self._catalogue.providers():
-            msg = f"unknown provider {name!r}; available: {self._names()}"
-            raise ValueError(msg)
+            raise UnknownProviderError.unknown(name, list(self._catalogue.providers()))
         if provider == current.provider:
             return self.keep(current)
         if provider not in creds:
@@ -90,7 +124,7 @@ class VoiceCascade:
         if name == current.model:
             return self.keep(current)  # includes "" on a provider with no models
         try:
-            model = self._catalogue.resolve_model(provider, name)
+            model = self._catalogue.resolve_model(ModelRef(provider, name))
         except ValueError:
             models = self._catalogue.models(provider)
             msg = (
@@ -100,7 +134,7 @@ class VoiceCascade:
             return Transition(current, SelectionResult.unknown_model, msg)
         if model == current.model:
             return self.keep(current)
-        roster = self._catalogue.roster(provider, model)
+        roster = self._catalogue.roster(ModelRef(provider, model))
         if not roster:
             msg = f"model {model!r} of provider {provider!r} has no voices"
             return Transition(current, SelectionResult.empty_roster, msg)
@@ -109,7 +143,7 @@ class VoiceCascade:
 
     def set_voice(self, current: VoiceChoice, name: str) -> Transition:
         """Move to voice *name* of the current provider and model."""
-        roster = self._catalogue.roster(current.provider, current.model)
+        roster = self._catalogue.roster(ModelRef(current.provider, current.model))
         voice = next((v for v in roster if v.lower() == name.lower()), None)
         if voice is None:  # None: *name* is not in this roster.
             msg = (
@@ -120,18 +154,23 @@ class VoiceCascade:
         choice = VoiceChoice(self._catalogue, current.provider, current.model, voice)
         return Transition(choice, SelectionResult.ok, "")
 
-    def nothing_usable_message(self, creds: frozenset[str]) -> str:
-        """Return why no provider can speak, one reason per provider."""
+    def nothing_usable(self, creds: frozenset[str]) -> VoiceSelection:
+        """Return the reply when no provider can speak: why, one reason per provider."""
         reasons = ", ".join(
             f"{provider}: {self._unusable_reason(provider, creds)}"
             for provider in self._catalogue.providers()
         )
-        return f"no voice available: set a provider's credentials ({reasons})"
+        return VoiceSelection(
+            triple=None,
+            result=SelectionResult.nothing_usable,
+            reselected=False,
+            message=f"no voice available: set a provider's credentials ({reasons})",
+        )
 
     def _cascaded(self, provider: str) -> VoiceChoice | None:
         """Return *provider*'s first model and first voice; ``None`` if it has none."""
         model = self._catalogue.first_model(provider)
-        roster = self._catalogue.roster(provider, model)
+        roster = self._catalogue.roster(ModelRef(provider, model))
         if not roster:
             return None
         return VoiceChoice(self._catalogue, provider, model, roster[0])
@@ -140,9 +179,6 @@ class VoiceCascade:
         if provider not in creds:
             return self._catalogue.unmet_reason(provider)
         return "its first model has no voices"
-
-    def _names(self) -> str:
-        return ", ".join(self._catalogue.providers())
 
     @staticmethod
     def _listed(names: tuple[str, ...]) -> str:
