@@ -20,8 +20,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_state_view import MusicStateView
-from punt_vox.core.types.programs.control import StartRequest
-from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.mcp.music_args import MusicArgs
 from punt_vox.mcp.music_catalog import CatalogVerbs
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
@@ -114,18 +112,11 @@ class MusicTool:
         With no ``vibe`` the album is tagged by its style (and named by it
         when no ``title`` names it), and the reply carries a ``note`` saying so.
         """
-        style = args.canonical_style
-        request_vibe = StartRequest.canonical_tag(args.vibe)
         try:
-            request = StartRequest(
-                style=style,
-                vibe=request_vibe,
-                name=args.canonical_title,
-                prompts=PromptSet.from_tool_args(args.base_prompt, args.variations),
-            )
+            request = args.start_request()
             outcome = self._program_factory().start(request)
-            self._pref_provider().confirm_started(outcome, style, request_vibe)
-            message = f"♪ {outcome.display(self._marquee.generating(style))}"
+            self._pref_provider().confirm_started(outcome, request.style, request.vibe)
+            message = f"♪ {outcome.display(self._marquee.generating(request.style))}"
         except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
             return MusicFault.of(exc)
         return json.dumps({**outcome.to_dict(), **request.notes(), "message": message})
