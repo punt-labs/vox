@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.core.voice_target import RosterClient
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
+    from punt_vox.core.types.voice_request import SelectionRequest
+    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.types.vox_config import VoxConfig
 
 __all__ = [
@@ -57,26 +57,25 @@ class SettingsSource(Protocol):
 
 @runtime_checkable
 class SettingsStore(SettingsSource, Protocol):
-    """The config-store read and write ``VoxPanelService`` needs."""
+    """The config-store read and write the notify and speak controls need."""
 
-    def write_fields(
-        self,
-        updates: dict[str, str],
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write fields atomically, checking the current file when requested."""
+    def write_fields(self, updates: dict[str, str]) -> None:
+        """Write fields atomically."""
         ...
 
 
 @runtime_checkable
 class PanelDaemonClient(RosterClient, Protocol):
-    """The daemon reads and the preview write ``VoxPanelService`` needs.
+    """The daemon calls ``VoxPanelService`` needs.
 
-    Extends :class:`RosterClient` (the roster read) with the one RPC the
-    ▶ preview button uses to play a candidate voice back without committing
-    it to config.
+    Extends :class:`RosterClient` (the roster read) with ``select_voice``, the
+    one call a provider, model or voice control makes, and the RPC the ▶ preview
+    button uses to play a candidate voice back without selecting it.
     """
+
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        """Send a partial selection request; the reply is the whole choice."""
+        ...
 
     def synthesize(
         self, text: str, spec: SynthesisSpec | None = None, *, once: int | None = None

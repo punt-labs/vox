@@ -9,9 +9,8 @@ that the implementation conforms to the spec.
 Z spec mapping:
     NotifyMode:  nOff = "n",  nOn = "y",  nCont = "c"
     SpeakMode:   sUnset = None (field absent),  sChime = "n",  sVoice = "y"
-    voice:       empty = None,  {v} = present
 
-State is the in-memory SessionConfig dataclass.
+State is the in-memory SessionConfig dataclass; the voice is the daemon's.
 sUnset is represented by speak="n" with speak_explicit=False (fresh session).
 sChime is represented by speak="n" with speak_explicit=True.
 sVoice is represented by speak="y".
@@ -45,7 +44,6 @@ def _set_state(
     notify_mode: str | None = None,
     speak_mode: str | None = None,
     speak_explicit: bool = False,
-    voice: str | None = None,
 ) -> None:
     """Set session pre-state.
 
@@ -61,8 +59,6 @@ def _set_state(
     if speak_mode is not None:
         srv._session._speak = speak_mode
     srv._session._speak_explicit = speak_explicit
-    if voice is not None:
-        srv._session.voice = voice
 
 
 def _read_state() -> dict[str, str | bool | None]:
@@ -72,7 +68,6 @@ def _read_state() -> dict[str, str | bool | None]:
     return {
         "notify": srv._session.notify,
         "speak": srv._session.speak,
-        "voice": srv._session.voice,
         "speak_explicit": srv._session._speak_explicit,
     }
 
@@ -95,16 +90,13 @@ class TestVoxOn:
         state = _read_state()
         assert state["notify"] == "y"
         assert state["speak"] == "y"
-        assert state["voice"] is None
 
     def test_partition_2_init_sunset_voice_preserved(self) -> None:
         """P2: nOff/sUnset/{v1} -> nOn/sVoice/{v1} -- voice preserved through init."""
-        _set_state(notify_mode="n", voice="matilda")
+        _set_state(notify_mode="n")
         # speak absent = sUnset (speak_explicit=False)
         result = json.loads(notify(mode="y"))
         assert result["notify"]["speak"] == "y"
-        state = _read_state()
-        assert state["voice"] == "matilda"
 
     def test_partition_3_preserve_schime(self) -> None:
         """P3: nOff/sChime/empty -> nOn/sChime/empty -- muted user stays muted."""
@@ -117,13 +109,12 @@ class TestVoxOn:
 
     def test_partition_4_preserve_svoice(self) -> None:
         """P4: nOff/sVoice/{v1} -> nOn/sVoice/{v1} -- unmuted user stays unmuted."""
-        _set_state(notify_mode="n", speak_mode="y", speak_explicit=True, voice="roger")
+        _set_state(notify_mode="n", speak_mode="y", speak_explicit=True)
         result = json.loads(notify(mode="y"))
         assert "speak" not in result["notify"]
         state = _read_state()
         assert state["notify"] == "y"
         assert state["speak"] == "y"
-        assert state["voice"] == "roger"
 
     def test_partition_5_idempotent_already_non(self) -> None:
         """P5: nOn/sVoice/empty -> nOn/sVoice/empty -- idempotent."""
@@ -152,13 +143,10 @@ class TestNotifyOffState:
 
     def test_partition_7_off_frame_svoice_voice(self) -> None:
         """P7: nOff/sVoice/{v1} -- notify, speak, voice are independent fields."""
-        _set_state(
-            notify_mode="n", speak_mode="y", speak_explicit=True, voice="matilda"
-        )
+        _set_state(notify_mode="n", speak_mode="y", speak_explicit=True)
         state = _read_state()
         assert state["notify"] == "n"
         assert state["speak"] == "y"
-        assert state["voice"] == "matilda"
 
     def test_partition_8_off_frame_schime(self) -> None:
         """P8: nOff/sChime -- an explicit-chime user coexists with nOff."""
@@ -212,12 +200,11 @@ class TestVoxCont:
 
     def test_partition_13_upgrade_non_to_ncont(self) -> None:
         """P13: nOn/sVoice/{v1} -> nCont/sVoice/{v1} -- upgrade, speak preserved."""
-        _set_state(notify_mode="y", speak_mode="y", speak_explicit=True, voice="roger")
+        _set_state(notify_mode="y", speak_mode="y", speak_explicit=True)
         notify(mode="c")
         state = _read_state()
         assert state["notify"] == "c"
         assert state["speak"] == "y"
-        assert state["voice"] == "roger"
 
     def test_partition_14_idempotent_already_ncont(self) -> None:
         """P14: nCont/sVoice/empty -> nCont/sVoice/empty -- no-op."""
@@ -245,7 +232,6 @@ class TestUnmute:
         state = _read_state()
         assert state["notify"] == "y"  # notify frame
         assert state["speak"] == "y"
-        assert state["voice"] is None
 
     def test_partition_16_unmute_from_sunset(self) -> None:
         """P16: nOff/sUnset/empty -> nOff/sVoice/empty -- speak init, no notify."""
@@ -257,14 +243,11 @@ class TestUnmute:
 
     def test_partition_17_idempotent_already_svoice(self) -> None:
         """P17: nCont/sVoice/{v1} -> nCont/sVoice/{v1} -- no-op."""
-        _set_state(
-            notify_mode="c", speak_mode="y", speak_explicit=True, voice="matilda"
-        )
+        _set_state(notify_mode="c", speak_mode="y", speak_explicit=True)
         speak(mode="y")
         state = _read_state()
         assert state["notify"] == "c"
         assert state["speak"] == "y"
-        assert state["voice"] == "matilda"
 
     def test_partition_20_notify_frame_noff(self) -> None:
         """P20: nOff/sChime -> nOff/sVoice -- unmute keeps notify off."""
@@ -295,14 +278,11 @@ class TestMute:
 
     def test_partition_22_mute_from_svoice(self) -> None:
         """P22: nOn/sVoice/{v1} -> nOn/sChime/{v1} -- core use case, voice preserved."""
-        _set_state(
-            notify_mode="y", speak_mode="y", speak_explicit=True, voice="matilda"
-        )
+        _set_state(notify_mode="y", speak_mode="y", speak_explicit=True)
         speak(mode="n")
         state = _read_state()
         assert state["notify"] == "y"
         assert state["speak"] == "n"
-        assert state["voice"] == "matilda"
 
     def test_partition_23_mute_from_sunset(self) -> None:
         """P23: nOff/sUnset -> nOff/sChime -- mute before first enable."""

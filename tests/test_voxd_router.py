@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast, final
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from _speech_defaults import held_defaults
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from punt_vox.daemon.call_line import CallLine
@@ -79,8 +80,13 @@ def _make_router(
             playback=pb,
             once_dedup=OnceDedup(),
             call_line=line,
+            defaults=held_defaults(),
         ),
-        "record": RecordHandler(synthesis=syn, store=RecordStore(recordings_dir())),
+        "record": RecordHandler(
+            synthesis=syn,
+            store=RecordStore(recordings_dir()),
+            defaults=held_defaults(),
+        ),
         "chime": ChimeHandler(
             chimes=ChimeResolver(),
             chime_dedup=ChimeDedup(),

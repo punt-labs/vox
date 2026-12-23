@@ -23,7 +23,7 @@ def test_handlers_returns_the_five_recording_routes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(recording_handlers, "recordings_dir", lambda: tmp_path)
-    routes = RecordingHandlers(Mock(), Mock(), Mock(), Mock()).handlers()
+    routes = RecordingHandlers(Mock(), Mock(), Mock(), Mock(), Mock()).handlers()
 
     assert [type(routes[name]) for name in sorted(routes)] == [
         FetchHandler,

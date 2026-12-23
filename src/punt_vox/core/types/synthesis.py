@@ -39,6 +39,9 @@ class SynthesisSpec:
     tuning: VoiceTuning = field(default_factory=VoiceTuning)
     api_key: str | None = None
     vibe_tags: str | None = None
+    # The root of the repo the request comes from: which held choice fills the
+    # provider, model and voice the request leaves unset. Absent: the machine default.
+    repo: str | None = None
     once: bool = False
 
     def __post_init__(self) -> None:
@@ -78,6 +81,32 @@ class SynthesisSpec:
             raise ValueError(msg)
         self.tuning.validate()
 
+    def reply_fields(self) -> dict[str, object]:
+        """Return what a speech reply adds: what spoke, and a rate advisory."""
+        fields = self.spoken_with()
+        rate = self.rate
+        if (self.provider or "").lower() == "elevenlabs" and rate not in (
+            None,
+            DEFAULT_RATE,
+        ):
+            fields["warning"] = (
+                f"ElevenLabs ignores the requested speech rate ({rate}%)."
+            )
+        return fields
+
+    def spoken_with(self) -> dict[str, object]:
+        """Return the provider, model and voice this spec names, as reply fields.
+
+        The daemon sends them in a speech reply once it has filled the spec, so a
+        client that named none learns what actually spoke. Unset fields are left out.
+        """
+        named: dict[str, object | None] = {
+            "provider": self.provider,
+            "model": self.model,
+            "voice": self.voice,
+        }
+        return {k: v for k, v in named.items() if v is not None}
+
     def to_client_kwargs(self) -> dict[str, object]:
         """Build a kwargs dict for ``VoxClientSync.synthesize`` / ``record``.
 
@@ -96,6 +125,7 @@ class SynthesisSpec:
             **self.tuning.wire(),
             "api_key": self.api_key,
             "vibe_tags": self.vibe_tags,
+            "repo": self.repo,
             "rate": self.rate if self.rate is not None else DEFAULT_RATE,
         }
         return {k: v for k, v in optional.items() if v is not None}

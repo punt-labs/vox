@@ -1,10 +1,11 @@
 """The three switch tools: ``mic:model``, ``mic:provider``, ``mic:voice``.
 
-One tool per concern, each with the same ``dispatch(name?)`` shape: name
-absent lists what is available and marks the current selection; name present
-writes to the session (and to ``.punt-labs/vox/vox.md``) and returns
-``{"<concern>": "<resolved-name>"}``. The tools hold their own factories
-rather than force a shared base to own every collaborator.
+Thin clients of the daemon's ``select_voice`` RPC. Name given: the tool sends
+one partial request (a provider, a model or a voice) with the session's repo
+root and returns the daemon's reply -- the whole triple and the result code.
+Name absent: the tool reads the choice the daemon holds and lists what can be
+chosen next to it. The daemon owns the cascade, the validation and the config
+write; no tool here holds any of them.
 
 Held apart from ``server.py`` so it stays under the module-size and class-count
 thresholds. The tools are wired into ``mcp`` in ``server.py``.
@@ -13,24 +14,28 @@ thresholds. The tools are wired into ``mcp`` in ``server.py``.
 from __future__ import annotations
 
 import json
-import logging
+import random
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.cascade import Cascade, RosterError
-from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.models import MODEL_TABLE
 from punt_vox.core.types.provider_names import PROVIDER_NAMES, ProviderName
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
-from punt_vox.core.voice_roster import VoiceRoster
+from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.core.voices import VOICE_BLURBS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.client.sync_protocol import SyncClient
-    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.core.types.voice_roster import FeaturedVoice
 
 __all__ = [
     "ModelTool",
@@ -38,7 +43,15 @@ __all__ = [
     "VoiceTool",
 ]
 
-logger = logging.getLogger(__name__)
+_REFUSED = frozenset(
+    {
+        SelectionResult.no_credentials,
+        SelectionResult.empty_roster,
+        SelectionResult.unknown_model,
+        SelectionResult.unknown_voice,
+        SelectionResult.nothing_usable,
+    }
+)
 
 
 def _error(message: str) -> str:
@@ -47,47 +60,105 @@ def _error(message: str) -> str:
 
 
 @final
-class ModelTool:
-    """List or set the TTS model for the current provider (``mic:model``).
+class _Exchange:
+    """select_voice exchanges for the tools: send a request, show the reply."""
 
-    ``dispatch(None)`` returns ``{"available", "current"}`` for the current
-    session provider -- a modelless provider still lists (``available`` is
-    ``[]``), never errors. ``dispatch("<name>")`` resolves shorthand via
-    :meth:`ModelTable.resolve`, writes to the session and to
-    ``.punt-labs/vox/vox.md`` alongside a cascaded voice default (first from
-    the current provider's roster), and returns
-    ``{"model": "<full-name>", "voice": "<first-voice>"}``. A write against a
-    modelless provider returns an ``{"error": ...}`` envelope. A filesystem
-    or config fault at refresh or write returns an ``{"error": ...}`` envelope
-    through :class:`ConfigWriter` -- the tool never raises across the MCP
-    boundary.
-    """
+    __slots__ = ("_client_factory",)
 
-    __slots__ = ("_client_factory", "_config", "_session_provider")
-    _session_provider: Callable[[], SessionConfig]
-    _config: ConfigWriter
     _client_factory: Callable[[], SyncClient]
 
-    def __new__(
-        cls,
-        session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path],
-        client_factory: Callable[[], SyncClient],
-    ) -> Self:
-        """Create a model tool."""
+    def __new__(cls, client_factory: Callable[[], SyncClient]) -> Self:
+        """Exchange with the client *client_factory* builds on each call."""
         self = super().__new__(cls)
-        self._session_provider = session_provider
-        self._config = ConfigWriter(config_dir_finder)
         self._client_factory = client_factory
         return self
 
-    def dispatch(self, name: str | None = None) -> str:
-        """List available models (no arg) or set the session model (name given).
+    @staticmethod
+    def request(repo: Path | None, field: str = "", name: str = "") -> SelectionRequest:
+        """Return a request naming *field* as *name* (a read when *field* is empty).
 
-        On set, the cascade rule fires: writes the new model AND writes voice
-        = first from the current provider's roster, in one atomic write_fields
-        call. Setting model always resets voice to the first of the roster --
-        deterministic default under the shared cascade rule.
+        *repo* is the root of the repo the tool runs in; absent, the machine
+        default is meant.
+        """
+        root = None if repo is None else str(repo)
+        return SelectionRequest(**{field: name} if field else {}, repo=root)
+
+    def ask(
+        self,
+        request: SelectionRequest,
+        show: Callable[[SyncClient, VoiceSelection], str],
+    ) -> str:
+        """Send *request* and return what *show* makes of the daemon's reply."""
+        try:
+            client = self._client_factory()
+            return show(client, client.select_voice(request))
+        except (VoxdConnectionError, VoxdProtocolError) as exc:
+            return _error(str(exc))
+
+    @staticmethod
+    def changed(_client: SyncClient, reply: VoiceSelection) -> str:
+        """Show a reply to a set request: the whole triple and the code."""
+        return _Exchange._shown(reply)
+
+    @staticmethod
+    def listed(
+        listing: Callable[[VoiceTriple, SyncClient], str],
+    ) -> Callable[[SyncClient, VoiceSelection], str]:
+        """Show a reply to a read as *listing* of the held triple.
+
+        A refusal (nothing usable) is the reply instead of the listing.
+        """
+
+        def show(client: SyncClient, reply: VoiceSelection) -> str:
+            if reply.triple is None or reply.result in _REFUSED:
+                return _Exchange._shown(reply)
+            return listing(reply.triple, client)
+
+        return show
+
+    @staticmethod
+    def _shown(reply: VoiceSelection) -> str:
+        """Return the reply: the triple (when held), the code, and any refusal."""
+        triple = {} if reply.triple is None else reply.triple.to_record()
+        body = {
+            **triple,
+            "result": reply.result.value,
+            "reselected": reply.reselected,
+            "message": reply.message,
+        }
+        if reply.result in _REFUSED:
+            body["error"] = reply.message or f"selection refused: {reply.result.value}"
+        return json.dumps(body)
+
+
+@final
+class ModelTool:
+    """List or set the TTS model for the daemon's current provider (``mic:model``).
+
+    ``dispatch(None)`` returns ``{"available", "current"}`` for the provider the
+    daemon holds -- a modelless provider lists ``[]``. ``dispatch("<name>")``
+    sends a model-only request; the daemon resolves shorthand (``v3``),
+    cascades the voice and refuses a model the provider lacks.
+    """
+
+    __slots__ = ("_exchange", "_repo_root")
+
+    _exchange: _Exchange
+    _repo_root: Callable[[], Path | None]
+
+    def __new__(
+        cls,
+        client_factory: Callable[[], SyncClient],
+        repo_root: Callable[[], Path | None],
+    ) -> Self:
+        """Create a model tool."""
+        self = super().__new__(cls)
+        self._exchange = _Exchange(client_factory)
+        self._repo_root = repo_root
+        return self
+
+    def dispatch(self, name: str | None = None) -> str:
+        """List available models (no arg) or ask the daemon to select *name*.
 
         Args:
             name: The full name (``eleven_v3``) or a shorthand (``v3``, ``flash``,
@@ -95,260 +166,159 @@ class ModelTool:
                 list is returned instead.
 
         Returns:
-            JSON string. No arg: ``{"available": [...], "current": "..."}`` for
-            the current session provider (``available`` may be ``[]`` for a
-            modelless provider, ``current`` may be ``null``). Name given:
-            ``{"model": "<resolved-full-name>", "voice": "<first-voice>"}``.
-            On an unknown name or a modelless provider: ``{"error": "..."}``.
-            A daemon fault on the voice-roster fetch, or a filesystem/config
-            fault at refresh or write, returns an ``{"error": ...}`` envelope.
+            JSON string. No arg: ``{"available": [...], "current": "..."}``.
+            Name given: the daemon's reply, ``{"provider", "model", "voice",
+            "result", "reselected", "message"}``, plus ``"error"`` when the
+            daemon refused (``noCredentials``, ``emptyRoster``,
+            ``unknownModel``, ``unknownVoice``, ``nothingUsable``). A daemon
+            that cannot be reached returns ``{"error": ...}``.
         """
-        session = self._session_provider()
-        err = self._config.refresh(session)
-        if err is not None:
-            return err
         if name is None:
-            return ModelTool._list(session)
-        provider = session.provider
-        if not provider:
-            # Listing needs no provider; setting requires a valid model roster.
-            return _error(str(ProviderNotConfiguredError.for_mcp()))
-        return self._set(session, provider, name)
-
-    @staticmethod
-    def _list(session: SessionConfig) -> str:
-        """Return the provider's models and the current one; none without one."""
-        provider = session.provider
-        available = list(MODEL_TABLE.available(provider)) if provider else []
-        return json.dumps({"available": available, "current": session.model})
-
-    def _set(self, session: SessionConfig, provider: str, name: str) -> str:
-        """Resolve *name*, then write it with the roster's first voice."""
-        try:
-            resolved = MODEL_TABLE.for_provider(provider).resolve(name)
-        except ValueError as exc:
-            return _error(str(exc))
-
-        voice_default = Cascade.fetch_first_voice(
-            self._client_factory(), VoiceTarget(provider, resolved)
+            return self._exchange.ask(
+                _Exchange.request(self._repo_root()),
+                _Exchange.listed(ModelTool._listing),
+            )
+        return self._exchange.ask(
+            _Exchange.request(self._repo_root(), "model", name), _Exchange.changed
         )
-        if isinstance(voice_default, RosterError):
-            return _error(voice_default.message)
-
-        written = self._config.write_fields({"model": resolved, "voice": voice_default})
-        if written.error is None:
-            ModelTool._adopt(session, resolved, voice_default)
-        return written.reply({"model": resolved, "voice": voice_default})
 
     @staticmethod
-    def _adopt(session: SessionConfig, model: str, voice: str) -> None:
-        """Mirror a written model change in the session; an empty voice is unset."""
-        session.model = model
-        session.voice = voice or None
+    def _listing(held: VoiceTriple, _client: SyncClient) -> str:
+        return json.dumps(
+            {
+                "available": list(MODEL_TABLE.available(held.provider)),
+                "current": held.model,
+            }
+        )
 
 
 @final
 class ProviderTool:
     """List or set the TTS provider (``mic:provider``).
 
-    ``dispatch(None)`` returns the closed provider enum plus the current
-    selection; ``dispatch("<name>")`` writes to the session and to
-    ``.punt-labs/vox/vox.md`` alongside cascaded model and voice defaults
-    (first from the new provider's lists). The ``Literal`` schema (§3.2)
-    means FastMCP rejects an unknown name at the tool boundary before this
-    handler runs. A filesystem or config fault at refresh or write, or a
-    daemon fault on the voice-roster fetch, returns an ``{"error": ...}``
-    envelope.
+    ``dispatch(None)`` returns the closed provider enum plus the provider the
+    daemon holds; ``dispatch("<name>")`` sends a provider-only request and the
+    daemon cascades the model and voice. The ``Literal`` schema means FastMCP
+    rejects an unknown name at the tool boundary before this handler runs.
     """
 
-    __slots__ = ("_client_factory", "_config", "_session_provider")
-    _session_provider: Callable[[], SessionConfig]
-    _config: ConfigWriter
-    _client_factory: Callable[[], SyncClient]
+    __slots__ = ("_exchange", "_repo_root")
+
+    _exchange: _Exchange
+    _repo_root: Callable[[], Path | None]
 
     def __new__(
         cls,
-        session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path],
         client_factory: Callable[[], SyncClient],
+        repo_root: Callable[[], Path | None],
     ) -> Self:
         """Create a provider tool."""
         self = super().__new__(cls)
-        self._session_provider = session_provider
-        self._config = ConfigWriter(config_dir_finder)
-        self._client_factory = client_factory
+        self._exchange = _Exchange(client_factory)
+        self._repo_root = repo_root
         return self
 
     def dispatch(self, name: ProviderName | None = None) -> str:
-        """List providers (no arg) or set the session provider (name given).
-
-        On a genuine change, the cascade rule fires: writes provider + model
-        = first from ``MODEL_TABLE.available(name)`` (empty for modelless) +
-        voice = first from the new provider's roster, all in one atomic
-        write_fields call. A re-publish of the same provider is a no-op --
-        no disk write, no roster fetch.
+        """List providers (no arg) or ask the daemon to select *name*.
 
         Args:
             name: One of ``elevenlabs``, ``openai``, ``polly``, ``say``,
                 ``espeak``. Absent, the list is returned instead.
 
         Returns:
-            JSON string. No arg: ``{"available": [...], "current": "..."}``
-            (``current`` may be ``null`` when nothing has been set yet).
-            Name given, no-op: ``{"provider": "<name>"}``. Name given,
-            genuine change: ``{"provider": "<name>", "model": "<first-or-
-            empty>", "voice": "<first-or-empty>"}``. A daemon fault on the
-            voice-roster fetch, or a filesystem/config fault at refresh or
-            write: ``{"error": "..."}``.
+            JSON string. No arg: ``{"available": [...], "current": "..."}``.
+            Name given: the daemon's reply, ``{"provider", "model", "voice",
+            "result", "reselected", "message"}``, plus ``"error"`` when the
+            daemon refused. A daemon that cannot be reached returns
+            ``{"error": ...}``.
         """
-        session = self._session_provider()
-        err = self._config.refresh(session)
-        if err is not None:
-            return err
-
         if name is None:
-            return json.dumps(
-                {
-                    "available": list(PROVIDER_NAMES),
-                    "current": session.provider,
-                }
+            return self._exchange.ask(
+                _Exchange.request(self._repo_root()),
+                _Exchange.listed(ProviderTool._listing),
             )
-
-        if session.provider == name:
-            return json.dumps({"provider": name})
-        return self._change(session, name)
-
-    def _change(self, session: SessionConfig, name: ProviderName) -> str:
-        """Write the new provider with its cascaded model and voice defaults."""
-        target = Cascade.default_target(name)
-        voice_default = Cascade.fetch_first_voice(self._client_factory(), target)
-        if isinstance(voice_default, RosterError):
-            return _error(voice_default.message)
-
-        updates = {
-            "provider": name,
-            "model": target.model_field,
-            "voice": voice_default,
-        }
-        written = self._config.write_fields(updates)
-        if written.error is None:
-            ProviderTool._adopt(session, name, target, voice_default)
-        return written.reply(dict(updates))
+        return self._exchange.ask(
+            _Exchange.request(self._repo_root(), "provider", name), _Exchange.changed
+        )
 
     @staticmethod
-    def _adopt(
-        session: SessionConfig, name: ProviderName, target: VoiceTarget, voice: str
-    ) -> None:
-        """Mirror a written provider change in the session; an empty voice is unset."""
-        session.provider = name
-        session.model = target.model
-        session.voice = voice or None
+    def _listing(held: VoiceTriple, _client: SyncClient) -> str:
+        return json.dumps({"available": list(PROVIDER_NAMES), "current": held.provider})
 
 
 @final
 class VoiceTool:
-    """List or set the session voice (``mic:voice``).
+    """List or set the voice of the daemon's current provider (``mic:voice``).
 
-    ``dispatch(None)`` returns the roster for the current provider, decorated
-    with featured-voice blurbs; ``dispatch("<name>")`` strips a stray leading
-    ``@`` sigil via :meth:`SynthesisSpec.normalize_voice`, writes to the
-    session and to ``.punt-labs/vox/vox.md``, and returns
-    ``{"voice": "<normalized-name>"}``. An unknown voice, a roster fault,
-    or a filesystem/config fault at refresh or write, returns
-    ``{"error": ...}`` -- the tool never raises across the MCP boundary.
+    ``dispatch(None)`` returns the roster for the held provider and model,
+    decorated with featured-voice blurbs; ``dispatch("<name>")`` strips a stray
+    leading ``@`` via :meth:`SynthesisSpec.normalize_voice` and sends a
+    voice-only request.
     """
 
-    __slots__ = ("_client_factory", "_config", "_session_provider")
-    _session_provider: Callable[[], SessionConfig]
-    _config: ConfigWriter
-    _client_factory: Callable[[], SyncClient]
+    __slots__ = ("_exchange", "_repo_root")
+
+    _exchange: _Exchange
+    _repo_root: Callable[[], Path | None]
 
     def __new__(
         cls,
-        session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path],
         client_factory: Callable[[], SyncClient],
+        repo_root: Callable[[], Path | None],
     ) -> Self:
         """Create a voice tool."""
         self = super().__new__(cls)
-        self._session_provider = session_provider
-        self._config = ConfigWriter(config_dir_finder)
-        self._client_factory = client_factory
+        self._exchange = _Exchange(client_factory)
+        self._repo_root = repo_root
         return self
 
     def dispatch(self, name: str | None = None) -> str:
-        """List available voices (no arg) or set the session voice (name given).
+        """List available voices (no arg) or ask the daemon to select *name*.
 
         Args:
             name: The voice name, e.g. ``matilda``. A leading ``@`` is
-                stripped. A lone ``@`` or blank is refused as an unwritable
-                voice. Absent, the roster is returned instead.
+                stripped. A lone ``@`` or blank is refused. Absent, the roster
+                is returned instead.
 
         Returns:
             JSON string. No arg: ``{"provider", "current", "available",
-            "featured"}``; ``featured`` carries the voice blurbs.
-            Name given: ``{"voice": "<normalized-name>"}``. A daemon fault on
-            the roster returns ``{"error": ...}``; a blank/lone-``@`` write
-            returns ``{"error": "voice name is empty"}``; a filesystem or
-            config fault at refresh or write returns ``{"error": ...}``.
+            "featured"}``; ``featured`` carries the voice blurbs. Name given:
+            the daemon's reply, ``{"provider", "model", "voice", "result",
+            "reselected", "message"}``, plus ``"error"`` when the daemon
+            refused. A blank name or a daemon that cannot be reached returns
+            ``{"error": ...}``.
         """
-        session = self._session_provider()
-        err = self._config.refresh(session)
-        if err is not None:
-            return err
-
         if name is None:
-            return VoiceTool._list(session, self._client_factory)
-        # Voice names are provider-scoped, so setting requires a provider.
-        provider = session.provider
-        if not provider:
-            return _error(str(ProviderNotConfiguredError.for_mcp()))
-        return self._set(session, VoiceTarget(provider, session.model), name)
-
-    def _set(self, session: SessionConfig, target: VoiceTarget, name: str) -> str:
-        """Check *name* against the target's roster, then write and adopt it."""
-        normalized = SynthesisSpec.normalize_voice(name)
-        if normalized is None:
+            return self._exchange.ask(
+                _Exchange.request(self._repo_root()),
+                _Exchange.listed(VoiceTool._listing),
+            )
+        voice = SynthesisSpec.normalize_voice(name)
+        if voice is None:
             return _error("voice name is empty")
-
-        error = VoiceRoster.selection_error(self._client_factory(), target, normalized)
-        if error is not None:
-            return _error(error)
-
-        written = self._config.write_voice(
-            normalized, VoiceRoster.selection_check(target)
+        return self._exchange.ask(
+            _Exchange.request(self._repo_root(), "voice", voice), _Exchange.changed
         )
-        if written.error is None:
-            session.voice = normalized
-        return written.reply({"voice": normalized})
 
     @staticmethod
-    def _list(session: SessionConfig, client_factory: Callable[[], SyncClient]) -> str:
-        """Return the voice roster for the current provider, blurbs included.
-
-        Listing needs no synthesis, so an unset provider yields an honest
-        empty answer instead of a refusal -- the caller is trying to learn
-        what to configure, and answering "configure something first" is
-        the worst possible moment to refuse. Symmetric with ``ModelTool``'s
-        list branch; a client can tell "no provider is configured" apart
-        from "the provider has no voices" by checking ``provider is None``.
-        A set operation (``mic:voice <name>``) does still refuse F1 in
-        ``VoiceTool.dispatch`` -- writing a wrong-provider voice into
-        state is the substitution the whole subsystem exists to prevent.
-        """
-        provider = session.provider
-        roster = (
-            VoiceRoster.fetch(client_factory(), VoiceTarget(provider, session.model))
-            if provider
-            else []
-        )
-        if isinstance(roster, RosterError):
-            return _error(roster.message)
+    def _listing(held: VoiceTriple, client: SyncClient) -> str:
+        """Return the roster of the held provider and model, blurbs included."""
+        roster = client.voices(VoiceTarget(held.provider, held.model or None))
         return json.dumps(
             {
-                "provider": provider,
-                "current": session.voice,
+                "provider": held.provider,
+                "current": held.voice,
                 "available": roster,
-                "featured": VoiceRoster.featured(provider, roster),
+                "featured": VoiceTool._featured(held.provider, roster),
             }
         )
+
+    @staticmethod
+    def _featured(provider: str, roster: list[str]) -> list[FeaturedVoice]:
+        """Sample up to six roster names that have provider-specific blurbs."""
+        featured: list[FeaturedVoice] = [
+            {"name": name, "blurb": blurb}
+            for (prov, name), blurb in VOICE_BLURBS.items()
+            if prov == provider and name in roster
+        ]
+        return random.sample(featured, min(6, len(featured)))

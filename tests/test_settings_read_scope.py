@@ -108,7 +108,7 @@ class TestARepoWhoseOnlyFileIsAnUnenterableSymlink:
     def test_a_command_that_derives_from_settings_refuses_by_name(
         self, repo: Path, link: Path
     ) -> None:
-        result = CliRunner().invoke(app, ["model"])
+        result = CliRunner().invoke(app, ["speak", "y"])
 
         assert result.exit_code == 1
         assert f"Error: {link}" in result.stderr

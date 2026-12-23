@@ -29,6 +29,7 @@ async def test_audio_advisory_preserves_payload_and_stamps_id(
             "id": "r1",
             "type": "audio",
             "cached": True,
+            "provider": "ElevenLabs",
             "warning": "ElevenLabs ignores the requested speech rate (120%).",
         }
     ]
@@ -51,4 +52,4 @@ async def test_audio_reply_omits_inapplicable_advisory(
         SynthesisSpec(provider=provider, rate=rate), {"type": "playing"}
     )
 
-    assert sent == [{"id": "r1", "type": "playing"}]
+    assert sent == [{"id": "r1", "type": "playing", "provider": provider}]

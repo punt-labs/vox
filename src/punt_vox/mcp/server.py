@@ -130,20 +130,13 @@ _installers = InstallerRegistry()
 _enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 
 
-# The three switch tools -- one MCP tool per engine capability (§4a). Each
-# holds call-time providers so a test patching the server's module globals is
-# honoured on the next call, and each writes through the same
-# ``ConfigStore.write_fields`` choke-point the CLI uses. ``mic:voice`` lists voices
-# when called without an argument.
-_model_tool = ModelTool(
-    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
-)
-_provider_tool = ProviderTool(
-    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
-)
-_voice_tool = VoiceTool(
-    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
-)
+# The three switch tools -- one MCP tool per engine capability (§4a). Each is a
+# thin client of the daemon's ``select_voice`` RPC and holds call-time providers
+# so a test patching the server's module globals is honoured on the next call.
+# ``mic:voice`` lists voices when called without an argument.
+_model_tool = ModelTool(lambda: _voxd_client(), ConfigDir.repo_root)
+_provider_tool = ProviderTool(lambda: _voxd_client(), ConfigDir.repo_root)
+_voice_tool = VoiceTool(lambda: _voxd_client(), ConfigDir.repo_root)
 
 
 # The two mode tools. Like the switch tools they hold call-time providers and

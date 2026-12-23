@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import click
@@ -21,6 +21,7 @@ from _config_resolvers import resolver_at
 from _git_sandbox import break_head, init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
+from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
 from punt_vox.cli.commands.worker_requests import WorkerRequests
@@ -37,10 +38,17 @@ from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_lock import ConfigLock
 from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
+    find_repo_root,
     writable_config_dir as real_writable_config_dir,
 )
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.setup.service.lifecycle_report import (
@@ -322,6 +330,7 @@ class TestSayCommand:
                 style=0.2,
                 speaker_boost=True,
             ),
+            repo=str(find_repo_root()),
         )
         expected = [("first", spec), ("second", spec)]
         assert [call.args for call in say_call.call_args_list] == expected
@@ -331,7 +340,7 @@ class TestSayCommand:
     @pytest.mark.parametrize(
         ("provider_args", "expected"),
         [
-            ([], ("elevenlabs", "eleven_v3", "adam")),
+            ([], (None, None, None)),
             (["--provider", "polly"], ("polly", None, None)),
             (
                 ["--provider", "openai", "--model", "tts-1-hd"],
@@ -358,6 +367,26 @@ class TestSayCommand:
         synthesize.assert_called_once()
         spec = synthesize.call_args.args[1]
         assert (spec.provider, spec.model, spec.voice) == expected
+
+    @patch(f"{_CLI}.VoxClientSync")
+    def test_say_sends_no_voice_from_config_and_names_its_repo(
+        self, mock_client_cls: MagicMock, hermetic_config: Path
+    ) -> None:
+        """A voice in vox.md is not sent: voxd fills it from its held choice."""
+        from punt_vox.client.results import SynthesizeResult
+
+        (hermetic_config / "vox.md").write_text(
+            '---\nprovider: "elevenlabs"\nvoice: "george"\n---\n'
+        )
+        synthesize = mock_client_cls.return_value.synthesize
+        synthesize.return_value = SynthesizeResult(request_id="abc123")
+
+        result = CliRunner().invoke(app, ["say", "hello"])
+
+        assert result.exit_code == 0, result.output
+        spec = synthesize.call_args.args[1]
+        assert (spec.provider, spec.model, spec.voice) == (None, None, None)
+        assert spec.repo == str(find_repo_root())
 
     @patch(f"{_CLI}.VoxClientSync")
     def test_say_basic(
@@ -416,49 +445,6 @@ class TestSayCommand:
         assert result.exit_code == 0
         call_kwargs = mock_instance.synthesize.call_args
         assert call_kwargs.args[1].voice == "hans"
-
-    @patch(f"{_CLI}.VoxClientSync")
-    def test_say_fills_provider_through_session_spec_for_repo(
-        self,
-        mock_client_cls: MagicMock,
-        tmp_path: Path,
-        monkeypatch: MagicMock,
-    ) -> None:
-        """Regression: ``_fill_from_state`` must route through
-        ``SessionSpec.for_repo()`` -- the one config-lookup path every
-        synthesis surface is meant to share -- not a private, duplicated
-        ``ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()``
-        that would silently drift from ``vox rec new``/``vox call``'s.
-        """
-        from punt_vox.client.results import SynthesizeResult
-        from punt_vox.core.session_spec import SessionSpec
-
-        monkeypatch.chdir(tmp_path)
-        mock_instance = mock_client_cls.return_value
-        mock_instance.synthesize.return_value = SynthesizeResult(request_id="abc123")
-
-        runner = CliRunner()
-        with patch.object(
-            SessionSpec, "for_repo", wraps=SessionSpec.for_repo
-        ) as spy_for_repo:
-            result = runner.invoke(app, ["say", "hello"])
-        assert result.exit_code == 0
-        spy_for_repo.assert_called_once()
-
-    def test_say_no_provider_shows_cli_guidance_not_mcp(
-        self, hermetic_config: Path
-    ) -> None:
-        """SessionSpec._resolve_provider raises the MCP-flavored for_mcp()
-        message by default -- the CLI must show `vox provider`, the runnable
-        fix for a terminal user, never `mic:provider` (an MCP-only tool)."""
-        (hermetic_config / "vox.md").write_text("---\n---\n")
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["say", "hello"])
-
-        assert result.exit_code == 1
-        assert "vox provider" in result.output
-        assert "mic:provider" not in result.output
 
     def test_say_no_text_fails(self) -> None:
         runner = CliRunner()
@@ -1429,7 +1415,6 @@ class TestVibeCommand:
         (["notify", "normal", "--json"], "vox.local.md"),
         (["--json", "speak", "n"], "vox.local.md"),
         (["--json", "vibe", "whispering"], "vox.local.md"),
-        (["provider", "elevenlabs", "--json"], "vox.local.md"),
     ],
 )
 def test_config_edit_invalid_utf8_json(
@@ -1439,12 +1424,6 @@ def test_config_edit_invalid_utf8_json(
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
 
-    def voices(_target: VoiceTarget) -> list[str]:
-        return ["demo"]
-
-    client = MagicMock()
-    client.voices.side_effect = voices
-    monkeypatch.setattr(f"{_CLI}.VoxClientSync", lambda: client)
     config = tmp_path / filename
     config.write_bytes(b"\xff\n")
 
@@ -1461,12 +1440,6 @@ class TestUnreadableSettingsFile:
     _ARGV = (
         ["notify", "continuous"],
         ["speak", "y"],
-        ["model"],
-        ["provider"],
-        ["voice"],
-        ["model", "v3"],
-        ["provider", "openai"],
-        ["voice", "matilda"],
         ["vibe", "excited"],
     )
 
@@ -1633,43 +1606,6 @@ class TestUnreadableSettingsFile:
         assert result.exit_code == 0, result.output
         assert "settings file unreadable:" in result.output
 
-    def test_a_file_that_turns_bad_mid_command_is_still_named(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tracked = self._config_in(tmp_path, monkeypatch)
-        tracked.write_text('---\nprovider: "elevenlabs"\n---\n', encoding="utf-8")
-
-        def corrupt(*_args: object) -> str:
-            tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
-            return "matilda"
-
-        monkeypatch.setattr("punt_vox.core.cascade.Cascade.fetch_first_voice", corrupt)
-
-        result = CliRunner().invoke(app, ["model", "v3"])
-
-        assert result.exit_code == 1
-        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
-
-    def test_a_voice_change_names_a_file_that_turns_bad_mid_command(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tracked = self._config_in(tmp_path, monkeypatch)
-        tracked.write_text(
-            '---\nprovider: "elevenlabs"\nmodel: "eleven_v3"\n---\n', encoding="utf-8"
-        )
-
-        def corrupt(*_args: object) -> None:
-            tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
-
-        monkeypatch.setattr(
-            "punt_vox.core.voice_roster.VoiceRoster.selection_error", corrupt
-        )
-
-        result = CliRunner().invoke(app, ["voice", "matilda"])
-
-        assert result.exit_code == 1
-        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
-
     @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
     @pytest.mark.parametrize("argv", _ARGV, ids=" ".join)
     def test_a_file_that_will_not_open_is_refused_by_name(
@@ -1706,7 +1642,7 @@ class TestUnreadableSettingsFile:
         tracked = self._config_in(tmp_path, monkeypatch)
         tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
 
-        result = CliRunner().invoke(app, ["--json", "model"])
+        result = CliRunner().invoke(app, ["--json", "speak", "y"])
 
         assert result.exit_code == 1
         assert json.loads(result.output) == {"error": f"{tracked}: no closing ---"}
@@ -1779,31 +1715,6 @@ class TestNotifyCommand:
         assert inner_store.read_field("speak") == "y"
         assert inner_store.read_field("voice") == "roger"
 
-    def test_notify_then_say_keeps_the_global_provider(
-        self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The first local write must not hide the provider set only globally."""
-        from punt_vox.core.session_spec import SessionSpec
-
-        home = no_config_dir / "home"
-        (home / ".punt-labs" / "vox").mkdir(parents=True)
-        (home / ".punt-labs" / "vox" / "vox.md").write_text(
-            "---\nprovider: polly\n---\n"
-        )
-        repo = init_repo(no_config_dir / "repo")
-        monkeypatch.setenv("HOME", str(home))
-        monkeypatch.chdir(repo)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
-        monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
-        )
-
-        result = CliRunner().invoke(app, ["notify", "normal"])
-
-        assert result.exit_code == 0, result.output
-        assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
-        assert SessionSpec.for_repo().fill().provider == "polly"
-
     @pytest.mark.parametrize("in_repo", [True, False], ids=["git", "no-git"])
     def test_first_notify_write_from_subdirectory(
         self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch, *, in_repo: bool
@@ -1857,28 +1768,6 @@ class TestNotifyCommand:
             rf"git check-ignore failed in [^\n]*{tail}: fatal: \S", result.stderr
         )
         assert not (repo / ".gitignore").exists()
-
-    def test_unchanged_provider_in_nested_repo_keeps_inheriting(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Re-selecting the current provider writes nothing, so seeds nothing."""
-        workspace = tmp_path / "workspace"
-        (workspace / ".git").mkdir(parents=True)
-        outer_config = workspace / ".punt-labs" / "vox" / "vox.md"
-        outer_config.parent.mkdir(parents=True)
-        outer_config.write_text('---\nprovider: "say"\n---\n')
-        inner = workspace / "inner"
-        (inner / ".git").mkdir(parents=True)
-        monkeypatch.chdir(inner)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
-        )
-
-        result = CliRunner().invoke(app, ["provider", "say"])
-
-        assert result.exit_code == 0, result.output
-        assert not (inner / ".punt-labs").exists()
 
     def test_notify_continuous_always_enables_speak(
         self, tmp_path: Path, monkeypatch: MagicMock
@@ -1988,296 +1877,164 @@ class TestLogCommand:
         assert "refused" in result.output
 
 
-@pytest.mark.parametrize(
-    ("args", "message", "prefix"),
-    [
-        (
-            ["provider", "definitely-bogus"],
-            (
-                "unknown provider 'definitely-bogus'. "
-                "Allowed: elevenlabs, openai, polly, say, espeak"
-            ),
-            "Error: ",
-        ),
-        (
-            ["model", "definitely-bogus"],
-            "unknown model 'definitely-bogus' for provider 'elevenlabs'",
-            "Error: ",
-        ),
-        (["voice", "@"], "voice name is empty", ""),
-        (
-            ["voice", "matilda", "--provider", "openai"],
-            "Cannot set a voice for 'openai': the active provider is 'elevenlabs'.",
-            "Error: ",
-        ),
-    ],
-)
-def test_switch_errors_have_one_json_error_key(
-    args: list[str], message: str, prefix: str
-) -> None:
-    runner = CliRunner()
-    plain = runner.invoke(app, args)
-    assert plain.exit_code == 1
-    assert plain.stdout == ""
-    assert plain.stderr == f"{prefix}{message}\n"
+class TestSelectionCommands:
+    """``vox provider``, ``vox model`` and ``vox voice`` ask the daemon and show it."""
 
-    machine = runner.invoke(app, [*args, "--json"])
-    assert machine.exit_code == 1
-    assert machine.stderr == ""
-    assert json.loads(machine.stdout) == {"error": message}
+    _HELD = VoiceTriple("elevenlabs", "eleven_v3", "matilda")
 
+    @staticmethod
+    def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+        (tmp_path / ".git").mkdir()
+        monkeypatch.chdir(tmp_path)
+        return str(tmp_path.resolve())
 
-@patch(f"{_SETTINGS}.VoxClientSync")
-def test_model_roster_failure_has_one_json_error_key(
-    mock_client_cls: MagicMock, hermetic_config: Path
-) -> None:
-    config = hermetic_config / "vox.md"
-    original = config.read_text()
-    mock_client_cls.return_value.voices.side_effect = VoxdConnectionError(
-        "voice roster unavailable"
-    )
-
-    result = CliRunner().invoke(app, ["model", "v3", "--json"])
-
-    assert result.exit_code == 1
-    assert result.stderr == ""
-    assert json.loads(result.stdout) == {"error": "voice roster unavailable"}
-    assert config.read_text() == original
-
-
-class TestVoiceCommand:
-    """Tests for the extended ``vox voice`` switch command (.3).
-
-    No arg lists the roster (folding in the retired ``vox voices``); a name
-    writes to the same ``voice`` field the MCP tool writes, so both surfaces
-    agree.
-    """
+    @classmethod
+    def _daemon(
+        cls,
+        client_cls: MagicMock,
+        result: SelectionResult = SelectionResult.ok,
+        message: str = "",
+    ) -> MagicMock:
+        client = client_cls.return_value
+        client.select_voice.return_value = VoiceSelection(
+            cls._HELD, result, False, message
+        )
+        return cast("MagicMock", client)
 
     @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_set_rejects_unknown_name(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
+    def test_provider_set_sends_the_repo_root_and_shows_the_triple(
+        self,
+        client_cls: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        config = tmp_path / "vox.md"
-        original = '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
-        config.write_text(original)
-        mock_client_cls.return_value.voices.return_value = ["matilda", "roger"]
+        repo = self._repo(tmp_path, monkeypatch)
+        client = self._daemon(client_cls)
 
-        result = CliRunner().invoke(app, ["voice", "nobody"])
-
-        assert result.exit_code == 1, result.output
-        assert "Error: Unknown voice 'nobody'. Available: ['matilda', 'roger']" in (
-            result.output
-        )
-        assert config.read_text() == original
-        mock_client_cls.return_value.voices.assert_called_once_with(
-            VoiceTarget("elevenlabs")
-        )
-
-    @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_set(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        config = tmp_path / "vox.md"
-        config.write_text('---\nprovider: "elevenlabs"\n---\n')
-        mock_client_cls.return_value.voices.return_value = ["matilda"]
-
-        result = CliRunner().invoke(
-            app, ["voice", "@Matilda", "--provider", "ElevenLabs"]
-        )
+        result = CliRunner().invoke(app, ["provider", "elevenlabs"])
 
         assert result.exit_code == 0, result.output
-        assert "Matilda's here." in result.output
-        assert 'voice: "Matilda"' in (tmp_path / "vox.local.md").read_text()
-
-    @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_set_rejects_provider_change_during_roster_fetch(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        assert result.stdout.splitlines() == [
+            "provider: elevenlabs",
+            "model: eleven_v3",
+            "voice: matilda",
+            "result: ok",
+        ]
+        client.select_voice.assert_called_once_with(
+            SelectionRequest(provider="elevenlabs", repo=repo)
         )
-        config = tmp_path / "vox.local.md"
-        config.write_text('---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n')
-        switched = '---\nprovider: "openai"\nvoice: "alloy"\n---\n'
 
-        def switch_provider(provider: VoiceTarget) -> list[str]:
-            assert provider.provider == "elevenlabs"
-            config.write_text(switched)
-            return ["roger"]
-
-        mock_client_cls.return_value.voices.side_effect = switch_provider
-        result = CliRunner().invoke(app, ["voice", "roger"])
-
-        assert result.exit_code == 1, result.output
-        assert "the active provider is 'openai'" in result.output
-        assert config.read_text() == switched
-
-    @pytest.mark.parametrize("provider", ["elevenlabs", "openai"])
     @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_set_raw_id_only_for_elevenlabs(
+    def test_the_json_reply_is_the_triple_and_the_code(
         self,
-        mock_client_cls: MagicMock,
-        provider: str,
+        client_cls: MagicMock,
         tmp_path: Path,
-        monkeypatch: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        config = tmp_path / "vox.md"
-        original = f'---\nprovider: "{provider}"\n---\n'
-        config.write_text(original)
-        mock_client_cls.return_value.voices.return_value = ["alloy"]
-        voice_id = "XrExE9yKIg1WjnnlVkGX"
+        self._repo(tmp_path, monkeypatch)
+        self._daemon(client_cls)
 
-        result = CliRunner().invoke(app, ["voice", voice_id, "--json"])
+        result = CliRunner().invoke(app, ["model", "v3", "--json"])
 
-        if provider == "elevenlabs":
-            assert result.exit_code == 0, result.output
-            assert json.loads(result.output) == {"voice": voice_id}
-            assert f'voice: "{voice_id}"' in (tmp_path / "vox.local.md").read_text()
-            mock_client_cls.return_value.voices.assert_not_called()
-        else:
-            assert result.exit_code == 1, result.output
-            assert json.loads(result.output) == {
-                "error": f"Unknown voice {voice_id!r}. Available: ['alloy']"
-            }
-            assert config.read_text() == original
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == {
+            "provider": "elevenlabs",
+            "model": "eleven_v3",
+            "voice": "matilda",
+            "result": "ok",
+            "reselected": False,
+            "message": "",
+        }
 
-    def test_voice_empty_name_is_bad_parameter(
-        self, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        """A lone ``@`` (blank after normalization) is a BadParameter, not a crash."""
-        import punt_vox.core.config as cfg
-
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice", "@"])
-        assert result.exit_code != 0
-
-    @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_no_arg_lists_the_roster(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        (tmp_path / "vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
-        mock_client_cls.return_value.voices.return_value = ["matilda", "roger"]
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice"])
-
-        assert result.exit_code == 0
-        assert "matilda" in result.output
-        assert "roger" in result.output
-
-    @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_no_arg_marks_current(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        import punt_vox.core.config as cfg
-
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        (tmp_path / "vox.md").write_text(
-            '---\nprovider: "elevenlabs"\nvoice: "roger"\n---\n'
-        )
-        mock_client_cls.return_value.voices.return_value = ["matilda", "roger"]
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice"])
-
-        assert result.exit_code == 0
-        assert "roger (current)" in result.output
-
-    @pytest.mark.usefixtures("conflicting_provider_environment")
     @pytest.mark.parametrize(
-        ("provider_args", "expected"),
-        [
-            ([], VoiceTarget("elevenlabs", "eleven_v3")),
-            (["--provider", "polly"], VoiceTarget("polly")),
-        ],
-        ids=["repo-default", "explicit-flag"],
+        "argv", [["provider", "x"], ["model", "x"], ["voice", "x"]]
     )
     @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_provider_ignores_environment(
+    def test_a_refusal_exits_1_with_the_message_on_stderr(
         self,
-        mock_client_cls: MagicMock,
-        provider_args: list[str],
-        expected: VoiceTarget,
+        client_cls: MagicMock,
+        argv: list[str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        mock_client_cls.return_value.voices.return_value = ["joanna"]
+        self._repo(tmp_path, monkeypatch)
+        self._daemon(client_cls, SelectionResult.unknown_voice, "no such voice 'x'")
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice", *provider_args])
+        plain = CliRunner().invoke(app, argv)
+        machine = CliRunner().invoke(app, [*argv, "--json"])
 
-        assert result.exit_code == 0
-        mock_client_cls.return_value.voices.assert_called_once_with(expected)
+        assert plain.exit_code == machine.exit_code == 1
+        assert plain.stdout == ""
+        assert plain.stderr.splitlines()[0] == "Error: no such voice 'x'"
+        assert "result: unknownVoice" in plain.stderr
+        assert machine.stderr == ""
+        assert json.loads(machine.stdout) == {"error": "no such voice 'x'"}
 
     @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_no_arg_json_carries_names_and_current(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
+    def test_a_voice_to_set_refuses_the_provider_flag_with_exit_2(
+        self,
+        client_cls: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import punt_vox.core.config as cfg
+        self._repo(tmp_path, monkeypatch)
+        client = self._daemon(client_cls)
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-        (tmp_path / "vox.md").write_text(
-            '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
-        )
-        mock_client_cls.return_value.voices.return_value = ["matilda", "roger"]
+        result = CliRunner().invoke(app, ["voice", "matilda", "--provider", "openai"])
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice", "--json"])
-
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["names"] == ["matilda", "roger"]
-        assert data["current"] == "matilda"
+        assert result.exit_code == 2
+        assert "vox provider openai" in result.stderr
+        client.select_voice.assert_not_called()
 
     @patch(f"{_SETTINGS}.VoxClientSync")
-    def test_voice_no_arg_reports_connection_error(
-        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
+    def test_voice_lists_the_daemons_roster_marking_its_voice(
+        self,
+        client_cls: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from punt_vox.core.client_errors import VoxdConnectionError
+        self._repo(tmp_path, monkeypatch)
+        client = self._daemon(client_cls)
+        client.voices.return_value = ["matilda", "roger"]
 
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        result = CliRunner().invoke(app, ["voice"])
 
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        assert result.exit_code == 0, result.output
+        assert result.stdout.splitlines() == ["matilda (current)", "roger"]
+        client.voices.assert_called_once_with(VoiceTarget("elevenlabs", "eleven_v3"))
+
+    @patch(f"{_SETTINGS}.VoxClientSync")
+    def test_outside_a_repo_the_machine_default_is_addressed(
+        self,
+        client_cls: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("punt_vox.cli.settings_cli.find_repo_root", lambda: None)
+        client = self._daemon(client_cls)
+
+        CliRunner().invoke(app, ["provider", "elevenlabs"])
+
+        client.select_voice.assert_called_once_with(
+            SelectionRequest(provider="elevenlabs")
         )
 
-        (tmp_path / "vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
-        mock_client_cls.return_value.voices.side_effect = VoxdConnectionError("nope")
+    @patch(f"{_SETTINGS}.VoxClientSync")
+    def test_a_daemon_that_is_down_exits_1_with_its_message(
+        self,
+        client_cls: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._repo(tmp_path, monkeypatch)
+        client = self._daemon(client_cls)
+        client.select_voice.side_effect = VoxdConnectionError("voxd is not running")
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["voice"])
+        result = CliRunner().invoke(app, ["provider"])
 
         assert result.exit_code == 1
-        assert "nope" in result.output
+        assert result.stderr == "Error: voxd is not running\n"
 
 
 class TestVoicesCommandRetired:
@@ -4345,3 +4102,32 @@ class TestDaemonLifecycleCommands:
             result = CliRunner().invoke(app, ["daemon", verb, "--json"])
         assert result.exit_code == 0
         assert json.loads(result.output) == {key: True, "message": "voxd done"}
+
+
+class TestStatusHeldChoiceFaults:
+    @pytest.mark.parametrize(
+        "fault",
+        [VoxdConnectionError("down"), WebSocketException("closed"), OSError("reset")],
+    )
+    @patch("punt_vox.cli.daemon.VoxClientSync")
+    def test_a_transport_fault_reports_no_choice_not_a_traceback(
+        self,
+        mock_daemon_cls: MagicMock,
+        fault: Exception,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import punt_vox.core.config as cfg
+
+        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+        mock_daemon_cls.return_value.health.return_value = HealthStatus.from_wire(
+            {"provider": "elevenlabs", "log_level": "debug"}
+        )
+        asked = MagicMock()
+        asked.select_voice.side_effect = fault
+        monkeypatch.setattr("punt_vox.cli.status.VoxClientSync", lambda: asked)
+
+        result = CliRunner().invoke(app, ["status"])
+
+        assert result.exit_code == 0
+        asked.select_voice.assert_called_once()

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from _speech_defaults import held_defaults
 from test_call_line import ended_call, live_call
 
 from punt_vox.client import vox_client as client_module
@@ -162,6 +163,7 @@ def _speech(synthesis: SynthesisPipeline, line: CallLine) -> SynthesizeHandler:
         synthesis=synthesis,
         playback=PlaybackQueue(SystemPlaybackHost()),
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
 
@@ -174,9 +176,30 @@ async def test_speech_during_a_call_is_dropped_before_synthesis() -> None:
     synthesis.try_direct_play = AsyncMock()
     async with live_call(line):
         await _speech(synthesis, line)(_SPEECH_MSG, ws.socket())
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
     synthesis.synthesize_to_file.assert_not_called()
     synthesis.try_direct_play.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_speech_during_a_call_is_dropped_when_no_provider_is_usable() -> None:
+    """The drop decision precedes the defaults fill.
+
+    A host that can speak with nothing still answers a call-time request as
+    dropped, not as a fault.
+    """
+    line, ws = CallLine(), _Ws()
+    synthesis = MagicMock(spec=SynthesisPipeline)
+    handler = SynthesizeHandler(
+        synthesis=synthesis,
+        playback=PlaybackQueue(SystemPlaybackHost()),
+        once_dedup=OnceDedup(),
+        defaults=held_defaults(None),
+        call_line=line,
+    )
+    async with live_call(line):
+        await handler({"id": "s1", "text": "hello", "provider": "espeak"}, ws.socket())
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
 
 
 @pytest.mark.asyncio
@@ -185,7 +208,7 @@ async def test_direct_play_that_waited_out_a_call_replies_dropped() -> None:
     synthesis = MagicMock(spec=SynthesisPipeline)
     synthesis.try_direct_play = AsyncMock(return_value=CallDroppedError())
     await _speech(synthesis, line)(_SPEECH_MSG, ws.socket())
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
 
 
 @pytest.mark.asyncio
@@ -233,13 +256,14 @@ async def test_queued_speech_dropped_by_a_call_replies_dropped_not_playing(
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
     msg: dict[str, object] = {"id": "s2", "text": "hello", "provider": "elevenlabs"}
     await _while_a_call_begins_and_ends(
         speaker, line, lambda: handler(msg, ws.socket())
     )
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "elevenlabs"}]
     assert speaker.played == []
 
 
@@ -401,6 +425,7 @@ async def test_speech_behind_a_long_backlog_is_answered_queued_within_the_budget
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=CallLine(),
     )
     msg: dict[str, object] = {"id": "s4", "text": "hello", "provider": "elevenlabs"}
@@ -428,6 +453,7 @@ def _speech_handler(speaker: _Speaker, names: list[str]) -> SynthesizeHandler:
         synthesis=synthesis,
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=CallLine(),
     )
 
@@ -481,6 +507,7 @@ async def test_speech_dropped_after_it_was_answered_queued_logs_a_warning(
         synthesis=handler._synthesis,  # pyright: ignore[reportPrivateUsage]
         playback=speaker.queue,
         once_dedup=OnceDedup(),
+        defaults=held_defaults(),
         call_line=line,
     )
     msg: dict[str, object] = {"id": "s5", "text": "hello", "provider": "elevenlabs"}
@@ -489,7 +516,7 @@ async def test_speech_dropped_after_it_was_answered_queued_logs_a_warning(
             speaker, line, lambda: handler(msg, ws.socket())
         )
     assert ws.types() == ["queued", "done"]
-    assert ws.bodies()[-1] == _DROPPED
+    assert ws.bodies()[-1] == {**_DROPPED, "provider": "elevenlabs"}
     assert "queued, then dropped by a call" in caplog.text
 
 

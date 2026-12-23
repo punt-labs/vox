@@ -1,7 +1,7 @@
 """``VoicePreview`` -- play a voice back through voxd and say what happened.
 
 The panel's preview button is the one control that writes nothing: it builds a
-wire spec from the settings the store holds, asks voxd to speak a fixed line,
+wire spec from the provider and model the panel shows, asks voxd to speak a fixed line,
 and reports the outcome as the notice the panel should show. Owning none of
 the panel's held state, it needs none of the panel's lock; the service decides
 what to do with the notice it is handed.
@@ -23,7 +23,8 @@ from punt_vox.panel.preview_request import PreviewRequest
 if TYPE_CHECKING:
     import logging
 
-    from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.ports import PanelDaemonClient
+    from punt_vox.panel.state import PanelState
 
 __all__ = ["VoicePreview"]
 
@@ -35,27 +36,24 @@ class VoicePreview:
     """Speak the preview line in one voice; answer the notice the outcome earns."""
 
     _client: PanelDaemonClient
-    _store: SettingsStore
     _logger: logging.Logger
-    __slots__ = ("_client", "_logger", "_store")
+    __slots__ = ("_client", "_logger")
 
-    def __new__(
-        cls, client: PanelDaemonClient, store: SettingsStore, logger: logging.Logger
-    ) -> Self:
+    def __new__(cls, client: PanelDaemonClient, logger: logging.Logger) -> Self:
         """Create a voice preview."""
         self = super().__new__(cls)
         self._client = client
-        self._store = store
         self._logger = logger
         return self
 
-    def play(self, voice: str) -> PanelNotice:
+    def play(self, voice: str, shown: PanelState) -> PanelNotice:
         """Play *voice* back; a silent notice means the caller just heard it.
 
-        A :class:`PreviewRequest` resolves the wire spec from the current
-        settings or returns a notice. Only a resolved request reaches voxd.
+        A :class:`PreviewRequest` resolves the wire spec from the shown
+        provider and model or returns a notice. Only a resolved request
+        reaches voxd.
         """
-        request = PreviewRequest.resolve(self._store, voice, self._logger)
+        request = PreviewRequest.resolve(shown, voice, self._logger)
         if isinstance(request, PanelNotice):
             return request
         try:

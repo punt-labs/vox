@@ -13,14 +13,14 @@ report the same fields and tell the user exactly which tracks were skipped.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from pathlib import Path
+from typing import Self, final
 
 from punt_vox.core.bare_name import BareName
 from punt_vox.core.types.programs.wire import JsonObject
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 __all__ = ["AlbumExport", "ExportManifest"]
 
@@ -80,6 +80,19 @@ class ExportManifest:
             raise ValueError(msg)
         msg = f"album {album_id} has no ready parts to export (still generating)"
         raise ValueError(msg)
+
+    @staticmethod
+    def write_part(dest: Path, data: bytes) -> None:
+        """Write *data* to a temp sibling then ``os.replace`` onto *dest*."""
+        fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".part")
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            tmp.replace(dest)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
 
 
 @final

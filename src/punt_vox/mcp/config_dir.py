@@ -28,6 +28,11 @@ class ConfigDir:
         return dirs.resolve_config_dir()
 
     @staticmethod
+    def repo_root() -> Path | None:  # None: cwd is outside any repo.
+        """Return the absolute root of the repo cwd is in, the key its choice uses."""
+        return dirs.find_repo_root()
+
+    @staticmethod
     def writable() -> Path:
         """Return the per-repo config dir a setting write from cwd lands in."""
         return dirs.writable_config_dir()
