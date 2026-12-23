@@ -733,7 +733,8 @@ class TestHandleSynthesizeCachedSignal:
         for frame in sent:
             if warns:
                 assert frame["warning"] == (
-                    f"ElevenLabs ignores the requested speech rate ({rate}%)."
+                    f"ElevenLabs model eleven_v3 does not apply a speech rate;"
+                    f" the requested {rate}% was not used."
                 )
             else:
                 assert "warning" not in frame

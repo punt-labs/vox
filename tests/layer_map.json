@@ -179,6 +179,7 @@
   "punt_vox.core.types.config_field_store": "core_domain",
   "punt_vox.core.types.direct_play": "core_domain",
   "punt_vox.core.types.errors": "core_domain",
+  "punt_vox.core.types.elevenlabs_speed": "core_domain",
   "punt_vox.core.types.export_result": "core_domain",
   "punt_vox.core.types.expressive_tags": "core_domain",
   "punt_vox.core.types.health": "core_domain",

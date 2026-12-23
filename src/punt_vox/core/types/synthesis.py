@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
+from punt_vox.core.types.elevenlabs_speed import ElevenLabsSpeed
 from punt_vox.core.types.voice_tuning import VoiceTuning
 
 __all__ = ["DEFAULT_RATE", "SynthesisSpec"]
@@ -84,15 +85,24 @@ class SynthesisSpec:
     def reply_fields(self) -> dict[str, object]:
         """Return what a speech reply adds: what spoke, and a rate advisory."""
         fields = self.spoken_with()
-        rate = self.rate
-        if (self.provider or "").lower() == "elevenlabs" and rate not in (
-            None,
-            DEFAULT_RATE,
+        if self.rate not in (None, DEFAULT_RATE) and ElevenLabsSpeed.serves(
+            self.provider
         ):
-            fields["warning"] = (
-                f"ElevenLabs ignores the requested speech rate ({rate}%)."
-            )
+            shortfall = ElevenLabsSpeed(self.model, self.rate).shortfall()
+            if shortfall is not None:
+                fields["warning"] = shortfall
         return fields
+
+    def audible(self) -> SynthesisSpec:
+        """Return this spec with only the settings that change the audio.
+
+        ElevenLabs applies a speech rate on some models and clamps it to a
+        range; a rate it does not apply must not give the same audio a second
+        cache entry. Other providers apply every rate, so they are unchanged.
+        """
+        if not ElevenLabsSpeed.serves(self.provider):
+            return self
+        return replace(self, rate=ElevenLabsSpeed(self.model, self.rate).applied_rate)
 
     def spoken_with(self) -> dict[str, object]:
         """Return the provider, model and voice this spec names, as reply fields.

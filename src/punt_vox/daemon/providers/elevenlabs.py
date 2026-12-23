@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, override
 
 from punt_vox.core.types.caller_errors import ProviderConfigError
+from punt_vox.core.types.elevenlabs_speed import ElevenLabsSpeed
 from punt_vox.core.types.expressive_tags import ExpressiveTags
 from punt_vox.core.types.provider_protocols import (
     AudioProviderId,
@@ -200,14 +201,15 @@ class ElevenLabsProvider(TTSProvider):
         else:
             synthesize_chunk(request.text, output_path)
 
-    @staticmethod
-    def _build_voice_settings(request: AudioRequest) -> VoiceSettings | None:
+    def _build_voice_settings(self, request: AudioRequest) -> VoiceSettings | None:
         """Build VoiceSettings from request fields, or None for defaults.
 
         None is the "use the voice's own settings" contract: the request set no
-        tuning field, so the call sends no settings object at all.
+        tuning field and no speed the model applies, so the call sends no
+        settings object at all.
         """
         settings = {
+            "speed": ElevenLabsSpeed(self._model, request.rate).speed,
             "stability": request.tuning.stability,
             "similarity_boost": request.tuning.similarity,
             "style": request.tuning.style,
