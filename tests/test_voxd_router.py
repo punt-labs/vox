@@ -29,6 +29,8 @@ from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesH
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 from punt_vox.daemon.types import MessageHandler
 
+_AUTH_VALUE = "expected-server-token"
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -313,7 +315,7 @@ class TestWsRouteOrigin:
     @pytest.mark.asyncio
     async def test_no_origin_bad_token_rejected(self) -> None:
         """Absent Origin + bad token: falls through to auth, closed 1008."""
-        router = _make_router(auth_token="expected-server-token")
+        router = _make_router(auth_token=_AUTH_VALUE)
 
         closed: list[int] = []
 

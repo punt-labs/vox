@@ -39,6 +39,12 @@ from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
 
+_AUTH_VALUE = "tok"
+_AUTH_VALUE_2 = "abc"
+_AUTH_VALUE_3 = "t"
+_AUTH_VALUE_4 = "local-secret"
+_AUTH_VALUE_5 = "wrong"
+
 # ---------------------------------------------------------------------------
 # Path resolution
 # ---------------------------------------------------------------------------
@@ -99,7 +105,7 @@ class TestVoxClientConnect:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            client = VoxClient(port=8421, token="tok")
+            client = VoxClient(port=8421, token=_AUTH_VALUE)
             await client.connect()
             assert client._transport._ws is mock_ws  # pyright: ignore[reportPrivateUsage]
             await client.close()
@@ -112,7 +118,7 @@ class TestVoxClientConnect:
             new_callable=AsyncMock,
             side_effect=OSError("Connection refused"),
         ):
-            client = VoxClient(port=8421, token="tok")
+            client = VoxClient(port=8421, token=_AUTH_VALUE)
             with pytest.raises(VoxdConnectionError, match="Cannot connect"):
                 await client.connect()
 
@@ -159,7 +165,7 @@ class TestVoxClientContextManager:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            client = VoxClient(port=8421, token="tok")
+            client = VoxClient(port=8421, token=_AUTH_VALUE)
             async with client as entered:
                 assert entered is client
                 assert client._transport._ws is mock_ws  # pyright: ignore[reportPrivateUsage]
@@ -174,7 +180,7 @@ class TestVoxClientContextManager:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            client = VoxClient(port=8421, token="tok")
+            client = VoxClient(port=8421, token=_AUTH_VALUE)
             with pytest.raises(ValueError, match="boom"):
                 async with client:
                     raise ValueError("boom")
@@ -185,7 +191,7 @@ class TestVoxClientBuildUri:
     """Test URI construction."""
 
     def test_uri_with_token(self) -> None:
-        client = VoxClient(port=8421, token="abc")
+        client = VoxClient(port=8421, token=_AUTH_VALUE_2)
         uri = client._transport._endpoint.uri()  # pyright: ignore[reportPrivateUsage]
         assert uri == "ws://127.0.0.1:8421/ws?token=abc"
 
@@ -196,7 +202,7 @@ class TestVoxClientBuildUri:
             assert uri == "ws://127.0.0.1:8421/ws"
 
     def test_uri_custom_host(self) -> None:
-        client = VoxClient(host="10.0.0.1", port=9000, token="t")
+        client = VoxClient(host="10.0.0.1", port=9000, token=_AUTH_VALUE_3)
         uri = client._transport._endpoint.uri()  # pyright: ignore[reportPrivateUsage]
         assert uri == "ws://10.0.0.1:9000/ws?token=t"
 
@@ -214,7 +220,7 @@ class TestVoxClientSynthesize:
                 json.dumps({"type": "done", "id": "req1"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("Hello world")
@@ -242,7 +248,7 @@ class TestVoxClientSynthesize:
                 json.dumps({"type": "done", "id": "x"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.synthesize(
@@ -285,7 +291,7 @@ class TestVoxClientSynthesize:
                 {"type": "error", "id": "x", "message": "empty text"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="empty text"):
@@ -299,7 +305,7 @@ class TestVoxClientSynthesize:
                 json.dumps({"type": "done", "id": "x"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.synthesize("Hello")
@@ -326,7 +332,7 @@ class TestVoxClientSynthesize:
                 # If the client reads past this it would get StopAsyncIteration.
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("Hello world")
@@ -353,7 +359,7 @@ class TestVoxClientSynthesize:
                 ),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("Hello world", once=600)
@@ -370,7 +376,7 @@ class TestVoxClientSynthesize:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": "playing", "id": "r", "cached": True})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("Hello world")
@@ -383,7 +389,7 @@ class TestVoxClientSynthesize:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": "playing", "id": "r", "cached": False})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("Hello world")
@@ -408,7 +414,7 @@ class TestVoxClientSynthesize:
             return json.dumps({"type": "playing", "id": "req1"})
 
         mock_ws.recv = AsyncMock(side_effect=_delayed_recv)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with patch("punt_vox.client.vox_client._TIMEOUT_SYNTHESIS", 0.01):
@@ -430,7 +436,7 @@ class TestVoxClientSynthesize:
             return json.dumps({"type": "playing", "id": "req1"})
 
         mock_ws.recv = AsyncMock(side_effect=_delayed_recv)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with (
@@ -452,7 +458,7 @@ class TestVoxClientChime:
                 json.dumps({"type": "done", "id": "chime:done"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.chime("done")
@@ -468,7 +474,7 @@ class TestVoxClientChime:
                 json.dumps({"type": "playing", "id": "chime:done"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.chime("done")
@@ -485,7 +491,7 @@ class TestVoxClientChime:
                 json.dumps({"type": "done", "id": ""}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.chime("done")
@@ -499,7 +505,7 @@ class TestVoxClientChime:
                 json.dumps({"type": "done", "id": "", "dropped": "voice_call"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.chime("done")
@@ -512,7 +518,7 @@ class TestVoxClientChime:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": "playing", "id": "chime:done"})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert (await client.chime("done")).dropped is None
@@ -523,7 +529,7 @@ class TestVoxClientChime:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": "queued", "id": "chime:done"})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.chime("done")
@@ -539,7 +545,7 @@ class TestVoxClientChime:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": "queued", "id": "r", "cached": False})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.synthesize("hello")
@@ -556,7 +562,7 @@ class TestVoxClientChime:
         mock_ws.recv = AsyncMock(
             side_effect=[json.dumps({"type": bad_type, "id": "chime:done"})]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="type"):
@@ -570,7 +576,7 @@ class TestVoxClientChime:
                 {"type": "error", "id": "", "message": "unknown chime: bad"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="unknown chime"):
@@ -597,7 +603,7 @@ class TestVoxClientRecord:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.record("Hello")
@@ -622,7 +628,7 @@ class TestVoxClientRecord:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.record("Hi", name="y.mp3")
@@ -646,7 +652,7 @@ class TestVoxClientRecord:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.record("Hi")
@@ -672,7 +678,7 @@ class TestVoxClientRecord:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.record("Hi", name="")
@@ -687,7 +693,7 @@ class TestVoxClientRecord:
                 {"type": "audio", "id": "r1", "name": "x.mp3", "bytes": 1}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="missing 'path'"):
@@ -701,7 +707,7 @@ class TestVoxClientRecord:
                 {"type": "audio", "id": "r1", "path": "/s/x.mp3", "bytes": 1}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="missing 'name'"):
@@ -722,7 +728,7 @@ class TestVoxClientRecord:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="non-integer 'bytes'"):
@@ -737,7 +743,7 @@ class TestVoxClientRecord:
                 {"type": "audio", "id": "r1", "name": "x.mp3", "path": "/o/x.mp3"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="missing 'bytes'"):
@@ -748,7 +754,7 @@ class TestVoxClientRecord:
         """A truncated/non-JSON drain frame is a VoxError, not JSONDecodeError."""
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(return_value="not json{{{")
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="invalid JSON"):
@@ -759,7 +765,7 @@ class TestVoxClientRecord:
         """A non-JSON single-response frame is a VoxError, not JSONDecodeError."""
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(return_value="<<garbage>>")
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="invalid JSON"):
@@ -770,7 +776,7 @@ class TestVoxClientRecord:
         """A dropped connection surfaces as a VoxError, never a raw traceback."""
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=OSError("socket gone"))
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdConnectionError, match="connection to voxd lost"):
@@ -805,7 +811,7 @@ class TestVoxClientRecord:
         monkeypatch.setattr(
             "punt_vox.client.transport.VoxdTransport.send_and_drain", fake_drain
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
 
         result = await client.record("a" * 6000)
 
@@ -842,7 +848,7 @@ class TestVoxClientRecord:
         monkeypatch.setattr(
             "punt_vox.client.transport.VoxdTransport.send_and_drain", fake_drain
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
 
         # Uncapped this text would scale to ~50000s; the cap holds it at 600s.
         await client.record("a" * 1_000_000)
@@ -863,7 +869,7 @@ class TestVoxClientPlayFetch:
                 json.dumps({"type": "done", "id": "p1"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.play("a1b2c3.mp3")
@@ -882,7 +888,7 @@ class TestVoxClientPlayFetch:
                 json.dumps({"type": "done", "id": "p1", "dropped": "voice_call"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.play("a1b2c3.mp3")
@@ -898,7 +904,7 @@ class TestVoxClientPlayFetch:
                 json.dumps({"type": "done", "id": "p1"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert (await client.play("a1b2c3.mp3")).dropped is None
@@ -919,7 +925,7 @@ class TestVoxClientPlayFetch:
                 ),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="playback failed"):
@@ -932,7 +938,7 @@ class TestVoxClientPlayFetch:
         mock_ws = _make_mock_ws()
         frames = [json.dumps(f) for f in _fetch_frames(blob, chunk=6)]
         mock_ws.recv = AsyncMock(side_effect=frames)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert await client.fetch("x.mp3") == blob
@@ -944,7 +950,7 @@ class TestVoxClientPlayFetch:
         mock_ws = _make_mock_ws()
         frames = [json.dumps(f) for f in _fetch_frames(blob, chunk=4)]
         mock_ws.recv = AsyncMock(side_effect=frames)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert await client._fetch_part("7f3a91", "001.mp3") == blob
@@ -970,7 +976,7 @@ class TestVoxClientPlayFetch:
         monkeypatch.setattr(
             "punt_vox.client.transport.VoxdTransport.fetch_into", fake_stream
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
 
         await client.fetch("x.mp3")
 
@@ -982,7 +988,7 @@ class TestVoxClientPlayFetch:
         """A stream not opening with fetch_begin is a protocol error."""
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(return_value=json.dumps({"type": "done", "id": "f1"}))
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="fetch_begin"):
@@ -996,7 +1002,7 @@ class TestVoxClientPlayFetch:
         frames[2]["seq"] = 5  # corrupt the second chunk's order
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=[json.dumps(f) for f in frames])
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="chunk seq"):
@@ -1010,7 +1016,7 @@ class TestVoxClientPlayFetch:
         frames[0]["bytes"] = 99  # lie about the total
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=[json.dumps(f) for f in frames])
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="byte-count mismatch"):
@@ -1024,7 +1030,7 @@ class TestVoxClientPlayFetch:
         frames[0]["sha256"] = "0" * 64  # wrong digest
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=[json.dumps(f) for f in frames])
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="sha256 mismatch"):
@@ -1039,7 +1045,7 @@ class TestVoxClientPlayFetch:
         frames[-2] = {"type": "error", "id": "f1", "message": "read fault"}
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=[json.dumps(f) for f in frames[:-1]])
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="read fault"):
@@ -1058,7 +1064,7 @@ class TestVoxClientPlayFetch:
         frames[0]["sha256"] = "0" * 64  # force a mid-stream integrity fault
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=[json.dumps(f) for f in frames])
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="sha256 mismatch"):
@@ -1090,7 +1096,7 @@ class TestVoxClientPlayFetch:
             side_effect=[json.dumps(f) for f in _fetch_frames(good, chunk=4)]
         )
 
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = first_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="sha256 mismatch"):
@@ -1129,7 +1135,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         rows = await client.rec_list()
@@ -1143,7 +1149,7 @@ class TestVoxClientRecMusic:
                 {"type": "error", "id": "r1", "message": "no recording named 'x.mp3'"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="no recording named"):
@@ -1164,7 +1170,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         status = await client.cache_status()
@@ -1180,7 +1186,7 @@ class TestVoxClientRecMusic:
                 {"type": "cache_cleared", "id": "c1", "cleared": 12}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert await client.cache_clear() == 12
@@ -1194,7 +1200,7 @@ class TestVoxClientRecMusic:
                 {"type": "error", "id": "s1", "message": "permission denied"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="permission denied"):
@@ -1207,7 +1213,7 @@ class TestVoxClientRecMusic:
         mock_ws.recv = AsyncMock(
             return_value=json.dumps({"type": "cache_status", "id": "s1", "entries": 4})
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="malformed reply"):
@@ -1225,7 +1231,7 @@ class TestVoxClientRecMusic:
                 ),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         assert await client.music_new(PromptSet.single("warm pads")) == "7f3a91"
@@ -1241,7 +1247,7 @@ class TestVoxClientRecMusic:
                 json.dumps({"type": "error", "id": "n1", "message": "bad_prompt"}),
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="bad_prompt"):
@@ -1256,7 +1262,7 @@ class TestVoxClientRecMusic:
         self, frames: list[dict[str, object]], got: str
     ) -> None:
         """A drain that ends on anything but 'album' is a malformed reply."""
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         drain = AsyncMock(return_value=frames)
         with (
             patch.object(VoxdTransport, "send_and_drain", drain),
@@ -1272,7 +1278,7 @@ class TestVoxClientRecMusic:
                 {"type": "removed", "id": "r1", "album_id": "7f3a91"}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         await client.music_remove("7f3a91")  # no raise
@@ -1295,7 +1301,7 @@ class TestVoxClientRecMusic:
         ]
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=frames)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         target = (await client.music_get("7f3a91", tmp_path)).path
@@ -1318,7 +1324,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(FileExistsError):
@@ -1339,7 +1345,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxError):
@@ -1361,7 +1367,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxError):
@@ -1390,7 +1396,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(ValueError, match="no ready parts"):
@@ -1417,7 +1423,7 @@ class TestVoxClientRecMusic:
         ]
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=frames)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         export = await client.music_get("7f3a91", tmp_path)
@@ -1442,7 +1448,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(ValueError, match=r"missing on disk: 001\.mp3, 002\.mp3"):
@@ -1466,7 +1472,7 @@ class TestVoxClientRecMusic:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = empty_ws  # pyright: ignore[reportPrivateUsage]
         with pytest.raises(ValueError, match="no ready parts"):
             await client.music_get("7f3a91", tmp_path)
@@ -1518,7 +1524,7 @@ class TestVoxClientRecMusic:
                 *[json.dumps(f) for f in _fetch_frames(second, chunk=4)],
             ]
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         target = (await client.music_get("7f3a91", tmp_path)).path
@@ -1541,7 +1547,7 @@ class TestVoxClientVoices:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.voices(VoiceTarget("elevenlabs", "eleven_v3"))
@@ -1560,7 +1566,7 @@ class TestVoxClientVoices:
                 {"type": "voices", "provider": "say", "voices": ["fred"]}
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.voices(VoiceTarget("say"))
@@ -1571,7 +1577,7 @@ class TestVoxClientVoices:
 
     @pytest.mark.asyncio
     async def test_voices_waits_longer_than_provider_enumeration(self) -> None:
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         with patch.object(VoxdTransport, "send_and_recv") as send:
             send.side_effect = [{"voices": ["fred"]}]
 
@@ -1592,7 +1598,7 @@ class TestVoxClientVoices:
         mock_ws.recv = AsyncMock(
             return_value=json.dumps({"type": "voices", "provider": "say"})
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="missing required field 'voices'"):
@@ -1605,7 +1611,7 @@ class TestVoxClientVoices:
         mock_ws.recv = AsyncMock(
             return_value=json.dumps({"type": "voices", "voices": ["fred", 3]})
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdProtocolError, match="must be a list of strings"):
@@ -1628,7 +1634,7 @@ class TestVoxClientVoices:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with pytest.raises(VoxdRejectionError, match="Unknown provider"):
@@ -1655,7 +1661,7 @@ class TestVoxClientHealth:
                 }
             )
         )
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         result = await client.health()
@@ -1680,7 +1686,7 @@ async def test_provider_status_sends_optional_provider_filter(
             {"type": "provider_status", "providers": [], "preferred": None}
         )
     )
-    client = VoxClient(port=8421, token="tok")
+    client = VoxClient(port=8421, token=_AUTH_VALUE)
     client._transport._ws = ws  # pyright: ignore[reportPrivateUsage]
 
     result = await client.provider_status(provider)
@@ -1702,7 +1708,7 @@ async def test_provider_status_verify_flag_reaches_the_wire() -> None:
             {"type": "provider_status", "providers": [], "preferred": None}
         )
     )
-    client = VoxClient(port=8421, token="tok")
+    client = VoxClient(port=8421, token=_AUTH_VALUE)
     client._transport._ws = ws  # pyright: ignore[reportPrivateUsage]
 
     await client.provider_status(verify=True)
@@ -1735,7 +1741,7 @@ class TestVoxClientReconnect:
                 return_value=mock_ws_new,
             ),
         ):
-            client = VoxClient(port=8421, token="tok")
+            client = VoxClient(port=8421, token=_AUTH_VALUE)
             client._transport._ws = mock_ws_old  # pyright: ignore[reportPrivateUsage]
 
             result = await client.health()
@@ -1767,7 +1773,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             result = sync_client.health()
             assert result.status == "ok"
 
@@ -1787,7 +1793,9 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            result = VoxClientSync(port=8421, token="tok").health(output_dirs=True)
+            result = VoxClientSync(port=8421, token=_AUTH_VALUE).health(
+                output_dirs=True
+            )
 
         assert json.loads(mock_ws.send.call_args.args[0])["output_dirs"] is True
         assert result.output_dir == "absent"
@@ -1807,7 +1815,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             started = time.monotonic()
             with pytest.raises(VoxdProtocolError, match="no answer from voxd"):
                 sync_client.health(timeout=0.1)
@@ -1827,7 +1835,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             result = sync_client.synthesize("Hello")
             assert isinstance(result.request_id, str)
             assert result.deduped is False
@@ -1852,7 +1860,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             sync_client.synthesize(
                 "Bill to project A", SynthesisSpec(api_key="sk_project_a")
             )
@@ -1883,7 +1891,7 @@ class TestVoxClientSync:
             ),
             patch("punt_vox.client.vox_client._TIMEOUT_SYNTHESIS", 0.01),
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             # The default (0.01s) is shorter than the 0.05s delay --
             # timeout=1.0 must still cover it, proving it reached the
             # underlying VoxClient.synthesize call.
@@ -1904,7 +1912,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             sync_client.chime("done")
 
     def test_record(self) -> None:
@@ -1926,7 +1934,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             result = sync_client.record("Hello")
             assert result.name == "z.mp3"
             assert result.store_path == Path("/store/z.mp3")
@@ -1952,7 +1960,7 @@ class TestVoxClientSync:
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            sync_client = VoxClientSync(port=8421, token="tok")
+            sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
             result = sync_client.voices(target)
             assert result == ["fred"]
             frame = json.loads(mock_ws.send.call_args.args[0])
@@ -1990,7 +1998,7 @@ class TestVoxClientSyncFrameDispatch:
 
     @staticmethod
     def _sync() -> VoxClientSync:
-        return VoxClientSync(port=8421, token="tok")
+        return VoxClientSync(port=8421, token=_AUTH_VALUE)
 
     @staticmethod
     def _mock_ws_yielding(*frames: dict[str, object]) -> AsyncMock:
@@ -2039,7 +2047,7 @@ class TestVoxClientSyncFrameDispatch:
         response_frames: Sequence[dict[str, object]],
     ) -> tuple[object, list[dict[str, object]]]:
         """Drive a program-gateway verb against the same mock wire."""
-        gateway = ClientProgramGateway(SyncDriver(port=8421, token="tok"))
+        gateway = ClientProgramGateway(SyncDriver(port=8421, token=_AUTH_VALUE))
         return cls._on_wire(lambda: gateway_call(gateway), response_frames)
 
     @classmethod
@@ -2399,22 +2407,22 @@ class TestVoxClientSyncFrameDispatch:
 class TestEnvVarResolution:
     def test_voxd_host_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         assert client._transport._endpoint._host == "10.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_host_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("VOXD_HOST", raising=False)
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         assert client._transport._endpoint._host == "127.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_host_explicit_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
-        client = VoxClient(host="192.168.1.1", port=8421, token="tok")
+        client = VoxClient(host="192.168.1.1", port=8421, token=_AUTH_VALUE)
         assert client._transport._endpoint._host == "192.168.1.1"  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_port_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_PORT", "9999")
-        client = VoxClient(token="tok")
+        client = VoxClient(token=_AUTH_VALUE)
         assert client._transport._endpoint.uri().endswith(":9999/ws?token=tok")  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_port_invalid_is_named_not_a_refusal(
@@ -2422,14 +2430,14 @@ class TestEnvVarResolution:
     ) -> None:
         monkeypatch.setenv("VOXD_PORT", "not_a_number")
         monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
-        client = VoxClient(token="tok")
+        client = VoxClient(token=_AUTH_VALUE)
         with pytest.raises(VoxdConnectionError, match="VOXD_PORT") as caught:
             client._transport._endpoint.uri()  # pyright: ignore[reportPrivateUsage]
         assert not isinstance(caught.value, VoxdRefusedError)
 
     def test_voxd_port_explicit_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_PORT", "9999")
-        client = VoxClient(port=1234, token="tok")
+        client = VoxClient(port=1234, token=_AUTH_VALUE)
         assert client._transport._endpoint.uri().endswith(":1234/ws?token=tok")  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_token_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2439,12 +2447,12 @@ class TestEnvVarResolution:
 
     def test_voxd_token_explicit_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_TOKEN", "remote-secret")
-        client = VoxClient(port=8421, token="local-secret")
+        client = VoxClient(port=8421, token=_AUTH_VALUE_4)
         assert client._transport._endpoint.uri().endswith("?token=local-secret")  # pyright: ignore[reportPrivateUsage]
 
     def test_sync_client_inherits_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
-        sync_client = VoxClientSync(port=8421, token="tok")
+        sync_client = VoxClientSync(port=8421, token=_AUTH_VALUE)
         assert sync_client._driver._host == "10.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
 
@@ -2461,7 +2469,7 @@ async def test_connect_refused_is_a_refusal() -> None:
         new_callable=AsyncMock,
         side_effect=ConnectionRefusedError(111, "Connection refused"),
     ):
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         with pytest.raises(VoxdRefusedError, match="Cannot connect"):
             await client.connect()
 
@@ -2474,7 +2482,7 @@ async def test_connect_timeout_is_not_a_refusal() -> None:
         new_callable=AsyncMock,
         side_effect=TimeoutError("timed out during opening handshake"),
     ):
-        client = VoxClient(port=8421, token="tok")
+        client = VoxClient(port=8421, token=_AUTH_VALUE)
         with pytest.raises(VoxdConnectionError, match="opening handshake") as caught:
             await client.connect()
     assert not isinstance(caught.value, VoxdRefusedError)
@@ -2500,7 +2508,7 @@ async def test_connect_handshake_rejection_is_not_a_refusal() -> None:
     server = await _answer_once(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
     port = server.sockets[0].getsockname()[1]
     async with server:
-        client = VoxClient(host="127.0.0.1", port=port, token="wrong")
+        client = VoxClient(host="127.0.0.1", port=port, token=_AUTH_VALUE_5)
         with pytest.raises(VoxdHandshakeRejectedError, match="403") as caught:
             await client.connect()
     assert not isinstance(caught.value, VoxdRefusedError)
@@ -2511,7 +2519,7 @@ async def test_connect_to_a_non_websocket_listener_is_a_connection_error() -> No
     server = await _answer_once(b"SSH-2.0-OpenSSH_9.6\r\n\r\n")
     port = server.sockets[0].getsockname()[1]
     async with server:
-        client = VoxClient(host="127.0.0.1", port=port, token="tok")
+        client = VoxClient(host="127.0.0.1", port=port, token=_AUTH_VALUE)
         with pytest.raises(VoxdConnectionError, match="Cannot connect") as caught:
             await client.connect()
     assert not isinstance(caught.value, VoxdRefusedError)
@@ -2535,7 +2543,7 @@ async def test_connect_refused_on_every_address_is_a_refusal() -> None:
         new_callable=AsyncMock,
         side_effect=group,
     ) as connect:
-        client = VoxClient(host="localhost", port=8421, token="tok")
+        client = VoxClient(host="localhost", port=8421, token=_AUTH_VALUE)
         with pytest.raises(VoxdRefusedError):
             await client.connect()
     assert connect.call_args.kwargs["all_errors"] is True
@@ -2547,7 +2555,7 @@ async def test_connect_to_a_closed_local_port_is_a_refusal() -> None:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    client = VoxClient(host="127.0.0.1", port=port, token="tok")
+    client = VoxClient(host="127.0.0.1", port=port, token=_AUTH_VALUE)
     with pytest.raises(VoxdRefusedError):
         await client.connect()
 
@@ -2627,7 +2635,7 @@ async def test_connect_asks_websockets_for_no_proxy() -> None:
         new_callable=AsyncMock,
         side_effect=_refused(),
     ) as connect:
-        client = VoxClient(host="127.0.0.1", port=8421, token="tok")
+        client = VoxClient(host="127.0.0.1", port=8421, token=_AUTH_VALUE)
         with pytest.raises(VoxdRefusedError):
             await client.connect()
     assert connect.call_args.kwargs["proxy"] is None
