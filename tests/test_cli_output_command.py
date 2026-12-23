@@ -8,9 +8,9 @@ import typer
 from _cli_text import plain
 from typer.testing import CliRunner
 
-from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_output_command import OutputCommand
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.output_formatter import OutputFormatter
 
 
 def _app(formatter: OutputFormatter, seen: list[dict[str, object]]) -> typer.Typer:

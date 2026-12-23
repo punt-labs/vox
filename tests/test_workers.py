@@ -17,8 +17,8 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.hook_sessions import HookContextStore
@@ -34,6 +34,7 @@ from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.trust import ClaudeTrust
@@ -203,7 +204,9 @@ async def test_call_side_start_ready_list_stop(tmp_path: Path) -> None:
 def test_restart_reconciles_dead_and_preserves_private_records(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     provider.alive = False
     restored = _registry(tmp_path, provider)
     assert restored.list()[0].state == "exited"
@@ -218,12 +221,14 @@ def test_empty_task_unknown_provider_and_failed_start(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
     with pytest.raises(ValueError, match="empty"):
-        registry.start("", str(tmp_path))
+        registry.start(WorkerStart("", str(tmp_path)))
     with pytest.raises(ValueError, match="Unknown"):
-        registry.start("task", str(tmp_path), provider="missing")
+        registry.start(WorkerStart("task", str(tmp_path), provider="missing"))
     provider.fail = True
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("task", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+        )
     assert registry.list()[0].state == "stopped"
 
 
@@ -265,13 +270,13 @@ async def test_worker_repos_rpc_reads_the_allowlist(tmp_path: Path) -> None:
         return ws.send_json.call_args.args[0]
 
     assert await repos() == {"type": "worker_result", "id": "r", "result": []}
-    config.write_field("worker_repos", repr([str(tmp_path)]))
+    config.write_fields({"worker_repos": repr([str(tmp_path)])})
     assert await repos() == {
         "type": "worker_result",
         "id": "r",
         "result": [str(tmp_path.resolve())],
     }
-    config.write_field("worker_repos", "not a list")
+    config.write_fields({"worker_repos": "not a list"})
     reply = cast("dict[str, object]", await repos())
     assert reply["type"] == "error"
     assert "worker_repos must be a list" in str(reply["message"])

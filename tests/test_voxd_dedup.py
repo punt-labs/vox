@@ -8,6 +8,7 @@ import logging
 import pytest
 
 from punt_vox.daemon.dedup import ChimeDedup, DedupHit, OnceDedup
+from punt_vox.daemon.dedup.once_window import OnceWindow
 
 
 class TestOnceDedup:
@@ -22,14 +23,14 @@ class TestOnceDedup:
 
     def test_first_call_records_and_returns_none(self) -> None:
         dedup = OnceDedup()
-        result = dedup.check_and_record("hello world", ttl_seconds=600)
+        result = dedup.check_and_record(OnceWindow("hello world", 600))
         assert result is None
 
     def test_second_call_within_ttl_returns_hit(self) -> None:
         dedup = OnceDedup()
-        first = dedup.check_and_record("hello world", ttl_seconds=600)
+        first = dedup.check_and_record(OnceWindow("hello world", 600))
         assert first is None
-        second = dedup.check_and_record("hello world", ttl_seconds=600)
+        second = dedup.check_and_record(OnceWindow("hello world", 600))
         assert second is not None
         assert isinstance(second, DedupHit)
         assert second.original_played_at > 0
@@ -52,19 +53,19 @@ class TestOnceDedup:
         monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", fake_monotonic)
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", fake_time)
 
-        first = dedup.check_and_record("hello world", ttl_seconds=10)
+        first = dedup.check_and_record(OnceWindow("hello world", 10))
         assert first is None
 
         # Advance the clock past the TTL.
         clock[0] = 1011.0
 
-        second = dedup.check_and_record("hello world", ttl_seconds=10)
+        second = dedup.check_and_record(OnceWindow("hello world", 10))
         assert second is None
 
     def test_different_text_does_not_dedupe(self) -> None:
         dedup = OnceDedup()
-        first = dedup.check_and_record("hello", ttl_seconds=600)
-        second = dedup.check_and_record("goodbye", ttl_seconds=600)
+        first = dedup.check_and_record(OnceWindow("hello", 600))
+        second = dedup.check_and_record(OnceWindow("goodbye", 600))
         assert first is None
         assert second is None
 
@@ -81,8 +82,8 @@ class TestOnceDedup:
         # voice is not even an argument --- confirming the key shape by
         # the type signature itself. The test below documents the
         # invariant for future maintainers.
-        first = dedup.check_and_record("status update", ttl_seconds=600)
-        second = dedup.check_and_record("status update", ttl_seconds=600)
+        first = dedup.check_and_record(OnceWindow("status update", 600))
+        second = dedup.check_and_record(OnceWindow("status update", 600))
         assert first is None
         assert second is not None
 
@@ -95,13 +96,13 @@ class TestOnceDedup:
         monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: 5000.0)
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
-        first = dedup.check_and_record("text", ttl_seconds=100)
+        first = dedup.check_and_record(OnceWindow("text", 100))
         assert first is None
 
         monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: 5050.0)
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_050.0)
 
-        hit = dedup.check_and_record("text", ttl_seconds=100)
+        hit = dedup.check_and_record(OnceWindow("text", 100))
         assert hit is not None
         # original_played_at is the wall-clock time of the FIRST call,
         # not the second. Caller-facing for "played 50s ago" rendering.
@@ -112,24 +113,23 @@ class TestOnceDedup:
     def test_zero_ttl_raises(self) -> None:
         dedup = OnceDedup()
         with pytest.raises(ValueError, match="positive"):
-            dedup.check_and_record("text", ttl_seconds=0)
+            dedup.check_and_record(OnceWindow("text", 0))
 
     def test_negative_ttl_raises(self) -> None:
         dedup = OnceDedup()
         with pytest.raises(ValueError, match="positive"):
-            dedup.check_and_record("text", ttl_seconds=-1)
+            dedup.check_and_record(OnceWindow("text", -1))
 
     def test_pruning_drops_entries_older_than_max_ttl(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Opportunistic prune-on-insert drops entries older than the global cap.
 
-        The cap (``_ONCE_DEDUP_MAX_TTL_SECONDS``) bounds how long any
+        The cap (``OnceWindow.MAX_TTL_SECONDS``) bounds how long any
         single entry can live in ``_seen``, regardless of what TTL the
         original caller requested. This prevents pathological
         ``once=99999999`` callers from wedging long-lived entries.
         """
-        from punt_vox.daemon.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
 
         dedup = OnceDedup()
 
@@ -137,37 +137,37 @@ class TestOnceDedup:
         monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
-        dedup.check_and_record("text-a", ttl_seconds=600)
+        dedup.check_and_record(OnceWindow("text-a", 600))
         assert len(dedup._seen) == 1
 
         # Advance past the global cap so the entry is prunable.
-        clock[0] = 1000.0 + _ONCE_DEDUP_MAX_TTL_SECONDS + 100.0
+        clock[0] = 1000.0 + OnceWindow.MAX_TTL_SECONDS + 100.0
 
         # Insert a different text --- this triggers the prune loop.
-        dedup.check_and_record("text-b", ttl_seconds=600)
+        dedup.check_and_record(OnceWindow("text-b", 600))
         assert len(dedup._seen) == 1
 
     def test_rollback_removes_entry(self) -> None:
         """The rollback action drops the entry so a subsequent call plays again."""
         dedup = OnceDedup()
-        first = dedup.check_and_record("wall msg", ttl_seconds=600)
+        first = dedup.check_and_record(OnceWindow("wall msg", 600))
         assert first is None
 
         # Simulate a failed synthesis --- the dedup entry was recorded
         # but the audio never actually played. Rollback must remove it.
-        rollback = dedup.rollback_for("wall msg")
-        dedup.check_and_record("unrelated text", ttl_seconds=600)
+        rollback = dedup.rollback_for(OnceWindow("wall msg", 1))
+        dedup.check_and_record(OnceWindow("unrelated text", 600))
         rollback()
 
         # A retry should NOT be deduped.
-        retry = dedup.check_and_record("wall msg", ttl_seconds=600)
+        retry = dedup.check_and_record(OnceWindow("wall msg", 600))
         assert retry is None
 
     def test_rollback_is_idempotent(self) -> None:
         """rollback on an unrecorded text is a no-op, not an error."""
         dedup = OnceDedup()
         # Never called check_and_record for this text.
-        dedup.rollback_for("unknown text")()  # Must not raise.
+        dedup.rollback_for(OnceWindow("unknown text", 1))()  # Must not raise.
 
     def test_old_rollback_cannot_remove_new_reservation(
         self, monkeypatch: pytest.MonkeyPatch
@@ -176,12 +176,12 @@ class TestOnceDedup:
         clock = [1000.0]
         monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
         dedup = OnceDedup()
-        assert dedup.check_and_record("text", ttl_seconds=60) is None
-        rollback = dedup.rollback_for("text")
+        assert dedup.check_and_record(OnceWindow("text", 60)) is None
+        rollback = dedup.rollback_for(OnceWindow("text", 1))
         clock[0] += 1.0
-        assert dedup.check_and_record("text", ttl_seconds=1) is None
+        assert dedup.check_and_record(OnceWindow("text", 1)) is None
         rollback()
-        assert dedup.check_and_record("text", ttl_seconds=60) is not None
+        assert dedup.check_and_record(OnceWindow("text", 60)) is not None
 
     def test_per_caller_ttl_shrinks_effective_window(
         self, monkeypatch: pytest.MonkeyPatch
@@ -199,18 +199,18 @@ class TestOnceDedup:
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         # First caller records with a long window.
-        first = dedup.check_and_record("text", ttl_seconds=600)
+        first = dedup.check_and_record(OnceWindow("text", 600))
         assert first is None
 
         # 50 seconds later, a second caller asks with a 30s window.
         clock[0] = 1050.0
-        second = dedup.check_and_record("text", ttl_seconds=30)
+        second = dedup.check_and_record(OnceWindow("text", 30))
         # age=50 > caller's ttl of 30 -> NOT a hit from the second
         # caller's perspective. Must not dedupe.
         assert second is None
 
         # Immediately after, a third caller asks with a 120s window.
-        third = dedup.check_and_record("text", ttl_seconds=120)
+        third = dedup.check_and_record(OnceWindow("text", 120))
         # age is now 0 (the second caller's record_and_record reset
         # the entry) so third caller asks "was this played in the
         # last 120s?" --- yes, just now. DedupHit.
@@ -220,7 +220,6 @@ class TestOnceDedup:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Callers passing a TTL above the cap are clamped with a log warning."""
-        from punt_vox.daemon.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
 
         dedup = OnceDedup()
         clock = [1000.0]
@@ -228,13 +227,13 @@ class TestOnceDedup:
         monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.dedup"):
-            first = dedup.check_and_record("text", ttl_seconds=99_999_999)
+            first = dedup.check_and_record(OnceWindow("text", 99_999_999))
         assert first is None
         assert "clamping" in caplog.text
 
         # Advance past the cap; entry should be prunable.
-        clock[0] = 1000.0 + _ONCE_DEDUP_MAX_TTL_SECONDS + 1.0
-        second = dedup.check_and_record("text", ttl_seconds=10)
+        clock[0] = 1000.0 + OnceWindow.MAX_TTL_SECONDS + 1.0
+        second = dedup.check_and_record(OnceWindow("text", 10))
         assert second is None  # entry was pruned, no hit
 
     def test_hard_cap_on_dict_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -250,7 +249,7 @@ class TestOnceDedup:
         # slightly so the eviction order is deterministic.
         for i in range(_ONCE_DEDUP_MAX_ENTRIES + 50):
             clock[0] = 1000.0 + (i * 0.001)
-            dedup.check_and_record(f"text-{i}", ttl_seconds=600)
+            dedup.check_and_record(OnceWindow(f"text-{i}", 600))
 
         import hashlib
 

@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_agent._decode import EventDecoder
 from punt_vox.daemon.voice_agent.settings import (
-    LLM,
     SKIP_TURN_WAIT,
     TURN_EAGERNESS,
     TURN_TIMEOUT,
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
         BuiltInTools,
         ClientTool,
         CreateAgentConfig,
-        CreateToolConfig,
     )
     from punt_vox.daemon.voice_agent.settings import AgentSettings
 
@@ -65,52 +63,27 @@ _FINGERPRINT_ZONE: Final = "UTC"  # A travelled host must not rebuild the agent.
 class AgentBody:
     """The one place the agent's request bodies are written down."""
 
-    __slots__ = ()
+    __slots__ = ("_settings",)
+    _settings: AgentSettings
 
-    @staticmethod
-    def tool(
-        tool: ClientTool,
-        marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
-    ) -> CreateToolConfig:
-        """Return the create body of one client tool, marked as voxd's if asked."""
-        description = (
-            tool.description if marker is None else f"{tool.description}\n\n{marker}"
-        )
-        config: CreateToolConfig = {
-            "tool_config": {
-                "type": "client",
-                "name": tool.name,
-                "description": description,
-                "expects_response": True,
-                "parameters": tool.parameters,
-            }
-        }
-        if tool.response_timeout_secs is not None:
-            config["tool_config"]["response_timeout_secs"] = tool.response_timeout_secs
-        return config
+    def __new__(cls, settings: AgentSettings) -> Self:
+        """Render bodies for *settings*."""
+        self = super().__new__(cls)
+        self._settings = settings
+        return self
 
-    @staticmethod
     def create(
-        settings: AgentSettings,
+        self,
         tool_ids: tuple[str, ...],
         marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
     ) -> CreateAgentConfig:
         """Return the create-agent body: signed access, PCM at 16 kHz, no recording."""
+        settings = self._settings
         name = _AGENT_NAME if marker is None else f"{_AGENT_NAME} {marker}"
         return {
             "name": name,
             "conversation_config": {
-                "agent": {
-                    "first_message": settings.first_message,
-                    "language": "en",
-                    "prompt": {
-                        "prompt": settings.prompt,
-                        "llm": LLM,
-                        "timezone": settings.timezone,
-                        "tool_ids": list(tool_ids),
-                        "built_in_tools": _BUILT_IN_TOOLS,
-                    },
-                },
+                "agent": settings.agent_section(tool_ids, _BUILT_IN_TOOLS),
                 "tts": {
                     "voice_id": VOICE_ID,
                     "agent_output_audio_format": "pcm_16000",
@@ -134,8 +107,7 @@ class AgentBody:
             },
         }
 
-    @staticmethod
-    def fingerprint(settings: AgentSettings, tools: tuple[ClientTool, ...]) -> str:
+    def fingerprint(self, tools: tuple[ClientTool, ...]) -> str:
         """Identify the provisioned settings and ordered tool catalog.
 
         The zone is left out: the per-call prompt names the time, so moving the
@@ -145,8 +117,8 @@ class AgentBody:
         if "" in names or len(names) != len(tools):
             msg = "ElevenLabs client-tool names must be nonempty and unique"
             raise ValueError(msg)
-        body = AgentBody.create(settings.with_zone(_FINGERPRINT_ZONE), ())
-        rendered = (body, [AgentBody.tool(tool) for tool in tools])
+        body = AgentBody(self._settings.with_zone(_FINGERPRINT_ZONE)).create(())
+        rendered = (body, [tool.create_body() for tool in tools])
         return hashlib.sha256(
             json.dumps(rendered, sort_keys=True, allow_nan=False).encode()
         ).hexdigest()

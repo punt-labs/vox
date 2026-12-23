@@ -27,9 +27,12 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from punt_vox.core.paths import user_state_dir
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.synthesis import SynthesisSpec
 
 logger = logging.getLogger(__name__)
 
@@ -41,78 +44,80 @@ MAX_ENTRIES = 500
 class CacheKey:
     """Content-addressed identity for an anonymous synthesis.
 
-    Includes text, voice, provider, and all audio-affecting settings, never
-    credentials. The payload is versioned so legacy entries are not served.
+    Includes text, voice, provider, and all audio-affecting settings of the
+    spec, never its credential. The payload is versioned so legacy entries are
+    not served.
     """
 
     text: str
-    voice: str | None
-    provider: str | None
-    rate: int | None = None
-    model: str | None = None
-    language: str | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
-    vibe_tags: str | None = None  # Omit absent session cues to retain no-cue keys.
+    spec: SynthesisSpec
 
     @property
     def filename(self) -> str:
         """On-disk filename: 32-char MD5 hex + .mp3."""
-        fields = asdict(self)
-        if self.vibe_tags is None:
-            del fields["vibe_tags"]
         payload = json.dumps(
-            {"version": 3, **fields}, sort_keys=True, separators=(",", ":")
+            {"version": 3, "text": self.text, **self._settings(), **self._cue()},
+            sort_keys=True,
+            separators=(",", ":"),
         ).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         return f"{digest}.mp3"
+
+    def _settings(self) -> dict[str, object]:
+        spec = self.spec
+        return {
+            "voice": spec.voice or "",
+            "provider": spec.provider or "",
+            "rate": spec.rate,
+            "model": spec.model,
+            "language": spec.language,
+            "tuning": asdict(spec.tuning),
+        }
+
+    def _cue(self) -> dict[str, str]:
+        """Return the session cue, or nothing so a no-cue key keeps its digest."""
+        tags = self.spec.vibe_tags
+        return {} if tags is None else {"vibe_tags": tags}
 
     def path_in(self, cache_dir: Path) -> Path:
         """Absolute path for this key in the given cache directory."""
         return cache_dir / self.filename
 
+    def lookup(self) -> Path | None:
+        """Look up this key's cached MP3 file.
 
-def cache_get(key: CacheKey) -> Path | None:
-    """Look up a cached MP3 file.
-
-    Returns the path if the file exists and is non-empty.  Touches the
-    file's mtime on hit so LRU eviction works correctly.  Returns None
-    on miss. Anonymous cache only — per-call credential overrides
-    bypass this layer entirely at the voxd call site so no sensitive
-    data ever reaches this function.
-    """
-    with _CacheFiles.lock():
-        path = key.path_in(CACHE_DIR)
-        try:
-            if path.stat().st_size == 0:
-                logger.debug(
-                    "Cache hit but empty file, treating as miss: %s", path.name
-                )
-                path.unlink(missing_ok=True)
+        Returns the path if the file exists and is non-empty, touching its
+        mtime so LRU eviction works. None is the documented miss. Anonymous
+        cache only: per-call credential overrides bypass this layer at the
+        voxd call site, so no sensitive data ever reaches it.
+        """
+        with _CacheFiles.lock():
+            path = self.path_in(CACHE_DIR)
+            try:
+                if path.stat().st_size == 0:
+                    logger.debug(
+                        "Cache hit but empty file, treating as miss: %s", path.name
+                    )
+                    path.unlink(missing_ok=True)
+                    return None
+                os.utime(path, None)
+            except FileNotFoundError:
                 return None
-            os.utime(path, None)
-        except FileNotFoundError:
+            logger.debug("Cache hit: %s", path.name)
+        return path
+
+    def store(self, source: Path) -> Path | None:
+        """Copy a synthesized MP3 into the cache under this key.
+
+        Returns the cached path, or None (the documented refusal) when the
+        source is missing or empty or the target is a symlink. Evicts the
+        oldest entries past ``MAX_ENTRIES``. Anonymous cache only, as
+        ``lookup``.
+        """
+        if not source.exists() or source.stat().st_size == 0:
             return None
-        logger.debug("Cache hit: %s", path.name)
-    return path
-
-
-def cache_put(key: CacheKey, source: Path) -> Path | None:
-    """Copy a synthesized MP3 into the cache.
-
-    Returns the cached path on success, or None if the source file
-    does not exist or is empty.  Evicts oldest entries when the cache
-    exceeds ``MAX_ENTRIES``. Anonymous cache only — per-call
-    credential overrides bypass this layer entirely at the voxd call
-    site so no sensitive data ever reaches this function.
-    """
-    if not source.exists() or source.stat().st_size == 0:
-        return None
-
-    with _CacheFiles.lock():
-        return _CacheFiles(source).publish(key.path_in(CACHE_DIR))
+        with _CacheFiles.lock():
+            return _CacheFiles(source).publish(self.path_in(CACHE_DIR))
 
 
 class _CacheFiles:

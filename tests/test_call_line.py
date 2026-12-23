@@ -78,7 +78,7 @@ async def test_a_live_line_declines_and_says_what_it_dropped(
     line = CallLine()
     async with live_call(line):
         with caplog.at_level(logging.INFO, logger=_LOGGER):
-            declined = line.admit().declined("chime", "done")
+            declined = line.admit().declined("chime done")
     assert declined
     assert "Dropped chime done: a voice call is live (call 1)" in caplog.text
 
@@ -87,7 +87,7 @@ def test_an_idle_line_does_not_decline_or_log(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.INFO, logger=_LOGGER):
-        declined = CallLine().admit().declined("chime", "done")
+        declined = CallLine().admit().declined("chime done")
     assert not declined
     assert caplog.text == ""
 
@@ -100,7 +100,7 @@ async def test_a_request_admitted_before_a_call_is_dropped_after_it_ended(
     admission = line.admit()
     await ended_call(line)
     with caplog.at_level(logging.INFO, logger=_LOGGER):
-        declined = admission.declined("speech", "direct play")
+        declined = admission.declined("speech direct play")
     assert declined
     assert "a voice call began after it was admitted" in caplog.text
 
@@ -109,7 +109,7 @@ async def test_a_request_admitted_before_a_call_is_dropped_after_it_ended(
 async def test_a_request_admitted_after_the_call_ended_is_not_dropped() -> None:
     line = CallLine()
     await ended_call(line)
-    assert not line.admit().declined("chime", "done")
+    assert not line.admit().declined("chime done")
 
 
 @pytest.mark.asyncio
@@ -122,7 +122,7 @@ async def test_the_first_drop_of_each_call_is_a_warning_and_the_rest_are_info(
         async with live_call(line):
             caplog.clear()
             with caplog.at_level(logging.INFO, logger=_LOGGER):
-                line.admit().declined("chime", "done")
-                line.admit().declined("chime", "done")
+                line.admit().declined("chime done")
+                line.admit().declined("chime done")
             levels.append([r.levelno for r in caplog.records])
     assert levels == [[logging.WARNING, logging.INFO]] * 2

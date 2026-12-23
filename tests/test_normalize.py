@@ -626,35 +626,35 @@ class TestSymbolStripping:
 )
 def test_standalone_comparisons_are_spoken(text: str, expected: str) -> None:
     assert normalize_for_speech(text) == expected
-    assert SpeechText.for_synthesis(text, expressive=False) == expected
-    assert SpeechText.for_synthesis(f"[warm] {text}", expressive=True) == (
+    assert SpeechText(text).for_synthesis(expressive=False) == expected
+    assert SpeechText(f"[warm] {text}").for_synthesis(expressive=True) == (
         f"[warm] {expected}"
     )
 
 
 def test_comparisons_survive_inline_expressive_tags() -> None:
     text = "if x [warm] < [serious] 3"
-    assert SpeechText.for_synthesis(text, expressive=True) == (
+    assert SpeechText(text).for_synthesis(expressive=True) == (
         "if x [warm] less than [serious] 3"
     )
-    assert SpeechText.for_synthesis(text, expressive=False) == "if x less than 3"
+    assert SpeechText(text).for_synthesis(expressive=False) == "if x less than 3"
 
 
 def test_comparison_before_an_attached_expressive_tag() -> None:
-    assert SpeechText.for_synthesis("x < 3[sighs]", expressive=True) == (
+    assert SpeechText("x < 3[sighs]").for_synthesis(expressive=True) == (
         "x less than 3 [sighs]"
     )
-    assert SpeechText.for_synthesis("x < 3[sighs]", expressive=False) == "x less than 3"
+    assert SpeechText("x < 3[sighs]").for_synthesis(expressive=False) == "x less than 3"
 
 
 def test_link_label_brackets_are_not_expressive_tags() -> None:
     text = "[x == [expected]](/tests)"
-    assert SpeechText.for_synthesis(text, expressive=True) == "x equal to expected"
+    assert SpeechText(text).for_synthesis(expressive=True) == "x equal to expected"
 
 
 def test_nested_link_spans_keep_existing_markdown_speech() -> None:
     text = "[![read [policy](/policy)](/badge)](/guide)"
-    assert SpeechText.for_synthesis(text, expressive=True) == "read policy"
+    assert SpeechText(text).for_synthesis(expressive=True) == "read policy"
 
 
 @pytest.mark.parametrize(

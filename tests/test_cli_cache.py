@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 import typer
 
-from punt_vox.cli_cache import CacheCli
+from punt_vox.cli.cache import CacheCli
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.results import CacheStatus
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
     from collections.abc import Callable

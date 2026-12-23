@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
+
+if TYPE_CHECKING:
+    from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["UnreadableLog"]
 
@@ -25,12 +28,15 @@ class UnreadableLog:
         self._seen = {}
         return self
 
-    def report(self, album_id: str, locator: str, error: str) -> None:
+    def report(self, album: Album, error: str) -> None:
         """Log ``error`` for the album unless this exact error was already logged."""
+        album_id = album.id.value
         if self._seen.get(album_id) != error:
             self._seen[album_id] = error
-            logger.error("unreadable album %s at %s: %s", album_id, locator, error)
+            logger.error(
+                "unreadable album %s at %s: %s", album_id, album.locator, error
+            )
 
-    def clear(self, album_id: str) -> None:
+    def clear(self, album: Album) -> None:
         """Forget the album: it reads again, so a later fault is news."""
-        self._seen.pop(album_id, None)
+        self._seen.pop(album.id.value, None)

@@ -294,7 +294,7 @@ function demo(pr):
 #                  its unit, environment and key files. Outside daemon/, a
 #                  file that only reads or reports state (setup/service/*status*,
 #                  *health*, *probe*, lifecycle_status.py, doctor*,
-#                  cli_status.py, cli_doctor.py) is not audible;
+#                  cli/status.py, cli/doctor.py) is not audible;
 #                  lifecycle_start.py and lifecycle_stop.py start and stop
 #                  the daemon that plays, so they are audible. Any other non-exempt file
 #                  is audible: the list fails closed

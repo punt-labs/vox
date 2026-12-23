@@ -327,12 +327,13 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 ClientSession(rx, tx) as client,
             ):
                 await client.initialize()
-                unset = await client.call_tool("unmute", {"text": "Desktop proof."})
-                refusal = unset.content[0]
-                assert refusal.type == "text"
-                assert (
-                    "no TTS provider is configured" in json.loads(refusal.text)["error"]
+                # No provider is set anywhere: voxd speaks with its default.
+                first_speech = await client.call_tool(
+                    "unmute", {"text": "Desktop proof."}
                 )
+                spoken = first_speech.content[0]
+                assert spoken.type == "text"
+                assert json.loads(spoken.text)[0]["provider"] == "espeak"
                 selected = await client.call_tool("provider", {"name": "espeak"})
                 choice = selected.content[0]
                 assert choice.type == "text"
@@ -345,12 +346,14 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
             repo_provider = subprocess.check_output(
                 [binary, "provider", "--json"], cwd=repo, env=env, text=True
             )
-            assert json.loads(repo_provider)["current"] is None
+            # A repo with nothing set reports the daemon's default, not "unset".
+            assert json.loads(repo_provider)["current"] == "espeak"
             subprocess.run(
                 [binary, "provider", "espeak"], cwd=repo, env=env, check=True
             )
-            assert (repo / DEFAULT_CONFIG_DIR / "vox.local.md").is_file()
+            # The daemon holds the choice; no settings file is written for it.
             assert not (repo / DEFAULT_CONFIG_DIR / "vox.md").exists()
+            assert not (repo / DEFAULT_CONFIG_DIR / "vox.local.md").exists()
 
             params.cwd = restarted
             async with (
@@ -366,7 +369,6 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 audio = speech.content[0]
                 assert audio.type == "text"
                 assert json.loads(audio.text)[0]["provider"] == "espeak"
-        assert (desktop.parent / "vox" / DEFAULT_CONFIG_DIR / "vox.local.md").is_file()
         assert not (home / DEFAULT_CONFIG_DIR / "vox.local.md").exists()
         assert not (first / DEFAULT_CONFIG_DIR / "vox.local.md").exists()
     finally:

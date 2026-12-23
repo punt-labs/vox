@@ -6,6 +6,8 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from punt_vox.core.types.voice_tuning import VoiceTuning
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -37,13 +39,36 @@ class AudioRequest:
     voice: str | None = None
     language: str | None = None
     rate: int | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
+    tuning: VoiceTuning = field(default_factory=VoiceTuning)
     provider: AudioProviderId | None = None
     metadata: dict[str, str] = field(default_factory=_metadata)
     vibe_tags: str | None = None  # None means no separate session cue to prepend.
+
+    def rate_or(self, default: int) -> int:
+        """Return the requested speech rate, or *default* when none was set."""
+        return self.rate if self.rate is not None else default
+
+    def result(
+        self,
+        path: Path,
+        text: str,
+        provider: AudioProviderId,
+        voice: str | None,
+        *,
+        fallback_language: str | None = None,
+    ) -> AudioResult:
+        """Return the synthesis result for this request.
+
+        The request's own language wins; *fallback_language* is the voice's.
+        """
+        return AudioResult(
+            path=path,
+            text=text,
+            provider=provider,
+            voice=voice,
+            language=self.language or fallback_language,
+            metadata=self.metadata,
+        )
 
     @staticmethod
     def validate_language(code: str) -> str:

@@ -16,10 +16,10 @@ from unittest.mock import MagicMock
 import pytest
 import typer
 
-from punt_vox.cli_music_catalog import CatalogCli
+from punt_vox.cli.music_catalog import CatalogCli
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.prompts import PromptSet
 
 

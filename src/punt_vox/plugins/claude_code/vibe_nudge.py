@@ -10,7 +10,10 @@ writes the counter and emits the reminder.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Self
+from typing import TYPE_CHECKING, Self
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.vox_config import VoxConfig
 
 __all__ = ["DEFAULT_THRESHOLD", "VIBE_NUDGE_REMINDER", "NudgeDecision", "VibeNudge"]
 
@@ -41,6 +44,17 @@ class NudgeDecision:
     next_turns: int
     reminder: str | None
 
+    def hook_output(self) -> dict[str, object] | None:
+        """Return the ``UserPromptSubmit`` output carrying the reminder, if any."""
+        if self.reminder is None:
+            return None
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": self.reminder,
+            }
+        }
+
 
 class VibeNudge:
     """A mod-``N`` cadence: fire the reminder every ``threshold`` auto prompts."""
@@ -66,16 +80,18 @@ class VibeNudge:
         self._reminder = reminder
         return self
 
-    def advance(self, *, mode: str, turns: int) -> NudgeDecision:
+    def advance(self, config: VoxConfig) -> NudgeDecision:
         """Return the counter after this prompt and the reminder to inject, if any.
+
+        The mode and the counter come from *config*.
 
         Outside ``auto`` the counter is untouched and nothing fires — the user
         owns the vibe in ``manual`` and there is none in ``off``. In ``auto`` the
         counter increments; at the threshold it fires and resets to zero.
         """
-        if mode != "auto":
-            return NudgeDecision(next_turns=turns, reminder=None)
-        advanced = turns + 1
+        if config.vibe_mode != "auto":
+            return NudgeDecision(next_turns=config.vibe_nudge_turns, reminder=None)
+        advanced = config.vibe_nudge_turns + 1
         if advanced >= self._threshold:
             return NudgeDecision(next_turns=0, reminder=self._reminder)
         return NudgeDecision(next_turns=advanced, reminder=None)

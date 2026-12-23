@@ -26,6 +26,7 @@ from punt_vox.daemon.workers.git_failure import DiscardError
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.startup import WorkerStartup
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
@@ -37,7 +38,9 @@ pytestmark = pytest.mark.usefixtures("no_unsaved_work")
 def test_corrupt_worker_record_does_not_block_healthy_workers(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    healthy = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    healthy = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     bad = tmp_path / "workers" / f"{uuid4()}.json"
     bad.write_text("broken JSON")
     restored = _registry(tmp_path, provider)
@@ -60,7 +63,9 @@ def test_unknown_catalog_entry_cannot_prevent_rebuild(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     stale = (
         replace(record, provider="no-longer-installed")
         if field == "provider"
@@ -81,7 +86,9 @@ def test_failed_start_preserves_original_error_and_cleans_trust(tmp_path: Path) 
         patch.object(TrivialProfile, "cleanup") as cleanup,
         pytest.raises(OSError, match="launch failed"),
     ):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     cleanup.assert_called_once()
     payload = json.loads(next((tmp_path / "workers").glob("*.json")).read_text())
     assert payload["last_report"]["launch_error"] == "OSError: launch failed"
@@ -102,7 +109,9 @@ def test_rollback_checkpoint_failure_cannot_mask_launch_error(
         caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.registry"),
         pytest.raises(OSError, match="launch failed"),
     ):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     record = registry.list()[0]
     assert record.state == "stopped"
     [warning] = [r for r in caplog.records if "rollback checkpoint" in r.getMessage()]
@@ -126,7 +135,9 @@ def test_rollback_checkpoint_warning_scrubs_paths(
         caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.registry"),
         pytest.raises(OSError, match="launch failed"),
     ):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     [warning] = [r for r in caplog.records if "rollback checkpoint" in r.getMessage()]
     assert "no space" in warning.getMessage()
     assert "/Users/x" not in warning.getMessage()
@@ -136,7 +147,9 @@ def test_rollback_checkpoint_warning_scrubs_paths(
 def test_terminal_stop_retries_only_failed_cleanup(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(TrivialProfile, "cleanup", side_effect=TimeoutError("locked")):
         assert registry.stop(record.id).last_report["cleanup_error"] == "TimeoutError"
     with (
@@ -153,7 +166,9 @@ def test_terminal_stop_retries_only_failed_cleanup(tmp_path: Path) -> None:
 def test_dead_worker_is_persisted_and_explicit_stop_clears_pane(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     provider.alive = False
     with (
         patch.object(FakeWorkerProvider, "stop") as stop,
@@ -267,7 +282,7 @@ def test_timed_out_launch_discards_the_worktree_git_finished_anyway(
             match="worker start timed out creating the worktree after 90 s",
         ),
     ):
-        registry.start("edit", str(repo), provider="fake", harness="test")
+        registry.start(WorkerStart("edit", str(repo), provider="fake", harness="test"))
     _settled(registry)
     record = registry.list()[0]
     assert record.state == "stopped"
@@ -300,7 +315,9 @@ def test_failed_launch_records_a_discard_failure(tmp_path: Path) -> None:
     worktrees.discard.side_effect = busy
     registry = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     _settled(registry)
     record = registry.list()[0]
     assert record.last_report["launch_error"] == "OSError: launch failed"
@@ -336,7 +353,9 @@ def test_failed_stop_keeps_the_worktree_and_says_why(
         caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.worktrees"),
         pytest.raises(OSError, match="launch failed"),
     ):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     record = registry.list()[0]
     worktrees.discard.assert_not_called()
     assert record.state == "starting"
@@ -356,7 +375,9 @@ def test_launch_error_records_the_message_not_only_the_type(tmp_path: Path) -> N
     )
     registry = _registry(tmp_path, FakeWorkerProvider(), worktrees)
     with pytest.raises(ValueError, match="timed out"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     record = registry.list()[0]
     assert record.last_report["launch_error"] == (
         "ValueError: worker start timed out creating the worktree after 90 s"
@@ -368,7 +389,9 @@ def test_launch_error_message_has_its_paths_scrubbed(tmp_path: Path) -> None:
     worktrees.create.side_effect = OSError(f"[Errno 28] no space: '{tmp_path}'")
     registry = _registry(tmp_path, FakeWorkerProvider(), worktrees)
     with pytest.raises(OSError, match="no space"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     record = registry.list()[0]
     assert (
         record.last_report["launch_error"] == "OSError: [Errno 28] no space: '<path>'"
@@ -397,7 +420,9 @@ def test_tmux_kill_failure_on_rollback_keeps_the_worktree(tmp_path: Path) -> Non
         patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=123),
         pytest.raises(OSError, match="launch failed"),
     ):
-        registry.start("edit", str(tmp_path), provider="tmux", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="tmux", harness="test")
+        )
     record = registry.list()[0]
     worktrees.discard.assert_not_called()
     assert record.state == "starting"
@@ -432,7 +457,9 @@ def test_failed_launch_discards_its_worktree_in_the_background(
     worktrees.discard.side_effect = blocking_discard
     registry = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     pending = registry.list()[0]
     assert pending.state == "stopped"
     assert pending.last_report["launch_error"] == "OSError: launch failed"
@@ -457,7 +484,9 @@ def test_later_stop_retries_a_skipped_discard(tmp_path: Path) -> None:
     worktrees = MagicMock(spec=WorkerWorktrees)
     registry = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     skipped = registry.list()[0]
     assert skipped.last_report["discard_skipped"] == "provider stop failed"
     worktrees.discard.assert_not_called()
@@ -491,7 +520,9 @@ def test_later_stop_retries_a_failed_discard(tmp_path: Path) -> None:
     worktrees.discard.side_effect = busy
     registry = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     _settled(registry)
     failed = registry.list()[0]
     assert failed.last_report["discard_error"] == "rmtree: OSError: busy"
@@ -518,7 +549,9 @@ def test_unexpected_discard_error_keeps_the_cleanup_outcome(tmp_path: Path) -> N
     registry = _registry(tmp_path, provider, worktrees)
     provider.fail = True
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     _settled(registry)
     record = registry.list()[0]
     assert "cleanup_pending" not in record.last_report
@@ -544,7 +577,7 @@ def test_a_restart_that_retires_a_launch_whose_discard_was_skipped_queues_it(
     worktrees = MagicMock(spec=WorkerWorktrees)
     first = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        first.start("edit", str(tmp_path), provider="fake", harness="test")
+        first.start(WorkerStart("edit", str(tmp_path), provider="fake", harness="test"))
     skipped = first.list()[0]
     assert skipped.state == "starting"
     assert skipped.last_report["discard_skipped"] == "provider stop failed"

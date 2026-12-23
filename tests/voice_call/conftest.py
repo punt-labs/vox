@@ -24,9 +24,9 @@ def screened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     seen: list[str] = []
     real = BriefScreen.named_kind
 
-    def counting(text: str) -> str | None:
-        seen.append(text)
-        return real(text)
+    def counting(screen: BriefScreen) -> str | None:
+        seen.append(screen._text)  # the screen's own held text
+        return real(screen)
 
-    monkeypatch.setattr(BriefScreen, "named_kind", staticmethod(counting))
+    monkeypatch.setattr(BriefScreen, "named_kind", counting)
     return seen

@@ -7,14 +7,14 @@ import contextlib
 import logging
 import math
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.daemon.call_line import CallDroppedError
 from punt_vox.daemon.playback_result import PlaybackResult
-from punt_vox.daemon.turn import Turn
+from punt_vox.daemon.turn import Turn, TurnKind, TurnState
 
 if TYPE_CHECKING:
     from punt_vox.daemon.call_line import Admission
@@ -61,11 +61,26 @@ class PlaybackItem:
 
         Return whether the item may play.
         """
-        if self.admission.declined("playback", self.path.name):
+        if self.admission.declined(f"playback {self.path.name}"):
             self.turn.settle("dropped")
             return False
         self.turn.settle("held")
         return True
+
+    async def acknowledge(
+        self, kind: TurnKind, say: Callable[[str], Awaitable[object]]
+    ) -> TurnState:
+        """Tell the client how the item stands, then wait for it to settle.
+
+        *say* receives "playing" once the item holds the output and "queued"
+        when its time budget ran out first. A drop or a failure gets no
+        acknowledgement.
+        """
+        state = await self.turn.wait(kind, self.admission)
+        if state not in ("dropped", "failed"):
+            await say("playing" if state == "held" else "queued")
+            await self.notify.wait()
+        return state
 
     def finish(self, result: PlaybackResult | str) -> None:
         """Release the item and complete any waiters."""
@@ -232,10 +247,8 @@ class PlaybackQueue:
             return
 
         rc, elapsed, stderr_text = result
-        recorded = self.record_result(
-            path=path, rc=rc, elapsed=elapsed, stderr=stderr_text
-        )
-        recorded.log_outcome(size=size, cmd=cmd, env_snapshot=env_snapshot)
+        recorded = self.record(PlaybackResult(path, rc, round(elapsed, 4), stderr_text))
+        recorded.log_outcome(PlaybackResult.Spawn(size, cmd, env_snapshot))
 
     def _validate_file(self, path: Path) -> int | None:
         """Return file size in bytes, or None after recording an error."""
@@ -243,9 +256,7 @@ class PlaybackQueue:
             size = path.stat().st_size
         except OSError as exc:
             logger.error("Playback aborted: cannot stat %s: %s", path, exc)
-            self.record_result(
-                path=path, rc=-1, elapsed=0.0, stderr=f"stat failed: {exc}"
-            )
+            self.record(PlaybackResult(path, -1, 0.0, f"stat failed: {exc}"))
             return None
 
         if size == 0:
@@ -253,7 +264,7 @@ class PlaybackQueue:
                 "Playback aborted: 0-byte audio file %s -- synthesis bug upstream",
                 path,
             )
-            self.record_result(path=path, rc=-1, elapsed=0.0, stderr="0-byte file")
+            self.record(PlaybackResult(path, -1, 0.0, "0-byte file"))
             return None
 
         return size
@@ -301,11 +312,13 @@ class PlaybackQueue:
                 cmd,
                 env_snapshot,
             )
-            self.record_result(
-                path=path,
-                rc=-1,
-                elapsed=_monotonic() - start,
-                stderr=f"{type(exc).__name__}: {exc}",
+            self.record(
+                PlaybackResult(
+                    path,
+                    -1,
+                    round(_monotonic() - start, 4),
+                    f"{type(exc).__name__}: {exc}",
+                )
             )
             return None
 
@@ -328,11 +341,10 @@ class PlaybackQueue:
                 path.name,
                 env_snapshot,
             )
-            self.record_result(
-                path=path,
-                rc=-1,
-                elapsed=elapsed,
-                stderr=f"timeout after {timeout:.1f}s",
+            self.record(
+                PlaybackResult(
+                    path, -1, round(elapsed, 4), f"timeout after {timeout:.1f}s"
+                )
             )
             return None
 
@@ -365,7 +377,7 @@ class PlaybackQueue:
                 # costs the call no probe, and again by `claim` after it, since
                 # a call can begin while the probe runs.
                 try:
-                    if item.admission.declined("playback", item.path.name):
+                    if item.admission.declined(f"playback {item.path.name}"):
                         item.turn.settle("dropped")
                         raise CallDroppedError
                     await self.play_audio(item.path, claim=item.claim)
@@ -392,22 +404,9 @@ class PlaybackQueue:
         finally:
             self._queue.task_done()
 
-    def record_result(
-        self,
-        *,
-        path: Path,
-        rc: int,
-        elapsed: float,
-        stderr: str,
-    ) -> PlaybackResult:
+    def record(self, result: PlaybackResult) -> PlaybackResult:
         """Store and return a freshly-observed playback result as ``last_result``."""
-        self._last_result = PlaybackResult(
-            path=path,
-            rc=rc,
-            elapsed_s=round(elapsed, 4),
-            stderr=stderr,
-            ts=time.time(),
-        )
-        return self._last_result
+        self._last_result = result
+        return result
 
     # -- Private helpers -----------------------------------------------------

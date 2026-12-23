@@ -28,7 +28,7 @@ import select
 import subprocess
 import sys
 from pathlib import Path
-from typing import cast
+from typing import Self, cast, final
 
 import typer
 
@@ -200,77 +200,7 @@ def _spawn_chime(signal: str) -> None:
         logger.warning("Could not spawn chime subprocess: %s", e)
 
 
-# Stop handler — decision-block pattern
-
-
-def _stop_skip(payload: StopPayload, config: VoxConfig) -> str | None:
-    """Return why this stop stays silent; ``None`` (the contract) when it may sound."""
-    if config.notify == "n":
-        return "notify=n"
-    # A subagent Stop is fully silent, chime and summary both: the parent
-    # session speaks (or chimes) when it finishes, so a subagent doing either
-    # would double up.
-    if payload.is_subagent:
-        return f"subagent stop, {payload.agent_label}"
-    # Already continuing from a previous Stop hook: prevent an infinite loop.
-    if payload.stop_hook_active is True:
-        return "stop_hook_active=True, preventing loop"
-    return None
-
-
-def handle_stop(
-    payload: StopPayload, config: VoxConfig, config_dir: Path
-) -> dict[str, object] | None:
-    """Decide whether to block Claude from stopping.
-
-    Returns a decision-block dict if Claude should speak a summary, or None to
-    let it stop normally.  The summary fires when notifications and speech are
-    both enabled and this is not a re-entrant stop; the vibe the agent set
-    during the session already colors the synthesized speech via config tags.
-    """
-    # Evidence line: shows in vox.log whether Claude Code ever sends agent_id
-    # on a Stop event (the hook docs list Stop as main-agent only).
-    logger.info("Stop hook: payload %s", payload.agent_label)
-
-    skip = _stop_skip(payload, config)
-    if skip is not None:
-        logger.info("Stop hook: skip (%s)", skip)
-        return None
-
-    # Chime mode: fire-and-forget chime, let Claude stop immediately.
-    # Must not block — the Stop hook is sync and Claude waits.
-    if config.speak == "n":
-        logger.info("Stop hook: chime mode, requesting done chime from voxd")
-        _chime_via_voxd("done", wait=False)
-        return None
-
-    # Voice mode: block the stop, ask Claude to summarize and speak. The session
-    # vibe tags are already in config; no data goes in the reason string.
-    phrase = secrets.choice(STOP_PHRASES)
-    if config.repo_name:
-        phrase = f"{config.repo_name}. {phrase}"
-    logger.info("Stop hook: blocking for voice summary")
-    # config_dir is threaded for symmetry with the other stop-path handlers.
-    _ = config_dir
-    return {"decision": "block", "reason": phrase}
-
-
-# UserPromptSubmit — cadence-gated auto-vibe reminder
-
-
-def handle_vibe_nudge(
-    config: VoxConfig, config_dir: Path | None
-) -> dict[str, object] | None:
-    """Return a UserPromptSubmit additionalContext envelope, or None to stay silent.
-
-    Thin adapter over :class:`NudgeHook`, which owns the cadence advance, the
-    persist, and the ``[vibe-trace]`` nudge event. Non-blocking always -- this
-    never emits a decision.
-    """
-    return NudgeHook(config_dir).run(config)
-
-
-# Notification — permission/idle prompt audio alerts
+# Shared phrase helpers
 
 
 def _pick_notification_phrase(
@@ -293,32 +223,6 @@ def _pick_notification_phrase(
     if repo_name:
         text = f"{repo_name}. {text}"
     return text
-
-
-def handle_notification(payload: NotificationPayload, config: VoxConfig) -> None:
-    """Handle permission/idle prompt notifications.
-
-    In chime mode, plays a chime via voxd. In voice mode, synthesizes
-    and plays a short spoken phrase via voxd.
-    """
-    # Not enabled
-    if config.notify == "n":
-        logger.info("Notification hook: skip (notify=n)")
-        return
-
-    logger.info("Notification hook: type=%s", payload.notification_type)
-
-    # Chime mode
-    if config.speak == "n":
-        logger.info("Notification hook: chime mode, requesting prompt chime from voxd")
-        _chime_via_voxd("prompt")
-        return
-
-    # Voice mode: synthesize via voxd
-    text = _pick_notification_phrase(
-        payload.notification_type, payload.message, repo_name=config.repo_name
-    )
-    _speak_via_voxd(text, config)
 
 
 # Shared speech helper — used by continuous mode hooks
@@ -385,44 +289,132 @@ _SUBAGENT_STOP = _ContinuousAnnouncement(
 )
 
 
-def handle_pre_compact(config: VoxConfig) -> None:
-    """Play a playful 'be right back' before context compaction."""
-    _PRE_COMPACT.announce(config)
+# Session hooks — one config, one method per Claude Code event
 
 
-def handle_user_prompt_submit(config: VoxConfig) -> None:
-    """Speak a short acknowledgment when the user submits a prompt."""
-    _PROMPT_ACK.announce(config)
+@final
+class SessionHooks:
+    """The audio response to each Claude Code hook event for one session's config.
 
-
-def handle_subagent_start(config: VoxConfig) -> None:
-    """Announce that a subagent is being spawned."""
-    _SUBAGENT_START.announce(config)
-
-
-def handle_subagent_stop(config: VoxConfig) -> None:
-    """Announce that a subagent has completed."""
-    _SUBAGENT_STOP.announce(config)
-
-
-# SessionEnd — farewell speech
-
-
-def handle_session_end(config: VoxConfig, config_dir: Path | None) -> None:
-    """Speak a farewell and clean up session state.
-
-    The farewell fires when notify != 'n' (both on-demand and continuous).
-    The nudge cadence resets whatever notify is: the vibe-nudge hook advances
-    it regardless, so a skipped reset would leak the count into the next session.
+    Every event reads the same resolved config (notify, speak, repo name), so
+    the config is the object's state and each event is a method on it.
     """
-    if config.notify == "n":
-        logger.info("SessionEnd hook: farewell skipped (notify=n)")
-    else:
-        logger.info("SessionEnd hook: farewell")
-        _speak_phrase(FAREWELL_PHRASES, config, chime_signal="farewell")
 
-    if config.vibe_nudge_turns:
-        NudgeHook(config_dir).persist(0)  # no write dir: persist degrades to False
+    __slots__ = ("_config",)
+
+    _config: VoxConfig
+
+    def __new__(cls, config: VoxConfig) -> Self:
+        """Hold the resolved config every event of this session reads."""
+        self = super().__new__(cls)
+        self._config = config
+        return self
+
+    def _silenced(self) -> str | None:
+        """Return ``notify=n`` when notifications are off; ``None`` (contract) if on."""
+        return "notify=n" if self._config.notify == "n" else None
+
+    def stop(self, payload: StopPayload) -> dict[str, object] | None:
+        """Decide whether to block Claude from stopping.
+
+        Returns a decision-block dict if Claude should speak a summary, or None
+        to let it stop normally.  The summary fires when notifications and
+        speech are both enabled and this is not a re-entrant stop; the vibe the
+        agent set during the session already colors the synthesized speech via
+        config tags.
+        """
+        # Evidence line: shows in vox.log whether Claude Code ever sends agent_id
+        # on a Stop event (the hook docs list Stop as main-agent only).
+        logger.info("Stop hook: payload %s", payload.agent_label)
+
+        skip = self._silenced() or payload.quiet_reason
+        if skip is not None:
+            logger.info("Stop hook: skip (%s)", skip)
+            return None
+
+        # Chime mode: fire-and-forget chime, let Claude stop immediately.
+        # Must not block — the Stop hook is sync and Claude waits.
+        if self._config.speak == "n":
+            logger.info("Stop hook: chime mode, requesting done chime from voxd")
+            _chime_via_voxd("done", wait=False)
+            return None
+
+        # Voice mode: block the stop, ask Claude to summarize and speak. The
+        # session vibe tags are already in config; no data goes in the reason.
+        logger.info("Stop hook: blocking for voice summary")
+        return {
+            "decision": "block",
+            "reason": self._named(secrets.choice(STOP_PHRASES)),
+        }
+
+    def _named(self, phrase: str) -> str:
+        """Prefix *phrase* with the repo name and a pause, when there is one."""
+        repo_name = self._config.repo_name
+        return f"{repo_name}. {phrase}" if repo_name else phrase
+
+    def vibe_nudge(self, config_dir: Path | None) -> dict[str, object] | None:
+        """Return a UserPromptSubmit additionalContext envelope, or None to stay silent.
+
+        Thin adapter over :class:`NudgeHook`, which owns the cadence advance,
+        the persist, and the ``[vibe-trace]`` nudge event. Non-blocking always
+        -- this never emits a decision.
+        """
+        return NudgeHook(config_dir).run(self._config)
+
+    def notification(self, payload: NotificationPayload) -> None:
+        """Handle permission/idle prompt notifications.
+
+        In chime mode, plays a chime via voxd. In voice mode, synthesizes
+        and plays a short spoken phrase via voxd.
+        """
+        if self._config.notify == "n":
+            logger.info("Notification hook: skip (notify=n)")
+            return
+        logger.info("Notification hook: type=%s", payload.notification_type)
+        if self._config.speak == "n":
+            logger.info(
+                "Notification hook: chime mode, requesting prompt chime from voxd"
+            )
+            _chime_via_voxd("prompt")
+            return
+        text = _pick_notification_phrase(
+            payload.notification_type,
+            payload.message,
+            repo_name=self._config.repo_name,
+        )
+        _speak_via_voxd(text, self._config)
+
+    def pre_compact(self) -> None:
+        """Play a playful 'be right back' before context compaction."""
+        _PRE_COMPACT.announce(self._config)
+
+    def user_prompt_submit(self) -> None:
+        """Speak a short acknowledgment when the user submits a prompt."""
+        _PROMPT_ACK.announce(self._config)
+
+    def subagent_start(self) -> None:
+        """Announce that a subagent is being spawned."""
+        _SUBAGENT_START.announce(self._config)
+
+    def subagent_stop(self) -> None:
+        """Announce that a subagent has completed."""
+        _SUBAGENT_STOP.announce(self._config)
+
+    def session_end(self, config_dir: Path | None) -> None:
+        """Speak a farewell and clean up session state.
+
+        The farewell fires when notify != 'n' (both on-demand and continuous).
+        The nudge cadence resets whatever notify is: the vibe-nudge hook
+        advances it regardless, so a skipped reset would leak the count into
+        the next session.
+        """
+        if self._config.notify == "n":
+            logger.info("SessionEnd hook: farewell skipped (notify=n)")
+        else:
+            logger.info("SessionEnd hook: farewell")
+            _speak_phrase(FAREWELL_PHRASES, self._config, chime_signal="farewell")
+        if self._config.vibe_nudge_turns:
+            NudgeHook(config_dir).persist(0)  # no write dir: persist degrades to False
 
 
 # CLI commands
@@ -460,7 +452,7 @@ def stop_cmd() -> None:
     with span("hook", "stop"):
         stored = ConfigStore(config_dir, start=cwd).read()
         config = _with_repo_name(stored, cwd)
-        result = handle_stop(payload, config, config_dir)
+        result = SessionHooks(config).stop(payload)
         if result is not None:
             _emit(result)
 
@@ -473,7 +465,9 @@ def vibe_nudge_cmd() -> None:
         return
     config, config_dir, cwd = resolved
     with span("hook", "vibe-nudge"):
-        result = handle_vibe_nudge(config, ConfigStore.nudge_write_dir(config_dir, cwd))
+        result = SessionHooks(config).vibe_nudge(
+            ConfigStore.nudge_write_dir(config_dir, cwd)
+        )
         if result is not None:
             _emit(result)
 
@@ -490,7 +484,7 @@ def notification_cmd() -> None:
     with span("hook", "notification"):
         stored = ConfigStore(config_dir, start=cwd).read()
         config = _with_repo_name(stored, cwd)
-        handle_notification(payload, config)
+        SessionHooks(config).notification(payload)
 
 
 @hook_app.command("pre-compact")
@@ -499,7 +493,7 @@ def pre_compact_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is not None:
         with span("hook", "pre-compact"):
-            handle_pre_compact(resolved[0])
+            SessionHooks(resolved[0]).pre_compact()
 
 
 @hook_app.command("user-prompt-submit")
@@ -508,7 +502,7 @@ def user_prompt_submit_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is not None:
         with span("hook", "user-prompt-submit"):
-            handle_user_prompt_submit(resolved[0])
+            SessionHooks(resolved[0]).user_prompt_submit()
 
 
 @hook_app.command("subagent-start")
@@ -517,7 +511,7 @@ def subagent_start_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is not None:
         with span("hook", "subagent-start"):
-            handle_subagent_start(resolved[0])
+            SessionHooks(resolved[0]).subagent_start()
 
 
 @hook_app.command("subagent-stop")
@@ -526,7 +520,7 @@ def subagent_stop_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is not None:
         with span("hook", "subagent-stop"):
-            handle_subagent_stop(resolved[0])
+            SessionHooks(resolved[0]).subagent_stop()
 
 
 @hook_app.command("session-end")
@@ -537,7 +531,7 @@ def session_end_cmd() -> None:
         return
     config, config_dir, cwd = resolved
     with span("hook", "session-end"):
-        handle_session_end(config, ConfigStore.nudge_write_dir(config_dir, cwd))
+        SessionHooks(config).session_end(ConfigStore.nudge_write_dir(config_dir, cwd))
 
 
 @hook_app.command("_chime", hidden=True)

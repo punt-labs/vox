@@ -42,6 +42,23 @@ class EffectiveEnablement:
     deciding_file: Path | None
     shared_guide_loads: bool = False
 
+    def label(self) -> str:
+        """Return on or off, then the status, the file that decided it, and a guide.
+
+        The shared guide is named only when it still loads while vox is off.
+        """
+        return f"{('off', 'on')[self.on]} ({self._decision()}{self._guide_note()})"
+
+    def _decision(self) -> str:
+        """Return the status, with the file that decided it when one did."""
+        return ", ".join(map(str, filter(None, (self.status, self.deciding_file))))
+
+    def _guide_note(self) -> str:
+        """Return the note that the shared guide loads while vox is off."""
+        # True only for shared_guide_loads=True with on=False (True > False).
+        still_loads = self.shared_guide_loads > self.on
+        return ("", "; shared guide still loads")[still_loads]
+
 
 class StateReader(Protocol):
     """Read the effective enablement of a repository from its markers."""

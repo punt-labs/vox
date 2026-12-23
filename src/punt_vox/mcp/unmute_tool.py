@@ -7,10 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.synthesis_batch import SegmentBatch
@@ -18,7 +15,7 @@ from punt_vox.mcp.synthesis_batch import SegmentBatch
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = ["UnmuteArgs", "UnmuteTool"]
@@ -94,10 +91,9 @@ class UnmuteArgs:
             voice=self.voice,
             language=self.language,
             rate=self.rate,
-            stability=self.stability,
-            similarity=self.similarity,
-            style=self.style,
-            speaker_boost=self.speaker_boost,
+            tuning=VoiceTuning(
+                self.stability, self.similarity, self.style, self.speaker_boost
+            ),
             vibe_tags=self.vibe_tags,
         )
 
@@ -113,12 +109,12 @@ class UnmuteTool:
 
     __slots__ = ("_client_factory", "_session_provider")
     _session_provider: Callable[[], SessionConfig]
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
     ) -> Self:
         """Create an unmute tool."""
         self = super().__new__(cls)
@@ -143,16 +139,9 @@ class UnmuteTool:
                 return UnmuteTool._error("Provide text or segments.")
             batch = SegmentBatch(UnmuteTool._segments(args))
 
-        # Fill defaults BEFORE mutating session vibe: a refusal for no provider or
-        # a provider-alien model must leave the session untouched, otherwise a
-        # refused call still leaks its vibe tags into the next successful
-        # synthesis. The refusal is the ``{"error": ...}`` envelope every sibling
-        # surface returns, never a bare exception FastMCP would re-raise as a
-        # protocol-level ToolError.
-        try:
-            defaults = session.fill_defaults(spec)
-        except (ProviderNotConfiguredError, ModelNotAvailableError) as exc:
-            return UnmuteTool._error(str(exc))
+        # Stamp the spec BEFORE mutating session vibe, so a refused call leaves
+        # the session untouched. Provider, model and voice stay unset: voxd fills them.
+        defaults = session.stamped(spec)
 
         session.set_vibe(tags=args.vibe_tags)
 
@@ -163,8 +152,9 @@ class UnmuteTool:
             entry: dict[str, object] = {
                 "id": result.request_id,
                 "text": seg_text,
-                "voice": seg_spec.voice,
-                "provider": seg_spec.provider,
+                # The client named none of these: what spoke is the daemon's answer.
+                "voice": result.voice,
+                "provider": result.provider,
                 "cached": result.cached,
                 **result.outcome_fields(),
             }

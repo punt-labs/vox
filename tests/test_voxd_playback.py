@@ -41,7 +41,7 @@ class TestConsumerResilience:
             if path.name == "bad.mp3":
                 raise RuntimeError("boom")
             # A clean, real-duration success for the following item.
-            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
+            self.record(PlaybackResult(path, 0, 1.0, ""))
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", fake_play)
 
@@ -510,15 +510,15 @@ class TestPlayerCommandVolume:
         from punt_vox.daemon.audio_context import AudioFile
 
         with patch("punt_vox.daemon.audio_context._is_darwin", return_value=True):
-            cmd = AudioFile.player_command(Path("/tmp/clip.mp3"))
+            cmd = AudioFile.player_command(Path("/scratch/clip.mp3"))
 
-        assert cmd == ["afplay", "-v", "0.8", "/tmp/clip.mp3"]
+        assert cmd == ["afplay", "-v", "0.8", "/scratch/clip.mp3"]
 
     def test_ffplay_carries_the_voice_volume_flag(self) -> None:
         from punt_vox.daemon.audio_context import AudioFile
 
         with patch("punt_vox.daemon.audio_context._is_darwin", return_value=False):
-            cmd = AudioFile.player_command(Path("/tmp/clip.mp3"))
+            cmd = AudioFile.player_command(Path("/scratch/clip.mp3"))
 
         assert cmd == [
             "ffplay",
@@ -526,7 +526,7 @@ class TestPlayerCommandVolume:
             "-autoexit",
             "-volume",
             "80",
-            "/tmp/clip.mp3",
+            "/scratch/clip.mp3",
         ]
 
 

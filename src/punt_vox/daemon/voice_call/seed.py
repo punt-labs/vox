@@ -81,7 +81,7 @@ class CallSeed:
         # The session persona is longer than the fresh one; the base budget is
         # for the workers, so the difference is not taken from them.
         budget = self._notes.budget(self.LIMIT)
-        briefs = [WorkerBrief.snapshot(worker) for worker in self._workers]
+        briefs = [WorkerBrief(worker).snapshot() for worker in self._workers]
         if len(self._render([], labels, notes).encode()) > budget:
             labels = {}
         text = self._render(briefs, labels, notes)

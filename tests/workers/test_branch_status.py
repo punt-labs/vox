@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.daemon.workers.branch_status import BranchStatus
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
 _IDENT = ("-c", "user.email=t@t", "-c", "user.name=t")
 
@@ -54,7 +55,7 @@ def test_has_branch_raises_when_git_cannot_answer(tmp_path: Path) -> None:
 @pytest.mark.subprocess
 def test_a_fresh_worktree_has_nothing_unsaved(repo: Path, tmp_path: Path) -> None:
     tree = _worktree(repo, tmp_path)
-    work = BranchStatus.unsaved(repo, tree, "work")
+    work = BranchStatus.unsaved(WorkerCheckout(repo, tree, "work"))
     assert (work.commits, work.dirty, work.ignored, work.base) == (0, False, (), "main")
 
 
@@ -63,7 +64,7 @@ def test_commits_on_the_branch_are_counted(repo: Path, tmp_path: Path) -> None:
     tree = _worktree(repo, tmp_path)
     _commit(tree, "a.txt")
     _commit(tree, "b.txt")
-    assert BranchStatus.unsaved(repo, tree, "work").commits == 2
+    assert BranchStatus.unsaved(WorkerCheckout(repo, tree, "work")).commits == 2
 
 
 @pytest.mark.subprocess
@@ -73,7 +74,9 @@ def test_the_default_branch_is_origin_head_when_there_is_one(
     _git(repo, "update-ref", "refs/remotes/origin/main", "main")
     _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     tree = _worktree(repo, tmp_path)
-    assert BranchStatus.unsaved(repo, tree, "work").base == "origin/main"
+    assert (
+        BranchStatus.unsaved(WorkerCheckout(repo, tree, "work")).base == "origin/main"
+    )
 
 
 @pytest.mark.subprocess
@@ -83,7 +86,7 @@ def test_a_repository_whose_head_names_no_branch_has_no_default(
     tree = _worktree(repo, tmp_path)
     _git(repo, "checkout", "-q", "--detach")
     with pytest.raises(ValueError, match="no default branch"):
-        BranchStatus.unsaved(repo, tree, "work")
+        BranchStatus.unsaved(WorkerCheckout(repo, tree, "work"))
 
 
 @pytest.mark.subprocess

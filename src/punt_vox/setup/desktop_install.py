@@ -9,19 +9,10 @@ from typing import ClassVar, Self, final
 
 from punt_vox.core.keys import parse_keys_env
 from punt_vox.core.paths import keys_env_file
-from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS, ProviderCredentials
 from punt_vox.setup.doctor_desktop import DesktopCheck
 
 __all__ = ["DesktopInstaller"]
-
-
-# provider -> env-var the daemon reads for authentication. Derived from
-# :class:`ProviderCredentials` so this module and the readiness gate cannot
-# list different variables for the same provider (§3.4). Providers absent
-# from the map (say, espeak, polly) need no bearer key: say/espeak
-# authenticate against a binary on ``PATH``, polly against the AWS chain,
-# neither of which lives in ``keys.env`` under a single name.
-_PROVIDER_KEY_VARS: dict[str, str] = ProviderCredentials().api_key_env_vars()
 
 
 @final
@@ -163,7 +154,7 @@ class DesktopInstaller:
 
     def requires_credential(self) -> bool:
         """Return whether the provider authenticates with an API key."""
-        return self._provider in _PROVIDER_KEY_VARS
+        return self._provider in PROVIDER_KEY_VARS
 
     def daemon_can_authenticate(self) -> bool:
         """Return whether the daemon can reach the provider key (or needs none).
@@ -175,7 +166,7 @@ class DesktopInstaller:
         ``vox daemon install``, read by ``DaemonConfig.load_keys``) counts.
         A missing, unreadable, or non-UTF-8 file means no key is usable.
         """
-        key_var = _PROVIDER_KEY_VARS.get(self._provider)
+        key_var = PROVIDER_KEY_VARS.get(self._provider)
         if key_var is None:
             return True
         path = keys_env_file()
@@ -203,7 +194,7 @@ class DesktopInstaller:
                 f"got {self._provider!r}"
             )
             raise ValueError(msg)
-        key_var = _PROVIDER_KEY_VARS[self._provider]
+        key_var = PROVIDER_KEY_VARS[self._provider]
         return (
             f"Warning: Using {self._provider} requires {key_var} in the vox daemon. "
             "The Claude Desktop config stores no API key by design. voxd "

@@ -219,11 +219,6 @@ class ConfigStore:
         root = find_repo_root(start)
         return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
-    @property
-    def dir(self) -> Path:
-        """Return the config directory."""
-        return self._dir
-
     def read(
         self,
         *,
@@ -449,19 +444,6 @@ class ConfigStore:
         if check is None or store is not self._ephemeral:
             return check
         return self._layered_check(check)
-
-    def write_field(
-        self,
-        key: str,
-        value: str,
-        *,
-        # Most field writes have no precondition; check only when supplied.
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write one field, optionally checking that file under its write lock."""
-        self._reject_unknown(key)
-        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable.own
-        store.write_fields({key: value}, check=self._resolve_check(check, store))
 
     def update_field(
         self,

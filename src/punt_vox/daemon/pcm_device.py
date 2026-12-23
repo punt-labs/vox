@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
 
-__all__ = ["OutputCallback", "OutputStream", "OutputStreamFactory"]
+__all__ = ["OutputCallback", "OutputStream"]
 
 
 class OutputStream(Protocol):
@@ -36,23 +36,3 @@ class OutputStream(Protocol):
 
 
 type OutputCallback = Callable[[Buffer, int, object, object], None]
-
-
-class OutputStreamFactory(Protocol):
-    """Open a mono int16 output stream that pulls audio through *callback*.
-
-    *finished_callback* runs on the device thread once the stream stops,
-    whether voxd stopped it, the device went away, or *callback* raised
-    ``StreamCompleted`` and the device played its last block.
-    """
-
-    def __call__(
-        self,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
-    ) -> OutputStream:
-        """Return an unstarted stream."""
-        ...

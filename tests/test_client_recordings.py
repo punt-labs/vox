@@ -12,6 +12,8 @@ from punt_vox.client.recordings import RecordingWire
 from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.client_errors import VoxdProtocolError
 
+_AUTH_VALUE = "tok"
+
 
 def _make_mock_ws() -> AsyncMock:
     ws = AsyncMock()
@@ -47,9 +49,9 @@ async def test_rec_list_times_out_only_when_a_page_stalls(
         clock.get_running_loop.return_value.time.side_effect = lambda: now
         if max(delays) > 5:
             with pytest.raises(VoxdProtocolError, match="Timeout waiting"):
-                await RecordingWire.read_listing(exchange, timeout=5)
+                await RecordingWire(exchange, timeout=5).read_listing()
         else:
-            rows = await RecordingWire.read_listing(exchange, timeout=5)
+            rows = await RecordingWire(exchange, timeout=5).read_listing()
             assert [(row.name, row.byte_count) for row in rows] == [
                 ("0.mp3", 0),
                 ("1.mp3", 1),
@@ -72,7 +74,7 @@ async def test_rec_list_collects_all_pages() -> None:
             for page, (name, size) in enumerate([("a.mp3", 5), ("b.mp3", 2)])
         ]
     )
-    client = VoxClient(port=8421, token="tok")
+    client = VoxClient(port=8421, token=_AUTH_VALUE)
     with patch(
         "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
@@ -98,7 +100,7 @@ async def test_rec_list_discards_connection_on_missing_page() -> None:
             for page in (0, 2)
         ]
     )
-    client = VoxClient(port=8421, token="tok")
+    client = VoxClient(port=8421, token=_AUTH_VALUE)
     with (
         patch(
             "punt_vox.client.transport.websockets.asyncio.client.connect",

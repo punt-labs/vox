@@ -308,6 +308,11 @@ def hermetic_client_log(  # pyright: ignore[reportUnusedFunction]
     return logs
 
 
+# The machine's temp root, not ``TMPDIR``: on a dev box ``TMPDIR`` sits inside
+# the checkout, whose ancestors are writable, which Lux refuses for a home.
+_SYSTEM_TEMP_ROOT = Path(os.sep) / "tmp"
+
+
 def _repo_free_base() -> Path:
     """Return a temp base directory with no ``.punt-labs/vox`` ancestor.
 
@@ -327,7 +332,7 @@ def _repo_free_base() -> Path:
         # climb all the way up to an unwritable root like ``/Users``. Fall back
         # to the system temp root, which is writable and has no vox-config
         # ancestor -- so ``mkdtemp`` succeeds and the search still resolves none.
-        base = Path("/tmp").resolve()  # config-free writable base
+        base = _SYSTEM_TEMP_ROOT.resolve()  # config-free writable base
     return base
 
 
@@ -359,7 +364,9 @@ def lux_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     is. The system temp root is the one place that holds on every machine, so
     the home is minted there, never beside the checkout.
     """
-    home = Path(tempfile.mkdtemp(prefix="vox-lux-home-", dir=Path("/tmp").resolve()))
+    home = Path(
+        tempfile.mkdtemp(prefix="vox-lux-home-", dir=_SYSTEM_TEMP_ROOT.resolve())
+    )
     monkeypatch.setenv("HOME", str(home))
     try:
         yield home

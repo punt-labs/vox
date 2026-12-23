@@ -25,8 +25,7 @@ class TestFromConfig:
     def test_seeds_every_field_from_both_files(self, tmp_path: Path) -> None:
         config_dir = _seed(
             tmp_path,
-            'notify: "c"\nspeak: "y"\nvoice: "roger"\nprovider: "elevenlabs"\n'
-            'model: "eleven_v3"\n',
+            'notify: "c"\nspeak: "y"\n',
             'vibe_mode: "manual"\nvibe: "calm"\nvibe_tags: "[calm]"\n',
         )
 
@@ -35,13 +34,10 @@ class TestFromConfig:
         assert (
             session.notify,
             session.speak,
-            session.voice,
-            session.provider,
-            session.model,
             session.vibe_mode,
             session.vibe,
             session.vibe_tags,
-        ) == ("c", "y", "roger", "elevenlabs", "eleven_v3", "manual", "calm", "[calm]")
+        ) == ("c", "y", "manual", "calm", "[calm]")
 
     def test_a_written_speak_marks_the_choice_explicit(self, tmp_path: Path) -> None:
         session = SessionConfig.from_config(_seed(tmp_path, 'speak: "n"\n'))
@@ -68,7 +64,7 @@ class TestSetSpeak:
     def test_an_implicit_set_leaves_the_choice_unmarked(self) -> None:
         session = SessionConfig()
 
-        session.set_speak("y", explicit=False)
+        session.start_speaking()
 
         assert (session.speak, session.speak_explicit) == ("y", False)
 
@@ -117,12 +113,3 @@ class TestSetVibe:
         session.set_vibe()
 
         assert (session.vibe, session.vibe_tags) == ("calm", "[calm]")
-
-
-class TestSummarySentence:
-    """``summary_sentence`` names an unset voice in words."""
-
-    def test_an_unset_voice_reads_as_the_default_voice(self) -> None:
-        session = SessionConfig(_notify="y", _speak="y", _vibe_mode="off")
-
-        assert session.summary_sentence() == "ready -- default voice, spoken, off vibe"

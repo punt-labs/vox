@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._currency_patterns import CurrencyPatterns
 
@@ -38,6 +38,15 @@ _LETTER = r"[^\W\d_]"
 class CurrencyGrammar:
     """Recognize attached money using symbol-specific numeric rules."""
 
+    __slots__ = ("_text",)
+    _text: str
+
+    def __new__(cls, text: str) -> Self:
+        """Build grammars that recognize money in the speech token *text*."""
+        self = super().__new__(cls)
+        self._text = text
+        return self
+
     CODE_AMOUNT = re.compile(CurrencyPatterns.code_amount(_SYMBOLS))
     HORIZONTAL_GAP = re.compile(r"[^\S\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+")
     WRITTEN_SCALES = _WRITTEN_SCALES
@@ -45,15 +54,14 @@ class CurrencyGrammar:
     # A sign right after a number or a written scale is a trailing sign.
     SIGN_AFTER_AMOUNT = re.compile(rf"(?:\d|(?i:{_WRITTEN_SCALES}))[{_SYMBOLS}]")
 
-    @classmethod
-    def spaced_prose_pattern(cls, text: str) -> re.Pattern[str]:
+    def spaced_prose_pattern(self) -> re.Pattern[str]:
         """Allow horizontal space before a written scale, including in ranges."""
-        return cls.prose_pattern(text, scale_gap=cls.HORIZONTAL_GAP.pattern)
+        gap = CurrencyGrammar.HORIZONTAL_GAP.pattern
+        return CurrencyGrammar(self._text).prose_pattern(scale_gap=gap)
 
-    @classmethod
-    def prose_pattern(cls, text: str, *, scale_gap: str = "") -> re.Pattern[str]:
-        """Build the prose grammar with any combining marks present in *text*."""
-        word = cls._word_pattern(text)
+    def prose_pattern(self, *, scale_gap: str = "") -> re.Pattern[str]:
+        """Build the prose grammar with any combining marks present in the text."""
+        word = CurrencyGrammar._word_pattern(self._text)
         spaced_scale = rf"{scale_gap}(?i:{_WRITTEN_SCALES})"
         amount_word = rf"{word}|{spaced_scale}"
         return re.compile(
@@ -65,10 +73,10 @@ class CurrencyGrammar:
             rf"(?(bare_end)(?![{_SYMBOLS}]))"
         )
 
-    @classmethod
-    def _word_pattern(cls, text: str) -> str:
+    @staticmethod
+    def _word_pattern(text: str) -> str:
         """Match letters and any combining marks found in the input."""
-        if not text.isascii() and (marks := cls._combining_marks(text)):
+        if not text.isascii() and (marks := CurrencyGrammar._combining_marks(text)):
             return rf"{_LETTER}(?:{_LETTER}|[{marks}])*+"
         return rf"{_LETTER}++"
 

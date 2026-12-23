@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from punt_vox.recording_download import RecordingDownload
+from punt_vox.cli.recording_download import RecordingDownload
 
 if TYPE_CHECKING:
     from typing import IO
@@ -64,8 +64,10 @@ def test_failed_copy_removes_both_partial_files(
         dest.write(staged.read(2))
         raise error
 
-    monkeypatch.setattr("punt_vox.recording_download.os.link", _unsupported_link)
-    monkeypatch.setattr("punt_vox.recording_download.shutil.copyfileobj", failed_copy)
+    monkeypatch.setattr("punt_vox.cli.recording_download.os.link", _unsupported_link)
+    monkeypatch.setattr(
+        "punt_vox.cli.recording_download.shutil.copyfileobj", failed_copy
+    )
 
     with pytest.raises(type(error)) as caught:
         RecordingDownload(tmp_path / "rec.mp3").save(_fetch)
@@ -80,7 +82,7 @@ def _unsupported_link(*_args: object, **_kwargs: object) -> NoReturn:
 def test_save_falls_back_to_an_exclusive_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("punt_vox.recording_download.os.link", _unsupported_link)
+    monkeypatch.setattr("punt_vox.cli.recording_download.os.link", _unsupported_link)
     dest = tmp_path / "rec.mp3"
     assert RecordingDownload(dest).save(_fetch) == 4
     assert dest.read_bytes() == b"DATA"
@@ -128,7 +130,7 @@ def test_failed_staging_directory_open_leaves_no_directory(
     def failed_open(*_args: object, **_kwargs: object) -> NoReturn:
         raise error
 
-    monkeypatch.setattr("punt_vox.recording_download.os.open", failed_open)
+    monkeypatch.setattr("punt_vox.cli.recording_download.os.open", failed_open)
 
     with pytest.raises(OSError) as caught:
         RecordingDownload(tmp_path / "rec.mp3").save(_fetch)

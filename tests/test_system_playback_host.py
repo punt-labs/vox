@@ -17,7 +17,7 @@ from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 if TYPE_CHECKING:
     import pytest
 
-CLIP = Path("/tmp/clip.mp3")
+CLIP = Path("/scratch/clip.mp3")
 
 
 def test_the_default_device_reads_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:

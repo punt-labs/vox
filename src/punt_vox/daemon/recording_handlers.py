@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.library import MusicLibrary
     from punt_vox.daemon.synthesis import SynthesisPipeline
     from punt_vox.daemon.types import MessageHandler
+    from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 
 __all__ = ["RecordingHandlers"]
 
@@ -30,11 +31,12 @@ class RecordingHandlers:
     path checks are the same whichever route a client reaches.
     """
 
-    __slots__ = ("_call_line", "_library", "_playback", "_synthesis")
+    __slots__ = ("_call_line", "_defaults", "_library", "_playback", "_synthesis")
     _synthesis: SynthesisPipeline
     _playback: PlaybackQueue
     _library: MusicLibrary
     _call_line: CallLine
+    _defaults: SpeechDefaults
 
     def __new__(
         cls,
@@ -42,9 +44,11 @@ class RecordingHandlers:
         playback: PlaybackQueue,
         library: MusicLibrary,
         call_line: CallLine,
+        defaults: SpeechDefaults,
     ) -> Self:
         """Hold the subsystems the recording routes reach."""
         self = super().__new__(cls)
+        self._defaults = defaults
         self._synthesis = synthesis
         self._playback = playback
         self._library = library
@@ -55,7 +59,9 @@ class RecordingHandlers:
         """Return the recording and fetch endpoints over one fresh store."""
         store = RecordStore(recordings_dir())
         return {
-            "record": RecordHandler(synthesis=self._synthesis, store=store),
+            "record": RecordHandler(
+                synthesis=self._synthesis, store=store, defaults=self._defaults
+            ),
             "play": PlayHandler(
                 playback=self._playback, store=store, call_line=self._call_line
             ),

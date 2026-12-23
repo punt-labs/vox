@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_flags import VoiceCallFlags
-from punt_vox.option_file import OptionFile
+from punt_vox.cli.commands.voice_call_flags import VoiceCallFlags
+from punt_vox.cli.option_file import OptionFile
 
 if TYPE_CHECKING:
     from pathlib import Path

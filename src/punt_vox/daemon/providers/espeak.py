@@ -169,7 +169,7 @@ class EspeakProvider(TTSProvider):
 
         resolved_voice = request.voice or self.default_voice
         voice_cfg = self._voices.resolve(resolved_voice)
-        rate = request.rate if request.rate is not None else 100
+        rate = request.rate_or(100)
         wpm = rate_to_wpm(rate)
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,14 +197,12 @@ class EspeakProvider(TTSProvider):
 
         logger.info("Wrote %s", output_path)
 
-        language = request.language or voice_cfg.language
-        return AudioResult(
-            path=output_path,
-            text=text,
-            provider=AudioProviderId.espeak,
-            voice=voice_cfg.name,
-            language=language,
-            metadata=request.metadata,
+        return request.result(
+            output_path,
+            text,
+            AudioProviderId.espeak,
+            voice_cfg.name,
+            fallback_language=voice_cfg.language,
         )
 
     def resolve_voice(self, name: str, language: str | None = None) -> str:

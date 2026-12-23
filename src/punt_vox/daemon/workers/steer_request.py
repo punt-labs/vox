@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_int, parse_required_str
+from punt_vox.daemon._parse import WireMessage
 
 if TYPE_CHECKING:
     from punt_vox.daemon.workers.steering_types import DecisionChoice, SteerReceipt
@@ -37,12 +37,12 @@ class SteerRequest:
         if choice is not None and choice not in ("approve", "deny"):
             raise ValueError("choice must be approve or deny")
         return cls(
-            parse_required_str(msg, "worker_id"),
-            parse_required_str(msg, "words"),
+            WireMessage(msg).required_str("worker_id"),
+            WireMessage(msg).required_str("words"),
             urgent,
             choice,
-            parse_optional_int(msg, "prompt_epoch"),
-            parse_optional_int(msg, "prompt_seq"),
+            WireMessage(msg).optional_int("prompt_epoch"),
+            WireMessage(msg).optional_int("prompt_seq"),
         )
 
     def receipt(self, seq: int | None) -> SteerReceipt:  # None: no input heard yet.

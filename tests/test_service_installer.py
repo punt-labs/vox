@@ -172,6 +172,7 @@ def _clients(
 
 
 _OK = HealthStatus(status="ok", pid=42, daemon_version="5.0.6")
+_RUN_CREDENTIAL = "authoritative-run-token"
 
 
 # ---------------------------------------------------------------------------
@@ -601,13 +602,13 @@ def test_install_health_poll_uses_run_file_token_not_shell_env(
     _fake_backend(monkeypatch, LaunchdBackend)
     _visible_voxd(monkeypatch)
     monkeypatch.setenv("VOXD_TOKEN", "stray-shell-token")
-    _write_run_token(fake_home, "authoritative-run-token")
+    _write_run_token(fake_home, _RUN_CREDENTIAL)
     captured = _clients(monkeypatch, _OK)
 
     ServiceInstaller().install()
 
     assert captured, "VoxClientSync was never constructed"
-    assert captured[0]["token"] == "authoritative-run-token"
+    assert captured[0]["token"] == _RUN_CREDENTIAL
 
 
 def test_install_health_poll_without_run_file_builds_no_client(

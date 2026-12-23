@@ -20,6 +20,13 @@ class FlushReport:
     dropped: PcmDuration
     elapsed_ms: float
 
+    def describe(self, opened_ms: float) -> str:
+        """Return the log line for a flush *opened_ms* into the stream."""
+        return (
+            f"PCM flush at {opened_ms:.0f} ms: dropped {self.dropped.ms:.0f} ms "
+            f"of queued audio in {self.elapsed_ms:.3f} ms"
+        )
+
 
 @final
 @dataclass(frozen=True, slots=True)

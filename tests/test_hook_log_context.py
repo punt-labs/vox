@@ -124,7 +124,7 @@ def test_every_record_names_repo_and_session(
     repo = _plain_repo(tmp_path / "vox")
     # vibe-nudge logs only when it cannot persist its cadence, so force that.
     with patch(
-        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_field",
+        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_fields",
         side_effect=OSError("disk"),
     ):
         _run(event, repo, _PAYLOADS[event])
@@ -316,7 +316,9 @@ def test_parent_exports_its_context_for_children(
         seen["repo"] = os.environ["VOX_HOOK_REPO"]
         seen["session"] = os.environ["VOX_HOOK_SESSION"]
 
-    with patch("punt_vox.plugins.claude_code.hooks.handle_stop", side_effect=capture):
+    with patch(
+        "punt_vox.plugins.claude_code.hooks.SessionHooks.stop", side_effect=capture
+    ):
         _run("stop", _plain_repo(tmp_path / "vox"), _PAYLOADS["stop"])
     assert seen == {"repo": "vox", "session": _SESSION}
 

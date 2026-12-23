@@ -15,9 +15,9 @@ from punt_vox.daemon.hook_decisions import HookDecisions
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.voice_call.steering import SteeringTool
 from punt_vox.daemon.workers.claude import ClaudeProfile
-from punt_vox.daemon.workers.codec import WorkerRecordCodec
 from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_delivery import SteerDelivery
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -25,7 +25,9 @@ from punt_vox.daemon.workers.steering_types import DecisionChoice
 
 def test_worker_record_is_a_frozen_domain_value(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     assert is_dataclass(record)
     with pytest.raises(FrozenInstanceError):
         object.__getattribute__(record, "__setattr__")("state", "stopped")
@@ -40,11 +42,13 @@ def test_worker_launch_obeys_parameter_limit() -> None:
 
 def test_worker_record_detaches_report_snapshots_on_both_edges(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     files = ["a.py"]
     record = replace(record, last_report={"active_files": files})
     files.append("outside.py")
-    wire = WorkerRecordCodec.encode(record)
+    wire = record.payload()
     cast("list[str]", wire["last_report"]["active_files"]).append("wire.py")
     assert record.last_report == {"active_files": ["a.py"]}
 
@@ -53,19 +57,19 @@ def test_worker_record_detaches_report_snapshots_on_both_edges(tmp_path: Path) -
 def test_decision_notification_invariant_newest_question_wins(kind: str) -> None:
     """DecisionNotification retains only the newest admitted question."""
     state = HookDecisions()
-    state.ingest(3, "Notification", {"notification_type": kind, "message": "new"})
-    state.ingest(2, "Notification", {"notification_type": kind, "message": "old"})
+    state.notification(3, {"notification_type": kind, "message": "new"})
+    state.notification(2, {"notification_type": kind, "message": "old"})
     assert state.pending() == {"seq": 3, "notification_type": kind, "message": "new"}
 
 
 def test_decision_hook_receipt_invariant_bounded_ordered_permission_progress() -> None:
     """DecisionHookReceipt keeps at most 64 strictly newer permission receipts."""
     state = HookDecisions()
-    state.ingest(3, "Notification", {"notification_type": "permission_prompt"})
-    state.ingest(2, "PostToolUse", {})
+    state.notification(3, {"notification_type": "permission_prompt"})
+    state.progress(2)
     assert state.receipts(3) == []
     for seq in range(4, 74):
-        state.ingest(seq, "Notification", {"notification_type": "other"})
+        state.notification(seq, {"notification_type": "other"})
     assert state.receipts(3) == list(range(10, 74))
     assert state.pending() == {
         "seq": 3,
@@ -77,29 +81,38 @@ def test_decision_hook_receipt_invariant_bounded_ordered_permission_progress() -
 def test_decision_progress_invariant_old_hooks_cannot_clear_or_resurrect() -> None:
     """DecisionProgress clears a question only on newer non-Notification input."""
     state = HookDecisions()
-    state.ingest(3, "Notification", {"notification_type": "permission_prompt"})
-    state.ingest(2, "Stop", {})
+    state.notification(3, {"notification_type": "permission_prompt"})
+    state.stop(2)
     assert state.pending() is not None
-    state.ingest(4, "PostToolUse", {})
+    state.progress(4)
     assert state.pending() is None
-    state.ingest(3, "Notification", {"notification_type": "permission_prompt"})
+    state.notification(3, {"notification_type": "permission_prompt"})
     assert state.pending() is None
 
 
 def test_worker_decisions_prompt_epoch_never_exceeds_admitted_high_water() -> None:
     """WorkerDecisions keeps promptEpoch monotonic and at most decisionHigh."""
     state = HookDecisions()
-    previous = 0
-    for seq, event in [
-        (2, "Stop"),
-        (1, "Stop"),
-        (3, "PostToolUse"),
-        (5, "Notification"),
-        (4, "Stop"),
-    ]:
-        state.ingest(seq, event, {"notification_type": "idle_prompt"})
-        assert previous <= state.prompt_epoch <= state.latest
-        previous = state.prompt_epoch
+    idle: dict[str, object] = {"notification_type": "idle_prompt"}
+    epochs: list[int] = []
+    highs: list[int] = []
+    state.stop(2)
+    epochs.append(state.prompt_epoch)
+    highs.append(state.latest)
+    state.stop(1)
+    epochs.append(state.prompt_epoch)
+    highs.append(state.latest)
+    state.progress(3)
+    epochs.append(state.prompt_epoch)
+    highs.append(state.latest)
+    state.notification(5, idle)
+    epochs.append(state.prompt_epoch)
+    highs.append(state.latest)
+    state.stop(4)
+    epochs.append(state.prompt_epoch)
+    highs.append(state.latest)
+    assert epochs == sorted(epochs)
+    assert all(epoch <= high for epoch, high in zip(epochs, highs, strict=True))
     assert state.prompt_epoch == 5
 
 
@@ -111,7 +124,9 @@ def test_prompt_epoch_delivery_invariant_requires_current_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(FakeWorkerProvider, "steer") as send:
         if observed == 0:
             assert (
@@ -154,11 +169,10 @@ def test_decision_receipt_heard_invariant_requires_question_at_delivery() -> Non
         "hook_event_name": "Notification",
         "notification_type": "permission_prompt",
     }
-    store.ingest(payload, worker_input=True)
+    store.ingest_worker(payload)
     for seq in (4, 5):
-        store.ingest(
+        store.ingest_worker(
             {**payload, "relay_seq": seq, "hook_event_name": "PostToolUse"},
-            worker_input=True,
         )
     assert profile.inputs_since("worker", 2) == []
     assert profile.inputs_since("worker", 3) == [WorkerInput(4, "", decision=True)]
@@ -176,12 +190,12 @@ def test_decision_delivery_invariant_permission_and_explicit_choice(
     record = MagicMock(spec=WorkerRecord)
     profile.last_input.return_value = WorkerInput(3, "", decision=True)
     delivery = SteerDelivery(profile, provider)
-    assert delivery.send(record, "answer", urgent=False, choice=choice) == 3
+    assert delivery.send(record, SteerRequest("worker", "answer", choice=choice)) == 3
     provider.decide.assert_called_once_with(record.session, choice, profile=profile)
     provider.steer.assert_not_called()
     provider.reset_mock()
     profile.last_input.return_value = WorkerInput(1, "task")
     with pytest.raises(ValueError, match="choice requires"):
-        delivery.send(record, "answer", urgent=False, choice=choice)
+        delivery.send(record, SteerRequest("worker", "answer", choice=choice))
     provider.decide.assert_not_called()
     provider.steer.assert_not_called()

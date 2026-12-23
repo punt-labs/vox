@@ -18,6 +18,7 @@ from elevenlabs.core import ApiError
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError
 from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon.providers.chunked import ChunkedSynthesis
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.daemon.providers.elevenlabs_catalog import ElevenLabsCatalog
@@ -274,10 +275,12 @@ class TestElevenLabsProviderSynthesize:
             text="test",
             voice="matilda",
             rate=100,
-            stability=0.5,
-            similarity=0.7,
-            style=0.3,
-            speaker_boost=True,
+            tuning=VoiceTuning(
+                stability=0.5,
+                similarity=0.7,
+                style=0.3,
+                speaker_boost=True,
+            ),
         )
         out = tmp_output_dir / "settings.mp3"
         elevenlabs_provider.synthesize(request, out)
@@ -296,7 +299,9 @@ class TestElevenLabsProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         """An untouched field stays unset, so the voice keeps its own value."""
-        request = AudioRequest(text="test", voice="matilda", stability=0.4)
+        request = AudioRequest(
+            text="test", voice="matilda", tuning=VoiceTuning(stability=0.4)
+        )
         elevenlabs_provider.synthesize(request, tmp_output_dir / "partial.mp3")
         call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
         vs = call_kwargs["voice_settings"]
@@ -438,10 +443,18 @@ class TestElevenLabsProviderRate:
         default = tmp_output_dir / "default.mp3"
         requested = tmp_output_dir / "requested.mp3"
         elevenlabs_provider.synthesize(
-            AudioRequest(text="test", voice="matilda", stability=0.5), default
+            AudioRequest(
+                text="test", voice="matilda", tuning=VoiceTuning(stability=0.5)
+            ),
+            default,
         )
         elevenlabs_provider.synthesize(
-            AudioRequest(text="test", voice="matilda", stability=0.5, rate=rate),
+            AudioRequest(
+                text="test",
+                voice="matilda",
+                tuning=VoiceTuning(stability=0.5),
+                rate=rate,
+            ),
             requested,
         )
         default_call, requested_call = stream.call_args_list
@@ -566,7 +579,7 @@ class TestElevenLabsProviderCharLimits:
             patch.object(ChunkedSynthesis, "synthesize") as mock_chunked,
             patch.object(provider, "_single_synthesize"),
         ):
-            provider.synthesize(request, Path("/tmp/out.mp3"))
+            provider.synthesize(request, Path("/scratch/out.mp3"))
             mock_chunked.assert_called_once()
 
     def test_flash_single_call_under_40k(self) -> None:
@@ -578,7 +591,7 @@ class TestElevenLabsProviderCharLimits:
             patch.object(provider, "_single_synthesize") as mock_single,
             patch.object(ChunkedSynthesis, "synthesize"),
         ):
-            provider.synthesize(request, Path("/tmp/out.mp3"))
+            provider.synthesize(request, Path("/scratch/out.mp3"))
             mock_single.assert_called_once()
 
 

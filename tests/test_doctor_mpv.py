@@ -16,7 +16,7 @@ class TestMpvCheckRun:
 
     @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value=None)
     def test_missing_binary_fails(self, _which: MagicMock) -> None:
-        result = MpvCheck().run()
+        result = MpvCheck.located().run()
         assert result.passed is False
         assert result.symbol == "✗"
         assert "mpv" in result.message
@@ -28,7 +28,7 @@ class TestMpvCheckRun:
             "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.40.0 Copyright"),
         ):
-            result = MpvCheck().run()
+            result = MpvCheck.located().run()
         assert result.passed is True
         assert "0.40.0" in result.message
         assert "/opt/mpv" not in result.message  # out-of-jail path never leaks
@@ -39,7 +39,7 @@ class TestMpvCheckRun:
             "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.10.0 Copyright"),
         ):
-            result = MpvCheck().run()
+            result = MpvCheck.located().run()
         assert result.passed is False
         assert "too old" in result.message
         assert MPV_MIN_STR in result.message
@@ -50,7 +50,7 @@ class TestMpvCheckRun:
             "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("gibberish"),
         ):
-            result = MpvCheck().run()
+            result = MpvCheck.located().run()
         assert result.passed is False
         assert "unreadable" in result.message
         assert MPV_MIN_STR in result.message

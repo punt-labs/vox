@@ -13,8 +13,8 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 from punt_vox.daemon.workers.actor import WorkerActor
@@ -22,6 +22,7 @@ from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.handlers import WorkerHandlers
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering import WorkerSteering
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -44,7 +45,9 @@ async def test_prompt_epoch_is_checked_under_delivery_lock_after_roster_lookup(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     actor = WorkerActor(registry)
@@ -58,11 +61,10 @@ async def test_prompt_epoch_is_checked_under_delivery_lock_after_roster_lookup(
         if choice is not None
         else "idle_prompt",
     }
-    store.ingest(
+    store.ingest_worker(
         {**question, "relay_seq": 1, "hook_event_name": "SessionStart"},
-        worker_input=True,
     )
-    store.ingest(question, worker_input=True)
+    store.ingest_worker(question)
     original = WorkerActor.workers
 
     async def snapshot_then_next_prompt(self: WorkerActor) -> list[WorkerPayload]:
@@ -198,7 +200,9 @@ def test_ready_only_and_baseline(tmp_path: Path, ready: bool) -> None:
     provider = FakeWorkerProvider()
     provider.ready = ready
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(TrivialProfile, "last_input", return_value=WorkerInput(7, "old")):
         if ready:
             assert registry.steer(SteerRequest(worker.id, "  literal words  ")) == 7
@@ -258,7 +262,9 @@ def test_profile_receipts_latest_prompt_and_clipping(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     words = "x" * length
 
     def last_input(worker_id: str) -> WorkerInput | None:
@@ -279,27 +285,25 @@ def test_profile_receipts_latest_prompt_and_clipping(
         ),
     ):
         for seq, text in [(5, words), (3, "stale"), (6, "different"), (7, words)]:
-            store.ingest(
+            store.ingest_worker(
                 {
                     "session_id": "w",
                     "hook_event_name": "UserPromptSubmit",
                     "relay_seq": seq,
                     "prompt": text,
                 },
-                worker_input=True,
             )
             expected = 7 if seq == 7 and length <= 1000 else None
-            assert registry.receipt(worker.id, words, 5) == expected
+            assert registry.receipt(SteerRequest(worker.id, words), 5) == expected
         expected_text = words if length <= 1000 else "x" * 1000 + "..."
         assert profile.last_input("w") == WorkerInput(7, expected_text)
-        store.ingest(
+        store.ingest_worker(
             {
                 "session_id": "w",
                 "hook_event_name": "UserPromptSubmit",
                 "relay_seq": 8,
                 "prompt": "",
             },
-            worker_input=True,
         )
         assert profile.last_input("w") == WorkerInput(8, "")
 
@@ -313,16 +317,17 @@ def test_intermediate_input_remains_a_receipt_after_newer_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     for sequence, text in [(5, "steered"), (6, "later unrelated prompt")]:
-        store.ingest(
+        store.ingest_worker(
             {
                 "session_id": worker.id,
                 "hook_event_name": "UserPromptSubmit",
                 "relay_seq": sequence,
                 "prompt": text,
             },
-            worker_input=True,
         )
     with (
         patch.object(TrivialProfile, "last_input", side_effect=profile.last_input),
@@ -331,9 +336,9 @@ def test_intermediate_input_remains_a_receipt_after_newer_prompt(
             TrivialProfile, "matches_input", side_effect=profile.matches_input
         ),
     ):
-        assert registry.receipt(worker.id, "steered", 4) == 5
-        assert registry.receipt(worker.id, "steered", 5) is None
-        assert registry.receipt(worker.id, "absent", 0) is None
+        assert registry.receipt(SteerRequest(worker.id, "steered"), 4) == 5
+        assert registry.receipt(SteerRequest(worker.id, "steered"), 5) is None
+        assert registry.receipt(SteerRequest(worker.id, "absent"), 0) is None
 
 
 def test_profile_rejects_clipped_prefix_collision() -> None:
@@ -347,7 +352,9 @@ def test_profile_limit_checked_before_delivery(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with (
         patch.object(TrivialProfile, "input_limit", 8),
         patch.object(FakeWorkerProvider, "steer") as send,
@@ -371,7 +378,8 @@ async def test_same_worker_serialized_but_other_workers_remain_concurrent() -> N
         sequences[request.worker_id] = baseline + 1
         return baseline
 
-    def receipt(worker: str, words: str, baseline: int) -> int | None:
+    def receipt(request: SteerRequest, baseline: int) -> int | None:
+        worker = request.worker_id
         if worker == "one" and sequences[worker] == 1 and not release_first:
             return None
         return sequences[worker]
@@ -411,7 +419,7 @@ async def test_queued_steer_times_out_without_delivery() -> None:
     waiting = asyncio.Event()
     release = asyncio.Event()
 
-    async def receipt(worker_id: str, words: str, baseline: int) -> int:
+    async def receipt(request: SteerRequest, baseline: int) -> int:
         waiting.set()
         await release.wait()
         return 5

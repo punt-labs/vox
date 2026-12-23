@@ -8,16 +8,12 @@ from punt_vox.client.play_result import PlayResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from logging import Logger
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.types.vox_config import VoxConfig
 
 
@@ -25,10 +21,10 @@ class HookSpeech:
     """Translate configured hook speech into one daemon request."""
 
     __slots__ = ("_client", "_logger")
-    _client: Callable[[], VoxClientSync]
+    _client: Callable[[], SyncClient]
     _logger: Logger
 
-    def __new__(cls, client: Callable[[], VoxClientSync], logger: Logger) -> Self:
+    def __new__(cls, client: Callable[[], SyncClient], logger: Logger) -> Self:
         """Bind the client factory and hook log sink."""
         self = super().__new__(cls)
         self._client = client
@@ -38,31 +34,17 @@ class HookSpeech:
     def speak(self, text: str, config: VoxConfig) -> None:
         """Synthesize and play a phrase via voxd.
 
-        Builds the wire spec through :class:`SessionSpec` so state -- not a
-        daemon-side probe -- is the sole authority on which provider voxd runs.
-        A hook has no caller to answer, so a client-side refusal
-        (:class:`ProviderNotConfiguredError` for empty provider state,
-        :class:`ModelNotAvailableError` for a hand-edited provider/model pair)
-        is logged as a WARNING in ``vox.log`` and no audio plays -- the F1
-        contract in ``docs/provider-authority.md`` §4. ``VoxdConnectionError``
-        and ``VoxdProtocolError`` are still caught so a missing daemon never
-        crashes a hook either. Speech a live voice call dropped is a WARNING
-        too, since the hook went quiet.
+        The request names no provider, model or voice: voxd fills them from the
+        choice it holds for this repo. A hook has no caller to answer, so a
+        refusal (no usable provider) is logged as a WARNING in ``vox.log`` and
+        no audio plays. A missing daemon never crashes a hook either. Speech a
+        live voice call dropped is a WARNING too, since the hook went quiet.
         """
-        try:
-            spec = SessionSpec(config).fill(SynthesisSpec(rate=90))
-        except ProviderNotConfiguredError:
-            self._logger.warning(
-                "hook speech skipped: no TTS provider configured for this repo"
-            )
-            return
-        except ModelNotAvailableError as exc:
-            self._logger.warning("hook speech skipped: %s", exc)
-            return
+        spec = SessionSpec.for_cwd(config.vibe_tags).fill(SynthesisSpec(rate=90))
         try:
             result = self._client().synthesize(text, spec)
-        except (VoxdConnectionError, VoxdProtocolError):
-            self._logger.warning("voxd not running, skipping speech")
+        except (VoxdConnectionError, VoxdProtocolError) as exc:
+            self._logger.warning("hook speech skipped: %s", exc)
             return
         self._report_drop("speech", result.dropped)
 

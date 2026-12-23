@@ -22,7 +22,7 @@ def _settings(
 def _body(
     settings: AgentSettings, tool_ids: tuple[str, ...] = ("t1",)
 ) -> dict[str, object]:
-    return cast("dict[str, object]", AgentBody.create(settings, tool_ids))
+    return cast("dict[str, object]", AgentBody(settings).create(tool_ids))
 
 
 def _at(node: object, *path: str) -> object:
@@ -107,11 +107,11 @@ def test_a_call_may_override_only_prompt_tools_and_first_message() -> None:
 
 
 def test_a_new_prompt_is_a_new_fingerprint_and_a_new_zone_is_not() -> None:
-    assert AgentBody.fingerprint(_settings("a"), ()) != AgentBody.fingerprint(
-        _settings("b"), ()
-    )
-    assert AgentBody.fingerprint(_settings(zone="Asia/Tokyo"), ()) == (
-        AgentBody.fingerprint(_settings(zone="Europe/Paris"), ())
+    assert AgentBody(_settings("a")).fingerprint(()) != AgentBody(
+        _settings("b")
+    ).fingerprint(())
+    assert AgentBody(_settings(zone="Asia/Tokyo")).fingerprint(()) == (
+        AgentBody(_settings(zone="Europe/Paris")).fingerprint(())
     )
 
 
@@ -143,7 +143,7 @@ def test_the_research_tools_get_a_deadline_longer_than_the_lookup_budget() -> No
     from punt_vox.daemon.voice_call.lookup.tools import ResearchTools
 
     slow = ClientTool("search_web", "d", {"type": "object"}, response_timeout_secs=30)
-    config = cast("dict[str, dict[str, object]]", AgentBody.tool(slow))
+    config = cast("dict[str, dict[str, object]]", slow.create_body())
     assert config["tool_config"]["response_timeout_secs"] == 30
     assert ResearchTools.BUDGET_SECONDS < 30
 
@@ -162,5 +162,5 @@ def test_the_boss_catalog_gives_only_the_research_tools_a_longer_deadline() -> N
 def test_a_tool_without_a_deadline_sends_none_to_the_provider() -> None:
     from punt_vox.daemon.voice_agent.contracts import ClientTool
 
-    config = cast("dict[str, dict[str, object]]", AgentBody.tool(ClientTool("a", "d")))
+    config = cast("dict[str, dict[str, object]]", ClientTool("a", "d").create_body())
     assert "response_timeout_secs" not in config["tool_config"]

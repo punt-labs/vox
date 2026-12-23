@@ -31,6 +31,7 @@ from punt_vox.daemon.pcm_output import (
     sounddevice_output_stream,
 )
 from punt_vox.daemon.pcm_stream import PcmStreamSink
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
@@ -162,14 +163,10 @@ class FakeDevice:
 
     def __call__(
         self,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
+        spec: StreamSpec,
     ) -> FakeOutputStream:
-        self.kwargs = {"samplerate": samplerate, "blocksize": blocksize}
-        self.stream = FakeOutputStream(callback, finished_callback)
+        self.kwargs = {"samplerate": spec.samplerate, "blocksize": spec.blocksize}
+        self.stream = FakeOutputStream(spec.callback, spec.finished_callback)
         return self.stream
 
     @property
@@ -309,17 +306,10 @@ class TestPcmStreamSink:
         sink = PcmStreamSink(asyncio.get_running_loop())
 
         def failing(
-            *,
-            samplerate: int,
-            blocksize: int,
-            callback: OutputCallback,
-            finished_callback: Callable[[], None],
+            spec: StreamSpec,
         ) -> FakeOutputStream:
             stream = device(
-                samplerate=samplerate,
-                blocksize=blocksize,
-                callback=callback,
-                finished_callback=finished_callback,
+                spec,
             )
             stream.start_error = RuntimeError("device busy")
             return stream
@@ -485,18 +475,11 @@ class TestDeviceFailures:
         release = threading.Event()
 
         def slow(
-            *,
-            samplerate: int,
-            blocksize: int,
-            callback: OutputCallback,
-            finished_callback: Callable[[], None],
+            spec: StreamSpec,
         ) -> FakeOutputStream:
             release.wait(timeout=5)
             return device(
-                samplerate=samplerate,
-                blocksize=blocksize,
-                callback=callback,
-                finished_callback=finished_callback,
+                spec,
             )
 
         opening = asyncio.create_task(sink.open(slow))
@@ -562,18 +545,11 @@ class TestDeviceFailures:
         release = threading.Event()
 
         def slow(
-            *,
-            samplerate: int,
-            blocksize: int,
-            callback: OutputCallback,
-            finished_callback: Callable[[], None],
+            spec: StreamSpec,
         ) -> FakeOutputStream:
             release.wait(timeout=5)
             stream = device(
-                samplerate=samplerate,
-                blocksize=blocksize,
-                callback=callback,
-                finished_callback=finished_callback,
+                spec,
             )
             stream.release_gate = release
             return stream
@@ -613,18 +589,11 @@ class TestDeviceFailures:
         release = threading.Event()
 
         def slow_failing(
-            *,
-            samplerate: int,
-            blocksize: int,
-            callback: OutputCallback,
-            finished_callback: Callable[[], None],
+            spec: StreamSpec,
         ) -> FakeOutputStream:
             release.wait(timeout=5)
             stream = device(
-                samplerate=samplerate,
-                blocksize=blocksize,
-                callback=callback,
-                finished_callback=finished_callback,
+                spec,
             )
             stream.start_error = RuntimeError("device busy")
             return stream

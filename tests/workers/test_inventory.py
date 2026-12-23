@@ -14,6 +14,7 @@ from punt_vox.daemon.voice_call.progress import ProgressEvents
 from punt_vox.daemon.workers.hooks import WorkerHooks
 from punt_vox.daemon.workers.inventory import WorkerInventory
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +26,9 @@ def test_exited_worker_admits_only_terminal_hooks_from_its_worktree(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
 
@@ -44,7 +47,9 @@ def test_admission_stays_retryable_during_liveness_confirmation(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = registry.hook_records
     inventory.restore([record], unconfirmed={record.id})
     confirming, confirmed = Event(), Event()
@@ -86,7 +91,9 @@ def test_admission_stays_retryable_during_liveness_confirmation(
 def test_failed_save_keeps_the_transformed_record_in_memory(tmp_path: Path) -> None:
     """An update whose save fails still leaves the transformed record in memory."""
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
     with (
@@ -107,7 +114,9 @@ def test_a_retried_update_after_a_failed_save_reaches_the_disk(
     success while the disk lacks the checkpoint and a restart loses it.
     """
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
     original = WorkerRecords.save
@@ -145,7 +154,9 @@ async def test_redelivered_exit_checkpoint_reaches_the_disk_after_a_failed_save(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     provider.alive = False
     assert registry.list()[0].state == "exited"
     store = HookContextStore()
@@ -170,7 +181,9 @@ async def test_redelivered_exit_checkpoint_reaches_the_disk_after_a_failed_save(
 
 def test_forget_drops_the_worker_from_memory_and_disk(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = registry.hook_records
 
     assert inventory.forget(worker.id).id == worker.id
@@ -186,7 +199,9 @@ def test_forget_keeps_the_worker_when_the_record_cannot_be_deleted(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     inventory = registry.hook_records
     with (
         patch.object(WorkerRecords, "delete", side_effect=PermissionError("denied")),

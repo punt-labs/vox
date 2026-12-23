@@ -352,7 +352,6 @@ class TestWritableConfigDirIsAbsolute:
 
         assert held.is_absolute()
         assert held == first / DEFAULT_CONFIG_DIR
-        assert ConfigStore(held).dir == first / DEFAULT_CONFIG_DIR
 
     def test_it_honors_start_for_the_fallback(
         self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
@@ -433,8 +432,8 @@ class TestWritableConfigDir:
         gitignore.write_text(host_ignore, encoding="utf-8")
 
         store = ConfigStore(writable_config_dir(child))
-        store.write_field("vibe", "focused")
-        store.write_field("voice", "roger")
+        store.write_fields({"vibe": "focused"})
+        store.write_fields({"voice": "roger"})
 
         status = subprocess.check_output(
             ["git", "-c", "core.excludesFile=", "status", "--short", "-uall"],
@@ -481,7 +480,7 @@ class TestWritableConfigDir:
             check=True,
         )
 
-        ConfigStore(writable_config_dir(child)).write_field("vibe", "focused")
+        ConfigStore(writable_config_dir(child)).write_fields({"vibe": "focused"})
 
         status = subprocess.check_output(
             ["git", "-c", "core.excludesFile=", "status", "--short", "-uall"],
@@ -519,14 +518,14 @@ class TestWritableConfigDir:
         own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
 
         with SeedNotices.collected() as first:
-            ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
+            ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "calm"})
         assert (own / "vox.local.md").is_file()
         assert not (repo / ".gitignore").exists()
         assert len(first) == 1
 
         (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
         with SeedNotices.collected() as second:
-            ConfigStore(writable_config_dir(repo)).write_field("vibe", "focused")
+            ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "focused"})
 
         assert second == []
         assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
@@ -544,7 +543,7 @@ class TestWritableConfigDir:
 
         for mood in ("calm", "focused"):
             with SeedNotices.collected() as notices:
-                ConfigStore(writable_config_dir(repo)).write_field("vibe", mood)
+                ConfigStore(writable_config_dir(repo)).write_fields({"vibe": mood})
             assert notices == []
 
         assert not (repo / ".gitignore").exists()
@@ -579,7 +578,7 @@ class TestWritableConfigDir:
             assert (own / "vox.local.md").is_file()
             assert not (repo / ".gitignore").exists()
 
-            ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
+            ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "calm"})
             assert [args[0] for args in asked] == [
                 "check-ignore",
                 "ls-files",
@@ -588,7 +587,7 @@ class TestWritableConfigDir:
             assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
 
             asked.clear()
-            ConfigStore(writable_config_dir(repo)).write_field("vibe", "focused")
+            ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "focused"})
             assert [args[0] for args in asked] == ["check-ignore"]
 
         assert "vox.local.md" not in git(repo, "status", "--short", "-uall")

@@ -20,6 +20,7 @@ from punt_vox.core.types.provider_protocols import (
     generate_filename,
     validate_language,
 )
+from punt_vox.core.types.track_request import TrackRequest
 
 
 class TestHealthCheck:
@@ -75,20 +76,20 @@ class TestAudioRequest:
 class TestAudioResult:
     def test_to_dict(self) -> None:
         result = AudioResult(
-            path=Path("/tmp/test.mp3"),
+            path=Path("/scratch/test.mp3"),
             text="hello",
             provider=AudioProviderId.openai,
             voice="Joanna",
         )
         d = result.to_dict()
-        assert d["path"] == "/tmp/test.mp3"
+        assert d["path"] == "/scratch/test.mp3"
         assert d["text"] == "hello"
         assert d["voice"] == "Joanna"
         assert "language" not in d
 
     def test_to_dict_with_language(self) -> None:
         result = AudioResult(
-            path=Path("/tmp/test.mp3"),
+            path=Path("/scratch/test.mp3"),
             text="Guten Tag",
             provider=AudioProviderId.openai,
             voice="Daniel",
@@ -99,7 +100,7 @@ class TestAudioResult:
 
     def test_language_default_none(self) -> None:
         result = AudioResult(
-            path=Path("/tmp/test.mp3"),
+            path=Path("/scratch/test.mp3"),
             text="hello",
             provider=AudioProviderId.openai,
             voice="Joanna",
@@ -217,7 +218,7 @@ class TestMusicResult:
 
     def test_frozen(self) -> None:
         result = MusicResult(
-            path=Path("/tmp/track.mp3"),
+            path=Path("/scratch/track.mp3"),
             duration_ms=60000,
             prompt="test",
         )
@@ -232,7 +233,7 @@ class TestMusicProvider:
     def test_conforming_class_is_recognized(self) -> None:
         class FakeMusic:
             async def generate_track(
-                self, prompt: str, duration_ms: int, output_path: Path
+                self, request: TrackRequest, output_path: Path
             ) -> Path:
                 return output_path
 

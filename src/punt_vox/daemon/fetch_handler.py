@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.chunked_fetch import ChunkedTransfer
 from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.fetch_digest import FetchDigest
@@ -82,9 +82,9 @@ class FetchHandler(MessageHandler):
         reference is resolved within the store and classified separately so a
         missing recording is a client error, but an access fault propagates.
         """
-        album = parse_optional_str(msg, "album")
+        album = WireMessage(msg).optional_str("album")
         if album is not None:
-            part = parse_optional_str(msg, "part")
+            part = WireMessage(msg).optional_str("part")
             if not part:
                 raise ValueError("fetch of an album requires a part")
             location = self._music.locate_part(AlbumId(album), part)
@@ -92,7 +92,7 @@ class FetchHandler(MessageHandler):
         return self._resolve_recording(msg)
 
     def _resolve_recording(self, msg: dict[str, object]) -> tuple[Path, str]:
-        ref = parse_optional_str(msg, "ref")
+        ref = WireMessage(msg).optional_str("ref")
         if not ref:
             raise ValueError("fetch requires a ref or an album and part")
         path = self._store.resolve_ref(ref)

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
+
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 __all__ = ["DEFAULT_RATE", "SynthesisSpec"]
 
@@ -33,12 +36,12 @@ class SynthesisSpec:
     rate: int | None = None
     provider: str | None = None
     model: str | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
+    tuning: VoiceTuning = field(default_factory=VoiceTuning)
     api_key: str | None = None
     vibe_tags: str | None = None
+    # The root of the repo the request comes from: which held choice fills the
+    # provider, model and voice the request leaves unset. Absent: the machine default.
+    repo: str | None = None
     once: bool = False
 
     def __post_init__(self) -> None:
@@ -58,6 +61,15 @@ class SynthesisSpec:
         """
         return (name or "").strip().removeprefix("@").strip() or None
 
+    def overridden_by(self, seg: Mapping[str, str]) -> SynthesisSpec:
+        """Return this spec with a segment's voice, language and cue winning."""
+        return replace(
+            self,
+            voice=seg.get("voice") or self.voice,
+            language=seg.get("language") or self.language,
+            vibe_tags=seg.get("vibe_tags") or self.vibe_tags,
+        )
+
     def validate(self) -> None:
         """Validate speech rate and voice settings ranges.
 
@@ -67,14 +79,33 @@ class SynthesisSpec:
         if self.rate is not None and self.rate <= 0:
             msg = f"rate must be greater than 0, got {self.rate}"
             raise ValueError(msg)
-        for name, value in (
-            ("stability", self.stability),
-            ("similarity", self.similarity),
-            ("style", self.style),
+        self.tuning.validate()
+
+    def reply_fields(self) -> dict[str, object]:
+        """Return what a speech reply adds: what spoke, and a rate advisory."""
+        fields = self.spoken_with()
+        rate = self.rate
+        if (self.provider or "").lower() == "elevenlabs" and rate not in (
+            None,
+            DEFAULT_RATE,
         ):
-            if value is not None and not 0.0 <= value <= 1.0:
-                msg = f"{name} must be between 0.0 and 1.0, got {value}"
-                raise ValueError(msg)
+            fields["warning"] = (
+                f"ElevenLabs ignores the requested speech rate ({rate}%)."
+            )
+        return fields
+
+    def spoken_with(self) -> dict[str, object]:
+        """Return the provider, model and voice this spec names, as reply fields.
+
+        The daemon sends them in a speech reply once it has filled the spec, so a
+        client that named none learns what actually spoke. Unset fields are left out.
+        """
+        named: dict[str, object | None] = {
+            "provider": self.provider,
+            "model": self.model,
+            "voice": self.voice,
+        }
+        return {k: v for k, v in named.items() if v is not None}
 
     def to_client_kwargs(self) -> dict[str, object]:
         """Build a kwargs dict for ``VoxClientSync.synthesize`` / ``record``.
@@ -91,12 +122,10 @@ class SynthesisSpec:
             "language": self.language,
             "provider": self.provider,
             "model": self.model,
-            "stability": self.stability,
-            "similarity": self.similarity,
-            "style": self.style,
-            "speaker_boost": self.speaker_boost,
+            **self.tuning.wire(),
             "api_key": self.api_key,
             "vibe_tags": self.vibe_tags,
+            "repo": self.repo,
             "rate": self.rate if self.rate is not None else DEFAULT_RATE,
         }
         return {k: v for k, v in optional.items() if v is not None}

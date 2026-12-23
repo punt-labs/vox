@@ -24,6 +24,7 @@ from punt_vox.daemon.workers.git_failure import (
 )
 from punt_vox.daemon.workers.own_checkout import OwnCheckout
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
 if TYPE_CHECKING:
     from punt_vox.daemon.workers.model import WorkerRecord
@@ -302,12 +303,17 @@ class WorkerWorktrees:
         project: Path, worktree: Path, branch: str, seen: Tips, *, launched: bool
     ) -> None:
         """Refuse when the history or the checkout's files changed since the check."""
-        if BranchStatus.history(project, worktree, branch, launched=launched) != seen:
+        if (
+            BranchStatus.history(
+                WorkerCheckout(project, worktree, branch), launched=launched
+            )
+            != seen
+        ):
             raise WorktreeInUseError(
                 f"the history of {branch} changed since the check; kept"
             )
         dirty, ignored = BranchStatus.edits(
-            project, worktree, branch, launched=launched
+            WorkerCheckout(project, worktree, branch), launched=launched
         )
         if dirty or ignored:
             found = UnsavedWork(0, dirty, "", ignored).found()
@@ -332,8 +338,12 @@ class WorkerWorktrees:
         discard waits for ``--force``. Returns the history the check saw, so
         the removal can tell whether it changed since.
         """
-        seen = BranchStatus.history(project, worktree, branch, launched=launched)
-        unsaved = BranchStatus.unsaved(project, worktree, branch, launched=launched)
+        seen = BranchStatus.history(
+            WorkerCheckout(project, worktree, branch), launched=launched
+        )
+        unsaved = BranchStatus.unsaved(
+            WorkerCheckout(project, worktree, branch), launched=launched
+        )
         if unsaved.present:
             raise WorktreeInUseError(
                 f"it holds {unsaved.found()}; retire it with --force to discard them"
@@ -418,7 +428,9 @@ class WorkerWorktrees:
             self._git(project, "branch", "-D", branch)
             return f"branch deleted: {branch}"
         self._refuse_checked_out(project, worktree, branch)
-        ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
+        ahead, base = BranchStatus.commits_ahead(
+            WorkerCheckout(project, worktree, branch)
+        )
         if ahead:
             raise WorktreeInUseError(
                 f"branch {branch} has {ahead} commit(s) not in {base}; kept"

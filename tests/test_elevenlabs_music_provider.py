@@ -12,6 +12,7 @@ import pytest
 from elevenlabs.core import ApiError  # pyright: ignore[reportMissingTypeStubs]
 
 from punt_vox.core.types.provider_protocols import MusicProvider
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.part_tags import PartTags
@@ -89,7 +90,9 @@ class TestGenerateTrack:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "track.mp3"
-        result = await music_provider.generate_track("chill beats", 120_000, out)
+        result = await music_provider.generate_track(
+            TrackRequest("chill beats", 120_000), out
+        )
 
         assert result == out
         assert out.exists()
@@ -102,7 +105,7 @@ class TestGenerateTrack:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "nested" / "deep" / "track.mp3"
-        result = await music_provider.generate_track("lo-fi", 60_000, out)
+        result = await music_provider.generate_track(TrackRequest("lo-fi", 60_000), out)
 
         assert result == out
         assert out.exists()
@@ -121,7 +124,7 @@ class TestGenerateTrack:
         provider = ElevenLabsMusicProvider(client=mock_music_client)
         out = tmp_path / "exact.mp3"
 
-        await provider.generate_track("test", 10_000, out)
+        await provider.generate_track(TrackRequest("test", 10_000), out)
 
         assert out.read_bytes() == chunk_a + chunk_b
 
@@ -132,7 +135,9 @@ class TestGenerateTrack:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "result.mp3"
-        result = await music_provider.generate_track("ambient", 120_000, out)
+        result = await music_provider.generate_track(
+            TrackRequest("ambient", 120_000), out
+        )
         assert result == out
 
 
@@ -150,7 +155,7 @@ class TestSdkCallArguments:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "instrumental.mp3"
-        await music_provider.generate_track("rock", 120_000, out)
+        await music_provider.generate_track(TrackRequest("rock", 120_000), out)
 
         call_kwargs = mock_music_client.music.stream.call_args.kwargs
         assert call_kwargs["force_instrumental"] is True
@@ -163,7 +168,9 @@ class TestSdkCallArguments:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "prompt.mp3"
-        await music_provider.generate_track("jazzy chill vibes", 120_000, out)
+        await music_provider.generate_track(
+            TrackRequest("jazzy chill vibes", 120_000), out
+        )
 
         call_kwargs = mock_music_client.music.stream.call_args.kwargs
         assert call_kwargs["prompt"] == "jazzy chill vibes"
@@ -176,7 +183,7 @@ class TestSdkCallArguments:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "duration.mp3"
-        await music_provider.generate_track("beats", 90_000, out)
+        await music_provider.generate_track(TrackRequest("beats", 90_000), out)
 
         call_kwargs = mock_music_client.music.stream.call_args.kwargs
         assert call_kwargs["music_length_ms"] == 90_000
@@ -189,7 +196,7 @@ class TestSdkCallArguments:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "format.mp3"
-        await music_provider.generate_track("ambient", 120_000, out)
+        await music_provider.generate_track(TrackRequest("ambient", 120_000), out)
 
         call_kwargs = mock_music_client.music.stream.call_args.kwargs
         assert call_kwargs["output_format"] == "mp3_44100_128"
@@ -205,7 +212,7 @@ class TestSdkCallArguments:
             output_format="mp3_22050_32",
         )
         out = tmp_path / "custom_fmt.mp3"
-        await provider.generate_track("ambient", 120_000, out)
+        await provider.generate_track(TrackRequest("ambient", 120_000), out)
 
         call_kwargs = mock_music_client.music.stream.call_args.kwargs
         assert call_kwargs["output_format"] == "mp3_22050_32"
@@ -224,7 +231,7 @@ class TestTempFileCleanup:
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "clean.mp3"
-        await music_provider.generate_track("test", 60_000, out)
+        await music_provider.generate_track(TrackRequest("test", 60_000), out)
 
         remaining = list(tmp_path.iterdir())
         assert remaining == [out]
@@ -240,7 +247,7 @@ class TestTempFileCleanup:
         out = tmp_path / "fail.mp3"
 
         with pytest.raises(ProviderStatusError):
-            await provider.generate_track("test", 60_000, out)
+            await provider.generate_track(TrackRequest("test", 60_000), out)
 
         # No temp files left behind.
         assert not out.exists()
@@ -258,7 +265,7 @@ class TestTempFileCleanup:
         out = tmp_path / "empty.mp3"
 
         with pytest.raises(RuntimeError, match="no audio data"):
-            await provider.generate_track("test", 60_000, out)
+            await provider.generate_track(TrackRequest("test", 60_000), out)
 
         assert not out.exists()
         tmp_files = [p for p in tmp_path.iterdir() if p.suffix == ".tmp"]
@@ -282,7 +289,7 @@ class TestErrorHandling:
         out = tmp_path / "rate_limit.mp3"
 
         with pytest.raises(ProviderStatusError):
-            await provider.generate_track("test", 60_000, out)
+            await provider.generate_track(TrackRequest("test", 60_000), out)
 
     @pytest.mark.asyncio
     async def test_empty_response_raises_runtime_error(
@@ -295,7 +302,7 @@ class TestErrorHandling:
         out = tmp_path / "empty.mp3"
 
         with pytest.raises(RuntimeError, match="no audio data"):
-            await provider.generate_track("test", 60_000, out)
+            await provider.generate_track(TrackRequest("test", 60_000), out)
 
     @pytest.mark.asyncio
     async def test_api_error_logged(
@@ -309,7 +316,7 @@ class TestErrorHandling:
         out = tmp_path / "logged.mp3"
 
         with caplog.at_level(logging.ERROR), pytest.raises(ProviderStatusError):
-            await provider.generate_track("test", 60_000, out)
+            await provider.generate_track(TrackRequest("test", 60_000), out)
 
         assert "music API call failed" in caplog.text
 
@@ -362,7 +369,9 @@ class TestConstructor:
         )
         provider = ElevenLabsMusicProvider()
 
-        await provider.generate_track("ambient", 60_000, tmp_path / "t.mp3")
+        await provider.generate_track(
+            TrackRequest("ambient", 60_000), tmp_path / "t.mp3"
+        )
 
         assert captured.get("api_key") == "test-key-123"
 
@@ -391,7 +400,9 @@ class TestConstructor:
         provider = ElevenLabsMusicProvider()
 
         with ApiKeyEnv("elevenlabs", "caller-key-B").applied():
-            await provider.generate_track("ambient", 60_000, tmp_path / "t.mp3")
+            await provider.generate_track(
+                TrackRequest("ambient", 60_000), tmp_path / "t.mp3"
+            )
 
         assert captured.get("api_key") == "daemon-key-A"
 
@@ -415,7 +426,9 @@ class TestConstructor:
         )
         provider = ElevenLabsMusicProvider(api_key="explicit-key")
 
-        await provider.generate_track("ambient", 60_000, tmp_path / "t.mp3")
+        await provider.generate_track(
+            TrackRequest("ambient", 60_000), tmp_path / "t.mp3"
+        )
 
         assert captured.get("api_key") == "explicit-key"
 
@@ -435,7 +448,7 @@ class TestLogging:
     ) -> None:
         out = tmp_path / "log_start.mp3"
         with caplog.at_level(logging.INFO):
-            await music_provider.generate_track("test", 120_000, out)
+            await music_provider.generate_track(TrackRequest("test", 120_000), out)
 
         assert "Generating music track" in caplog.text
         assert "120000" in caplog.text
@@ -453,7 +466,7 @@ class TestLogging:
         out = tmp_path / "logged_prompt.mp3"
         prompt = "Klezmer, clarinet lead. freylekh at 120 BPM in D freygish"
         with caplog.at_level(logging.INFO):
-            await music_provider.generate_track(prompt, 120_000, out)
+            await music_provider.generate_track(TrackRequest(prompt, 120_000), out)
 
         info = "\n".join(
             r.getMessage() for r in caplog.records if r.levelno == logging.INFO
@@ -474,7 +487,7 @@ class TestLogging:
         out = tmp_path / "debug_prompt.mp3"
         prompt = "Ambient drone, evolving pads, no percussion"
         with caplog.at_level(logging.DEBUG):
-            await music_provider.generate_track(prompt, 120_000, out)
+            await music_provider.generate_track(TrackRequest(prompt, 120_000), out)
 
         debug = "\n".join(
             r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG
@@ -490,7 +503,7 @@ class TestLogging:
     ) -> None:
         out = tmp_path / "log_done.mp3"
         with caplog.at_level(logging.INFO):
-            await music_provider.generate_track("test", 60_000, out)
+            await music_provider.generate_track(TrackRequest("test", 60_000), out)
 
         assert "Wrote music track" in caplog.text
         assert "log_done.mp3" in caplog.text
@@ -525,7 +538,9 @@ class TestStreamFailures:
         )
 
         with caplog.at_level(logging.ERROR), pytest.raises(ProviderStatusError):
-            await provider.generate_track("test", 60_000, tmp_path / "t.mp3")
+            await provider.generate_track(
+                TrackRequest("test", 60_000), tmp_path / "t.mp3"
+            )
 
         assert "music API call failed" in caplog.text
 
@@ -538,7 +553,9 @@ class TestStreamFailures:
         )
 
         with pytest.raises(ProviderTransportError):
-            await provider.generate_track("test", 60_000, tmp_path / "t.mp3")
+            await provider.generate_track(
+                TrackRequest("test", 60_000), tmp_path / "t.mp3"
+            )
 
         assert list(tmp_path.iterdir()) == []
 

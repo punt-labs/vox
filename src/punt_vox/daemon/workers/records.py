@@ -10,8 +10,8 @@ from typing import Self, final
 from uuid import UUID
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.daemon.workers.codec import WorkerRecordCodec
 from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.stored_worker import StoredWorker
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ class WorkerRecords:
         """Commit a full record with owner-only permissions."""
         worker_id = str(UUID(record.id))
         AtomicFile(self._root / f"{worker_id}.json").replace(
-            json.dumps(WorkerRecordCodec.encode(record), indent=2) + "\n", mode=0o600
+            json.dumps(record.payload(), indent=2) + "\n", mode=0o600
         )
 
     def delete(self, worker_id: str) -> None:
@@ -64,7 +64,7 @@ class WorkerRecords:
 
     @staticmethod
     def _read(path: Path) -> WorkerRecord:
-        record = WorkerRecordCodec.decode(json.loads(path.read_text()))
+        record = StoredWorker(json.loads(path.read_text())).record()
         if str(UUID(record.id)) != path.stem:
             raise ValueError(f"Invalid worker record: {path}")
         return record

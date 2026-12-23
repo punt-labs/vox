@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import os
 from pathlib import Path
@@ -11,10 +12,13 @@ import pytest
 
 from levels import meter
 from levels.transition import Transition
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 from punt_vox.daemon.programs.music_wiring import PlaylistMusic
 from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
+
+logger = logging.getLogger(__name__)
 
 pytestmark = [pytest.mark.levels, pytest.mark.integration]
 
@@ -38,15 +42,14 @@ def tracks(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             pytest.fail(reason)
         pytest.skip(reason)
     folder = tmp_path_factory.mktemp("music")
-    provider = PlaylistMusic.finished(ElevenLabsMusicProvider())
+    provider = PlaylistMusic(ElevenLabsMusicProvider()).finished()
 
     async def generate() -> list[Path]:
         return list(
             await asyncio.gather(
                 *(
                     provider.generate_track(
-                        f"{style} music, {mood}. instrumental.",
-                        TRACK_MS,
+                        TrackRequest(f"{style} music, {mood}. instrumental.", TRACK_MS),
                         folder / f"{style}.mp3",
                     )
                     for style, mood in STYLES
@@ -62,7 +65,7 @@ def test_track_signal(tracks: list[Path], index: int) -> None:
     track = tracks[index]
     level = meter.loudness(track)
     tail = meter.trailing_silence(track)
-    print(f"music {STYLES[index]}: {level}, trailing silence {tail:.2f}s")
+    logger.info("music %s: %s, trailing silence %.2fs", STYLES[index], level, tail)
     assert level.true_peak_dbtp <= MAX_TRUE_PEAK_DBTP, f"{level} clips"
     low, high = LOUDNESS_LUFS
     assert low <= level.integrated_lufs <= high, f"{level.integrated_lufs} LUFS"
@@ -80,7 +83,7 @@ def test_track_change_is_smooth(tracks: list[Path], tmp_path: Path) -> None:
     change = Transition.between(
         first, second, tmp_path / "rendered.wav", MUSIC_VOLUME.percent
     )
-    print(f"transition: gap {change.gap():.2f}s, jump {change.jump():.1f} LU")
+    logger.info("transition: gap %.2fs, jump %.1f LU", change.gap(), change.jump())
     change.assert_smooth()
 
 
@@ -92,7 +95,7 @@ def test_chimes_sit_above_music(tracks: list[Path], tmp_path: Path) -> None:
         assert path is not None
         chime = meter.loudness(path).integrated_lufs + CHIME_GAIN_DB
         headroom = chime - music
-        print(f"chime {signal} over music: {headroom:.1f} LU")
+        logger.info("chime %s over music: %.1f LU", signal, headroom)
         assert headroom >= MIN_CHIME_HEADROOM_LU, (
             f"chime {signal} only {headroom:.1f} LU above music"
         )

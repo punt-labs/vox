@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 import typer
 
-from punt_vox.option_file import OptionFile
+from punt_vox.cli.option_file import OptionFile
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.commands.option_files import OptionFiles, OptionText
+    from punt_vox.cli.commands.option_files import OptionFiles, OptionText
 
 
 def test_the_production_opener_reads_the_named_file(tmp_path: Path) -> None:

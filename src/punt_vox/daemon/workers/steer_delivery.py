@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 if TYPE_CHECKING:
     from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerProvider
     from punt_vox.daemon.workers.model import WorkerRecord
-    from punt_vox.daemon.workers.steering_types import DecisionChoice
+    from punt_vox.daemon.workers.steer_request import SteerRequest
 
 
 @final
@@ -25,15 +25,9 @@ class SteerDelivery:
         self._profile, self._provider = profile, provider
         return self
 
-    def send(
-        self,
-        record: WorkerRecord,
-        words: str,
-        *,
-        urgent: bool,
-        choice: DecisionChoice | None,  # None submits ordinary follow-up text.
-    ) -> int:
+    def send(self, record: WorkerRecord, request: SteerRequest) -> int:
         """Refuse over-long or ambiguous dialog input before any provider call."""
+        words, urgent, choice = request.words, request.urgent, request.choice
         self._fits(words)
         previous = self._profile.last_input(record.id)
         pending = previous is not None and previous.decision

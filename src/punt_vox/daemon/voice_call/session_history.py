@@ -95,7 +95,7 @@ class SessionHistory:
             page, more = self._recent(kept, limit, before, screen)
         result: dict[str, object] = {
             "note": _NOTE,
-            "exchanges": [self._item(e) for e in page],
+            "exchanges": [e.item() for e in page],
             "older_before": page[-1].sequence if more else None,
             "kept": len(kept),
         }
@@ -176,21 +176,9 @@ class SessionHistory:
     @staticmethod
     def _clean(exchange: Exchange, screen: SessionScreen) -> Exchange:
         """Return the exchange with any text holding a credential withheld."""
-        return Exchange(
-            screen.clean("history", exchange.prompt, marker=WITHHELD),
-            screen.clean("history", exchange.reply, marker=WITHHELD),
-            exchange.sequence,
+        return exchange.cleaned(
+            lambda text: screen.clean("history", text, marker=WITHHELD)
         )
-
-    @staticmethod
-    def _item(exchange: Exchange) -> dict[str, object]:
-        item: dict[str, object] = {
-            "position": exchange.sequence,
-            "user": exchange.prompt,
-        }
-        if exchange.reply:
-            item["assistant"] = exchange.reply
-        return item
 
 
 # Stateless, so every call that has no session behind it may share it.

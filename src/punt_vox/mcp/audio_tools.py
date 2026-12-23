@@ -25,19 +25,15 @@ from websockets.exceptions import WebSocketException
 
 from punt_vox.core import usage
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
 
 __all__ = ["RecArgs", "RecSubcommand", "RecTool", "SessionDefaults"]
 
@@ -55,31 +51,19 @@ def _error(message: str) -> str:
 
 
 class SessionDefaults(Protocol):
-    """The session fields ``rec new`` reads to fill unset synthesis defaults.
+    """The session ``rec new`` stamps its spec with: repo and vibe tags.
 
     A structural view of :class:`~punt_vox.mcp.session_config.SessionConfig`; server.py
     hands in a closure yielding the live session so this module never imports
     it, keeping the dependency arrow pointing one way.
     """
 
-    @property
-    def voice(self) -> str | None:
-        """Return the session voice, or None for the provider default."""
-
-    @property
-    def provider(self) -> str | None:
-        """Return the session TTS provider name, or None."""
-
-    @property
-    def model(self) -> str | None:
-        """Return the session TTS model name, or None."""
-
-    @property
-    def vibe_tags(self) -> str | None:
-        """Return the session ElevenLabs expressive tags, or None."""
+    def stamped(self, spec: SynthesisSpec) -> SynthesisSpec:
+        """Return *spec* with the session's repo and unset vibe tags."""
+        ...
 
     def refresh_from_config(self) -> str | None:
-        """Re-read the config files so the yielded defaults are current."""
+        """Re-read the config files so the stamped defaults are current."""
 
 
 @final
@@ -144,13 +128,42 @@ class RecArgs:
     speaker_boost: bool | None = None
     ref: str | None = None
 
+    def spec(self) -> SynthesisSpec:
+        """Return the validated per-call synthesis spec these arguments describe.
+
+        Raises:
+            ValueError: A voice or rate setting is out of range.
+        """
+        spec = SynthesisSpec(
+            voice=self.voice,
+            language=self.language,
+            rate=self.rate,
+            tuning=VoiceTuning(
+                self.stability, self.similarity, self.style, self.speaker_boost
+            ),
+        )
+        spec.validate()
+        return spec
+
+    def source(self) -> list[dict[str, str]] | str:
+        """Return the segments or text to record.
+
+        Raises:
+            ValueError: Neither text nor segments was given.
+        """
+        source = self.segments if self.segments is not None else self.text
+        if source is None:
+            msg = "Provide text or segments."
+            raise ValueError(msg)
+        return source
+
 
 @final
 class RecTool:
     """Dispatch one ``rec`` subcommand to its recordings-store handler.
 
-    Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli_rec.RecCli`): every verb
-    formats a JSON reply and calls exactly one :class:`VoxClientSync` op -- the
+    Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli.rec.RecCli`): every verb
+    formats a JSON reply and calls exactly one :class:`SyncClient` op -- the
     same op the CLI hits. The client factory is a seam a test replaces with an
     in-memory stand-in, and the session provider yields the live synthesis
     defaults. An MCP caller is an agent, not a shell, so ``get`` returns the
@@ -160,12 +173,12 @@ class RecTool:
     """
 
     __slots__ = ("_client_factory", "_session_provider")
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
     _session_provider: Callable[[], SessionDefaults]
 
     def __new__(
         cls,
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
         session_provider: Callable[[], SessionDefaults],
     ) -> Self:
         """Create a rec tool."""
@@ -195,15 +208,8 @@ class RecTool:
         if RecTool._names_many(args.name, segments):
             return _error("name only supported for single-segment calls")
 
-        # Route through SessionSpec so ``rec new`` shares the one state-to-spec
-        # constructor every synthesis surface uses -- state is the sole authority
-        # on the provider, and an unconfigured provider is the F1 refusal rather
-        # than a daemon guess. The per-call override carries the CLI-shaped
-        # per-request fields; state fills provider / voice / model / vibe_tags.
-        try:
-            defaults = SessionSpec(session).fill(spec)
-        except (ProviderNotConfiguredError, ModelNotAvailableError) as exc:
-            return _error(str(exc))
+        # Provider, model and voice stay as given: voxd fills what is unset.
+        defaults = session.stamped(spec)
         client = self._client_factory()
 
         def _handler(seg_text: str, seg_spec: SynthesisSpec) -> dict[str, object]:
@@ -223,21 +229,7 @@ class RecTool:
         and before any round-trip, as a ``ValueError`` the caller turns into a
         clean ``{"error"}`` envelope (the sibling verbs' contract).
         """
-        spec = SynthesisSpec(
-            voice=args.voice,
-            language=args.language,
-            rate=args.rate,
-            stability=args.stability,
-            similarity=args.similarity,
-            style=args.style,
-            speaker_boost=args.speaker_boost,
-        )
-        spec.validate()
-        source = args.segments if args.segments is not None else args.text
-        if source is None:
-            msg = "Provide text or segments."
-            raise ValueError(msg)
-        return spec, source
+        return args.spec(), args.source()
 
     @staticmethod
     def _segments(source: list[dict[str, str]] | str) -> list[dict[str, str]]:

@@ -20,6 +20,7 @@ from conversation_mode._mic_fakes import FakeInputStream
 from punt_vox.daemon.conversation_mode.device_pair import DevicePair
 from punt_vox.daemon.conversation_mode.device_table import DeviceTable
 from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 from punt_vox.daemon.conversation_mode.portaudio import PortAudio
 
@@ -132,9 +133,7 @@ def test_open_requests_a_raw_mono_int16_stream(
         pass
 
     table = DeviceTable()
-    stream = PortAudio(table).open(
-        USB, samplerate=16000.0, blocksize=320, callback=callback
-    )
+    stream = PortAudio(table).open(USB, InputRequest(16000.0, 320, callback))
     assert table.open_streams == 1
     stream.__exit__(None, None, None)
     assert table.open_streams == 0
@@ -172,9 +171,7 @@ def test_the_count_is_raised_before_the_native_input_stream_is_created(
         return FakeInputStream(**kwargs)
 
     monkeypatch.setattr(sys.modules["sounddevice"], "RawInputStream", create)
-    held = PortAudio(table).open(
-        USB, samplerate=16000.0, blocksize=320, callback=_ignore
-    )
+    held = PortAudio(table).open(USB, InputRequest(16000.0, 320, _ignore))
     assert refreshed == [False]
     assert fake.terminated == 0
     assert table.open_streams == 1
@@ -203,7 +200,7 @@ def test_a_stream_portaudio_refuses_is_an_oserror_naming_the_device_and_a_remedy
 
     table = DeviceTable()
     with pytest.raises(OSError, match="cannot open input device USB Audio") as failure:
-        PortAudio(table).open(USB, samplerate=16000.0, blocksize=320, callback=callback)
+        PortAudio(table).open(USB, InputRequest(16000.0, 320, callback))
     message = str(failure.value)
     assert "Invalid number of channels" in message
     assert "another application" in message
@@ -239,7 +236,7 @@ def test_a_stream_that_cannot_start_is_the_same_oserror_and_is_closed(
 
     table = DeviceTable()
     with pytest.raises(OSError, match="cannot open input device USB Audio") as failure:
-        PortAudio(table).open(USB, samplerate=16000.0, blocksize=320, callback=callback)
+        PortAudio(table).open(USB, InputRequest(16000.0, 320, callback))
     assert "Device unavailable" in str(failure.value)
     assert isinstance(failure.value.__cause__, _FakePortAudioError)
     (stream,) = created
@@ -275,9 +272,7 @@ def test_a_stream_that_cannot_start_nor_close_is_still_the_device_oserror(
         pass
 
     with pytest.raises(OSError, match="cannot open input device USB Audio") as failure:
-        PortAudio(DeviceTable()).open(
-            USB, samplerate=16000.0, blocksize=320, callback=callback
-        )
+        PortAudio(DeviceTable()).open(USB, InputRequest(16000.0, 320, callback))
     assert "Device unavailable" in str(failure.value)
     assert isinstance(failure.value.__cause__, _FakePortAudioError)
     assert "starting stream" in str(failure.value.__cause__)
@@ -316,9 +311,7 @@ def test_a_device_query_that_fails_after_the_open_does_not_hide_the_start_error(
         pass
 
     with pytest.raises(OSError, match="cannot open input device USB Audio") as failure:
-        PortAudio(DeviceTable()).open(
-            USB, samplerate=16000.0, blocksize=320, callback=callback
-        )
+        PortAudio(DeviceTable()).open(USB, InputRequest(16000.0, 320, callback))
     assert "start failed" in str(failure.value)
     assert isinstance(failure.value.__cause__, _FakePortAudioError)
     assert str(failure.value.__cause__) == "start failed"
@@ -363,9 +356,7 @@ def test_a_refresh_portaudio_refuses_is_an_oserror_and_the_next_call_opens_audio
     fake.connect("Headset")
     devices = backend.devices()
     assert devices.input == InputDevice("Headset", 48_000.0)
-    held = backend.open(
-        devices.input, samplerate=16000.0, blocksize=320, callback=_ignore
-    )
+    held = backend.open(devices.input, InputRequest(16000.0, 320, _ignore))
     (stream,) = fake.streams
     assert stream.device_name == "Headset"
     assert table.open_streams == 1
@@ -383,10 +374,7 @@ def test_devices_keeps_the_table_while_a_stream_is_open(
     table = DeviceTable()
     backend = PortAudio(table)
     held = backend.open(
-        InputDevice("Built-in", 48_000.0),
-        samplerate=16000.0,
-        blocksize=320,
-        callback=_ignore,
+        InputDevice("Built-in", 48_000.0), InputRequest(16000.0, 320, _ignore)
     )
     fake.connect("Headset")
     assert backend.devices() == DevicePair(
@@ -451,7 +439,7 @@ def test_open_default_input_opens_the_microphone_when_no_output_device_is_usable
     )
     table = DeviceTable()
     device, stream = PortAudio(table).open_default_input(
-        samplerate=16000.0, blocksize=0, callback=_ignore
+        InputRequest(16000.0, 0, _ignore)
     )
 
     assert device == USB
@@ -492,7 +480,7 @@ def test_open_default_input_selects_and_opens_under_one_reservation(
         sys.modules["sounddevice"], "query_devices", query_then_reconnect
     )
     device, stream = PortAudio(table).open_default_input(
-        samplerate=16000.0, blocksize=0, callback=_ignore
+        InputRequest(16000.0, 0, _ignore)
     )
     stream.__exit__(None, None, None)
 
@@ -516,9 +504,7 @@ def test_open_default_input_refreshes_first_and_releases_on_refusal(
     monkeypatch.setattr(sys.modules["sounddevice"], "RawInputStream", refuse)
     table = DeviceTable()
     with pytest.raises(OSError, match="cannot open input device Headset"):
-        PortAudio(table).open_default_input(
-            samplerate=16000.0, blocksize=0, callback=_ignore
-        )
+        PortAudio(table).open_default_input(InputRequest(16000.0, 0, _ignore))
 
     assert fake.terminated == 1
     assert table.open_streams == 0
@@ -546,9 +532,7 @@ def test_a_device_pick_that_cannot_be_decoded_releases_the_reservation(
     )
     table = DeviceTable()
     with pytest.raises(OSError, match="invalid start byte"):
-        PortAudio(table).open_default_input(
-            samplerate=16000.0, blocksize=0, callback=_ignore
-        )
+        PortAudio(table).open_default_input(InputRequest(16000.0, 0, _ignore))
 
     assert table.open_streams == 0
     assert table.refresh()  # the next call re-reads the table; nothing is held
@@ -579,7 +563,7 @@ def test_an_open_that_fails_for_any_reason_releases_the_reservation(
     )
     table = DeviceTable()
     with pytest.raises(RuntimeError, match="callback signature rejected"):
-        PortAudio(table).open(USB, samplerate=16000.0, blocksize=0, callback=_ignore)
+        PortAudio(table).open(USB, InputRequest(16000.0, 0, _ignore))
 
     assert table.open_streams == 0
 
@@ -603,9 +587,7 @@ def test_open_binds_the_stream_to_the_selected_device_not_the_current_default(
 
     _install(monkeypatch, query_devices=query_devices, RawInputStream=raw_input_stream)
     selected = InputDevice("USB Audio", 48000.0, index=3)
-    PortAudio(DeviceTable()).open(
-        selected, samplerate=16000.0, blocksize=0, callback=_ignore
-    )
+    PortAudio(DeviceTable()).open(selected, InputRequest(16000.0, 0, _ignore))
 
     assert created[0].kwargs["device"] == 3
     assert not created[0].closed
@@ -626,7 +608,7 @@ def test_open_refuses_when_the_selected_index_now_names_another_device(
     assert table.refresh()  # another call's refresh, before this one opened
 
     with pytest.raises(OSError, match=r"Built-in.*now Headset") as refused:
-        backend.open(selected, samplerate=16000.0, blocksize=0, callback=_ignore)
+        backend.open(selected, InputRequest(16000.0, 0, _ignore))
 
     assert "cannot open input device Built-in" in str(refused.value)
     assert fake.streams[-1].closed
@@ -647,9 +629,7 @@ def test_a_device_without_an_index_opens_the_current_default(
         query_devices=_device_info("USB Audio", 48000.0),
         RawInputStream=raw_input_stream,
     )
-    PortAudio(DeviceTable()).open(
-        USB, samplerate=16000.0, blocksize=0, callback=_ignore
-    )
+    PortAudio(DeviceTable()).open(USB, InputRequest(16000.0, 0, _ignore))
 
     assert "device" not in created[0].kwargs
 
@@ -700,9 +680,7 @@ def test_leaving_a_stream_surfaces_a_teardown_error_and_still_releases(
         RawInputStream=raw_input_stream,
     )
     table = DeviceTable()
-    handle = PortAudio(table).open(
-        USB, samplerate=16000.0, blocksize=0, callback=_ignore
-    )
+    handle = PortAudio(table).open(USB, InputRequest(16000.0, 0, _ignore))
 
     with pytest.raises(OSError, match=expected):
         handle.__exit__(None, None, None)
@@ -725,9 +703,7 @@ def test_leaving_a_stream_twice_releases_once(monkeypatch: pytest.MonkeyPatch) -
         RawInputStream=raw_input_stream,
     )
     table = DeviceTable()
-    handle = PortAudio(table).open(
-        USB, samplerate=16000.0, blocksize=0, callback=_ignore
-    )
+    handle = PortAudio(table).open(USB, InputRequest(16000.0, 0, _ignore))
     handle.__exit__(None, None, None)
     handle.__exit__(None, None, None)
 
@@ -808,9 +784,7 @@ def test_open_refuses_when_the_selected_index_cannot_be_described_after_the_open
     with pytest.raises(OSError, match="cannot open input device USB Audio"):
         PortAudio(table).open(
             InputDevice("USB Audio", 48000.0, index=3),
-            samplerate=16000.0,
-            blocksize=0,
-            callback=_ignore,
+            InputRequest(16000.0, 0, _ignore),
         )
 
     assert created[0].closed
@@ -837,9 +811,7 @@ def test_open_refuses_when_the_index_now_names_a_same_named_device_at_another_ra
     with pytest.raises(OSError, match=r"at 44100\.0 Hz, not USB Audio at 48000\.0"):
         PortAudio(table).open(
             InputDevice("USB Audio", 48000.0, index=3),
-            samplerate=16000.0,
-            blocksize=0,
-            callback=_ignore,
+            InputRequest(16000.0, 0, _ignore),
         )
 
     assert created[0].closed

@@ -79,18 +79,19 @@ class CallLine:
             return "a voice call began after it was admitted"
         return ""
 
-    def refuses(self, admitted: int, kind: str, detail: str) -> bool:
-        """Return whether a request admitted at call count ``admitted`` is dropped.
+    def refuses(self, admission: Admission, request: str) -> bool:
+        """Return whether ``request``, admitted by ``admission``, is dropped.
 
-        The first drop of each call is a WARNING, since a hook went quiet; the
-        rest of that call's drops are INFO.
+        ``request`` names it in the log, such as ``chime done``. The first drop
+        of each call is a WARNING, since a hook went quiet; the rest of that
+        call's drops are INFO.
         """
-        why = self._reason(admitted)
+        why = self._reason(admission.calls)
         if not why:
             return False
         level = logging.INFO if self._warned == self._calls else logging.WARNING
         self._warned = self._calls
-        logger.log(level, "Dropped %s %s: %s (call %d)", kind, detail, why, self._calls)
+        logger.log(level, "Dropped %s: %s (call %d)", request, why, self._calls)
         return True
 
 
@@ -107,6 +108,6 @@ class Admission:
         """Return what is left of ``within_s`` seconds counted from receipt."""
         return max(0.0, within_s - (time.monotonic() - self.received_at))
 
-    def declined(self, kind: str, detail: str) -> bool:
-        """Return whether the request must be dropped now, logging that it was."""
-        return self.line.refuses(self.calls, kind, detail)
+    def declined(self, request: str) -> bool:
+        """Return whether ``request`` must be dropped now, logging that it was."""
+        return self.line.refuses(self, request)

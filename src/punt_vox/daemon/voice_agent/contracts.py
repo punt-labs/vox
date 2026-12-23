@@ -22,6 +22,29 @@ class ClientTool:
     # How long the provider waits for the result; None keeps its own default.
     response_timeout_secs: int | None = None
 
+    def _described(self, marker: str | None) -> str:
+        if marker is None:
+            return self.description
+        return f"{self.description}\n\n{marker}"
+
+    def create_body(
+        self,
+        marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
+    ) -> CreateToolConfig:
+        """Return the create body of this tool, marked as voxd's if asked."""
+        config: CreateToolConfig = {
+            "tool_config": {
+                "type": "client",
+                "name": self.name,
+                "description": self._described(marker),
+                "expects_response": True,
+                "parameters": self.parameters,
+            }
+        }
+        if self.response_timeout_secs is not None:
+            config["tool_config"]["response_timeout_secs"] = self.response_timeout_secs
+        return config
+
 
 @dataclass(frozen=True, slots=True)
 class SessionOptions:
@@ -31,6 +54,31 @@ class SessionOptions:
     tool_ids: tuple[str, ...]
     text_only: bool = False
     first_message: str | None = None  # None leaves the agent default in effect.
+
+    def start_message(self) -> SessionStart:
+        """Return the initiation message that opens a conversation."""
+        message: SessionStart = {
+            "type": "conversation_initiation_client_data",
+            "conversation_config_override": {
+                "agent": {
+                    "prompt": {
+                        "prompt": self.prompt,
+                        "tool_ids": list(self.tool_ids),
+                        "tool_ids_strict": True,
+                    },
+                },
+                "conversation": {"text_only": self.text_only},
+            },
+        }
+        if self.first_message is not None:
+            message["conversation_config_override"]["agent"]["first_message"] = (
+                self.first_message
+            )
+        return message
+
+    def trace_detail(self) -> dict[str, object]:
+        """Return the trace summary of the start message: no prompt text."""
+        return {"text_only": self.text_only, "tools": len(self.tool_ids)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +178,7 @@ class _RegisteredPrompt(TypedDict):
     built_in_tools: BuiltInTools
 
 
-class _RegisteredAgent(TypedDict):
+class RegisteredAgent(TypedDict):
     first_message: str
     language: str
     prompt: _RegisteredPrompt
@@ -155,7 +203,7 @@ class _ClientEvents(TypedDict):
 
 
 class _AgentConfig(TypedDict):
-    agent: _RegisteredAgent
+    agent: RegisteredAgent
     tts: _TTSConfig
     asr: _ASRConfig
     turn: _TurnConfig

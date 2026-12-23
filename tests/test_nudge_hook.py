@@ -103,7 +103,7 @@ class TestNudgeHook:
     ) -> None:
         config = _config(mode="auto", turns=DEFAULT_THRESHOLD - 1)
         with (
-            patch.object(ConfigStore, "write_field", side_effect=OSError("read-only")),
+            patch.object(ConfigStore, "write_fields", side_effect=OSError("read-only")),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"
             ),

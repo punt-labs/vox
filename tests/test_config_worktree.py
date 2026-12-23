@@ -120,7 +120,7 @@ def test_a_worktree_setter_writes_only_its_own_local_file(
         "speak": "n",
         "voice": "joanna",
     }
-    _store(work).write_field(key, values[key])
+    _store(work).write_fields({key: values[key]})
     assert (_config_dir(work) / "vox.md").read_bytes() == before["tracked"]
     assert (_config_dir(main) / "vox.md").read_bytes() == before["main_tracked"]
     assert (_config_dir(main) / "vox.local.md").read_bytes() == before["main_local"]
@@ -356,7 +356,7 @@ def test_a_nested_repo_seeded_inside_a_worktree_keeps_the_inherited_values(
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
-    ConfigStore(own).write_field("voice", "brian")
+    ConfigStore(own).write_fields({"voice": "brian"})
     config = ConfigStore(own).read()
     assert (config.notify, config.provider, config.voice) == ("n", "polly", "brian")
 
@@ -366,7 +366,7 @@ class TestNotifyInAWorktree:
     def _run(work: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
         monkeypatch.chdir(work)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", writable_config_dir
         )
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         result = CliRunner().invoke(app, ["notify", mode])
@@ -599,7 +599,7 @@ def test_the_write_check_sees_the_same_tracked_values_as_a_read(
     (repo / ".git").mkdir(parents=True)
     _write(repo, "vox.md", _fields(notify="bogus"))
     seen: list[dict[str, str]] = []
-    _store(repo).write_field("voice", "x", check=seen.append)
+    _store(repo).write_fields({"voice": "x"}, check=seen.append)
     assert seen[0]["notify"] == "n"
 
 

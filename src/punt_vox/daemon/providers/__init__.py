@@ -24,8 +24,8 @@ warnings.filterwarnings(
 )
 
 if TYPE_CHECKING:
-    from punt_vox.core.provider_credentials import ProviderCredentials
     from punt_vox.core.types.provider_protocols import TTSProvider
+    from punt_vox.core.voice_catalogue import CredentialSource
 
 __all__ = [
     "DEFAULT_VOICES",
@@ -70,11 +70,11 @@ class ProviderRegistry:
     __slots__ = ("_credentials", "_factories")
 
     _factories: dict[str, Callable[..., TTSProvider]]
-    _credentials: ProviderCredentials
+    _credentials: CredentialSource
 
     def __new__(
         cls,
-        credentials: ProviderCredentials | None = None,
+        credentials: CredentialSource | None = None,
     ) -> Self:
         """Create a provider registry."""
         # Deferred import to keep credentials -> core.types.provider_errors ->
@@ -86,6 +86,11 @@ class ProviderRegistry:
         self._factories = {}
         self._credentials = credentials or ProviderCredentials()
         return self
+
+    @classmethod
+    def installed_credentials(cls) -> CredentialSource:
+        """Return the credentials gate the daemon's default registry applies."""
+        return _default_registry._credentials
 
     def register(self, name: str, factory: Callable[..., TTSProvider]) -> None:
         """Register a provider factory by name."""

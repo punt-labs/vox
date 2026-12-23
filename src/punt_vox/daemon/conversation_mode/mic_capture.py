@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
 from punt_vox.daemon.conversation_mode.block_queue import BlockQueue
+from punt_vox.daemon.conversation_mode.input_request import InputRequest
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -84,9 +85,7 @@ class MicCapture:
 
         stream = backend.open(
             devices.input,
-            samplerate=float(sample_rate_hz),
-            blocksize=block_frames,
-            callback=_callback,
+            InputRequest(float(sample_rate_hz), block_frames, _callback),
         )
         return cls(stream, queue, chunk_s)
 

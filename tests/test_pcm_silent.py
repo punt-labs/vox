@@ -11,11 +11,10 @@ from punt_vox.daemon.pcm_audio import PCM_SAMPLE_RATE_HZ
 from punt_vox.daemon.pcm_output import OutputDeviceLostError
 from punt_vox.daemon.pcm_silent import SilentOutputStream
 from punt_vox.daemon.pcm_stream import PcmStreamSink
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Callable
-
-    from punt_vox.daemon.pcm_device import OutputCallback
+    from collections.abc import Buffer
 
 
 def _ms(ms: int) -> bytes:
@@ -57,24 +56,21 @@ async def test_closing_an_idle_sink_stops_the_device_thread() -> None:
 
 
 def _crashing_device(
-    *,
-    samplerate: int,
-    blocksize: int,
-    callback: OutputCallback,
-    finished_callback: Callable[[], None],
+    spec: StreamSpec,
 ) -> SilentOutputStream:
     """Open the silent device on a callback that raises on its first block."""
-    del callback
 
     def boom(_out: Buffer, _frames: int, _time: object, _status: object) -> None:
         msg = "the sink's callback crashed"
         raise ValueError(msg)
 
     return SilentOutputStream(
-        samplerate=samplerate,
-        blocksize=blocksize,
-        callback=boom,
-        finished_callback=finished_callback,
+        StreamSpec(
+            samplerate=spec.samplerate,
+            blocksize=spec.blocksize,
+            callback=boom,
+            finished_callback=spec.finished_callback,
+        ),
     )
 
 

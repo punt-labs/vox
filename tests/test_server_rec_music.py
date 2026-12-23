@@ -25,11 +25,11 @@ from unittest.mock import MagicMock
 import pytest
 from _cli_introspect import speech_context
 
-from punt_vox.cli_rec import RecCli
+from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.cli.rec import RecCli
 from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.mcp.audio_tools import RecArgs, RecTool
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.server import mcp
@@ -46,19 +46,13 @@ if TYPE_CHECKING:
 def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     """Reset the module session and pin config discovery to a no-op.
 
-    Seeds ``_provider="elevenlabs"`` so ``rec new``'s ``SessionSpec``
-    fill has an authoritative provider to send -- an unset
-    provider is the F1 refusal now, and the tests here exercise the
-    dispatch/wire shape, not the F1 branch. Tests that mean to exercise
-    the unset-provider refusal reset ``_session._provider`` explicitly.
-
     ``RecTool``'s ``new`` subcommand refreshes the session from config; a fresh
     session plus a ``None`` config dir keeps that a pure no-op so the tests
     exercise only the tool's own logic.
     """
     import punt_vox.mcp.server as srv
 
-    monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
+    monkeypatch.setattr(srv, "_session", SessionConfig())
     monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: None)
 
 

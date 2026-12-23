@@ -10,7 +10,7 @@ from typer._coercion import TypeDescriptor
 from typer.core import TyperCommand, TyperOption
 from typer.models import OptionInfo
 
-from punt_vox.usage_parser import UsageParser
+from punt_vox.cli.usage_parser import UsageParser
 
 
 @pytest.fixture

@@ -12,9 +12,9 @@ from click import unstyle
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.cli_text_input import TextInput
+from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.cli.text_input import TextInput
 from punt_vox.client.driver import SyncDriver
-from punt_vox.core.output_formatter import OutputFormatter
 
 
 class TestTextInputResolve:
@@ -68,11 +68,11 @@ class TestSpeechStdinEncoding:
         charset: str,
         flags: list[str],
     ) -> None:
-        def fail_on_synthesis_settings() -> None:
+        def fail_on_synthesis_settings(*_args: object) -> None:
             pytest.fail("invalid stdin reached synthesis settings")
 
         monkeypatch.setattr(
-            "punt_vox.cli_synthesis.SessionSpec.for_repo", fail_on_synthesis_settings
+            "punt_vox.cli.synthesis.SessionSpec.for_cwd", fail_on_synthesis_settings
         )
         result = CliRunner(charset=charset).invoke(
             app, [*flags, *command], input=b"left\xffright"

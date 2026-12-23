@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.models import MODEL_TABLE
-from punt_vox.daemon._parse import parse_optional_str, parse_required_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.health import DaemonHealth
@@ -70,12 +70,12 @@ class ChimeHandler(MessageHandler):
             return
 
         admission = self._call_line.admit()
-        if admission.declined("chime", signal):
+        if admission.declined(f"chime {signal}"):
             await reply.send(self._call_line.declined_reply())
             return
 
-        reserved_at = self._chime_dedup.reserve(signal)
-        if reserved_at is None:
+        release = self._chime_dedup.reserve(signal)
+        if release is None:
             logger.debug("Dedup: skipping duplicate chime %s", signal)
             await reply.send({"type": "done"})
             return
@@ -88,36 +88,22 @@ class ChimeHandler(MessageHandler):
             admission=admission,
         )
         await self._playback.enqueue(item)
-        state = await self._acknowledge(reply, item)
+        state = await item.acknowledge("chime", lambda kind: reply.send({"type": kind}))
         if item.turn.outcome == "failed":
-            self._chime_dedup.forget(signal, reserved_at)
+            release()
             await reply.fault(SafeFault.opaque(f"chime {signal} did not play"))
             return
         if item.turn.outcome == "dropped":
-            await self._report_drop(reply, signal, reserved_at, state)
+            release()
+            await self._report_drop(reply, signal, state)
             return
         logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
 
-    @staticmethod
-    async def _acknowledge(reply: WireReply, item: PlaybackItem) -> TurnState:
-        """Tell the client how its chime stands, then wait for the item to settle.
-
-        A call may begin while the chime waits behind other audio, so the client
-        hears "playing" once the chime holds the output, and "queued" if its
-        time budget ran out first. A drop gets no acknowledgement.
-        """
-        state = await item.turn.wait("chime", item.admission)
-        if state not in ("dropped", "failed"):
-            await reply.send({"type": "playing" if state == "held" else "queued"})
-            await item.notify.wait()
-        return state
-
     async def _report_drop(
-        self, reply: WireReply, signal: str, reserved_at: float, state: TurnState
+        self, reply: WireReply, signal: str, state: TurnState
     ) -> None:
-        """Release the dedup window of a chime nobody heard, and tell the client."""
-        self._chime_dedup.forget(signal, reserved_at)
+        """Tell the client its chime was dropped, so nobody heard it."""
         if state == "pending":
             logger.warning("chime %s was queued, then dropped by a call", signal)
         await reply.send(self._call_line.declined_reply())
@@ -151,10 +137,10 @@ class VoicesHandler(MessageHandler):
         # the try so domain failures classify like the store handlers.
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            name = parse_required_str(msg, "provider")
-            model = (parse_optional_str(msg, "model") or "").strip()
+            name = WireMessage(msg).required_str("provider")
+            model = (WireMessage(msg).optional_str("model") or "").strip()
             if model and name.lower() == "openai":
-                MODEL_TABLE.validate(model, "openai")
+                MODEL_TABLE.for_provider("openai").validate(model)
             provider = get_provider(name, model=model or None)
             voice_list = await asyncio.to_thread(provider.list_voices)
         except (ValueError, LookupError, OSError) as exc:

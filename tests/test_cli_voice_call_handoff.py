@@ -9,7 +9,7 @@ import pytest
 from _cli_text import plain
 from typer.testing import CliRunner, Result
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdProtocolError
 
@@ -42,7 +42,7 @@ def _ended(handoff: object = None) -> dict[str, object]:
         "ended_by": "agent",
         "transcript": [{"role": "agent", "text": "Bye."}],
         "tool_calls": [],
-        "trace": "/tmp/call.jsonl",
+        "trace": "/scratch/call.jsonl",
     }
     if handoff is not None:
         status["handoff"] = handoff
@@ -74,7 +74,7 @@ def _run(voxd: _Voxd, *args: str) -> Result:
         patch.object(DaemonControl, "request", side_effect=voxd.request),
         patch("asyncio.sleep", AsyncMock()),
     ):
-        return runner.invoke(CallCli.build_app(), list(args))
+        return runner.invoke(CallCli().build_app(), list(args))
 
 
 def test_a_briefed_call_is_followed_until_its_handoff_is_sealed() -> None:

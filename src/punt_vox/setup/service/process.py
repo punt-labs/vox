@@ -54,7 +54,8 @@ class ProcessManager:
         """Return why the last confirmed kill left ``serve.port`` behind; ``""``."""
         return self._note
 
-    def within(self, deadline: Deadline) -> ProcessManager:
+    @staticmethod
+    def within(deadline: Deadline) -> ProcessManager:
         """Return a manager whose probe commands all finish by *deadline*.
 
         Each ``fuser``/``lsof``/``ps`` run is cut to what the deadline leaves,

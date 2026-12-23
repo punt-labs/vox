@@ -32,11 +32,11 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
     "layers": 0,
-    "design": 5,
-    "design-advisory": 513,
+    "design": 0,
+    "design-advisory": 327,
     "oo": 0,
-    "coupling": 91,
-    "suppressions": 57,
+    "coupling": 86,
+    "suppressions": 51,
 }
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "; true", "set +e", "continue-on-error", "DESIGN_VERB")
@@ -260,12 +260,12 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
-        ("punt_vox.cli_music", "cli_entry"),
+        ("punt_vox.cli.music", "cli_entry"),
         ("punt_vox.client.vox_client", "client_adapters"),
         ("punt_vox.core.client_errors", "core_domain"),
         ("punt_vox.daemon.tts_client", "daemon_application"),
         ("punt_vox.daemon.text_splitter", "daemon_application"),
-        ("punt_vox.testing.app_factory", "testing"),
+        ("punt_vox.daemon.bare_app", "daemon_entry"),
         ("punt_vox.daemon.voice_agent.session", "daemon_adapters"),
         ("punt_vox.daemon.dedup", "daemon_domain"),
         ("punt_vox.undeclared", None),

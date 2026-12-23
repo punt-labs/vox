@@ -23,7 +23,7 @@ def _best_seconds(text: str) -> float:
     runs: list[float] = []
     for _ in range(3):
         start = time.perf_counter()
-        SpeechText.for_synthesis(text, expressive=False)
+        SpeechText(text).for_synthesis(expressive=False)
         runs.append(time.perf_counter() - start)
     return min(runs)
 

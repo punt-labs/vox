@@ -103,16 +103,16 @@ class SafeText:
         return self
 
     @classmethod
-    def of(cls, raw: str, *, cap: int = _MAX_LEN) -> Self:
+    def of(cls, raw: str) -> Self:
         """Return *raw* with host paths relativized/stripped and length capped.
 
         Cap the *input* before the regex, not only the output: ``_ABSOLUTE_PATH``
         backtracks super-linearly, so scanning an uncapped 200k-char many-segment
         string would hang the daemon's event loop on the fault path. Bounding the
-        scan to *cap* chars keeps the cost self-contained, independent of caller
+        scan to the cap keeps the cost self-contained, independent of caller
         input discipline.
         """
-        return cls(_ABSOLUTE_PATH.sub(cls._rewrite_token, cls._capped(raw, cap)))
+        return cls(_ABSOLUTE_PATH.sub(cls._rewrite_token, cls._capped(raw)))
 
     @classmethod
     def scrub(cls, raw: str) -> str:
@@ -146,9 +146,9 @@ class SafeText:
         return _REDACTED if rel is None else str(rel.path)
 
     @staticmethod
-    def _capped(text: str, cap: int) -> str:
-        """Return *text* clipped to *cap* chars, noting how many were dropped."""
-        if len(text) <= cap:
+    def _capped(text: str) -> str:
+        """Return *text* clipped to the length cap, noting how many were dropped."""
+        if len(text) <= _MAX_LEN:
             return text
-        dropped = len(text) - cap
-        return f"{text[:cap]}… [+{dropped} chars]"
+        dropped = len(text) - _MAX_LEN
+        return f"{text[:_MAX_LEN]}… [+{dropped} chars]"

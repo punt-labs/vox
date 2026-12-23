@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.echo_match import EchoMatch
+    from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 
 __all__ = ["AbsorbReason", "EchoWatch"]
 
@@ -31,7 +32,7 @@ class EchoWatch(Protocol):
         """Remember what the agent said; a new response ends the last one's echo."""
         ...
 
-    def note_correction(self, response_id: str, original: str, corrected: str) -> None:
+    def note_correction(self, turn: ReplyCorrection) -> None:
         """Keep of a reply only what was played before it was cut."""
         ...
 

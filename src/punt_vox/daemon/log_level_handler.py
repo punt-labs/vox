@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon._parse import parse_present_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.audit_log_level import AuditFloorLevel
 from punt_vox.daemon.wire_reply import WireReply
 
@@ -51,7 +51,9 @@ class LogLevelHandler:
         """Clamp the requested level to the INFO floor, apply it live, and reply."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            level = AuditFloorLevel.from_name(parse_present_str(msg, "level") or "")
+            level = AuditFloorLevel.from_name(
+                WireMessage(msg).present_str("level") or ""
+            )
         except ValueError as exc:
             await reply.error(exc)
             return

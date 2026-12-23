@@ -52,7 +52,7 @@ class HandoffWriter:
             logger.warning(
                 "Handoff file of call %s not written (%s)",
                 self._call_id,
-                LogText.failure(exc),
+                LogText(exc).failure(),
             )
         else:
             self._stored = True

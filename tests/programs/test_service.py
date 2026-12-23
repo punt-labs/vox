@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.core.types.programs import Format, Mode
+from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
@@ -100,17 +101,23 @@ class TestCreate:
     async def test_create_without_prompts_is_refused(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, _):
             with pytest.raises(ValueError, match="music needs prompts"):
-                service.create(style="techno", vibe="calm", name=None, prompts=None)
+                service.create(
+                    StartRequest(style="techno", vibe="calm", name=None, prompts=None)
+                )
             assert service.catalog_albums() == ()
 
     async def test_create_returns_the_indices_at_once(self, tmp_path: Path) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            start = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            start = service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             assert start.indices == tuple(range(1, _POOL_SIZE + 1))
 
     async def test_create_does_not_start_playback(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             await creations.join()
             assert service.status().is_idle
 
@@ -120,7 +127,9 @@ class TestCreate:
             service.replay(TagQuery(style="trance"))
             await service.run_once()
             playing = service.status().name
-            service.create(style="techno", vibe="dark", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="dark", name=None, prompts=_ONE)
+            )
             await creations.join()
             assert service.status().name == playing
 
@@ -129,7 +138,9 @@ class TestCreate:
     ) -> None:
         # The album's vibe tag is the vibe passed with on, never the style.
         async with _running(tmp_path) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             album = service.catalog_albums()[0]
         assert (album.manifest.tags.style, album.manifest.tags.vibe) == (
             "techno",
@@ -138,7 +149,7 @@ class TestCreate:
 
     async def test_default_style_when_absent(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, _):
-            service.create(style=None, vibe=None, name=None, prompts=_ONE)
+            service.create(StartRequest(style=None, vibe=None, name=None, prompts=_ONE))
             assert service.catalog_albums()[0].manifest.tags.style == "ambient"
 
     async def test_authored_title_becomes_the_album_name(self, tmp_path: Path) -> None:
@@ -146,7 +157,9 @@ class TestCreate:
         # verbatim -- what rides the ID3 TALB frame, not a timestamp slug.
         async with _running(tmp_path) as (service, _):
             service.create(
-                style="synthwave", vibe="calm", name="Midnight Drive", prompts=_ONE
+                StartRequest(
+                    style="synthwave", vibe="calm", name="Midnight Drive", prompts=_ONE
+                )
             )
             assert service.catalog_albums()[0].manifest.tags.name == "Midnight Drive"
 
@@ -154,7 +167,9 @@ class TestCreate:
         # No authored title -> the daemon mints the {vibe}-{style}-{stamp}
         # fallback, so an album is never persisted nameless.
         async with _running(tmp_path) as (service, _):
-            service.create(style="synthwave", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="synthwave", vibe="calm", name=None, prompts=_ONE)
+            )
             name = service.catalog_albums()[0].manifest.tags.name
         assert name is not None
         assert re.fullmatch(r"calm-synthwave-\d{8}-\d{4}", name) is not None
@@ -163,8 +178,12 @@ class TestCreate:
         # Two authored albums sharing a title but differing prompts must get
         # distinct names, preserving the by_name ("0 or 1") invariant.
         async with _running(tmp_path) as (service, _):
-            service.create(style="synthwave", vibe="calm", name="Mix", prompts=_ONE)
-            service.create(style="synthwave", vibe="calm", name="Mix", prompts=_TWO)
+            service.create(
+                StartRequest(style="synthwave", vibe="calm", name="Mix", prompts=_ONE)
+            )
+            service.create(
+                StartRequest(style="synthwave", vibe="calm", name="Mix", prompts=_TWO)
+            )
             names = {a.manifest.tags.name for a in service.catalog_albums()}
         assert names == {"Mix", "Mix1"}
 
@@ -182,7 +201,9 @@ class TestUnrecordedAfterRemove:
 
         monkeypatch.setattr(FilesystemPartStore, "record", full_for_track_4)
         async with _running(tmp_path) as (service, creations):
-            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            )
             await creations.join()
             (album,) = service.catalog_albums()
             lost_before = service.unrecorded(album.locator)
@@ -195,17 +216,25 @@ class TestCreationsAreIndependent:
         # A mood change is a new creation: the first keeps making its tracks.
         producer = GatedProducer()
         async with _running(tmp_path, producer) as (service, creations):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             await _settle()
-            service.create(style="techno", vibe="dark", name=None, prompts=_TWO)
+            service.create(
+                StartRequest(style="techno", vibe="dark", name=None, prompts=_TWO)
+            )
             await _settle()
             # Both are running; together they make three tracks at a time.
             assert (producer.in_flight, len(creations.locators())) == (3, 2)
 
     async def test_both_albums_finish(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            service.create(style="techno", vibe="dark", name=None, prompts=_TWO)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
+            service.create(
+                StartRequest(style="techno", vibe="dark", name=None, prompts=_TWO)
+            )
             await creations.join()
             sizes = [len(a.ready_parts()) for a in service.catalog_albums()]
         assert sizes == [_POOL_SIZE, _POOL_SIZE]
@@ -224,23 +253,35 @@ class TestCreationsAreIndependent:
 class TestResumeVsMint:
     async def test_same_tags_and_fingerprint_resumes(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             assert len(service.catalog_albums()) == 1  # resumed, not minted twice
 
     async def test_a_resumed_album_makes_no_duplicate_tracks(
         self, tmp_path: Path
     ) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            again = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
+            again = service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             assert again.indices == ()
 
     async def test_differing_fingerprint_mints_fresh(self, tmp_path: Path) -> None:
         # A (style, vibe) hit with a different prompt-set mints fresh.
         async with _running(tmp_path) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            service.create(style="techno", vibe="calm", name=None, prompts=_TWO)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_TWO)
+            )
             assert len(service.catalog_albums()) == 2
 
     async def test_two_unnamed_mints_get_distinct_reachable_names(
@@ -250,8 +291,12 @@ class TestResumeVsMint:
         # albums in the same clock-minute. Their auto-names must differ, or by_name
         # ("0 or 1") would strand the second album as unreachable.
         async with _running(tmp_path) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            service.create(style="techno", vibe="calm", name=None, prompts=_TWO)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_TWO)
+            )
             albums = service.catalog_albums()
         by_name = {a.manifest.tags.name: a for a in albums}
         assert len(albums) == 2
@@ -269,10 +314,12 @@ class TestResumeVsMint:
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)  # partial: 2 of 12
         async with _running(tmp_path, GatedProducer()) as (service, _):
             service.create(
-                style="techno",
-                vibe="calm",
-                name="mix",
-                prompts=PromptSet(base="beta", variations=()),
+                StartRequest(
+                    style="techno",
+                    vibe="calm",
+                    name="mix",
+                    prompts=PromptSet(base="beta", variations=()),
+                ),
             )
             by_name = {a.manifest.tags.name: a for a in service.catalog_albums()}
             assert set(by_name) == {"mix", "mix1"}  # foreign fingerprint minted fresh
@@ -291,10 +338,12 @@ class TestResumeVsMint:
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
             made = service.create(
-                style="techno",
-                vibe="calm",
-                name="mix",
-                prompts=PromptSet(base="alpha", variations=()),
+                StartRequest(
+                    style="techno",
+                    vibe="calm",
+                    name="mix",
+                    prompts=PromptSet(base="alpha", variations=()),
+                ),
             )
             assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
         assert made.indices == tuple(range(3, _POOL_SIZE + 1))  # only the missing
@@ -309,10 +358,12 @@ class TestResumeVsMint:
         seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
             made = service.create(
-                style="techno",
-                vibe="calm",
-                name="mix",
-                prompts=PromptSet(base="beta", variations=()),
+                StartRequest(
+                    style="techno",
+                    vibe="calm",
+                    name="mix",
+                    prompts=PromptSet(base="beta", variations=()),
+                ),
             )
             albums = service.catalog_albums()
         assert (made.indices, len(albums), albums[0].manifest.tags.name) == (
@@ -333,7 +384,9 @@ class TestFinishedAlbumLiveReads:
 
     async def test_select_and_list_see_the_finished_album(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):
-            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            )
             await creations.join()
             album = service.catalog_albums()[0]
             assert len(album.ready_parts()) == _POOL_SIZE
@@ -347,7 +400,9 @@ class TestFinishedAlbumLiveReads:
         # play began are counted without restarting playback.
         producer = GatedProducer()
         async with _running(tmp_path, producer) as (service, creations):
-            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            )
             await _settle()
             producer.release(1)
             await _settle()
@@ -413,7 +468,9 @@ class TestReplay:
         self, tmp_path: Path
     ) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            )
             album = service.catalog_albums()[0]
             with pytest.raises(ValueError, match="no finished tracks yet; its tracks"):
                 service.replay_album(album.id)
@@ -454,7 +511,9 @@ class TestStop:
     ) -> None:
         producer = GatedProducer()
         async with _running(tmp_path, producer) as (service, creations):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             await _settle()
             producer.release(1)
             await _settle()
@@ -575,13 +634,17 @@ class TestRemoveProtection:
 
     async def test_album_being_made_is_protected(self, tmp_path: Path) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             album = service.catalog_albums()[0]
             assert service.active_backing_locators() == frozenset({album.locator})
 
     async def test_remove_refused_while_creating(self, tmp_path: Path) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             album = service.catalog_albums()[0]
             library = _library(tmp_path, service)
             with pytest.raises(ValueError, match="is playing"):
@@ -594,7 +657,9 @@ class TestRemoveProtection:
         root = tmp_path / "programs"
         idle = seed_album(root, 1, name="idle", album_id="b1b1b1")
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
             library = _library(tmp_path, service)
             library.remove(AlbumId("b1b1b1"), blocked=service.active_backing_locators())
         assert not (root / idle).exists()
@@ -715,7 +780,11 @@ class TestConcurrentNameReservation:
         async with _running(tmp_path) as (service, _):
             library = _library(tmp_path, service)
             with library.reserve("pads", "focus"):
-                service.create(style="techno", vibe="calm", name="focus", prompts=_ONE)
+                service.create(
+                    StartRequest(
+                        style="techno", vibe="calm", name="focus", prompts=_ONE
+                    )
+                )
                 names = {a.manifest.tags.name for a in service.catalog_albums()}
             assert service.catalog.by_name("focus") is None  # by_name stays 0-or-1
         assert ("focus" in names, "focus1" in names) == (False, True)
@@ -727,6 +796,8 @@ class TestConcurrentNameReservation:
             library = _library(tmp_path, service)
             with library.reserve("pads", "focus"):
                 pass  # an aborted/failed ``new`` releases the hold on context exit
-            service.create(style="techno", vibe="calm", name="focus", prompts=_ONE)
+            service.create(
+                StartRequest(style="techno", vibe="calm", name="focus", prompts=_ONE)
+            )
             names = {a.manifest.tags.name for a in service.catalog_albums()}
         assert names == {"focus"}  # the freed name is minted unsuffixed

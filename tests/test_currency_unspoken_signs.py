@@ -15,7 +15,7 @@ _RAW_SIGN_BEFORE_DIGIT = re.compile(r"[€$£¥₹₩₽]\d")
 
 
 def _speak(text: str, *, expressive: bool = False) -> str:
-    return SpeechText.for_synthesis(text, expressive=expressive)
+    return SpeechText(text).for_synthesis(expressive=expressive)
 
 
 @pytest.mark.parametrize(
@@ -53,8 +53,8 @@ def test_units_already_named_and_lone_marks(text: str, expected: str) -> None:
     ("text", "expected"),
     [
         ("../prices—5€", "../prices—5€"),
-        ("(/tmp/price—5€)", "/tmp/price—5€"),
-        ("—/tmp/price—5€—final.csv", "/tmp/price—5€—final.csv"),
+        ("(/scratch/price—5€)", "/scratch/price—5€"),
+        ("—/scratch/price—5€—final.csv", "/scratch/price—5€—final.csv"),
         ("id:ref—5€", "id:ref—5€"),
         ("5\u201310 thousand€", "5 to 10 thousand euros"),
         ("5€/month's", "5 euros per month's"),
@@ -90,10 +90,10 @@ def test_only_the_signs_own_unit_word_blocks_the_move(text: str, expected: str) 
 @pytest.mark.parametrize(
     "text",
     [
-        "5€/month—/tmp/x",
+        "5€/month—/scratch/x",
         "5€/month—https://x.y",
-        "5€.—/tmp/x",
-        "5€—/tmp/x",
+        "5€.—/scratch/x",
+        "5€—/scratch/x",
     ],
 )
 def test_a_path_after_a_rate_or_closing_mark_keeps_the_word_literal(
@@ -135,7 +135,7 @@ def test_a_spoken_piece_does_not_block_the_literal_after_it(
 
 
 def test_a_tag_inside_a_path_word_never_moves_the_sign() -> None:
-    text = "/tmp/price—part[pause]5€—final.csv"
+    text = "/scratch/price—part[pause]5€—final.csv"
     assert "€5" not in _speak(text)
 
 
@@ -150,7 +150,7 @@ _PIECES = (
     "5€​",
     "a/b",
     "and/or",
-    "/tmp/x",
+    "/scratch/x",
     "ok:\\x",
     "foo@bar",
     "https://e.com/x",
@@ -203,7 +203,7 @@ def test_every_sign_is_spoken_or_left_as_written(expressive: bool) -> None:
     assert lost == []
 
 
-def _keep_signs(prose: str, _tag_pattern: str) -> str:
+def _keep_signs(_self: SuffixCurrency, prose: str) -> str:
     return prose
 
 
@@ -219,7 +219,7 @@ def _unmoved(text: str, *, expressive: bool) -> str:
     [
         "5-10€—20€",
         "20€—$TBD—2€",
-        "x—(/tmp/price)—5€",
+        "x—(/scratch/price)—5€",
     ],
 )
 def test_a_word_whose_moved_sign_stays_unspoken_is_left_as_it_was(
@@ -243,7 +243,7 @@ _EXOTIC_PIECES = (
     "$TBD",
     "5 million€",
     "5€/année",
-    "(/tmp/price)",
+    "(/scratch/price)",
     "[pause]",
     "5€[sighs]",
     "[sighs]7€",
@@ -380,7 +380,7 @@ def test_a_trailing_sign_converts_in_text_with_no_em_dash(
         ("5€/ann\u0065\u0301e—2€", "5 euros per ann\u0065\u0301e—2 euros"),
         ("5€\u0301—2€", "5€\u0301—2€"),
         ("fee—$TBD—.50€", "fee—$TBD—.50€"),
-        ("5€—C:/tmp/x", "5€—C:/tmp/x"),
+        ("5€—C:/scratch/x", "5€—C:/scratch/x"),
         ("5€—C:\\tmp\\x", "5€—C:\\tmp\\x"),
         ("wait—5€ 5-10€—20€", "wait—5 euros 5-10€—20€"),
         ("fee—0.50$", "fee—50 cents"),

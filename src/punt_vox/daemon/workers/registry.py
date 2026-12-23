@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.workers.policy import WorkerRepoPolicy
     from punt_vox.daemon.workers.records import WorkerRecords
+    from punt_vox.daemon.workers.start_request import WorkerStart
     from punt_vox.daemon.workers.steer_request import SteerRequest
 
 logger = logging.getLogger(__name__)
@@ -78,7 +79,7 @@ class WorkerRegistry:
         unconfirmed: set[str] | None = None,  # PY-TS-14: omit without a probe pass.
     ) -> None:
         """Install reconciled checkpoints before admitting callers."""
-        records = [WorkerDiscard.unrequested(record) for record in records]
+        records = [WorkerDiscard(record).unrequested() for record in records]
         self._inventory.restore(records, unconfirmed=unconfirmed)
         for record in records:
             self._retirement.schedule(record.id)
@@ -100,17 +101,11 @@ class WorkerRegistry:
         """Expose admission and receipt lookup without exposing worker control."""
         return self._inventory
 
-    def start(
-        self,
-        task: str,
-        project: str,
-        *,
-        provider: str = "tmux",
-        harness: str = "claude",
-    ) -> WorkerRecord:
+    def start(self, request: WorkerStart) -> WorkerRecord:
         """Validate all inputs before making any worktree or launching a process."""
+        task, provider, harness = request.task, request.provider, request.harness
         self._validate(task, provider, harness)
-        repo = self._policy.resolve(project)
+        repo = self._policy.resolve(request.project)
         worker_id = str(uuid4())
         worktree = self._inventory.worktree(worker_id)
         branch = f"vox-worker/{worker_id}"
@@ -236,7 +231,7 @@ class WorkerRegistry:
             self._live_prompt(record, request.prompt_epoch)
         return SteerDelivery(
             self._profiles[record.harness], self._providers[record.provider]
-        ).send(record, request.words, urgent=request.urgent, choice=request.choice)
+        ).send(record, request)
 
     @staticmethod
     def _live_prompt(record: WorkerRecord, prompt_epoch: int) -> None:
@@ -273,10 +268,14 @@ class WorkerRegistry:
             )
 
     # PY-TS-14: absence means no later input matches this steering request yet.
-    def receipt(self, worker_id: str, words: str, baseline: int) -> int | None:
-        """Recognize a later matching input without inferring turn completion."""
+    def receipt(self, request: SteerRequest, baseline: int) -> int | None:
+        """Recognize a later matching input without inferring turn completion.
+
+        None is the documented "not heard yet" answer.
+        """
+        worker_id = request.worker_id
         profile = self._profiles[self._inventory.get(worker_id).harness]
         for receipt in profile.inputs_since(worker_id, baseline):
-            if receipt.seq > baseline and profile.matches_input(receipt, words):
+            if receipt.seq > baseline and profile.matches_input(receipt, request.words):
                 return receipt.seq
         return None

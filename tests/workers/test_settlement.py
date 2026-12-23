@@ -13,6 +13,7 @@ from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.discard import WorkerDiscard
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +32,9 @@ def _discarded(
 
 def _record(tmp_path: Path) -> WorkerRecord:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    return registry.start("work", str(tmp_path), provider="fake", harness="test")
+    return registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
 
 def _settlement(policy: Mock | None = None) -> WorkerSettlement:
@@ -64,7 +67,7 @@ def test_settle_runs_only_the_owed_debts_and_names_their_markers(
     retired = _record(tmp_path).retire()
     settled = _settlement().settle(retired)
     assert settled.result.last_report.get("cleanup_pending") is None
-    assert not WorkerCleanup.pending(settled.result)
+    assert not WorkerCleanup(settled.result).pending()
     assert settled.fold(retired).last_report == settled.result.last_report
 
 
@@ -77,7 +80,7 @@ def test_settle_runs_the_discard_when_queued(tmp_path: Path) -> None:
     policy.discard_recorded.side_effect = _discarded
     settled = _settlement(policy).settle(pending)
     assert settled.result.last_report["worktree_discarded"] is True
-    assert not WorkerDiscard.queued(settled.result)
+    assert not WorkerDiscard(settled.result).queued()
 
 
 def test_a_job_that_withholds_the_discard_leaves_it_queued(tmp_path: Path) -> None:
@@ -89,10 +92,10 @@ def test_a_job_that_withholds_the_discard_leaves_it_queued(tmp_path: Path) -> No
         last_report={**base.last_report, "discard_pending": True},
     )
     policy = Mock(spec=WorkerRepoPolicy)
-    settled = _settlement(policy).settle(WorkerDiscard.withheld(owed_both))
-    assert not WorkerCleanup.pending(settled.result)
+    settled = _settlement(policy).settle(WorkerDiscard(owed_both).withheld())
+    assert not WorkerCleanup(settled.result).pending()
     policy.discard_recorded.assert_not_called()
-    assert WorkerDiscard.queued(settled.fold(owed_both))
+    assert WorkerDiscard(settled.fold(owed_both)).queued()
 
 
 def test_fold_writes_back_only_the_markers_of_the_debts_that_ran(

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.api_key_resolver."""
+"""Tests for punt_vox.cli.api_key_resolver."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 import typer
 
-from punt_vox.api_key_resolver import ApiKeyResolver
+from punt_vox.cli.api_key_resolver import ApiKeyResolver
 
 
 class TestApiKeyResolver:
@@ -64,7 +64,7 @@ class TestApiKeyResolver:
         """stdin reader rejects tty input."""
         fake_stdin = MagicMock()
         fake_stdin.isatty.return_value = True
-        monkeypatch.setattr("punt_vox.api_key_resolver.sys.stdin", fake_stdin)
+        monkeypatch.setattr("punt_vox.cli.api_key_resolver.sys.stdin", fake_stdin)
 
         with pytest.raises(typer.BadParameter, match="requires piped input"):
             ApiKeyResolver._read_stdin()  # pyright: ignore[reportPrivateUsage]
@@ -74,7 +74,7 @@ class TestApiKeyResolver:
         fake_stdin = MagicMock()
         fake_stdin.isatty.return_value = False
         fake_stdin.readline.return_value = ""
-        monkeypatch.setattr("punt_vox.api_key_resolver.sys.stdin", fake_stdin)
+        monkeypatch.setattr("punt_vox.cli.api_key_resolver.sys.stdin", fake_stdin)
 
         with pytest.raises(typer.BadParameter, match="empty input"):
             ApiKeyResolver._read_stdin()  # pyright: ignore[reportPrivateUsage]

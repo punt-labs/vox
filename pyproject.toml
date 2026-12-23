@@ -37,7 +37,7 @@ dependencies = [
     "dnspython>=2.9.0",
     "elevenlabs>=2.0.0",
     # The MCP server (server.py) and the voice call's docs lookup are built on
-    # standalone fastmcp 4. The range matches punt-lux 0.36's own. The floor also
+    # standalone fastmcp 4. The range matches punt-lux 0.38's own. The floor also
     # clears Dependabot alert #60 (fastmcp >=3.0.0,<3.4.10). The <5 cap: a major
     # release of fastmcp is a deliberate, tested move.
     "fastmcp>=4.2.0,<5",
@@ -56,7 +56,7 @@ dependencies = [
     # patched in 1.7.6); the floor keeps a PyPI install off them.
     "joserfc>=1.7.6",
     "markdown-it-py>=4.0.0",
-    # The range matches punt-lux 0.36's own, which fastmcp 4 requires. The floor
+    # The range matches punt-lux 0.38's own, which fastmcp 4 requires. The floor
     # also clears Dependabot security alert #57 (mcp < 1.30.0); a PyPI install
     # does not read uv.lock. The <3 cap: mcp has removed a server API in a major
     # release before (mcp.server.fastmcp, in 2.0).
@@ -82,7 +82,7 @@ dependencies = [
     # keeping the lock current is what keeps tests honest. The ceiling is the
     # next minor: lux is pre-1.0 and has removed an API in a minor release
     # (client.frame.raise_), so a minor bump is a deliberate, tested move.
-    "punt-lux>=0.36.0,<0.37",
+    "punt-lux>=0.38.0,<0.39",
 ]
 
 [project.optional-dependencies]
@@ -233,11 +233,11 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106", "S108", "S603", "S607", "T20", "ARG", "FBT", "PLC0415"]
-"scripts/*" = ["T20", "S603", "S607"]
+"tests/*" = ["S101", "S603", "S607", "ARG", "FBT", "PLC0415"]
+"scripts/*" = ["T20"]
 "tools/*" = ["T20", "S603", "S607"]
 "typings/*" = ["A002", "N818"]
-"src/punt_vox/__main__.py" = ["PLC0415", "S603"]
+"src/punt_vox/cli/system_cli.py" = ["PLC0415", "S603"]
 "src/punt_vox/core/rooted_git.py" = ["S603"]
 "src/punt_vox/setup/doctor_mpv.py" = ["S603"]
 "src/punt_vox/mcp/server.py" = ["PLC0415"]
@@ -343,14 +343,15 @@ roots = ["src/punt_vox"]
 
 [tool.oo-ratchet.layers.cli_adapters]
 prefixes = [
-    "api_key_file",
-    "api_key_resolver",
-    "json_request",
-    "option_file",
-    "recording_download",
-    "segment_array",
-    "segment_file",
-    "usage_parser",
+    "cli.api_key_file",
+    "cli.api_key_resolver",
+    "cli.json_request",
+    "cli.option_file",
+    "cli.output_formatter",
+    "cli.recording_download",
+    "cli.segment_array",
+    "cli.segment_file",
+    "cli.usage_parser",
 ]
 imports = [
     "cli_application",
@@ -366,7 +367,7 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_application]
 prefixes = [
-    "commands",
+    "cli.commands",
 ]
 imports = [
     "cli_domain",
@@ -378,7 +379,7 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_domain]
 prefixes = [
-    "music_control_verb",
+    "cli.music_control_verb",
 ]
 imports = [
     "core_domain",
@@ -388,33 +389,7 @@ imports = [
 [tool.oo-ratchet.layers.cli_entry]
 prefixes = [
     "__main__",
-    "cli_cache",
-    "cli_call",
-    "cli_call_context",
-    "cli_daemon",
-    "cli_desktop",
-    "cli_doctor",
-    "cli_enablement",
-    "cli_failures",
-    "cli_group",
-    "cli_guard",
-    "cli_installers",
-    "cli_io",
-    "cli_music",
-    "cli_music_catalog",
-    "cli_music_control",
-    "cli_option_bundle",
-    "cli_options",
-    "cli_output_command",
-    "cli_rec",
-    "cli_speech_command",
-    "cli_status",
-    "cli_synthesis",
-    "cli_text_input",
-    "cli_voice_call_handoff",
-    "cli_voice_call_status",
-    "cli_worker_repos",
-    "speech_stdin",
+    "cli",
 ]
 imports = [
     "cli_adapters",
@@ -474,7 +449,6 @@ prefixes = [
     "core.main_checkout_config",
     "core.music_directory",
     "core.new_file_mode",
-    "core.output_formatter",
     "core.path_containment",
     "core.paths",
     "core.personal_target_guard",
@@ -497,11 +471,9 @@ imports = [
 
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
-    "core.cascade",
     "core.host_rule",
     "core.provider_credential_requirements",
     "core.provider_credentials",
-    "core.voice_roster",
 ]
 imports = [
     "core_domain",
@@ -669,6 +641,12 @@ prefixes = [
     "daemon.voice_call.tool_trace",
     "daemon.voice_call.transcript",
     "daemon.voice_call.worker_directory",
+    "daemon.voice_selection.catalogue",
+    "daemon.voice_selection.handler",
+    "daemon.voice_selection.request",
+    "daemon.voice_selection.selector",
+    "daemon.voice_selection.store",
+    "daemon.voice_selection.stored_choices",
     "daemon.wire_fault",
     "daemon.wire_reply",
     "daemon.wire_text",
@@ -762,6 +740,7 @@ prefixes = [
     "daemon.cache_reply_types",
     "daemon.call_line",
     "daemon.conversation_mode.audio_chunk",
+    "daemon.conversation_mode.input_request",
     "daemon.conversation_mode.stt_provider",
     "daemon.dedup",
     "daemon.hook_context_types",
@@ -776,6 +755,8 @@ prefixes = [
     "daemon.pcm_gap",
     "daemon.pcm_loss",
     "daemon.pcm_playing",
+    "daemon.pcm_stream_factory",
+    "daemon.pcm_stream_spec",
     "daemon.playback_result",
     "daemon.process_env",
     "daemon.programs",
@@ -797,6 +778,7 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_entry]
 prefixes = [
+    "daemon.bare_app",
     "daemon.boot",
     "daemon.call_composition",
     "daemon.daemon",
@@ -1034,35 +1016,6 @@ prefixes = [
 imports = [
     "core_domain",
 ]
-
-[tool.oo-ratchet.layers.testing]
-prefixes = [
-    "testing",
-]
-imports = [
-    "cli_adapters",
-    "cli_application",
-    "cli_domain",
-    "cli_entry",
-    "client_adapters",
-    "core_adapters",
-    "core_application",
-    "core_domain",
-    "daemon_adapters",
-    "daemon_application",
-    "daemon_domain",
-    "daemon_entry",
-    "mcp_application",
-    "mcp_domain",
-    "mcp_entry",
-    "panel_adapters",
-    "plugins_claude_code_adapters",
-    "plugins_claude_code_domain",
-    "plugins_claude_code_entry",
-    "setup_adapters",
-    "setup_application",
-    "setup_domain",
-]
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not integration and not subprocess and not sdk and not e2e and not call_e2e and not roundtrip and not quarantine and not playback and not levels'"
@@ -1131,7 +1084,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 5
+allow = 0
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1139,11 +1092,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 91
+allow = 86
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 57
+allow = 51
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 513
+allow = 327

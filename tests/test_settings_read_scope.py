@@ -33,7 +33,7 @@ def repo(outside_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
     )
     monkeypatch.setattr(
-        "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
     )
     repo = init_repo(outside_repo / "clean")
     monkeypatch.chdir(repo)
@@ -74,7 +74,7 @@ class TestThePanelStore:
         tracked = hermetic_config / "vox.md"
         tracked.chmod(0)
         try:
-            RepoConfig(durable_only=True).write_field("notify", "c")
+            RepoConfig(durable_only=True).write_fields({"notify": "c"})
         finally:
             tracked.chmod(0o600)
 
@@ -108,7 +108,7 @@ class TestARepoWhoseOnlyFileIsAnUnenterableSymlink:
     def test_a_command_that_derives_from_settings_refuses_by_name(
         self, repo: Path, link: Path
     ) -> None:
-        result = CliRunner().invoke(app, ["model"])
+        result = CliRunner().invoke(app, ["speak", "y"])
 
         assert result.exit_code == 1
         assert f"Error: {link}" in result.stderr

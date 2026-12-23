@@ -51,17 +51,9 @@ class ProgramClient:
 
     async def start(self, request: StartRequest) -> CommandOutcome:
         """Turn a Program on from the authored *request*; absent fields stay off."""
-        fields: dict[str, object] = {}
-        if request.style is not None:
-            fields["style"] = request.style
-        if request.vibe is not None:
-            fields["vibe"] = request.vibe
-        if request.name is not None:
-            fields["name"] = request.name
-        if request.prompts is not None:
-            fields["base_prompt"] = request.prompts.base
-            fields["variations"] = list(request.prompts.variations)
-        return self._outcome(await self._channel.send("program_on", **fields))
+        return self._outcome(
+            await self._channel.send("program_on", **request.wire_fields())
+        )
 
     async def stop(self) -> CommandOutcome:
         """Halt the active Program."""
@@ -85,16 +77,9 @@ class ProgramClient:
 
     async def select(self, request: SelectionRequest) -> CommandOutcome:
         """Replay a Selection resolved by album id (direct) or by tags."""
-        fields: dict[str, object] = {}
-        if request.id is not None:
-            fields["album_id"] = request.id
-        if request.style is not None:
-            fields["style"] = request.style
-        if request.vibe is not None:
-            fields["vibe"] = request.vibe
-        if request.name is not None:
-            fields["name"] = request.name
-        return self._outcome(await self._channel.send("program_select", **fields))
+        return self._outcome(
+            await self._channel.send("program_select", **request.wire_fields())
+        )
 
     async def catalog(self) -> tuple[ProgramSummary, ...]:
         """Return every album as a catalogue summary."""
@@ -102,7 +87,9 @@ class ProgramClient:
         with self._channel.guard():
             obj = JsonObject.coerce(resp, "program_list")
             return tuple(
-                self._summary(JsonObject.coerce(item, "program_list.programs"))
+                ProgramSummary.from_wire(
+                    JsonObject.coerce(item, "program_list.programs")
+                )
                 for item in obj.require_list("programs")
             )
 
@@ -136,23 +123,3 @@ class ProgramClient:
             msg = "command: field 'started' must be a list of integers"
             raise ValueError(msg)
         return ints
-
-    @staticmethod
-    def _summary(obj: JsonObject) -> ProgramSummary:
-        """Parse one catalogue entry (id, tags, counts) from the wire."""
-        return ProgramSummary(
-            id=obj.require_str("id"),
-            style=obj.require_str("style"),
-            vibe=obj.require_str("vibe"),
-            format=obj.require_str("format"),
-            ready=obj.require_int("ready"),
-            total=obj.opt_int("total") or 0,
-            name=obj.opt_str("name"),
-            failed=obj.opt_int("failed") or 0,
-            last_failure=obj.opt_str("last_failure"),
-            unrecorded=obj.opt_strings("unrecorded"),
-            error=obj.opt_str("error"),
-            making=obj.opt_bool("making") is True,
-            unmade=obj.opt_int("unmade") or 0,
-            last_unmade=obj.opt_str("last_unmade"),
-        )

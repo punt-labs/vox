@@ -19,6 +19,8 @@ from typing import Self, final
 
 import pytest
 
+from tools.layer_policy import DELETED
+
 ROOT = Path(__file__).resolve().parents[1]
 GRID_CSV = ROOT / "docs/design/package-structure.csv"
 NAMESPACE = "punt_vox"
@@ -127,12 +129,11 @@ class Grid:
         self._paths = {}
         with GRID_CSV.open(newline="") as handle:
             for row in csv.DictReader(handle):
-                path = ROOT / row["module"]
-                if not path.is_file():
+                if row["target_path"] == DELETED:
                     continue
-                module = self._dotted(row["module"])
+                module = self._dotted(row["target_path"])
                 self._components[module] = row["component"]
-                self._paths[module] = path
+                self._paths[module] = ROOT / row["target_path"]
         return self
 
     @staticmethod

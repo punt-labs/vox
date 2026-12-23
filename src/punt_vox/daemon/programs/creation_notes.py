@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_list_reader import AlbumListReader
@@ -23,12 +23,18 @@ NOTES_WAIT_SECONDS: Final = 1.0
 class CreationNotes:
     """Say which albums are being made and which hold failed or lost tracks."""
 
-    __slots__ = ()
+    __slots__ = ("_reader", "_service")
+    _reader: AlbumListReader
+    _service: ProgramService
 
-    @classmethod
-    async def read(
-        cls, reader: AlbumListReader, service: ProgramService
-    ) -> tuple[str, ...]:
+    def __new__(cls, reader: AlbumListReader, service: ProgramService) -> Self:
+        """Create the notes for the catalog ``reader`` lists, given the ``service``."""
+        self = super().__new__(cls)
+        self._reader = reader
+        self._service = service
+        return self
+
+    async def read(self) -> tuple[str, ...]:
         """Return the notes for the catalog, or none when it cannot be read.
 
         The notes are extra: a fault reading them, or a scan that takes longer
@@ -37,7 +43,7 @@ class CreationNotes:
         """
         try:
             async with asyncio.timeout(NOTES_WAIT_SECONDS):
-                return cls.of(await reader.read(service))
+                return self.of(await self._reader.read(self._service))
         except TimeoutError:
             logger.warning(
                 "music status: still reading the catalog after %.1fs;"

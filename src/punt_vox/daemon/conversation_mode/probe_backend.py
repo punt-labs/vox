@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 if TYPE_CHECKING:
     # Type-only: the name is declared in ``typings/sounddevice/__init__.pyi``
     # for the type checkers; the stub-free runtime module has no such attribute.
-    from sounddevice import RawInputCallback
 
     from punt_vox.daemon.conversation_mode.input_device import InputDevice
+    from punt_vox.daemon.conversation_mode.input_request import InputRequest
     from punt_vox.daemon.conversation_mode.mic_audio_source import InputStreamHandle
 
 __all__ = ["ProbeBackend"]
@@ -31,7 +31,7 @@ class ProbeBackend(Protocol):
     """
 
     def open_default_input(
-        self, *, samplerate: float, blocksize: int, callback: RawInputCallback
+        self, request: InputRequest
     ) -> tuple[InputDevice, InputStreamHandle]:
         """Return the default input device and a started stream on it, or raise."""
         ...

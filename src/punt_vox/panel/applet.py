@@ -19,6 +19,7 @@ from punt_lux.applets.claim import NoClaim, SessionClaim
 from punt_lux.applets.watch import NoSession, SessionWatch
 
 from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.repo_config import RepoConfig
 from punt_vox.panel.leg import VoxPanelLeg
@@ -90,7 +91,10 @@ class VoxPanelApplet:
         """
         identity = AppletIdentity.for_session(_PROGRAM, session_pid)
         store = RepoConfig(durable_only=True)
-        service = VoxPanelService(VoxClientSync(), store)
+        root = find_repo_root()
+        service = VoxPanelService(
+            VoxClientSync(), store, None if root is None else str(root.resolve())
+        )
         return VoxPanelLeg(identity.client, service, topics=_TOPICS)
 
     async def run(self) -> None:

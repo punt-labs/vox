@@ -27,14 +27,14 @@ __all__ = ["StatusHandler"]
 class StatusHandler:
     """Handle ``program_status``: reply with the daemon's authoritative status."""
 
-    __slots__ = ("_reader", "_service")
-    _reader: AlbumListReader
+    __slots__ = ("_notes", "_service")
+    _notes: CreationNotes
     _service: ProgramService
 
     def __new__(cls, service: ProgramService, reader: AlbumListReader) -> Self:
         """Create a status handler that lists albums through the shared ``reader``."""
         self = super().__new__(cls)
-        self._reader = reader
+        self._notes = CreationNotes(reader, service)
         self._service = service
         return self
 
@@ -42,7 +42,7 @@ class StatusHandler:
         """Reply with the current Program status, read fresh."""
         # The notes are awaited first: the playback snapshot is taken after the
         # wait, never before it, so it is as fresh as the reply it travels in.
-        notes = await CreationNotes.read(self._reader, self._service)
+        notes = await self._notes.read()
         status = replace(self._service.status(), creation=notes)
         await websocket.send_json(
             {

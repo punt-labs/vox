@@ -8,7 +8,7 @@ once per segment, before ``AudioRequest`` construction.
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
 from punt_vox.daemon.speech._speech_identifier import SpeechIdentifier
@@ -61,25 +61,32 @@ def normalize_for_speech(text: str) -> str:
 
     Idempotent: running twice produces the same result.
     """
-    return SpeechText.normalize(text)
+    return SpeechText(text).normalize()
 
 
 @final
 class SpeechText:
-    """Normalize raw speech text without losing inline code context."""
+    """Normalize one raw speech text without losing inline code context."""
 
-    @classmethod
-    def normalize(cls, text: str) -> str:
+    __slots__ = ("_text",)
+    _text: str
+
+    def __new__(cls, text: str) -> Self:
+        """Normalize *text*, which may hold code spans and expressive tags."""
+        self = super().__new__(cls)
+        self._text = text
+        return self
+
+    def normalize(self) -> str:
         """Normalize text without interpreting expressive tags."""
-        return cls._words(SpeechInput.prepare(text))
+        return self._words(SpeechInput(self._text).prepare())
 
-    @classmethod
-    def for_synthesis(cls, text: str, *, expressive: bool) -> str:
+    def for_synthesis(self, *, expressive: bool) -> str:
         """Normalize text, retaining expressive tags only for supported models."""
-        prepared = SpeechInput.prepare(text, vibed=True)
+        prepared = SpeechInput(self._text, vibed=True).prepare()
         if not expressive:
-            return cls._words(VIBE_TAG_RE.sub("", prepared))
-        return " ".join(filter(None, cls._expressive_parts(prepared)))
+            return self._words(VIBE_TAG_RE.sub("", prepared))
+        return " ".join(filter(None, self._expressive_parts(prepared)))
 
     @classmethod
     def _expressive_parts(cls, text: str) -> list[str]:
@@ -97,7 +104,7 @@ class SpeechText:
 
     @classmethod
     def _token(cls, token: str) -> str:
-        core, suffix = SpeechPunctuation.split(token)
+        core, suffix = SpeechPunctuation(token).split()
         return " ".join(map(cls._identifier, core.split())) + suffix
 
     @staticmethod

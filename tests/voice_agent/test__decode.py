@@ -9,7 +9,7 @@ from punt_vox.daemon.voice_agent._decode import EventDecoder, Message
 def test_decode_rejects_invalid_pcm_base64() -> None:
     message = Message({"audio_event": {"audio_base_64": "!!!!", "event_id": 1}})
     with pytest.raises(ConvAIError, match="invalid base64 audio"):
-        EventDecoder.decode("audio", message)
+        EventDecoder(message).decode("audio")
 
 
 def test_decode_rejects_unpairable_tool_call() -> None:
@@ -23,4 +23,4 @@ def test_decode_rejects_unpairable_tool_call() -> None:
         }
     )
     with pytest.raises(ConvAIError, match="empty tool_call_id"):
-        EventDecoder.decode("client_tool_call", message)
+        EventDecoder(message).decode("client_tool_call")

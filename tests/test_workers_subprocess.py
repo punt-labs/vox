@@ -15,7 +15,7 @@ from test_workers import TrivialProfile
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.repo_spellings import RepoSpellings
 from punt_vox.daemon.workers.contracts import WorkerLaunch
@@ -84,7 +84,7 @@ def test_policy_requires_allowlisted_top_level_and_creates_worktree(
         capture_output=True,
     )
     config = ConfigStore(tmp_path / "config")
-    config.write_field("worker_repos", repr([str(repo)]))
+    config.write_fields({"worker_repos": repr([str(repo)])})
     policy = WorkerRepoPolicy(config)
     assert policy.resolve(str(repo)) == repo.resolve()
     alias = tmp_path / "alias"
@@ -92,10 +92,10 @@ def test_policy_requires_allowlisted_top_level_and_creates_worktree(
     assert policy.resolve(str(alias)) == repo.resolve()
     child = repo / "child"
     child.mkdir()
-    config.write_field("worker_repos", repr([str(child)]))
+    config.write_fields({"worker_repos": repr([str(child)])})
     with pytest.raises(ValueError, match="top level"):
         policy.resolve(str(child))
-    config.write_field("worker_repos", "not a list")
+    config.write_fields({"worker_repos": "not a list"})
     with pytest.raises(ValueError, match="list of repository paths"):
         policy.resolve(str(repo))
     worktree = tmp_path / "worker" / "worktree"

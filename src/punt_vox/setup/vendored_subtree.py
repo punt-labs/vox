@@ -12,6 +12,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.folded_name import FoldedName
 from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.setup.tool_owned_file import ToolOwnedFile
 from punt_vox.setup.vendored_collision import (
@@ -259,7 +260,7 @@ class VendoredSubtree:
         """
         if not (
             path.exists()
-            and VendoredInventory.same_name(path.name, shipped.name)
+            and FoldedName(path.name) == FoldedName(shipped.name)
             and path.samefile(shipped)
         ):
             return False

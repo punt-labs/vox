@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.hook_exchanges import Exchange
     from punt_vox.daemon.hook_snapshot import HookContextSnapshot
+    from punt_vox.daemon.workers.start_request import WorkerStart
     from punt_vox.daemon.workers.steer_request import SteerRequest
     from punt_vox.daemon.workers.steering_types import SteerReceipt
     from punt_vox.daemon.workers.types import WorkerPayload
@@ -24,7 +25,7 @@ __all__ = [
 class WorkerControl(Protocol):
     """The provider-neutral worker surface the boss tools may call."""
 
-    async def start(self, task: str, project: str) -> WorkerPayload:
+    async def start(self, request: WorkerStart) -> WorkerPayload:
         """Start one persistent worker on the default provider and harness."""
         ...
 

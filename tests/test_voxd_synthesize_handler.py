@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _speech_defaults import held_defaults
 from _unmet_credential import Unmet
 
 from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
@@ -22,9 +23,11 @@ from punt_vox.core.types.provider_errors import (
     ProviderUnavailableError,
     UnknownProviderError,
 )
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.dedup import OnceDedup
+from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
 from punt_vox.daemon.providers.provider_faults import UnsendableHeaderError
@@ -48,7 +51,11 @@ def _make_synthesize_handler(
     )
     od = once_dedup or OnceDedup()
     return SynthesizeHandler(
-        synthesis=syn, playback=pb, once_dedup=od, call_line=CallLine()
+        synthesis=syn,
+        playback=pb,
+        once_dedup=od,
+        call_line=CallLine(),
+        defaults=held_defaults(),
     )
 
 
@@ -301,7 +308,7 @@ class TestSynthesizeParseGuard:
         handler = _make_synthesize_handler(once_dedup=dedup)
         msg: dict[str, object] = {"id": "1", "text": text, **fields}
         if dedup_hit:
-            dedup.check_and_record(text, 60)
+            dedup.check_and_record(OnceWindow(text, 60))
             msg["once"] = 60
 
         with (
@@ -322,7 +329,7 @@ class TestSynthesizeParseGuard:
         cache_lookup.assert_not_called()
         provider_factory.assert_not_called()
         if dedup_hit:
-            assert dedup.check_and_record(text, 60) is not None
+            assert dedup.check_and_record(OnceWindow(text, 60)) is not None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -459,7 +466,7 @@ class TestHandleSynthesizeOnceFlag:
 
         async def fake_synthesize(*args: object, **_kwargs: object) -> SynthesisOutcome:
             synthesis_calls.append(str(args[0]))
-            return SynthesisOutcome(path=Path("/tmp/fake.mp3"), cached=False)
+            return SynthesisOutcome(path=Path("/scratch/fake.mp3"), cached=False)
 
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize
@@ -534,7 +541,12 @@ class TestHandleSynthesizeOnceFlag:
                 with contextlib.suppress(asyncio.CancelledError):
                     await consumer
 
-        assert frames[2] == {"id": "retry", "type": "playing", "cached": False}
+        assert frames[2] == {
+            "id": "retry",
+            "type": "playing",
+            "cached": False,
+            "provider": "elevenlabs",
+        }
         result = playback.last_result
         assert result is not None and result.ok
         await handler({**msg, "id": "after-success"}, websocket)
@@ -650,7 +662,7 @@ class TestHandleSynthesizeCachedSignal:
         """Run the handler once with a stubbed outcome; return sent messages."""
 
         async def fake_synthesize(*_a: object, **_k: object) -> SynthesisOutcome:
-            return SynthesisOutcome(path=Path("/tmp/fake.mp3"), cached=cached)
+            return SynthesisOutcome(path=Path("/scratch/fake.mp3"), cached=cached)
 
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize
@@ -734,7 +746,7 @@ async def test_queued_cache_hit_survives_eviction(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "speech.mp3"
     source.write_bytes(b"speech")
-    queued = cache.cache_put(cache.CacheKey("hello", "", "elevenlabs"), source)
+    queued = cache.CacheKey("hello", SynthesisSpec(provider="elevenlabs")).store(source)
     assert queued is not None
 
     monkeypatch.setattr(PlaybackQueue, "_compute_timeout", AsyncMock(return_value=1.0))
@@ -767,7 +779,9 @@ async def test_queued_cache_hit_survives_eviction(
                 await asyncio.sleep(0)
             assert not request.done()
             os.utime(queued, (1, 1))
-            assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
+            assert cache.CacheKey("later", SynthesisSpec(provider="elevenlabs")).store(
+                source
+            )
             assert not queued.exists()
             consumer = asyncio.create_task(playback.consumer())
             try:
@@ -1057,7 +1071,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         websocket.send_json.assert_awaited_once_with(
             {"type": "error", "id": "local-rejection", "message": str(rejection)}
         )
-        assert dedup.check_and_record("private speech content", 30) is None
+        assert dedup.check_and_record(OnceWindow("private speech content", 30)) is None
 
     @pytest.mark.asyncio
     async def test_reject_log_omits_caller_supplied_strings(

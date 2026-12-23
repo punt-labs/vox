@@ -24,13 +24,13 @@ from punt_vox.core.client_errors import (
     VoxdRefusedError,
 )
 from punt_vox.core.paths import installed_version
-from punt_vox.core.types.provider import ProviderStatusPayload
+from punt_vox.core.types.provider_status_view import ProviderStatusView
 from punt_vox.setup.desktop_install import DesktopInstaller
 from punt_vox.setup.doctor_call import CallChecks
 from punt_vox.setup.doctor_guide_files import GuideFiles
 from punt_vox.setup.doctor_mpv import MpvCheck
 from punt_vox.setup.doctor_output import OutputDirCheck
-from punt_vox.setup.doctor_result import OK, OPTIONAL, CheckResult
+from punt_vox.setup.doctor_result import OK, OPTIONAL, CheckResult, CheckResults
 
 if TYPE_CHECKING:
     from punt_vox.core.types.health import HealthStatus
@@ -86,8 +86,8 @@ class DoctorCheck:
 
     # -- public API --------------------------------------------------------
 
-    def run_all(self) -> list[CheckResult]:
-        """Execute every check and return results in order."""
+    def run_all(self) -> CheckResults:
+        """Execute every check and return the results, in order, ready to render."""
         results: list[CheckResult] = []
         results.append(self.check_python_version())
         results.append(self.check_ffmpeg())
@@ -100,7 +100,7 @@ class DoctorCheck:
         results.extend(self.check_claude_desktop())
         results.extend(self.check_deposited_guide())
         results.extend(CallChecks().run())
-        return results
+        return CheckResults(results)
 
     # -- individual checks -------------------------------------------------
 
@@ -137,7 +137,7 @@ class DoctorCheck:
         The check lives in :class:`~punt_vox.setup.doctor_mpv.MpvCheck`; ``doctor``
         holds the run_all schedule and delegates the mpv verdict there.
         """
-        return MpvCheck().run()
+        return MpvCheck.located().run()
 
     def check_espeak_fallback(self) -> list[CheckResult]:
         """Check espeak on Linux when no cloud API keys are set."""
@@ -247,7 +247,7 @@ class DoctorCheck:
 
     @staticmethod
     def _render_provider_readiness(
-        payload: ProviderStatusPayload,
+        payload: ProviderStatusView,
     ) -> list[CheckResult]:
         """Turn a ``provider_status`` payload into per-provider check lines.
 

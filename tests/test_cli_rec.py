@@ -4,7 +4,7 @@ RecCli is a humble object: each verb is driven directly with an in-memory
 RecordGateway and a mock formatter -- no daemon, no socket -- so new/list/play/
 get/remove behaviour (bare-id output, the collision refusal, byte-correct
 get, error paths) is asserted without a wire. CliRunner tests confirm
-build_rec_app wires the group and that the old top-level verbs are gone.
+RecCli.build_app wires the group and that the old top-level verbs are gone.
 """
 
 from __future__ import annotations
@@ -23,13 +23,15 @@ from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
-from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.cli.rec import RecCli, RecordGateway
 from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
+
+_AUTH_VALUE = "tok"
 
 if TYPE_CHECKING:
     from typing import IO
@@ -160,13 +162,13 @@ def test_new_daemon_error_is_clean_exit(error: Exception) -> None:
         cli.new(speech_context(), text="hi")
 
 
-def test_new_uses_configured_provider_from_state(
+def test_new_sends_no_provider_or_voice_from_config(
     hermetic_config: Path,
 ) -> None:
-    """``vox rec new`` sends the provider ``vox.md`` names, not an empty field.
+    """``vox rec new`` sends what the user named; voxd fills the rest.
 
-    SessionSpec fills the provider from vox.md before the request reaches the
-    daemon; an omitted CLI flag must not make the daemon guess.
+    A provider or voice in vox.md is not read for speech: the daemon holds the
+    choice and fills a request that names none.
     """
     hermetic_config.joinpath("vox.md").write_text(
         '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
@@ -179,23 +181,21 @@ def test_new_uses_configured_provider_from_state(
 
     cli.new(speech_context(), text="hi")
 
-    # The gateway saw a spec whose provider came from state, not empty.
     sent_spec = gateway.record.call_args.args[1]
-    assert sent_spec.provider == "elevenlabs"
-    assert sent_spec.voice == "matilda"
+    assert (sent_spec.provider, sent_spec.model, sent_spec.voice) == (None, None, None)
 
 
 @pytest.mark.usefixtures("conflicting_provider_environment")
 @pytest.mark.parametrize(
     ("provider_args", "expected"),
     [
-        ([], ("elevenlabs", "eleven_v3", "adam")),
+        ([], (None, None, None)),
         (["--provider", "polly"], ("polly", None, None)),
         (["--provider", "openai", "--model", "tts-1-hd"], ("openai", "tts-1-hd", None)),
     ],
     ids=["repo-default", "explicit-provider", "explicit-model"],
 )
-@patch("punt_vox.cli_rec.VoxClientSync")
+@patch("punt_vox.cli.rec.VoxClientSync")
 def test_rec_new_provider_ignores_environment(
     mock_client_cls: MagicMock,
     provider_args: list[str],
@@ -212,70 +212,6 @@ def test_rec_new_provider_ignores_environment(
     record.assert_called_once()
     spec = record.call_args.args[1]
     assert (spec.provider, spec.model, spec.voice) == expected
-
-
-def test_new_fills_provider_through_session_spec_for_repo(
-    hermetic_config: Path,
-) -> None:
-    """Regression: ``_fill_from_state`` must route through
-    ``SessionSpec.for_repo()`` -- the one config-lookup path every
-    synthesis surface is meant to share -- not a private, duplicated
-    ``ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()`` that
-    would silently drift from ``vox say``/``vox call``'s.
-    """
-    from punt_vox.core.session_spec import SessionSpec
-
-    hermetic_config.joinpath("vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
-    gateway = MagicMock(spec=RecordGateway)
-    gateway.record.return_value = RecordResult(
-        id="x.mp3", name="x.mp3", store_path=Path("x.mp3"), byte_count=3
-    )
-    cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
-
-    with patch.object(
-        SessionSpec, "for_repo", wraps=SessionSpec.for_repo
-    ) as spy_for_repo:
-        cli.new(speech_context(), text="hi")
-    spy_for_repo.assert_called_once()
-
-
-def test_new_unconfigured_provider_exits_1(hermetic_config: Path) -> None:
-    """No provider in state -- ``vox rec new`` exits 1 (F1), never sends.
-
-    The refusal happens before the gateway is touched: the daemon is not
-    contacted, and no id is emitted. Same shape as ``vox say`` on the
-    F1 path.
-    """
-    hermetic_config.joinpath("vox.md").write_text("---\n---\n")
-    fake = InMemoryRecordGateway()
-    cli, formatter = _cli(fake)
-
-    with pytest.raises(typer.Exit) as excinfo:
-        cli.new(speech_context(), text="hi")
-
-    assert excinfo.value.exit_code == 1
-    assert fake.calls == []
-    formatter.emit.assert_not_called()
-
-
-def test_new_alien_model_exits_1(hermetic_config: Path) -> None:
-    """A hand-edited ``vox.md`` pair (provider openai, model eleven_v3) exits 1.
-
-    The F7 refusal fires at the same seam as F1; the caller sees the pair
-    state actually declared, never a silent substitution to the OpenAI
-    default.
-    """
-    hermetic_config.joinpath("vox.md").write_text(
-        '---\nprovider: "openai"\nmodel: "eleven_v3"\n---\n'
-    )
-    fake = InMemoryRecordGateway()
-    cli, _ = _cli(fake)
-
-    with pytest.raises(typer.Exit) as excinfo:
-        cli.new(speech_context(), text="hi")
-
-    assert excinfo.value.exit_code == 1
-    assert fake.calls == []
 
 
 def test_new_from_file_emits_one_id_per_segment(tmp_path: Path) -> None:
@@ -469,7 +405,7 @@ def test_get_corrupt_wire_download_leaves_no_file(
         "punt_vox.client.transport.websockets.asyncio.client.connect",
         AsyncMock(return_value=ws),
     )
-    gateway = VoxClientSync(port=8421, token="tok")
+    gateway = VoxClientSync(port=8421, token=_AUTH_VALUE)
     cli, formatter = _cli(gateway)
 
     with pytest.raises(typer.Exit):
@@ -580,14 +516,14 @@ def test_remove_not_found_is_clean_error() -> None:
 
 
 # ---------------------------------------------------------------------------
-# build_rec_app wiring + forward-integration guard (old verbs gone, no -o)
+# RecCli.build_app wiring + forward-integration guard (old verbs gone, no -o)
 # ---------------------------------------------------------------------------
 
 
 def _build_rec_app() -> typer.Typer:
     """Build the rec Typer group with a formatter and its OutputFlags."""
     fmt = OutputFormatter()
-    return build_rec_app(fmt, OutputFlags(fmt))
+    return RecCli.build_app(fmt, OutputFlags(fmt))
 
 
 def _rec_verb_names() -> set[str]:
@@ -707,21 +643,3 @@ def test_rec_reports_stopped_daemon(
     else:
         assert result.stdout == ""
         assert result.stderr == f"Error: {message}\n"
-
-
-def test_new_unconfigured_provider_shows_cli_guidance_not_mcp(
-    hermetic_config: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """SessionSpec._resolve_provider raises the MCP-flavored for_mcp()
-    message by default -- this CLI path must show the runnable CLI fix
-    (vox provider), never the MCP-only one (mic:provider)."""
-    hermetic_config.joinpath("vox.md").write_text("---\n---\n")
-    fake = InMemoryRecordGateway()
-    cli, _formatter = _cli(fake)
-
-    with pytest.raises(typer.Exit):
-        cli.new(speech_context(), text="hi")
-
-    err = capsys.readouterr().err
-    assert "vox provider" in err
-    assert "mic:provider" not in err

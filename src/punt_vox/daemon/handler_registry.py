@@ -67,22 +67,28 @@ class HandlerRegistry:
         """Return the canonical handler dispatch table."""
         # One line for the whole table: the call reports on it, chimes and speech ask.
         line = CallLine()
+        # One selector: select_voice changes the choice that speech reads.
+        system = SystemRoutes.installed(
+            playback=self._playback,
+            call_line=line,
+            health=self._health,
+            output_health=self._programs.output_health,
+        )
+        defaults = system.speech_defaults()
         return {
             "synthesize": SynthesizeHandler.standard(
-                synthesis=self._synthesis, playback=self._playback, call_line=line
+                synthesis=self._synthesis,
+                playback=self._playback,
+                call_line=line,
+                defaults=defaults,
             ),
             **RecordingHandlers(
-                self._synthesis, self._playback, self._programs.library, line
+                self._synthesis, self._playback, self._programs.library, line, defaults
             ).handlers(),
             "cache_status": CacheHandler.status(cache_status),
             "cache_clear": CacheHandler.clear(cache_clear),
             "set_log_level": LogLevelHandler(apply_log_level),
-            **SystemRoutes(
-                playback=self._playback,
-                call_line=line,
-                health=self._health,
-                output_health=self._programs.output_health,
-            ).handlers(),
+            **system.handlers(),
             "provider_status": ProviderStatusHandler(env_lock=self._synthesis.env_lock),
             **CallComposition(
                 self._playback,

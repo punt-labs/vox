@@ -3,7 +3,7 @@
 The MCP switch tools (``mic:model``, ``mic:provider``, ``mic:voice``) all
 share the same config-side dependency: read the current values
 (``session.refresh_from_config()``) and, when the caller named a value,
-persist it (``ConfigStore(...).write_field(...)``). Both calls can raise
+persist it (``ConfigStore(...).write_fields(...)``). Both calls can raise
 :class:`OSError` (unwritable disk, permission denied) or :class:`ValueError`
 (malformed ``vox.md``, rejected value). The switch tools' contract is that
 they *never* raise across their MCP boundary -- every fault becomes a JSON
@@ -38,8 +38,6 @@ from punt_vox.core.types.errors import ConfigValueError
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    type _ConfigCheck = Callable[[dict[str, str]], None]
 
 __all__ = ["ConfigWriter", "Written"]
 
@@ -101,17 +99,6 @@ class ConfigWriter:
 
         fault = ConfigWriter._fault(read_strictly)
         return None if fault is None else json.dumps({"error": fault})
-
-    def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
-        """Persist *voice* after checking the current config under the write lock.
-
-        The config directory is looked up inside the guarded write, at each
-        write: a lookup that fails is reported like any other write fault.
-        """
-        find = self._config_dir_finder
-        return self._written(
-            lambda: ConfigStore(find()).write_field("voice", voice, check=check)
-        )
 
     def write_fields(self, updates: dict[str, str]) -> Written:
         """Persist *updates* in one write and say how it ended."""

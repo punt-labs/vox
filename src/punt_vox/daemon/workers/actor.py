@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.daemon.workers.codec import WorkerRecordCodec
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.hooks import WorkerHooks
 from punt_vox.daemon.workers.merge_states import MergeStates
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.progress import ProgressEvents
     from punt_vox.daemon.workers.model import WorkerRecord
     from punt_vox.daemon.workers.registry import WorkerRegistry
+    from punt_vox.daemon.workers.start_request import WorkerStart
     from punt_vox.daemon.workers.steering_types import SteerReceipt
     from punt_vox.daemon.workers.types import RetireReport, WorkerPayload
 
@@ -57,14 +57,7 @@ class WorkerActor:
         self._steering = WorkerSteering(registry, self._lock)
         return self
 
-    async def start(
-        self,
-        task: str,
-        project: str,
-        *,
-        provider: str = "tmux",
-        harness: str = "claude",
-    ) -> WorkerPayload:
+    async def start(self, request: WorkerStart) -> WorkerPayload:
         """Start one persistent worker in an allowlisted project.
 
         Every worker RPC holds the lock while it runs, so a start queued
@@ -72,14 +65,12 @@ class WorkerActor:
         is then refused with the reason; the client's budget covers one
         start, not a start behind a slow call.
         """
-        await self._acquire_for_start(project)
+        await self._acquire_for_start(request.project)
         try:
-            record = await asyncio.to_thread(
-                self._registry.start, task, project, provider=provider, harness=harness
-            )
+            record = await asyncio.to_thread(self._registry.start, request)
         finally:
             self._lock.release()
-        return WorkerRecordCodec.public(record)
+        return record.public()
 
     async def _acquire_for_start(self, project: str) -> None:
         """Take the actor lock within the start bound or refuse with the reason.
@@ -112,9 +103,11 @@ class WorkerActor:
             )
             if self._store is not None:
                 self._store.release_worker(worker_id)
-        return WorkerRecordCodec.public(await self._settled(record, cleanup))
+        return (await self._settled(record, cleanup)).public()
 
-    async def retire(self, worker_id: str, *, force: bool = False) -> RetireReport:
+    async def retire(
+        self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
+    ) -> RetireReport:
         """Remove a finished worker's worktree and branch and clear its record.
 
         The cleanup job owns the decision: it checks for unmerged commits,
@@ -124,7 +117,6 @@ class WorkerActor:
         waits on, so a cancelled reply never leaves a deleted worktree with a
         record that still lists it.
         """
-        mode = DiscardMode.FORCE if force else DiscardMode.RETIRE
 
         async def retire_in_turn() -> RetireReport:
             # The desk lets one retire at a time into a worker, so this
@@ -139,9 +131,9 @@ class WorkerActor:
             await self._await_job(job)
             async with self._lock:
                 record = await asyncio.to_thread(
-                    self._registry.finishing.conclude, worker_id, force=force
+                    self._registry.finishing.conclude, worker_id, mode=mode
                 )
-            return WorkerRecordCodec.retired(record)
+            return record.retirement()
 
         return await self._named(worker_id, self._desk.run(worker_id, retire_in_turn))
 
@@ -191,7 +183,7 @@ class WorkerActor:
         states = await MergeStates.probe(
             self._registry.finishing, records, WorkerDeadlines.LISTING_GIT
         )
-        return [states.annotate(WorkerRecordCodec.public(r)) for r in records]
+        return [states.annotate(r.public()) for r in records]
 
     async def steer(self, request: SteerRequest) -> SteerReceipt:
         """Deliver words verbatim and report whether the worker heard them."""

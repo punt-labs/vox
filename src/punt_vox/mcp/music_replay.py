@@ -15,7 +15,6 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_catalog_view import SavedAlbums
-from punt_vox.core.types.programs.control import SelectionRequest
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
@@ -70,9 +69,7 @@ class ReplayVerbs:
         the last-played album, and with none played yet the reject is rendered with
         the saved-album list (:meth:`_no_history`) rather than an arbitrary album.
         """
-        request = SelectionRequest(
-            style=args.style, vibe=args.vibe, name=args.name, id=args.album_id
-        )
+        request = args.selection()
         gateway = self._gateway_factory()
         try:
             outcome = gateway.select(request)

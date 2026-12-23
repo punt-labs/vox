@@ -27,6 +27,8 @@ from punt_vox.setup.doctor_result import CheckResult, CheckResults
 from punt_vox.setup.guide_stamp import GuideStamp
 from punt_vox.setup.installer_registry import InstallerRegistry
 
+_AUTH_VALUE = "wrong"
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -686,7 +688,7 @@ class TestRunAll:
         mock_client.health.side_effect = VoxdConnectionError("nope")
         with patch("punt_vox.setup.doctor.installed_version", return_value="5.0.0"):
             results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
-        assert isinstance(results, list)
+        assert isinstance(results, CheckResults)
         assert all(isinstance(r, CheckResult) for r in results)
         assert len(results) >= 4  # python, ffmpeg, daemon, uvx at minimum
 
@@ -790,7 +792,7 @@ def test_a_daemon_that_rejects_the_handshake_is_never_not_running() -> None:
     server, thread = _answer_403_once()
     with server:
         port = server.getsockname()[1]
-        client = VoxClientSync(host="127.0.0.1", port=port, token="wrong")
+        client = VoxClientSync(host="127.0.0.1", port=port, token=_AUTH_VALUE)
         results = DoctorCheck(INSTALLERS, client=client).check_daemon_health()
         thread.join(timeout=5.0)
     assert len(results) == 2

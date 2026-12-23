@@ -15,7 +15,7 @@ from punt_vox.core.client_errors import (
 )
 
 _ENDPOINT = "ws://box:8421/ws"
-_SECRET = "SEKRIT-token-0451"
+_CANARY = "SEKRIT-token-0451"
 
 
 def _refused() -> ConnectionRefusedError:
@@ -66,18 +66,18 @@ def test_a_timeout_is_a_plain_connection_error() -> None:
 
 
 def test_an_invalid_uri_keeps_its_reason_and_drops_the_uri() -> None:
-    uri = f"ws://::1:8421/ws?token={_SECRET}"
+    uri = f"ws://::1:8421/ws?token={_CANARY}"
     error = ConnectFailure(
         "ws://::1:8421/ws", InvalidURI(uri, "hostname isn't provided")
     ).error()
-    assert _SECRET not in str(error)
+    assert _CANARY not in str(error)
     assert "invalid voxd URI (hostname isn't provided)" in str(error)
     assert type(error) is VoxdConnectionError
 
 
 def test_any_token_a_cause_carries_is_redacted() -> None:
     """The backstop: a cause that renders a URI still never shows the token."""
-    leaky = OSError(f"cannot reach ws://box:8421/ws?token={_SECRET}&v=1")
+    leaky = OSError(f"cannot reach ws://box:8421/ws?token={_CANARY}&v=1")
     message = str(ConnectFailure(_ENDPOINT, leaky).error())
-    assert _SECRET not in message
+    assert _CANARY not in message
     assert "token=[REDACTED]&v=1" in message

@@ -11,15 +11,14 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.logging_config import log_health
 from punt_vox.core.music_state_view import MusicStateView
-from punt_vox.core.types.provider import ProviderReadiness
-from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.mcp.enablement import EnablementTool
+from punt_vox.mcp.held_provider import HeldProvider
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.mcp.session_config import SessionConfig
     from punt_vox.mcp.vibe_command import MusicPreference
@@ -44,14 +43,14 @@ class StatusTool:
 
     _session: Callable[[], SessionConfig]
     _program: Callable[[], ProgramGateway]
-    _client: Callable[[], VoxClientSync]
+    _client: Callable[[], SyncClient]
     _music_pref: Callable[[], MusicPreference]
 
     def __new__(
         cls,
         session: Callable[[], SessionConfig],
         program: Callable[[], ProgramGateway],
-        client: Callable[[], VoxClientSync],
+        client: Callable[[], SyncClient],
         music_pref: Callable[[], MusicPreference],
     ) -> Self:
         """Create the tool over call-time providers of its collaborators."""
@@ -87,9 +86,7 @@ class StatusTool:
         session = self._session()
         unreadable = session.refresh_from_config()
         payload: dict[str, object] = {
-            "provider": session.provider,
-            "model": session.model,
-            "voice": session.voice,
+            **HeldProvider(self._client).report(),
             "notify": session.notify,
             "speak": session.speak,
             "vibe_mode": session.vibe_mode,
@@ -99,7 +96,6 @@ class StatusTool:
             "vibe_trace": VibeTraceLog.default().health(),
             "log": log_health(),
             "log_level": ConfigStore.resolve_log_level(),
-            "provider_status": self._provider_block(session.provider).to_dict(),
         }
         try:
             view = MusicStateView.of(self._program().status())
@@ -108,59 +104,3 @@ class StatusTool:
         if unreadable is not None:
             payload["settings_unreadable"] = unreadable
         return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())
-
-    def _provider_block(
-        self,
-        # None is the session's "no provider declared" state, reported as such.
-        provider: str | None,
-    ) -> ProviderReadiness:
-        """Return the ``provider_status`` block for the state-declared provider.
-
-        Three cases, each a distinct :attr:`ProviderReadiness.reason` from
-        the closed :data:`~punt_vox.core.types.provider.ProviderStatusReason`
-        set (whose enumeration comment lists which code path produces
-        each value):
-
-        * ``unconfigured`` -- the session declares no provider (F1).
-          Answered here without a daemon round-trip because the missing
-          provider is a client-side fact; asking voxd would be a wasted
-          call.
-        * ``voxd_unavailable`` -- the ``provider_status`` op cannot be
-          reached (F6).  Mirrors :meth:`MusicStateView.unavailable`: the
-          client sees an ``unavailable`` block rather than an exception
-          across the ``mic:status`` boundary.
-        * ``ok`` / ``no_credentials`` / ``unknown_provider`` -- built by
-          the daemon in :meth:`ProviderCredentials.report` and carried
-          through :class:`~punt_vox.core.types.provider.ProviderStatusPayload`
-          verbatim (see F2, F4).  The daemon owns the verdict; the server
-          just picks out the row for the declared provider.
-        """
-        if provider is None:
-            return ProviderReadiness(
-                name="",
-                ready=False,
-                reason="unconfigured",
-                detail=str(ProviderNotConfiguredError.for_mcp()),
-            )
-        try:
-            payload = self._client().provider_status(provider)
-        except _DAEMON_ERRORS as exc:
-            return ProviderReadiness(
-                name=provider,
-                ready=False,
-                reason="voxd_unavailable",
-                detail=str(exc),
-            )
-        row = payload.find(provider)
-        if row is None:
-            # ``ProviderStatusHandler`` returns a one-row list for a
-            # named request, so a missing row is a daemon-side protocol
-            # bug rather than a routine outcome -- rare, but honest to
-            # report rather than fabricate a verdict.
-            return ProviderReadiness(
-                name=provider,
-                ready=False,
-                reason="voxd_unavailable",
-                detail=f"daemon returned no provider_status row for {provider!r}",
-            )
-        return row

@@ -1,0 +1,107 @@
+"""``ProgramControl`` -- how a ``vox music`` verb reaches the daemon and reports.
+
+Every playback verb does the same three things: open a gateway, run one call
+under the :class:`~punt_vox.cli.guard.CliGuard` fault policy, and emit what came
+back. Holding those on one object keeps each verb to the call it makes, and keeps
+the gateway, the guard and the formatter together where they are used.
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import TYPE_CHECKING, NoReturn, Self, final
+
+from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
+from punt_vox.core.music_catalog_view import SavedAlbums
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from punt_vox.cli.music_control_verb import ControlVerb
+    from punt_vox.cli.output_formatter import OutputFormatter
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
+
+__all__ = ["ProgramControl"]
+
+_NO_NOTES: Mapping[str, str] = MappingProxyType({})
+
+
+@final
+class ProgramControl:
+    """Run one daemon call per verb, under the CLI fault policy, and report it.
+
+    The gateway arrives as a factory called per call, so a caller that re-points
+    the daemon connection between verbs is honoured on the next one.
+    """
+
+    __slots__ = ("_formatter", "_gateway_factory", "_guard")
+    _formatter: OutputFormatter
+    _gateway_factory: Callable[[], ProgramGateway]
+    _guard: CliGuard
+
+    def __new__(
+        cls,
+        formatter: OutputFormatter,
+        gateway_factory: Callable[[], ProgramGateway],
+    ) -> Self:
+        """Bind the formatter verbs report through and the gateway they call."""
+        self = super().__new__(cls)
+        self._formatter = formatter
+        self._gateway_factory = gateway_factory
+        self._guard = CliGuard(formatter)
+        return self
+
+    def guarded[T](self, op: Callable[[], T]) -> T:
+        """Return *op*'s result, or exit cleanly on a fault it raises."""
+        return self._guard.run(op)
+
+    def read[T](self, op: Callable[[ProgramGateway], T]) -> T:
+        """Return the result of daemon call *op* on a fresh gateway."""
+        return self._guard.run(lambda: op(self._gateway_factory()))
+
+    def command(
+        self,
+        verb: ControlVerb,
+        op: Callable[[ProgramGateway], CommandOutcome],
+        notes: Mapping[str, str] = _NO_NOTES,
+    ) -> None:
+        """Run control verb *op* against the daemon and report its outcome.
+
+        The one body every control verb shares -- on, stop, play, and the four
+        transport steps -- so a new verb is a two-line method rather than another
+        copy of the guard-and-render shape. *notes* are the request's advisories,
+        reported beside the outcome.
+        """
+        self._formatter.emit(*verb.payload(self.read(op), notes))
+
+    def replay_last(self, verb: ControlVerb, request: SelectionRequest) -> None:
+        """Replay the last-played album; with no history, list the catalog and fail.
+
+        A bare ``play`` repeats the daemon's last-played album. When none has
+        played yet the daemon rejects the empty request, and this prints that
+        message beside the saved-album list rather than starting an arbitrary
+        album, so the caller can pick one.
+        """
+        gateway = self._gateway_factory()
+        try:
+            outcome = gateway.select(request)
+        except GATEWAY_ERRORS as exc:
+            ProgramControl._fail_with_catalog(self._guard, str(exc), gateway)
+        self._formatter.emit(*verb.payload(outcome))
+
+    @staticmethod
+    def _fail_with_catalog(
+        guard: CliGuard, message: str, gateway: ProgramGateway
+    ) -> NoReturn:
+        """Fail with *message* and the saved-album list, when the daemon is reachable.
+
+        The album list is best-effort: a second daemon fault (an unreachable
+        daemon, not a missing history) drops it, so the caller still sees the
+        original error rather than a masking one.
+        """
+        try:
+            albums = gateway.catalog()
+        except GATEWAY_ERRORS:
+            guard.fail(message)
+        guard.fail(SavedAlbums(albums).appended_to(message))

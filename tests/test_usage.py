@@ -195,7 +195,7 @@ def _enabled_repo_payload(tmp_path: Path) -> str:
 
 
 def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
-    with patch.object(hooks, "handle_stop", return_value=None):
+    with patch.object(hooks.SessionHooks, "stop", return_value=None):
         result = CliRunner().invoke(
             hooks.hook_app, ["stop"], input=_enabled_repo_payload(tmp_path)
         )
@@ -210,7 +210,7 @@ def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
 
 def test_hook_error_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
     error = RuntimeError("private hook failure")
-    with patch.object(hooks, "handle_stop", side_effect=error):
+    with patch.object(hooks.SessionHooks, "stop", side_effect=error):
         result = CliRunner().invoke(
             hooks.hook_app, ["stop"], input=_enabled_repo_payload(tmp_path)
         )
@@ -324,7 +324,7 @@ async def test_direct_subprocess_error_signal(
             record_result=record_result,
         )
     assert result == (1 if error else 5)
-    assert record_result.call_args.kwargs["rc"] == result
+    assert record_result.call_args.args[0].rc == result
     operation.assert_called_once()
     [span] = _spans(captured, "vox.daemon.synthesize")
     assert span.attributes is not None

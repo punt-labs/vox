@@ -28,9 +28,6 @@ class SessionConfig:
     _session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     _notify: str = "n"
     _speak: str = "n"
-    _voice: str | None = None
-    _provider: str | None = None
-    _model: str | None = None
     _vibe_mode: str = "off"
     _vibe: str | None = None
     _vibe_tags: str | None = None
@@ -52,36 +49,6 @@ class SessionConfig:
     def speak(self) -> str:
         """Return the speak mode ('y' or 'n')."""
         return self._speak
-
-    @property
-    def voice(self) -> str | None:
-        """Return the current voice name, or None for provider default."""
-        return self._voice
-
-    @voice.setter
-    def voice(self, value: str | None) -> None:
-        """Set the session's voice override."""
-        self._voice = value
-
-    @property
-    def provider(self) -> str | None:
-        """Return the current TTS provider name."""
-        return self._provider
-
-    @provider.setter
-    def provider(self, value: str | None) -> None:
-        """Set the session's provider override."""
-        self._provider = value
-
-    @property
-    def model(self) -> str | None:
-        """Return the current TTS model name."""
-        return self._model
-
-    @model.setter
-    def model(self, value: str | None) -> None:
-        """Set the session's model override."""
-        self._model = value
 
     @property
     def vibe_mode(self) -> str:
@@ -116,11 +83,11 @@ class SessionConfig:
             raise ValueError(msg)
         self._notify = mode
 
-    def set_speak(self, mode: str, *, explicit: bool = True) -> None:
-        """Set speak mode with validation.
+    def set_speak(self, mode: str) -> None:
+        """Set speak mode with validation, as the user's own choice.
 
-        When *explicit* is True (the default), marks the choice as
-        user-initiated so future notify-enable calls preserve it.
+        The choice is marked user-initiated so future notify-enable calls
+        preserve it.
 
         Raises:
             ValueError: If mode is not y or n.
@@ -129,8 +96,11 @@ class SessionConfig:
             msg = f"invalid speak mode: {mode!r}"
             raise ValueError(msg)
         self._speak = mode
-        if explicit:
-            self._speak_explicit = True
+        self._speak_explicit = True
+
+    def start_speaking(self) -> None:
+        """Turn speech on as a default, leaving the choice unmarked."""
+        self._speak = "y"
 
     def set_vibe(self, mood: str | None = None, tags: str | None = None) -> None:
         """Set vibe mood and/or tags together."""
@@ -139,43 +109,26 @@ class SessionConfig:
         if tags is not None:
             self._vibe_tags = tags
 
-    def set_voice(self, voice: str | None) -> str | None:
-        """Set the session voice, stripping a stray leading '@' sigil.
-
-        Returns the normalized name that was stored, or ``None`` when *voice*
-        carries no usable name (blank or a lone '@') -- the session voice is
-        left unchanged in that case. Shares one normalization rule with the
-        synthesis path via ``SynthesisSpec.normalize_voice``.
-        """
-        normalized = SynthesisSpec.normalize_voice(voice)
-        if normalized is not None:
-            self._voice = normalized
-        return normalized
-
     def summary_sentence(self) -> str:
         """Return the startup state as a plain sentence, not a developer dump.
 
         Translates the internal ``notify``/``speak`` codes into words -- e.g.
-        ``ready -- voice roger, chimes only, auto vibe`` -- so the one startup
+        ``ready -- chimes only, auto vibe`` -- so the one startup
         INFO reads like intent rather than ``notify=c speak=n voice=roger ...``.
         """
-        voice = f"voice {self._voice}" if self._voice else "default voice"
         if self._notify == "n":
             delivery = "notifications off"
         else:
             delivery = "chimes only" if self._speak == "n" else "spoken"
-        return f"ready -- {voice}, {delivery}, {self._vibe_mode} vibe"
+        return f"ready -- {delivery}, {self._vibe_mode} vibe"
 
-    def fill_defaults(self, spec: SynthesisSpec) -> SynthesisSpec:
-        """Return *spec* with unset voice/provider/model/vibe_tags from session.
+    def stamped(self, spec: SynthesisSpec) -> SynthesisSpec:
+        """Return *spec* with this session's repo and unset vibe tags.
 
-        Delegates to :class:`SessionSpec` so every synthesis surface builds
-        its spec through one authority: an unconfigured provider is a typed
-        refusal (:class:`ProviderNotConfiguredError`) rather than a silent daemon
-        guess, and a provider-alien model is rejected
-        (:class:`ModelNotAvailableError`) rather than dropped.
+        Provider, model and voice are not the session's to give: voxd holds that
+        choice and fills what a request leaves unset.
         """
-        return SessionSpec(self).fill(spec)
+        return SessionSpec.for_cwd(self._vibe_tags).fill(spec)
 
     def change_vibe(self, change: VibeChange) -> dict[str, str]:
         """Apply an authoritative vibe change; return the fields to persist.
@@ -199,9 +152,6 @@ class SessionConfig:
         return cls(
             _notify=cfg.notify,
             _speak=cfg.speak,
-            _voice=cfg.voice,
-            _provider=cfg.provider,
-            _model=cfg.model,
             _vibe_mode=cfg.vibe_mode,
             _vibe=cfg.vibe,
             _vibe_tags=cfg.vibe_tags,
@@ -218,14 +168,9 @@ class SessionConfig:
         is not UTF-8), so a tool never acts on defaults it mistook for
         settings.  The main checkout's ``vox.local.md`` stays lenient.
 
-        Config-sourced fields (notify, speak, vibe_mode, vibe, vibe_tags)
-        always take the config value -- the config file is the source of
-        truth since CLI and hooks write there directly.
-
-        A configured provider owns its model, including an unset model; a changed
-        provider owns its voice the same way.
-        With no configured provider, preserve in-tool overrides unless
-        config supplies a value.
+        Every field (notify, speak, vibe_mode, vibe, vibe_tags) takes the config
+        value -- the config file is the source of truth since CLI and hooks write
+        there directly.
 
         Returns the file and cause of a settings file a lenient refresh read as
         empty, from the same read the values came from; ``None`` when every file
@@ -244,45 +189,4 @@ class SessionConfig:
 
         self._speak_explicit |= store.read_field("speak") is not None
 
-        # The voice is decided against the provider being replaced, so first.
-        self._voice = SessionConfig._next_voice(
-            cfg.provider, cfg.voice, current=(self._provider, self._voice)
-        )
-        self._provider, self._model = SessionConfig._next_provider(
-            cfg.provider, cfg.model, current=(self._provider, self._model)
-        )
         return unreadable
-
-    @staticmethod
-    def _next_voice(
-        provider: str | None,  # unset when config names no provider
-        voice: str | None,  # unset when config names no voice
-        *,
-        current: tuple[str | None, str | None],  # session provider and voice
-    ) -> str | None:  # an unset voice is a valid session state
-        """Return the session voice after a refresh read *provider* and *voice*.
-
-        A changed provider owns the voice too, even an unset one: the cached
-        voice belonged to the provider that was replaced.
-        """
-        old_provider, old_voice = current
-        if provider not in (None, old_provider) or voice is not None:
-            return voice
-        return old_voice
-
-    @staticmethod
-    def _next_provider(
-        provider: str | None,  # unset when config names no provider
-        model: str | None,  # unset when config names no model
-        *,
-        current: tuple[str | None, str | None],  # session provider and model
-    ) -> tuple[str | None, str | None]:  # either may be unset in the session
-        """Return the session provider and model after a refresh.
-
-        A configured provider owns its model, including an unset one; with no
-        configured provider an in-tool model survives unless config has one.
-        """
-        if provider is not None:
-            return provider, model
-        old_provider, old_model = current
-        return old_provider, model if model is not None else old_model

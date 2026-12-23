@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._currency_grammar import SCALES, UNITS
 from punt_vox.daemon.speech._currency_patterns import CurrencyPatterns
@@ -17,19 +17,28 @@ _MINOR_UNITS = {"$": ("cent", "cents"), "€": ("cent", "cents"), "£": ("penny"
 class CurrencyAmount:
     """Render one amount with its scale, minor units, or unsigned range end."""
 
+    __slots__ = ("_match",)
+    _match: re.Match[str]
+
+    def __new__(cls, match: re.Match[str]) -> Self:
+        """Render amounts from the matched currency expression."""
+        self = super().__new__(cls)
+        self._match = match
+        return self
+
     @staticmethod
     def minor_unit_words() -> tuple[str, ...]:
         """Return every spoken name of a minor unit, such as cents and pence."""
         return tuple(word for words in _MINOR_UNITS.values() for word in words)
 
-    @classmethod
-    def speak(cls, match: re.Match[str], prefix: str = "") -> str:
+    def speak(self, prefix: str = "") -> str:
         """Speak the main or endpoint amount in the matched expression."""
-        symbol, amount, sign = CurrencyPatterns.prose_fields(match, prefix)
+        match, cls = self._match, CurrencyAmount
+        symbol, amount, sign = CurrencyPatterns(match).prose_fields(prefix)
         word = match[prefix + "word"] or ""
         scale = SCALES.get(word.lower(), "")
         suffix = "" if scale else word
-        span = cls._speak_bare_end(match)
+        span = self._speak_bare_end()
         if scale or span:
             parts = (cls._spoken_number(amount), scale, span, UNITS[symbol][1])
             money = " ".join(filter(None, parts))
@@ -37,9 +46,9 @@ class CurrencyAmount:
             money = cls._speak_unscaled(symbol, amount)
         return " ".join(filter(None, (SPOKEN_SIGNS[sign] + money, suffix)))
 
-    @classmethod
-    def _speak_bare_end(cls, match: re.Match[str]) -> str:
-        if not (end := CurrencyPatterns.bare_end(match)):
+    def _speak_bare_end(self) -> str:
+        match, cls = self._match, CurrencyAmount
+        if not (end := CurrencyPatterns(match).bare_end()):
             return ""
         end_scale = SCALES.get((match["bare_scale"] or match["word"] or "").lower(), "")
         return " ".join(filter(None, ("to", cls._spoken_number(end), end_scale)))

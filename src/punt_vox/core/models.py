@@ -23,7 +23,6 @@ __all__ = [
     "MODEL_TABLE",
     "ModelTable",
     "ProviderModels",
-    "resolve_model",
 ]
 
 
@@ -37,33 +36,39 @@ class ProviderModels:
     full name (``eleven_v3``). The first entry of ``full`` is the default.
     """
 
+    provider: str
     full: tuple[str, ...]
     shorthands: MappingProxyType[str, str]
 
     def resolve(self, name: str) -> str:
         """Return the full model name for *name* (a shorthand or a full name).
 
-        Raises ``ValueError`` when the provider has no user-selectable model or
-        when *name* is neither a shorthand nor a full name. The caller weaves
-        the provider into the message; this raises a bare reason.
-
         Raises:
-            ValueError: If the model is unknown or the provider has no selectable
-                models.
+            ValueError: If the provider has no selectable model, or *name* is
+                neither a shorthand nor a full name; the message names the
+                provider.
         """
         if not self.full:
-            msg = "provider has no user-selectable model"
+            msg = f"provider {self.provider!r} has no user-selectable model"
             raise ValueError(msg)
         if name in self.shorthands:
             return self.shorthands[name]
         if name in self.full:
             return name
-        msg = f"unknown model {name!r}"
+        msg = f"unknown model {name!r} for provider {self.provider!r}"
         raise ValueError(msg)
+
+    def validate(self, name: str) -> None:
+        """Validate that the provider offers the named model.
+
+        Raises:
+            ModelNotAvailableError: The provider does not offer the model.
+        """
+        if name not in self.full:
+            raise ModelNotAvailableError(name, self.provider, list(self.full))
 
 
 _EMPTY_SHORTHANDS: Final[MappingProxyType[str, str]] = MappingProxyType({})
-_EMPTY: Final[ProviderModels] = ProviderModels(full=(), shorthands=_EMPTY_SHORTHANDS)
 
 
 @final
@@ -90,7 +95,9 @@ class ModelTable:
 
     def for_provider(self, provider: str) -> ProviderModels:
         """Return the provider's model list, empty for unknown or modelless."""
-        return self._table.get(provider, _EMPTY)
+        return self._table.get(
+            provider, ProviderModels(provider, (), _EMPTY_SHORTHANDS)
+        )
 
     def available(self, provider: str | None) -> tuple[str, ...]:
         """Return the full model names for *provider*, empty when none.
@@ -107,36 +114,6 @@ class ModelTable:
             return ()
         return self.for_provider(provider).full
 
-    def validate(self, name: str, provider: str) -> None:
-        """Validate that the provider offers the named model.
-
-        Raises:
-            ModelNotAvailableError: The provider does not offer the model.
-        """
-        available = self.available(provider)
-        if not available or name not in available:
-            raise ModelNotAvailableError(name, provider, list(available))
-
-    def resolve(self, name: str, provider: str) -> str:
-        """Resolve *name* against *provider*'s shorthand and full-name tables.
-
-        Wraps :meth:`ProviderModels.resolve` so *provider* appears in the
-        error message -- the caller sees ``provider 'openai' has no ...``
-        rather than a bare ``no user-selectable model``.
-
-        Raises:
-            ValueError: If the model is unknown or the provider has no selectable
-                models.
-        """
-        try:
-            return self.for_provider(provider).resolve(name)
-        except ValueError as exc:
-            if not self.available(provider):
-                msg = f"provider {provider!r} has no user-selectable model"
-            else:
-                msg = f"unknown model {name!r} for provider {provider!r}"
-            raise ValueError(msg) from exc
-
     def providers(self) -> tuple[str, ...]:
         """Return the provider names known to the table, in declaration order."""
         return tuple(self._table)
@@ -145,6 +122,7 @@ class ModelTable:
 MODEL_TABLE: Final[ModelTable] = ModelTable(
     {
         "elevenlabs": ProviderModels(
+            "elevenlabs",
             full=(
                 "eleven_v3",
                 "eleven_flash_v2_5",
@@ -162,16 +140,12 @@ MODEL_TABLE: Final[ModelTable] = ModelTable(
             ),
         ),
         "openai": ProviderModels(
+            "openai",
             full=("tts-1", "tts-1-hd", "gpt-4o-mini-tts"),
             shorthands=_EMPTY_SHORTHANDS,
         ),
-        "polly": ProviderModels(full=(), shorthands=_EMPTY_SHORTHANDS),
-        "say": ProviderModels(full=(), shorthands=_EMPTY_SHORTHANDS),
-        "espeak": ProviderModels(full=(), shorthands=_EMPTY_SHORTHANDS),
+        "polly": ProviderModels("polly", full=(), shorthands=_EMPTY_SHORTHANDS),
+        "say": ProviderModels("say", full=(), shorthands=_EMPTY_SHORTHANDS),
+        "espeak": ProviderModels("espeak", full=(), shorthands=_EMPTY_SHORTHANDS),
     }
 )
-
-
-def resolve_model(name: str, provider: str) -> str:
-    """Resolve *name* against *provider*'s shorthand and full-name tables."""
-    return MODEL_TABLE.resolve(name, provider)

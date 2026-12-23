@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Final, cast
 
 __all__ = [
     "ConvAIError",
@@ -10,6 +10,8 @@ __all__ = [
     "SweepIncompleteError",
     "UnknownCreateError",
 ]
+
+UNKNOWN_CREATE: Final = "; check the ElevenLabs workspace for an unrecorded resource"
 
 
 class ConvAIError(RuntimeError):

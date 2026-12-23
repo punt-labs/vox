@@ -141,13 +141,13 @@ class VoiceAgentCall:
                 self._note_hang_up(CallEnd.AGENT)
                 hung_up = True
             else:
-                self.mark_failed(LogText.status_text(faults.exceptions[0]))
+                self.mark_failed(LogText(faults.exceptions[0]).status_text())
         except* Exception as failures:
             # The call is a background task: its failure is reported, not raised.
             failure = failures.exceptions[0]
             if not isinstance(failure, _EXPECTED):
                 logger.exception("Voice call failed", exc_info=failure)
-            self.mark_failed(LogText.status_text(failure))
+            self.mark_failed(LogText(failure).status_text())
         finally:
             await self._settle(depart, hung_up=hung_up)
 

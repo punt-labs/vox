@@ -65,8 +65,8 @@ class SettledDebts:
         """
         return (
             markers is WorkerDiscard.MARKERS
-            and WorkerDiscard.queued(record)
-            and not WorkerDiscard.owed_to(record, mode)
+            and WorkerDiscard(record).queued()
+            and not WorkerDiscard(record).owed_to(mode)
         )
 
 
@@ -95,7 +95,7 @@ class WorkerSettlement:
     @staticmethod
     def owed(record: WorkerRecord) -> bool:
         """Check whether the record still carries a debt to settle."""
-        return WorkerCleanup.pending(record) or WorkerDiscard.queued(record)
+        return WorkerCleanup(record).pending() or WorkerDiscard(record).queued()
 
     @staticmethod
     def prompt(record: WorkerRecord) -> bool:
@@ -103,7 +103,7 @@ class WorkerSettlement:
 
         Harness cleanup does; a worktree discard runs git and may not.
         """
-        return not WorkerDiscard.queued(record)
+        return not WorkerDiscard(record).queued()
 
     def settle(
         self, record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
@@ -113,10 +113,10 @@ class WorkerSettlement:
         *mode* is what the job's requester allowed the discard to do.
         """
         ran: list[ReportMarkers] = []
-        if WorkerCleanup.pending(record):
-            record = WorkerCleanup.run(record, self._profiles)
+        if WorkerCleanup(record).pending():
+            record = WorkerCleanup(record).run(self._profiles)
             ran.append(WorkerCleanup.MARKERS)
-        if WorkerDiscard.owed_to(record, mode):
-            record = WorkerDiscard.run(record, self._policy, mode=mode)
+        if WorkerDiscard(record).owed_to(mode):
+            record = WorkerDiscard(record).run(self._policy, mode=mode)
             ran.append(WorkerDiscard.MARKERS)
         return SettledDebts(record, tuple(ran), mode)

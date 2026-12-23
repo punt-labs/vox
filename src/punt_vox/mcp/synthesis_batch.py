@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Self, final
 
 from websockets.exceptions import WebSocketException
@@ -81,7 +80,7 @@ class SegmentBatch:
         results: list[dict[str, object]] = []
         try:
             results.extend(
-                handler(seg["text"], self._spec_for(defaults, seg))
+                handler(seg["text"], defaults.overridden_by(seg))
                 for seg in self._segments
             )
         except VoxdConnectionError as exc:
@@ -90,16 +89,6 @@ class SegmentBatch:
             logger.exception("%s failed", error_label)
             return self._error(str(exc), results)
         return json.dumps(results)
-
-    @staticmethod
-    def _spec_for(defaults: SynthesisSpec, seg: dict[str, str]) -> SynthesisSpec:
-        """Return the per-segment spec: segment overrides win over the defaults."""
-        return replace(
-            defaults,
-            voice=seg.get("voice") or defaults.voice,
-            language=seg.get("language") or defaults.language,
-            vibe_tags=seg.get("vibe_tags") or defaults.vibe_tags,
-        )
 
     @staticmethod
     def _error(message: str, results: list[dict[str, object]]) -> str:

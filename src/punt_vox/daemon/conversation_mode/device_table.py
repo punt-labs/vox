@@ -148,7 +148,7 @@ class DeviceTable:
         try:
             count = f"{len(query_devices())} devices"
         except (PortAudioError, UnicodeDecodeError) as exc:
-            count = f"device count unavailable ({LogText.failure(exc)})"
+            count = f"device count unavailable ({LogText(exc).failure()})"
         return (
             f"{count}, default input {default('input')}, "
             f"default output {default('output')}"

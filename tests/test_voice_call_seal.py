@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from punt_vox.commands.voice_call_seal import SealWait
+from punt_vox.cli.commands.voice_call_seal import SealWait
 
 
 async def _never_final() -> int:

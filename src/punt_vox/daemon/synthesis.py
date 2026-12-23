@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.direct_play import KeyScope
     from punt_vox.core.types.provider_protocols import AudioResult
     from punt_vox.daemon.call_line import Admission
+    from punt_vox.daemon.playback_result import PlaybackResult
 
 __all__ = [
     "LOCAL_PROVIDERS",
@@ -144,7 +145,7 @@ class SynthesisPipeline:
         credentials bypass lookup and store for billing isolation.
         """
         name = spec.provider or ""
-        request = SpeechPreparation.audio_request(text, spec)
+        request = SpeechPreparation(text, spec).audio_request()
 
         # Anonymous cache only; credentials are deliberately excluded from identity.
         backend = self._backend
@@ -176,7 +177,7 @@ class SynthesisPipeline:
         spec: SynthesisSpec,
         *,
         admission: Admission,
-        record_result: Callable[..., object],
+        record_result: Callable[[PlaybackResult], object],
     ) -> int | Exception | None:
         """Attempt direct-to-device playback via the provider.
 
@@ -201,7 +202,7 @@ class SynthesisPipeline:
 
         start = time.monotonic()
         try:
-            request = SpeechPreparation.audio_request(text, spec)
+            request = SpeechPreparation(text, spec).audio_request()
             with backend.span(provider_name, text, cached=False):
                 invocation = DirectPlayInvocation(
                     backend.key_scope(provider_name, spec.api_key),
@@ -240,12 +241,12 @@ class SynthesisPipeline:
         """
         # Asked before the waits too: a request admitted just before a call must
         # not queue behind the whole call for a turn it will be refused.
-        if admission.declined("speech", "direct play"):
+        if admission.declined("speech direct play"):
             raise CallDroppedError
         env_guard: asyncio.Lock | nullcontext[None] = nullcontext()
         if invocation.key_env.injects:
             env_guard = self._env_lock
         async with env_guard, self._playback_mutex:
-            if admission.declined("speech", "direct play"):
+            if admission.declined("speech direct play"):
                 raise CallDroppedError
             return await asyncio.to_thread(invocation.run)

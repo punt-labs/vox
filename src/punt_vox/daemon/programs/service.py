@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Generator
     from pathlib import Path
 
-    from punt_vox.core.types.programs.prompts import PromptSet
+    from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.creation import Creations, CreationStart
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
@@ -216,14 +216,7 @@ class ProgramService:
 
     # -- creation (never touches playback) ---------------------------------
 
-    def create(
-        self,
-        *,
-        style: str | None,
-        vibe: str | None,
-        name: str | None,
-        prompts: PromptSet | None,
-    ) -> CreationStart:
+    def create(self, request: StartRequest) -> CreationStart:
         """Bind or mint the album and start making its missing tracks.
 
         Returns the indices being made, or why there are none, at once: no
@@ -237,7 +230,7 @@ class ProgramService:
                 or the daemon settings hold an invalid value.
             OSError: If the daemon settings file cannot be read.
         """
-        return self._creator.create(style=style, vibe=vibe, name=name, prompts=prompts)
+        return self._creator.create(request)
 
     # -- playback (never touches creation) ---------------------------------
 

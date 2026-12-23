@@ -14,13 +14,15 @@ from test_workers import FakeWorkerProvider, _registry
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.daemon.workers.handlers import WorkerHandlers
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
@@ -60,7 +62,9 @@ def test_retire_removes_the_worktree_the_branch_and_the_record(
     repo = tmp_path
     _init_repo(repo)
     registry = _registry(tmp_path, FakeWorkerProvider(), WorkerWorktrees())
-    worker = registry.start("work", str(repo), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(repo), provider="fake", harness="test")
+    )
     registry.stop(worker.id)
     assert _git(repo, "branch", "--list", worker.branch)
 
@@ -78,7 +82,9 @@ def test_retire_clears_a_worker_that_exited_on_its_own(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     provider.alive = False
     assert registry.list()[0].state == "exited"
 
@@ -91,7 +97,9 @@ def test_retire_clears_a_worker_that_exited_on_its_own(
 
 def test_retire_refuses_a_worker_that_is_still_running(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
     with pytest.raises(ValueError, match="stop it first"):
         registry.finishing.retire(worker.id)
@@ -113,7 +121,9 @@ def test_retire_keeps_the_record_when_the_worktree_has_changes(
 ) -> None:
     git = MagicMock(spec=WorkerWorktrees)
     registry = _registry(tmp_path, FakeWorkerProvider(), git)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registry.stop(worker.id)
     held = "it holds uncommitted changes in its worktree; retire it with --force"
     git.discard.side_effect = WorktreeInUseError(held)
@@ -133,7 +143,9 @@ async def test_worker_retire_rpc_answers_and_the_worker_is_gone(
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
     handlers = WorkerHandlers.build(registry)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registry.stop(worker.id)
     ws = AsyncMock(spec=WebSocket)
 
@@ -152,14 +164,16 @@ async def test_actor_retire_refuses_a_running_worker_with_the_reason(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     with pytest.raises(ValueError, match="stop it first"):
         await WorkerActor(registry).retire(worker.id)
     registry.shutdown()
 
 
 def test_a_retire_reply_may_outlast_a_control_reply() -> None:
-    assert WorkerDeadlines.budget("retire") > WorkerDeadlines.budget("stop")
+    assert WorkerDeadlines.RETIRE > WorkerDeadlines.CONTROL
 
 
 def _commit(worktree: Path, name: str = "work.txt") -> None:
@@ -198,7 +212,9 @@ def _finished(
             "ignore",
         )
     registry = _registry(tmp_path, FakeWorkerProvider(), WorkerWorktrees())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registry.stop(worker.id)
     return registry, worker
 
@@ -215,7 +231,7 @@ def test_retire_refuses_an_unmerged_commit_unless_forced(tmp_path: Path) -> None
     assert [w.id for w in registry.list()] == [worker.id]
     assert "discard_pending" not in registry.list()[0].last_report
 
-    registry.finishing.retire(worker.id, force=True)
+    registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
 
     assert not Path(worker.worktree).exists()
     assert _git(tmp_path, "branch", "--list", worker.branch) == ""
@@ -232,7 +248,7 @@ def test_retire_refuses_uncommitted_changes_unless_forced(tmp_path: Path) -> Non
         registry.finishing.retire(worker.id)
     assert Path(worker.worktree).is_dir()
 
-    registry.finishing.retire(worker.id, force=True)
+    registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
     assert not Path(worker.worktree).exists()
     registry.shutdown()
 
@@ -289,7 +305,7 @@ async def test_list_shows_whether_a_finished_workers_branch_is_merged(
 
 async def test_list_leaves_a_running_workers_merge_state_out(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    registry.start("work", str(tmp_path), provider="fake", harness="test")
+    registry.start(WorkerStart("work", str(tmp_path), provider="fake", harness="test"))
     [live] = await WorkerActor(registry).workers()
     assert "branch_merged" not in live
     registry.shutdown()
@@ -300,14 +316,16 @@ def test_a_failed_step_keeps_the_record_and_names_the_step(
 ) -> None:
     git = MagicMock(spec=WorkerWorktrees)
     registry = _registry(tmp_path, FakeWorkerProvider(), git)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registry.stop(worker.id)
     failing = DiscardError()
     failing.attempt("branch", lambda: _raise(OSError("branch is checked out")))
     git.discard.side_effect = failing
 
     with pytest.raises(ValueError, match="branch"):
-        registry.finishing.retire(worker.id, force=True)
+        registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
 
     [survivor] = registry.list()
     assert survivor.id == worker.id

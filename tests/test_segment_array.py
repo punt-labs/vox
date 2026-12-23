@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import typer
 
-from punt_vox.segment_array import SegmentArray, SegmentItem
+from punt_vox.cli.segment_array import SegmentArray, SegmentItem
 
 if TYPE_CHECKING:
     from pathlib import Path

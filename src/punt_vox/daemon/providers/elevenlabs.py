@@ -126,13 +126,8 @@ class ElevenLabsProvider(TTSProvider):
         self._synthesize_text(request, output_path, voice_id)
 
         logger.info("Wrote %s", output_path)
-        return AudioResult(
-            path=output_path,
-            text=request.text,
-            provider=AudioProviderId.elevenlabs,
-            voice=display_voice,
-            language=request.language,
-            metadata=request.metadata,
+        return request.result(
+            output_path, request.text, AudioProviderId.elevenlabs, display_voice
         )
 
     @override
@@ -213,10 +208,10 @@ class ElevenLabsProvider(TTSProvider):
         tuning field, so the call sends no settings object at all.
         """
         settings = {
-            "stability": request.stability,
-            "similarity_boost": request.similarity,
-            "style": request.style,
-            "use_speaker_boost": request.speaker_boost,
+            "stability": request.tuning.stability,
+            "similarity_boost": request.tuning.similarity,
+            "style": request.tuning.style,
+            "use_speaker_boost": request.tuning.speaker_boost,
         }
         # Only the fields the request set: an unset field stays unset on the
         # model, so the voice keeps its own value for it.

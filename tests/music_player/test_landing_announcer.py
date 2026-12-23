@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer
 
@@ -46,3 +46,14 @@ class TestAnnounce:
         loop.close()
 
         announcer.announce()  # raises nothing: the daemon is stopping
+
+    async def test_a_closed_announcer_posts_nothing_to_the_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        announcer = LandingAnnouncer(MagicMock())
+        announcer.bind_running_loop()
+        announcer.close()
+
+        with patch.object(loop, "call_soon_threadsafe") as post:
+            announcer.announce()
+
+        post.assert_not_called()

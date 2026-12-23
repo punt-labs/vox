@@ -125,7 +125,7 @@ class OpenAIProvider(TTSProvider):
         text = strip_vibe_tags(request.text)
 
         voice = self.resolve_voice(request.voice or self.default_voice)
-        rate = request.rate if request.rate is not None else 90
+        rate = request.rate_or(90)
         speed = self._rate_to_speed(rate)
 
         if len(text) > _MAX_CHARS:
@@ -138,14 +138,7 @@ class OpenAIProvider(TTSProvider):
             self._single_synthesize(text, output_path, voice, speed)
 
         logger.info("Wrote %s", output_path)
-        return AudioResult(
-            path=output_path,
-            text=text,
-            provider=AudioProviderId.openai,
-            voice=voice,
-            language=request.language,
-            metadata=request.metadata,
-        )
+        return request.result(output_path, text, AudioProviderId.openai, voice)
 
     @override
     def resolve_voice(self, name: str, language: str | None = None) -> str:

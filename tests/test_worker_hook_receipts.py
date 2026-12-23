@@ -14,6 +14,7 @@ from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 
 @pytest.mark.asyncio
@@ -25,7 +26,9 @@ async def test_unadmitted_input_cannot_be_worker_receipt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     routes = WorkerHandlers.build(registry, store)
@@ -53,7 +56,9 @@ async def test_admission_not_client_flag_controls_worker_receipts(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     routes = WorkerHandlers.build(registry, store)

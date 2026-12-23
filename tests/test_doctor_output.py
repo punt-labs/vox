@@ -12,10 +12,12 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.types.health import HealthStatus
+from punt_vox.daemon.bare_app import DaemonApp
 from punt_vox.daemon.output_health import OutputHealth
 from punt_vox.setup.doctor_output import OutputDirCheck
 from punt_vox.setup.doctor_result import CheckResult
-from punt_vox.testing.app_factory import DaemonApp
+
+_AUTH_VALUE = "doctor-test"
 
 _MUSIC_ON_ADVICE = "created when 'vox music on' saves its first album"
 
@@ -31,7 +33,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
         daemon_output = tmp_path / "daemon-output"
         daemon_output.mkdir()
         monkeypatch.setenv("VOX_OUTPUT_DIR", str(daemon_output))
-    daemon = DaemonApp(auth_token="doctor-test").app()
+    daemon = DaemonApp(auth_token=_AUTH_VALUE).app()
 
     shell_output = tmp_path / "shell-output"
     if not daemon_override:
@@ -41,7 +43,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
     with (
         TestClient(daemon) as client,
         client.websocket_connect("/ws?token=doctor-test") as ws,
-        patch("punt_vox.__main__.VoxClientSync") as shell_client,
+        patch("punt_vox.cli.system_cli.VoxClientSync") as shell_client,
     ):
         ws.send_json({"type": "health"})
         assert "output_dir" not in ws.receive_json()

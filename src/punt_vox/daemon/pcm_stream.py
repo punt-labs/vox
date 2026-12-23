@@ -44,10 +44,12 @@ from punt_vox.daemon.pcm_output import (
 )
 from punt_vox.daemon.pcm_release import StreamRelease
 from punt_vox.daemon.pcm_report import FlushReport, StreamReport
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 from punt_vox.daemon.pcm_watch import DeviceWatch
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.pcm_device import OutputStream, OutputStreamFactory
+    from punt_vox.daemon.pcm_device import OutputStream
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
 
 logger = logging.getLogger(__name__)
 
@@ -209,12 +211,7 @@ class PcmStreamSink:
         self._phase = "interrupted"
         self._done.set()
         report = FlushReport(dropped, (time.monotonic() - started) * 1000)
-        logger.info(
-            "PCM flush at %.0f ms: dropped %.0f ms of queued audio in %.3f ms",
-            self._since_open_ms(),
-            report.dropped.ms,
-            report.elapsed_ms,
-        )
+        logger.info("%s", report.describe(self._since_open_ms()))
         return report
 
     @property
@@ -292,7 +289,7 @@ class PcmStreamSink:
                 # stop() waits for the device to play what it holds: only after
                 # the device said it did (finished_callback) is that instant.
                 drain = is_played_out and self._watch.loss is None
-                await StreamRelease.run(stream, drain=drain)
+                await StreamRelease(stream).run(drain=drain)
         finally:
             report = self._report(interrupted=ending == "interrupted")
             self._note = report.note
@@ -354,10 +351,12 @@ class PcmStreamSink:
     def _start_device(self, factory: OutputStreamFactory) -> OutputStream:
         """Worker thread: create and start the stream, closing it on failure."""
         stream = factory(
-            samplerate=PCM_SAMPLE_RATE_HZ,
-            blocksize=_BLOCK_FRAMES,
-            callback=self._callback,
-            finished_callback=self._device_stopped,
+            StreamSpec(
+                samplerate=PCM_SAMPLE_RATE_HZ,
+                blocksize=_BLOCK_FRAMES,
+                callback=self._callback,
+                finished_callback=self._device_stopped,
+            )
         )
         try:
             stream.start()
@@ -426,7 +425,7 @@ class PcmStreamSink:
         # Starved mid-response: the network fell behind real time. A short
         # block before any audio played is the response arriving.
         starving = is_short and phase == "streaming" and bool(self._played)
-        self._gap.shape(out, filled, starving=starving, played=offset)
+        self._gap.shape(GapSmoother.Block(out, filled, starving, offset))
         if not self._gap.needs_fade_out:
             self._settle_block(phase, is_short=is_short)
 

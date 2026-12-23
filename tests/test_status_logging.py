@@ -36,8 +36,8 @@ def test_status_outcome(
         else VoxdProtocolError("PRIVATE_EXCEPTION")
     )
     with (
-        patch("punt_vox.cli_io.configure_client_logging"),
-        patch("punt_vox.cli_daemon.VoxClientSync") as client,
+        patch("punt_vox.cli.io.configure_client_logging"),
+        patch("punt_vox.cli.daemon.VoxClientSync") as client,
         caplog.at_level(logging.INFO),
     ):
         client.return_value.health.return_value = health
@@ -52,7 +52,7 @@ def test_status_outcome(
         "not_running": "unreachable",
         "unknown": "indeterminate",
     }[expected]
-    records = [r for r in caplog.records if r.name == "punt_vox.cli_daemon"]
+    records = [r for r in caplog.records if r.name == "punt_vox.cli.daemon"]
     assert [(r.levelno, r.getMessage()) for r in records] == [
         (logging.INFO, f"vox {' '.join(command)}: outcome={expected} reason={reason}")
     ]
@@ -67,9 +67,9 @@ def test_status_outcome(
 
 def test_local_unresponsive_status(caplog: pytest.LogCaptureFixture) -> None:
     with (
-        patch("punt_vox.cli_io.configure_client_logging"),
+        patch("punt_vox.cli.io.configure_client_logging"),
         patch(
-            "punt_vox.cli_daemon.DaemonCli._read_status",
+            "punt_vox.cli.daemon.DaemonCli._read_status",
             return_value=DaemonStatus.unresponsive([54321], "PRIVATE_EXCEPTION"),
         ),
         caplog.at_level(logging.INFO),
@@ -77,7 +77,7 @@ def test_local_unresponsive_status(caplog: pytest.LogCaptureFixture) -> None:
         result = CliRunner().invoke(app, ["daemon", "status", "--json"])
     assert result.exit_code == 1
     assert [
-        r.getMessage() for r in caplog.records if r.name == "punt_vox.cli_daemon"
+        r.getMessage() for r in caplog.records if r.name == "punt_vox.cli.daemon"
     ] == ["vox daemon status: outcome=unresponsive reason=unresponsive"]
     assert "PRIVATE" not in caplog.text
     assert "54321" not in caplog.text
@@ -115,7 +115,7 @@ def test_overview_reports_only_refusal_as_not_running(
     if serve_port is not None:
         run_dir().mkdir(parents=True)
         (run_dir() / "serve.port").write_bytes(serve_port)
-    with patch("punt_vox.cli_io.configure_client_logging"):
+    with patch("punt_vox.cli.io.configure_client_logging"):
         text = CliRunner().invoke(app, ["status"])
         payload = CliRunner().invoke(app, ["status", "--json"])
     assert text.exit_code == 0
@@ -132,7 +132,7 @@ def test_status_does_not_treat_invalid_discovery_ports_as_absent(
     run_dir().mkdir(parents=True)
     (run_dir() / "serve.port").write_text(serve_port)
 
-    with patch("punt_vox.cli_io.configure_client_logging"):
+    with patch("punt_vox.cli.io.configure_client_logging"):
         overview = CliRunner().invoke(app, ["status", "--json"])
         daemon = CliRunner().invoke(app, ["daemon", "status", "--json"])
 

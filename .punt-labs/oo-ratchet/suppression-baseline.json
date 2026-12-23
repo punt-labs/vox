@@ -51,7 +51,7 @@
     "typings/*": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/__main__.py": {
+    "src/punt_vox/cli/system_cli.py": {
       "per_file_ignores": 2
     },
     "src/punt_vox/core/rooted_git.py": {
@@ -118,5 +118,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T16:45:37Z"
+  "updated_at": "2026-12-22T15:12:26Z"
 }

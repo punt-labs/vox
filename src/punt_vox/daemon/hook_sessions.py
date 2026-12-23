@@ -49,15 +49,20 @@ class HookSessions:
         with self._lock:
             return self._workers.get(session) or self._ordinary.get(session)
 
-    def remember(self, session: str, context: SessionContext, *, managed: bool) -> None:
-        """Retain a context according to its lifetime."""
+    def remember(self, session: str, context: SessionContext) -> None:
+        """Retain an ordinary context, bounded by age; never demote a pinned one."""
         with self._lock:
             held = set(self._ordinary)
-            if managed:
-                self._ordinary.pop(session, None)
-                self._workers[session] = context
-            elif session not in self._workers:
+            if session not in self._workers:
                 self._remember_ordinary(session, context)
+            self._log_evicted(held, session)
+
+    def pin(self, session: str, context: SessionContext) -> None:
+        """Retain a managed worker's context until the worker exits."""
+        with self._lock:
+            held = set(self._ordinary)
+            self._ordinary.pop(session, None)
+            self._workers[session] = context
             self._log_evicted(held, session)
 
     def release(self, session: str) -> None:
@@ -95,8 +100,20 @@ class HookContextStore:
         self._sessions = HookSessions()
         return self
 
-    def ingest(self, payload: dict[str, object], *, worker_input: bool = False) -> None:
-        """Fold context, reserving receipts for server-admitted worker hooks."""
+    def ingest(self, payload: dict[str, object]) -> None:
+        """Fold an ordinary hook's context; it earns no worker receipts."""
+        identity, context = self._fold(payload, worker_input=False)
+        self._sessions.remember(identity.session, context)
+
+    def ingest_worker(self, payload: dict[str, object]) -> None:
+        """Fold a server-admitted worker hook, reserving its receipts."""
+        identity, context = self._fold(payload, worker_input=True)
+        self._sessions.pin(identity.session, context)
+
+    def _fold(
+        self, payload: dict[str, object], *, worker_input: bool
+    ) -> tuple[HookIdentity, SessionContext]:
+        """Fold one payload into its session's context and return both."""
         identity = HookIdentity.parse(payload)
         sequence = self._sequence(payload)
         sanitized = HookRedaction(payload).cleaned()
@@ -110,7 +127,7 @@ class HookContextStore:
             worker_input=worker_input,
             at=self._clock(),
         )
-        self._sessions.remember(identity.session, context, managed=worker_input)
+        return identity, context
 
     @staticmethod
     def _sequence(payload: dict[str, object]) -> int:
@@ -143,10 +160,9 @@ class HookContextStore:
         context = self._sessions.get(session)
         return context.last_input() if context is not None else (0, "")
 
-    def inputs_since(self, session: str, baseline: int) -> list[tuple[int, str]]:
-        """Return bounded recent inputs without changing the snapshot schema."""
-        context = self._sessions.get(session)
-        return context.inputs_since(baseline) if context is not None else []
+    def context(self, session: str) -> SessionContext:
+        """Return the session's context; an unknown session reads as empty."""
+        return self._sessions.get(session) or SessionContext()
 
     def decision_baseline(self, session: str) -> int:
         """Return the cursor of an outstanding worker question."""
@@ -168,13 +184,8 @@ class HookContextStore:
         context = SessionContext()
         if checkpoint is not None:
             context.restore(checkpoint)
-        self._sessions.remember(session, context, managed=True)
+        self._sessions.pin(session, context)
 
     def release_worker(self, session: str) -> None:
         """Return a terminal worker's context to the ordinary retention limit."""
         self._sessions.release(session)
-
-    def decision_receipts(self, session: str, baseline: int) -> list[int]:
-        """Return progress acknowledging a question present at the baseline."""
-        context = self._sessions.get(session)
-        return context.decisions.receipts(baseline) if context is not None else []

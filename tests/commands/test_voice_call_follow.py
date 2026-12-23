@@ -4,7 +4,7 @@ import asyncio
 import signal
 from unittest.mock import patch
 
-from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_follow import CallFollower
 
 
 def test_the_event_loop_is_closed_with_sigint_ignored() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sys
 import time
@@ -24,6 +25,8 @@ from roundtrip.playback_capture import (
     running,
     wait_for_file,
 )
+
+logger = logging.getLogger(__name__)
 
 pytestmark = pytest.mark.playback
 
@@ -119,10 +122,12 @@ async def verify_capture(
     assert_markers(actual, markers)
     if "captain" in markers:
         assert_seam(actual)
-    print(
-        f"capture duration={len(audio) / 1000:.2f}s "
-        f"elapsed={time.monotonic() - started:.2f}s WER={error:.4f}\n"
-        f"transcript: {actual}"
+    logger.info(
+        "capture duration=%.2fs elapsed=%.2fs WER=%.4f\ntranscript: %s",
+        len(audio) / 1000,
+        time.monotonic() - started,
+        error,
+        actual,
     )
 
 

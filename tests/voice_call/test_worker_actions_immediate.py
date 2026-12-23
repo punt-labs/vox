@@ -14,6 +14,7 @@ from punt_vox.daemon.voice_call.handoff import Handoff
 from punt_vox.daemon.voice_call.handoff_file import HandoffFile
 from punt_vox.daemon.voice_call.handoff_tool import HandoffTool
 from punt_vox.daemon.voice_call.seed_text import SeedText
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 from .fakes import FakeWorkers, payload
 
@@ -143,8 +144,8 @@ async def test_a_start_with_no_allowlisted_repo_is_refused_and_starts_nothing(
 class _RefusingWorkers(FakeWorkers):
     """Refuse a start the way the registry's policy refuses a foreign project."""
 
-    async def start(self, task: str, project: str) -> WorkerPayload:
-        raise ValueError(f"not allowlisted: {project}")
+    async def start(self, request: WorkerStart) -> WorkerPayload:
+        raise ValueError(f"not allowlisted: {request.project}")
 
 
 async def test_a_start_outside_the_allowlist_is_an_error_and_starts_nothing(

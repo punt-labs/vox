@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.config_field_store import ConfigFieldStore
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.workers.allowlist import RepoAllowlist
 from punt_vox.daemon.workers.consent import DiscardMode
@@ -32,7 +32,7 @@ class WorkerRepoPolicy:
     _allowlist: RepoAllowlist
     _worktrees: WorkerWorktrees
 
-    def __new__(cls, config: ConfigStore) -> Self:
+    def __new__(cls, config: ConfigFieldStore) -> Self:
         """Bind the durable policy source and the git worktree commands."""
         self = super().__new__(cls)
         self._allowlist = RepoAllowlist(config)

@@ -53,20 +53,3 @@ class WorkerDeadlines:
     # All the merge-state probes of one listing share this; a probe still
     # running then lists as unknown so the reply fits the control budget.
     LISTING_GIT: Final = 10
-
-    @classmethod
-    def start_phases(cls) -> tuple[int, ...]:
-        """Return every bounded phase of a start, in order, without the margin."""
-        return (
-            cls.RESOLVE,
-            cls.LOCK_WAIT,
-            cls.CREATE,
-            cls.PROVIDER_START,
-            cls.ENV_DELIVERY,
-        )
-
-    @classmethod
-    def budget(cls, operation: str) -> int:
-        """Return the client budget for one worker RPC."""
-        budgets = {"start": cls.START, "retire": cls.RETIRE}
-        return budgets.get(operation, cls.CONTROL)

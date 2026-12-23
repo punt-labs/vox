@@ -83,11 +83,6 @@ class VendoredInventory:
         """Return an inventory listing every name either one lists."""
         return type(self)(tuple(sorted({*self.names, *other.names})))
 
-    @classmethod
-    def same_name(cls, left: str, right: str) -> bool:
-        """Return whether a disk that ignores case and normal form sees one name."""
-        return cls._key(left) == cls._key(right)
-
     def dropped_from(self, current: VendoredInventory) -> tuple[str, ...]:
         """Return the names this lists and *current* does not, to prune.
 

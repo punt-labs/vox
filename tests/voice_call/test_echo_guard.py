@@ -6,6 +6,7 @@ import pytest
 
 from punt_vox.daemon.voice_call.echo_guard import EchoGuard
 from punt_vox.daemon.voice_call.echo_match import EchoMatch
+from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 from punt_vox.daemon.voice_call.spoken_words import SpokenWords
 
 _QUESTION = "Which worker would you like me to start on that?"
@@ -108,7 +109,9 @@ def test_a_cut_reply_is_remembered_as_what_was_played() -> None:
     guard, _ = _guard()
     _say(guard, "Based on the search results, it is Python.", "r1")
     guard.note_correction(
-        "r1", "Based on the search results, it is Python.", "Based on the..."
+        ReplyCorrection(
+            "r1", "Based on the search results, it is Python.", "Based on the..."
+        )
     )
     assert not guard.is_echo("the search results it is Python")
     assert guard.is_echo("Based on the search")
@@ -117,7 +120,7 @@ def test_a_cut_reply_is_remembered_as_what_was_played() -> None:
 def test_a_cut_reply_with_nothing_played_is_forgotten() -> None:
     guard, _ = _guard()
     _say(guard, _QUESTION, "r1")
-    guard.note_correction("r1", _QUESTION, "")
+    guard.note_correction(ReplyCorrection("r1", _QUESTION, ""))
     assert not guard.is_echo("Which worker would you like")
 
 
@@ -243,7 +246,7 @@ def test_a_correction_edits_the_reply_it_names_not_the_newest_alike() -> None:
     clock.now += 3.0
     _say(guard, _QUESTION, "r2")
     clock.now += 0.5
-    guard.note_correction("r1", _QUESTION, "")  # r1 was never played
+    guard.note_correction(ReplyCorrection("r1", _QUESTION, ""))  # r1 was never played
     clock.now += 1.5  # r1's window is over; r2's is not
     assert guard.is_echo("Which worker would you-")
 
@@ -303,7 +306,9 @@ def test_a_second_echo_arms_its_own_interruption() -> None:
 def test_a_correction_ending_in_a_complete_word_keeps_that_word() -> None:
     guard, _ = _guard()
     _say(guard, "I did not know the answer to that", "r1")
-    guard.note_correction("r1", "I did not know the answer to that", "I did not...")
+    guard.note_correction(
+        ReplyCorrection("r1", "I did not know the answer to that", "I did not...")
+    )
     assert not guard.is_echo("I did too")
     assert guard.is_echo("I did not")
 
@@ -370,7 +375,7 @@ def test_words_past_a_cut_must_continue_the_reply() -> None:
     guard, _ = _guard()
     text = "Based on the search results, it is Python."
     _say(guard, text, "r1")
-    guard.note_correction("r1", text, "Based on the...")
+    guard.note_correction(ReplyCorrection("r1", text, "Based on the..."))
     assert not guard.is_echo("Based on the outage")
     assert guard.is_echo("Based on the search")
 
@@ -407,7 +412,7 @@ def test_a_correction_names_its_reply_by_id_before_any_newer_text() -> None:
     guard, _ = _guard()
     _say(guard, _QUESTION, "r1")
     guard.note_agent_text(_QUESTION, None)  # the same words, newer, unplayed
-    guard.note_correction("r1", _QUESTION, "")  # r1 was never played
+    guard.note_correction(ReplyCorrection("r1", _QUESTION, ""))  # r1 was never played
     assert not guard.is_echo(_QUESTION)
 
 

@@ -74,32 +74,29 @@ class FrontmatterEdit:
         if held is not None and held.unclosed:
             raise OSError(errno.EBADMSG, "no closing ---", str(self._path))
 
-    def fields(self, held: FrontmatterBlock | None) -> dict[str, str]:  # None: no file.
-        """Return the fields this edit writes, computed from *held*."""
-        return self._updates(held)
-
-    def block(
+    def apply(
         self,
         held: FrontmatterBlock | None,  # None: no file.
-        fields: dict[str, str],
-    ) -> FrontmatterBlock:
-        """Return *held* with *fields* applied, or a fresh block when it cannot.
+    ) -> tuple[dict[str, str], FrontmatterBlock]:
+        """Return the fields this edit writes and *held* with them applied.
 
-        A file with no fence pair and none of the keys cannot take an edit
-        in place: a plain edit rebuilds it from the fields alone, with a
-        warning naming it, rather than land a field below prose where no
-        reader would find it. A checked edit never rebuilds; it refuses with
-        the fence fault instead, so the file's other content is kept.
+        The fields are computed from *held*. A file with no fence pair and none
+        of the keys cannot take an edit in place: a plain edit rebuilds it from
+        the fields alone, with a warning naming it, rather than land a field
+        below prose where no reader would find it. A checked edit never
+        rebuilds; it refuses with the fence fault instead, so the file's other
+        content is kept.
 
         Raises:
             OSError: If this is a checked edit and *held* cannot be edited
                 in place.
         """
+        fields = self._updates(held)
         if held is None:
-            return FrontmatterBlock.rendered(fields)
+            return fields, FrontmatterBlock.rendered(fields)
         if held.accepts(fields):
-            return held.with_fields(fields)
+            return fields, held.with_fields(fields)
         if self._check is not None:
             raise OSError(errno.EBADMSG, "no closing ---", str(self._path))
         logger.warning("Malformed config (no closing ---): %s", self._path)
-        return FrontmatterBlock.rendered(fields)
+        return fields, FrontmatterBlock.rendered(fields)

@@ -56,9 +56,7 @@ class NudgeHook:
         """
         if not self._audible(config):
             return None
-        decision = self._nudge.advance(
-            mode=config.vibe_mode, turns=config.vibe_nudge_turns
-        )
+        decision = self._nudge.advance(config)
         if config.vibe_mode == "auto" and not self.persist(decision.next_turns):
             return None
         return NudgeHook._fire(config, decision)
@@ -71,26 +69,22 @@ class NudgeHook:
     @staticmethod
     def _fire(config: VoxConfig, decision: NudgeDecision) -> dict[str, object] | None:
         """Record the nudge event and wrap its reminder; ``None`` when none is due."""
-        if decision.reminder is None:
+        output = decision.hook_output()
+        if output is None:
             return None
         VibeTraceLog.default().record(
             f"nudge fired counter={config.vibe_nudge_turns + 1}->"
             f"{decision.next_turns} mode={config.vibe_mode}"
         )
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": decision.reminder,
-            }
-        }
+        return output
 
     def persist(self, next_turns: int) -> bool:
         """Persist the cadence counter; return ``False`` (and warn) on write failure."""
         if self._config_dir is None:
             return False
         try:
-            ConfigStore(self._config_dir).write_field(
-                "vibe_nudge_turns", str(next_turns)
+            ConfigStore(self._config_dir).write_fields(
+                {"vibe_nudge_turns": str(next_turns)}
             )
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning(

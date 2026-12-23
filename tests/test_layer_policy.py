@@ -22,6 +22,7 @@ from typing import cast
 import pytest
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
+from tools.entry_reach import ModuleReach
 from tools.layer_policy import (
     DELETED,
     NAMESPACE,
@@ -128,10 +129,25 @@ def test_layer_names_are_grid_cells() -> None:
     assert wrong == []
 
 
-def test_the_csv_lists_every_module_once() -> None:
-    listed = [ModuleGrid.dotted(row["module"]) for row in _grid_rows()]
+def test_the_csv_lists_every_module_once_at_its_target_path() -> None:
+    listed = [ModuleGrid.dotted(row["target_path"]) for row in _grid_rows()]
     assert len(listed) == len(set(listed))
     assert sorted(m for m in listed if m != NAMESPACE) == _modules()
+
+
+def test_every_csv_target_path_is_a_file() -> None:
+    paths = [row["target_path"] for row in _grid_rows()]
+    assert [path for path in paths if not (ROOT / path).is_file()] == []
+
+
+def test_every_module_already_stands_at_its_target_path() -> None:
+    """Every move has landed, so a live row's current path is its target."""
+    moved = {
+        row["module"]: row["target_path"]
+        for row in _grid_rows()
+        if row["module"] != row["target_path"]
+    }
+    assert moved == {}
 
 
 def test_a_deleted_row_names_no_module() -> None:
@@ -153,7 +169,7 @@ def test_every_csv_row_matches_its_pyproject_layer() -> None:
     declared = _declared()
     wrong: dict[str, tuple[str, str | None]] = {}
     for row in _grid_rows():
-        module = ModuleGrid.dotted(row["module"])
+        module = ModuleGrid.dotted(row["target_path"])
         if module == NAMESPACE:
             continue
         expected = Cell(row["component"], row["ring"]).layer
@@ -199,14 +215,14 @@ def test_core_imports_only_core() -> None:
     assert reached == {"core"}
 
 
-def test_only_the_vox_entry_and_testing_import_a_plugin() -> None:
+def test_only_the_vox_entry_imports_a_plugin() -> None:
     importers = {
         name
         for name, spec in _specs().items()
         if not name.startswith(f"{PLUGINS}_")
         and any(target.startswith(f"{PLUGINS}_") for target in spec["imports"])
     }
-    assert importers == {"cli_entry", TESTING}
+    assert importers == {"cli_entry"}
 
 
 def test_mcp_may_import_setup_for_the_enablement_tool() -> None:
@@ -261,6 +277,61 @@ def test_every_plugin_layer_names_a_component_of_the_table() -> None:
         if name.startswith(f"{PLUGINS}_")
     }
     assert plugins <= set(LayerRules.MAY_IMPORT)
+
+
+def _import_violations(reach: ModuleReach) -> dict[str, list[str]]:
+    """Return each module's imports that its layer may not make.
+
+    Imports count wherever they sit, as in the gate.  The root package stands
+    in its CSV cell, ``client_entry``, which the pyproject tables cannot name.
+    """
+    declared = _declared()
+    rules = LayerRules().derive([*_specs(), ROOT_LAYER])
+
+    def layer(module: str) -> str:
+        return ROOT_LAYER if module == NAMESPACE else str(declared.layer(module))
+
+    found: dict[str, list[str]] = {}
+    for module in [NAMESPACE, *_modules()]:
+        source = layer(module)
+        allowed = rules[source] | {source}
+        if wrong := sorted(
+            f"{target} ({layer(target)})"
+            for target in reach.imported(module)
+            if layer(target) not in allowed
+        ):
+            found[module] = wrong
+    return found
+
+
+def test_no_module_imports_a_layer_its_layer_may_not_import() -> None:
+    """The pytest twin of ``make check-layers``, with the root package placed."""
+    assert _import_violations(ModuleReach.from_tree()) == {}
+
+
+def test_the_import_check_catches_a_core_module_importing_the_daemon() -> None:
+    module = f"{NAMESPACE}.core.types.provider_protocols"
+    source = "def f():\n    from punt_vox.daemon.dedup import ChimeDedup\n"
+    # Every other module reads as empty, so only the planted import counts.
+    reach = ModuleReach(
+        frozenset(_modules()),
+        lambda name: (source, False) if name == module else ("", True),
+    )
+    assert _import_violations(reach) == {
+        module: [f"{NAMESPACE}.daemon.dedup (daemon_domain)"]
+    }
+
+
+def test_the_import_check_catches_the_root_package_importing_the_daemon() -> None:
+    """The root ``__init__`` stands in ``client_entry`` and may not load the daemon."""
+    source = "from punt_vox.daemon.dedup import ChimeDedup\n"
+    reach = ModuleReach(
+        frozenset(_modules()),
+        lambda name: (source, True) if name == NAMESPACE else ("", True),
+    )
+    assert _import_violations(reach) == {
+        NAMESPACE: [f"{NAMESPACE}.daemon.dedup (daemon_domain)"]
+    }
 
 
 def test_a_forbidden_import_is_refused_by_the_policy() -> None:

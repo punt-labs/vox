@@ -13,10 +13,12 @@ from typing import Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from _speech_defaults import held_defaults, use_fake_selector
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.output_discard import OutputDiscard
@@ -35,7 +37,7 @@ def _handler(
     synth.synthesize_to_file = AsyncMock(
         return_value=SynthesisOutcome(path=source, cached=cached)
     )
-    return RecordHandler(synthesis=synth, store=store)
+    return RecordHandler(synthesis=synth, store=store, defaults=held_defaults())
 
 
 def _store(tmp_path: Path) -> RecordStore:
@@ -129,7 +131,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "source.mp3"
     source.write_bytes(b"audio")
-    cached = cache.cache_put(cache.CacheKey("hello", "", "elevenlabs"), source)
+    cached = cache.CacheKey("hello", SynthesisSpec(provider="elevenlabs")).store(source)
     assert cached is not None
     store = _store(tmp_path)
     loop = asyncio.get_running_loop()
@@ -164,6 +166,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
             playback_mutex=asyncio.Lock(),
         ),
         store=store,
+        defaults=held_defaults(),
     )
     request = asyncio.create_task(
         handler(
@@ -179,7 +182,9 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     try:
         snapshot = await asyncio.wait_for(started, timeout=2)
         os.utime(cached, (1, 1))
-        assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
+        assert cache.CacheKey("later", SynthesisSpec(provider="elevenlabs")).store(
+            source
+        )
         assert not cached.exists()
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -325,8 +330,8 @@ class TestRecordHandler:
         """After a client vanishes mid-record, a NEW connection still works."""
         from starlette.testclient import TestClient
 
+        from punt_vox.daemon.bare_app import DaemonApp
         from punt_vox.daemon.synthesis import SynthesisPipeline
-        from punt_vox.testing.app_factory import DaemonApp
 
         async def fake_synth(
             _self: SynthesisPipeline, _text: str, _spec: object
@@ -336,6 +341,8 @@ class TestRecordHandler:
             return SynthesisOutcome(path=src, cached=False)
 
         monkeypatch.setattr(SynthesisPipeline, "synthesize_to_file", fake_synth)
+        # The held choice comes from a fake catalogue, not this machine's keys.
+        use_fake_selector(monkeypatch, tmp_path)
 
         app = DaemonApp().app()
         with TestClient(app) as client:
@@ -355,7 +362,7 @@ class TestRecordHandler:
             return_value=SynthesisOutcome(path=tmp_path / "x.mp3", cached=False)
         )
         store = _store(tmp_path)
-        handler = RecordHandler(synthesis=synth, store=store)
+        handler = RecordHandler(synthesis=synth, store=store, defaults=held_defaults())
         ws = MagicMock()
         # The ack itself hits a vanished client.
         ws.send_json = AsyncMock(side_effect=WebSocketDisconnect())
@@ -370,7 +377,7 @@ class TestRecordHandler:
         synth = MagicMock()
         synth.synthesize_to_file = AsyncMock(side_effect=RuntimeError("boom"))
         store = _store(tmp_path)
-        handler = RecordHandler(synthesis=synth, store=store)
+        handler = RecordHandler(synthesis=synth, store=store, defaults=held_defaults())
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "record", "id": "r1", "text": "hi"}
@@ -426,7 +433,9 @@ class TestRecordHandler:
         """
         synth = MagicMock()
         synth.synthesize_to_file = AsyncMock(side_effect=rejection)
-        handler = RecordHandler(synthesis=synth, store=_store(tmp_path))
+        handler = RecordHandler(
+            synthesis=synth, store=_store(tmp_path), defaults=held_defaults()
+        )
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {
@@ -449,7 +458,9 @@ class TestRecordHandler:
         synth.synthesize_to_file = AsyncMock(
             side_effect=RuntimeError("provider rejected blank text")
         )
-        handler = RecordHandler(synthesis=synth, store=_store(tmp_path))
+        handler = RecordHandler(
+            synthesis=synth, store=_store(tmp_path), defaults=held_defaults()
+        )
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {
@@ -465,7 +476,9 @@ class TestRecordHandler:
 
     def test_surrogate_is_rejected_before_recording_ack(self, tmp_path: Path) -> None:
         synth = MagicMock(spec=SynthesisPipeline)
-        handler = RecordHandler(synthesis=synth, store=_store(tmp_path))
+        handler = RecordHandler(
+            synthesis=synth, store=_store(tmp_path), defaults=held_defaults()
+        )
         ws, sent = _capturing_ws()
 
         asyncio.run(
@@ -497,6 +510,7 @@ class TestRecordHandler:
                 playback_mutex=asyncio.Lock(),
             ),
             store=store,
+            defaults=held_defaults(),
         )
         cache_lookup = MagicMock(side_effect=AssertionError("unexpected cache lookup"))
         provider_factory = MagicMock(
@@ -529,7 +543,7 @@ class TestRecordHandler:
         synth = MagicMock()
         synth.synthesize_to_file = AsyncMock()
         store = _store(tmp_path)
-        handler = RecordHandler(synthesis=synth, store=store)
+        handler = RecordHandler(synthesis=synth, store=store, defaults=held_defaults())
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {
@@ -665,7 +679,7 @@ class TestRecordHandler:
         synth.synthesize_to_file = AsyncMock(
             return_value=SynthesisOutcome(path=source, cached=False)
         )
-        handler = RecordHandler(synthesis=synth, store=store)
+        handler = RecordHandler(synthesis=synth, store=store, defaults=held_defaults())
         ws, sent = _capturing_ws()
         name = OverlongNameProbe(tmp_path).shortest()
 
@@ -710,7 +724,11 @@ class TestRecordHandler:
             "name": dest.name,
         }
 
-        asyncio.run(RecordHandler(synthesis=synth, store=store)(msg, ws))
+        asyncio.run(
+            RecordHandler(synthesis=synth, store=store, defaults=held_defaults())(
+                msg, ws
+            )
+        )
 
         synth.synthesize_to_file.assert_not_called()
         assert sent == [{"type": "error", "id": "r1", "message": "operation failed"}]

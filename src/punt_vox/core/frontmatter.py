@@ -133,10 +133,6 @@ class Frontmatter:
         block = self._file.fenced_block() if strict else self._file.readable_block()
         return None if block is None else block.field(field)
 
-    def write_field(self, key: str, value: str) -> None:
-        """Write a single key-value pair into the frontmatter."""
-        self.write_fields({key: value})
-
     def write_fields(
         self,
         updates: dict[str, str],
@@ -224,8 +220,8 @@ class Frontmatter:
         # the updates would destroy the existing fields we need to preserve.
         held = self._file.block()
         edit.admit(held)
-        fields = edit.fields(held)
-        self._file.replace(edit.block(held, fields))
+        fields, block = edit.apply(held)
+        self._file.replace(block)
         if held is not None:  # Creating the file is not logged as an update.
             self._log_write(fields)
         return fields

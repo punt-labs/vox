@@ -98,16 +98,6 @@ class CommandStore(Protocol):
         """Return every config field."""
         ...
 
-    def write_field(
-        self,
-        key: str,
-        value: str,
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write one field."""
-        ...
-
     def write_fields(
         self,
         updates: dict[str, str],

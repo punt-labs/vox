@@ -15,6 +15,7 @@ from punt_vox.daemon.pcm_output import (
     StreamCompleted,
     sounddevice_output_stream,
 )
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 from punt_vox.daemon.sounddevice_import import IncompleteInstallError
 
 if TYPE_CHECKING:
@@ -59,10 +60,12 @@ class TestSounddeviceOutputStream:
         monkeypatch.setitem(sys.modules, "sounddevice", fake)
 
         stream = sounddevice_output_stream(
-            samplerate=16_000,
-            blocksize=320,
-            callback=_callback,
-            finished_callback=_finished,
+            StreamSpec(
+                samplerate=16_000,
+                blocksize=320,
+                callback=_callback,
+                finished_callback=_finished,
+            ),
         )
 
         kwargs = cast("RecordingRawOutputStream", stream).kwargs
@@ -91,10 +94,12 @@ class TestSounddeviceOutputStream:
                 raise StreamCompleted
 
         stream = sounddevice_output_stream(
-            samplerate=16_000,
-            blocksize=320,
-            callback=callback,
-            finished_callback=_finished,
+            StreamSpec(
+                samplerate=16_000,
+                blocksize=320,
+                callback=callback,
+                finished_callback=_finished,
+            ),
         )
         wrapped = cast(
             "OutputCallback",
@@ -112,10 +117,12 @@ class TestSounddeviceOutputStream:
 
         with pytest.raises(IncompleteInstallError) as caught:
             sounddevice_output_stream(
-                samplerate=16_000,
-                blocksize=320,
-                callback=_callback,
-                finished_callback=_finished,
+                StreamSpec(
+                    samplerate=16_000,
+                    blocksize=320,
+                    callback=_callback,
+                    finished_callback=_finished,
+                ),
             )
         assert isinstance(caught.value.__cause__, ImportError)
         message = str(caught.value)
@@ -132,10 +139,12 @@ class TestSounddeviceOutputStream:
 
         with pytest.raises(IncompleteInstallError) as caught:
             sounddevice_output_stream(
-                samplerate=16_000,
-                blocksize=320,
-                callback=_callback,
-                finished_callback=_finished,
+                StreamSpec(
+                    samplerate=16_000,
+                    blocksize=320,
+                    callback=_callback,
+                    finished_callback=_finished,
+                ),
             )
         assert isinstance(caught.value.__cause__, OSError)
         message = str(caught.value)

@@ -6,7 +6,8 @@ five providers and drift apart. Its answers reach the daemon gate
 (:meth:`ProviderCredentials.require`), the status/enable proposal path
 (:meth:`report_all`, :meth:`preferred`), the ``keys.env`` writer
 (:data:`PROVIDER_KEY_NAMES`), and the per-call key injection in
-``daemon/api_key_env.py`` (``_KEY_VARS``, from :meth:`api_key_env_vars`, read
+``daemon/api_key_env.py`` (:data:`PROVIDER_KEY_VARS`, from
+:meth:`api_key_env_vars`, read
 through ``ApiKeyEnv``) through one object.
 
 The per-provider requirement is behaviour, not a row in a table --
@@ -25,7 +26,9 @@ declared here alongside the facade that consumes them.
 from __future__ import annotations
 
 import os
-from typing import Protocol, Self, final, runtime_checkable
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Final, Protocol, Self, final, runtime_checkable
 
 from punt_vox.core.provider_credential_requirements import (
     ApiKeyRequirement,
@@ -37,8 +40,8 @@ from punt_vox.core.types.provider_errors import ProviderUnavailableError
 
 __all__ = [
     "PROVIDER_KEY_NAMES",
+    "PROVIDER_KEY_VARS",
     "SEARCH_KEY_NAME",
-    "CredentialRequirement",
     "ProviderCredentials",
 ]
 
@@ -238,6 +241,13 @@ def _default_requirements() -> dict[str, CredentialRequirement]:
 # The web-search key the voice call's search tool reads. It is a daemon key like
 # the provider keys, but it is no TTS provider's and never selects one.
 SEARCH_KEY_NAME: str = "EXA_API_KEY"
+
+# provider -> the variable it reads its API key from, for every API-key provider.
+# Derived from the requirement dispatch, so the readiness gate, per-call key
+# injection and the music client cannot name different variables for a provider.
+PROVIDER_KEY_VARS: Final[Mapping[str, str]] = MappingProxyType(
+    ProviderCredentials().api_key_env_vars()
+)
 
 # The names ``vox daemon install`` may snapshot into ``keys.env`` and voxd
 # loads at startup. Derived from the same requirement dispatch that answers

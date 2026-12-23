@@ -5,6 +5,8 @@ component and a ring.  The rules of the grid are stated once, here:
 :class:`LayerRules` turns a set of layer names into each layer's allowed
 imports, and :class:`ModuleGrid` turns the CSV into the per-cell
 ``[tool.oo-ratchet.layers.*]`` tables and the four-ring ``rings.toml``.
+:data:`PROGRAMS` names each program's start module; :class:`Program` derives the
+components it may load from that module's cell.
 
 ``python tools/layer_policy.py tables`` prints the pyproject tables and
 ``python tools/layer_policy.py rings`` prints ``rings.toml``; a move rewrites
@@ -28,11 +30,13 @@ __all__ = [
     "DELETED",
     "GRID_CSV",
     "NAMESPACE",
+    "PROGRAMS",
     "RINGS",
     "TESTING",
     "Cell",
     "LayerRules",
     "ModuleGrid",
+    "Program",
     "TomlWriter",
     "main",
 ]
@@ -126,6 +130,46 @@ class LayerRules:
 
 
 @final
+@dataclass(frozen=True, slots=True)
+class Program:
+    """One vox program: its name and the module its process starts in."""
+
+    name: str
+    entry: str
+
+    def components(self, grid: ModuleGrid) -> frozenset[str]:
+        """Return the components the start module's cell may import.
+
+        The vox entry also loads ``mcp``, the plugin and ``panel``, because
+        ``vox mcp``, ``vox hook`` and ``vox panel`` are ``vox`` subcommands.
+        """
+        cell = grid.cells[self.entry]
+        allowed = set(LayerRules.MAY_IMPORT[cell.component])
+        if cell.layer == LayerRules.CLI_ENTRY:
+            allowed.update(LayerRules.CLI_ENTRY_EXTRA)
+        return frozenset(allowed)
+
+
+# Every [project.scripts] target, every `vox` subcommand that runs another
+# component's program, every `python -m` the package spawns, and the library
+# import.  `vox mcp` runs in the vox process; its row records the MCP server's
+# own module graph, from the module `vox mcp` hands control to.
+PROGRAMS: tuple[Program, ...] = (
+    Program("vox", f"{NAMESPACE}.__main__"),
+    Program("vox mcp", f"{NAMESPACE}.mcp.lifecycle"),
+    Program("vox hook", f"{NAMESPACE}.plugins.claude_code.hooks"),
+    Program(
+        "python -m hook_context_relay",
+        f"{NAMESPACE}.plugins.claude_code.hook_context_relay",
+    ),
+    Program("voxd", f"{NAMESPACE}.daemon.daemon"),
+    Program("python -m workers.bootstrap", f"{NAMESPACE}.daemon.workers.bootstrap"),
+    Program("vox-panel", f"{NAMESPACE}.panel.applet"),
+    Program("import punt_vox", NAMESPACE),
+)
+
+
+@final
 class ModuleGrid:
     """Every module of the package and the cell the CSV places it in."""
 
@@ -134,10 +178,10 @@ class ModuleGrid:
     __cells: dict[str, Cell]
 
     def __new__(cls, rows: Iterable[Mapping[str, str]]) -> Self:
-        """Read ``module``, ``component`` and ``ring`` from each live CSV row."""
+        """Read ``target_path``, ``component`` and ``ring`` from each live CSV row."""
         self = super().__new__(cls)
         self.__cells = {
-            cls.dotted(row["module"]): Cell(row["component"], row["ring"])
+            cls.dotted(row["target_path"]): Cell(row["component"], row["ring"])
             for row in rows
             if row["target_path"] != DELETED
         }

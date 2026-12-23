@@ -7,15 +7,12 @@ import os
 from contextlib import suppress
 from typing import TYPE_CHECKING, ClassVar, Self, cast, final
 
-import typer
-
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
+from punt_vox.setup.desktop_config_error import DesktopConfigError
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["DesktopConfig"]
 
@@ -25,26 +22,24 @@ type _JsonObject = dict[str, _JsonValue]
 
 @final
 class DesktopConfig:
-    """A Claude Desktop configuration file and its CLI error boundary."""
+    """A Claude Desktop configuration file; a bad one is a DesktopConfigError."""
 
-    __slots__ = ("_formatter", "_path")
+    __slots__ = ("_path",)
 
-    _formatter: OutputFormatter
     _path: Path
     _CONFIG_MODE: ClassVar[int] = 0o600
 
-    def __new__(cls, path: Path, formatter: OutputFormatter) -> Self:
-        """Bind the document path and CLI formatter."""
+    def __new__(cls, path: Path) -> Self:
+        """Bind the document path."""
         self = super().__new__(cls)
         self._path = path
-        self._formatter = formatter
         return self
 
     def load(self) -> _JsonObject:
         """Read a Claude Desktop config JSON object, or ``{}`` if absent.
 
         A non-object top level (list/string) would crash deep inside the
-        caller's ``setdefault`` merge; rejected here with a clean Typer error.
+        caller's ``setdefault`` merge; rejected here with a :class:`DesktopConfigError`.
         Bytes that are not UTF-8 fail in ``read_text`` rather than in
         ``json.loads``, so ``UnicodeDecodeError`` is caught alongside the
         parse and I/O failures -- it is the same "unreadable config" verdict.
@@ -55,9 +50,9 @@ class DesktopConfig:
         try:
             parsed: object = json.loads(config_path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-            raise self._error(f"Could not read {config_path}: {exc}") from exc
+            raise DesktopConfigError(f"Could not read {config_path}: {exc}") from exc
         if not isinstance(parsed, dict):
-            raise self._error(f"{config_path} must be a JSON object.")
+            raise DesktopConfigError(f"{config_path} must be a JSON object.")
         return cast("_JsonObject", parsed)
 
     def server_map(self, data: _JsonObject) -> _JsonObject:
@@ -67,11 +62,11 @@ class DesktopConfig:
         ``"vox" in servers`` against a string is a *substring* test, so a
         hand-edited ``"mcpServers": "vox"`` reads as an existing registration
         and the assignment right after it raises. Rejected here with the same
-        clean Typer error a non-object top level gets.
+        same DesktopConfigError a non-object top level gets.
         """
         servers = data.setdefault("mcpServers", {})
         if not isinstance(servers, dict):
-            raise self._error(
+            raise DesktopConfigError(
                 f'{self._path} must have a JSON object under "mcpServers".'
             )
         return servers
@@ -109,7 +104,7 @@ class DesktopConfig:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
                     stream.write("---\n\n---\n")
         except OSError as exc:
-            raise self._error(
+            raise DesktopConfigError(
                 f"Could not initialize Desktop Vox state for {self._path}: {exc}"
             ) from exc
         return workspace
@@ -128,7 +123,7 @@ class DesktopConfig:
         what the Claude Desktop app itself writes.
 
         Symmetric with :meth:`load`: a filesystem failure at this
-        boundary becomes one Typer error line, not a traceback. Text that
+        boundary becomes a :class:`DesktopConfigError`, not a traceback. Text that
         cannot be encoded to UTF-8 fails in the write rather than in
         ``json.dumps``, so ``UnicodeError`` is caught alongside the I/O
         failures -- it is the same "unwritable config" verdict.
@@ -139,8 +134,4 @@ class DesktopConfig:
                 json.dumps(data, indent=2) + "\n", mode=self._CONFIG_MODE
             )
         except (OSError, UnicodeError) as exc:
-            raise self._error(f"Could not write {config_path}: {exc}") from exc
-
-    def _error(self, detail: str) -> typer.Exit:
-        self._formatter.error(detail, f"Error: {detail}")
-        return typer.Exit(code=1)
+            raise DesktopConfigError(f"Could not write {config_path}: {exc}") from exc

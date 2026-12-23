@@ -7,12 +7,10 @@ import logging
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_int
 from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.dedup import OnceDedup
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
-from punt_vox.daemon.speech_reply import SpeechReply
 from punt_vox.daemon.speech_request import SpeechRequest
 from punt_vox.daemon.synthesis import (
     LOCAL_PROVIDERS,
@@ -24,7 +22,7 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.daemon.call_line import Admission
-    from punt_vox.daemon.turn import TurnState
+    from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 
 __all__ = ["SynthesizeHandler"]
 
@@ -34,9 +32,10 @@ logger = logging.getLogger(__name__)
 class SynthesizeHandler(MessageHandler):
     """Handle 'synthesize' WebSocket messages: TTS + enqueue playback."""
 
-    __slots__ = ("_call_line", "_once_dedup", "_playback", "_synthesis")
+    __slots__ = ("_call_line", "_defaults", "_once_dedup", "_playback", "_synthesis")
 
     _call_line: CallLine
+    _defaults: SpeechDefaults
     _once_dedup: OnceDedup
     _playback: PlaybackQueue
     _synthesis: SynthesisPipeline
@@ -48,10 +47,15 @@ class SynthesizeHandler(MessageHandler):
         playback: PlaybackQueue,
         once_dedup: OnceDedup,
         call_line: CallLine,
+        defaults: SpeechDefaults,
     ) -> Self:
-        """Create a synthesize handler that yields to a live call on ``call_line``."""
+        """Create a synthesize handler that yields to a live call on ``call_line``.
+
+        An unset provider, model or voice in a request comes from *defaults*.
+        """
         self = super().__new__(cls)
         self._call_line = call_line
+        self._defaults = defaults
         self._synthesis = synthesis
         self._playback = playback
         self._once_dedup = once_dedup
@@ -64,6 +68,7 @@ class SynthesizeHandler(MessageHandler):
         synthesis: SynthesisPipeline,
         playback: PlaybackQueue,
         call_line: CallLine,
+        defaults: SpeechDefaults,
     ) -> Self:
         """Create the daemon's handler, with a dedup window of its own."""
         return cls(
@@ -71,39 +76,39 @@ class SynthesizeHandler(MessageHandler):
             playback=playback,
             once_dedup=OnceDedup(),
             call_line=call_line,
+            defaults=defaults,
         )
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Synthesize speech and enqueue for playback."""
         # Malformed input gets an id-stamped reply without closing the connection.
-        try:
-            req = SpeechRequest.from_msg(msg, websocket)
-            once = parse_optional_int(msg, "once") or 0
-        except ValueError as exc:
-            # WireReply makes a gone-peer send a clean no-op, matching the siblings.
-            await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
+        parsed = await SpeechRequest.parsed(msg, websocket)
+        if parsed is None:
             return
 
+        # The drop decision comes before the defaults fill: a request a live call
+        # refuses must be dropped whatever this host can speak with.
         admission = self._call_line.admit()
-        if admission.declined("speech", f"id={req.request_id!r}"):
-            await req.reply(self._call_line.declined_reply())
+        if admission.declined(f"speech id={parsed.request_id!r}"):
+            await parsed.reply(self._call_line.declined_reply())
             return
 
-        await self._dispatch(req, once, admission)
+        req = await parsed.filled(self._defaults)
+        if req is None:
+            return
+        await self._dispatch(req, admission)
 
-    async def _dispatch(
-        self, req: SpeechRequest, once: int, admission: Admission
-    ) -> None:
+    async def _dispatch(self, req: SpeechRequest, admission: Admission) -> None:
         """Play a local provider directly, else synthesize to a file and enqueue."""
         with ExitStack() as reservation:
-            if once > 0:
-                hit = self._once_dedup.check_and_record(req.text, float(once))
+            if window := req.once_window():
+                hit = self._once_dedup.check_and_record(window)
                 if hit is not None:
                     await req.reply_duplicate(hit)
                     return
-                reservation.callback(self._once_dedup.rollback_for(req.text))
+                reservation.callback(self._once_dedup.rollback_for(window))
 
-            logger.info("Synthesize: id=%r chars=%d", req.request_id, len(req.text))
+            req.log_admitted()
             if await self._play_local(req, reservation, admission):
                 return
             await self._synthesize_and_enqueue(req, reservation, admission)
@@ -123,7 +128,7 @@ class SynthesizeHandler(MessageHandler):
             req.text,
             req.spec,
             admission=admission,
-            record_result=self._playback.record_result,
+            record_result=self._playback.record,
         )
         if result is None:
             return False
@@ -175,7 +180,9 @@ class SynthesizeHandler(MessageHandler):
 
         A drop after "queued" reaches no client, so it is logged.
         """
-        state = await SynthesizeHandler._acknowledge(req, item, cached=cached)
+        state = await item.acknowledge(
+            "speech", lambda kind: req.reply({"type": kind, "cached": cached})
+        )
         if item.turn.outcome == "failed":
             await req.fail(RuntimeError("speech did not play"))
             return
@@ -187,21 +194,3 @@ class SynthesizeHandler(MessageHandler):
                 "speech %r was queued, then dropped by a call", req.request_id
             )
         await req.reply(CallLine.declined_reply())
-
-    @staticmethod
-    async def _acknowledge(
-        req: SpeechRequest, item: PlaybackItem, *, cached: bool
-    ) -> TurnState:
-        """Tell the client how its speech stands, then wait for the item to settle.
-
-        The item may wait behind other audio while a call begins. The client
-        hears "playing" once the item holds the output, and "queued" when its
-        time budget (synthesis included) ran out first: accepted, not yet
-        playing. A drop gets no acknowledgement.
-        """
-        state = await item.turn.wait("speech", item.admission)
-        if state not in ("dropped", "failed"):
-            kind = "playing" if state == "held" else "queued"
-            await req.reply({"type": kind, "cached": cached})
-            await item.notify.wait()
-        return state

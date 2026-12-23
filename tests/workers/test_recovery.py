@@ -11,6 +11,7 @@ from test_workers import FakeWorkerProvider, _registry
 from punt_vox.daemon.hook_session_context import SessionContext
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.recovery import WorkerRecovery
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
 def test_corrupt_worker_checkpoint_does_not_block_next_restore(tmp_path: Path) -> None:
     worker = _registry(tmp_path, FakeWorkerProvider()).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     checkpoint = SessionContext().checkpoint()
     good = replace(worker, last_report={**checkpoint})
@@ -26,5 +27,5 @@ def test_corrupt_worker_checkpoint_does_not_block_next_restore(tmp_path: Path) -
         worker, id="bad", last_report={"last_assistant_message": "unsequenced"}
     )
     store = Mock(spec=HookContextStore)
-    WorkerRecovery.restore([bad, good], store)
+    WorkerRecovery(store).restore([bad, good])
     store.restore.assert_called_once_with(good.id, checkpoint)

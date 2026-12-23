@@ -12,6 +12,7 @@ from punt_vox.daemon.voice_call.tool_catalog import ToolCatalog
 from punt_vox.daemon.voice_call.tool_fields import ToolFields
 from punt_vox.daemon.voice_call.worker_brief import WorkerBrief
 from punt_vox.daemon.voice_call.worker_directory import WorkerDirectory
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -123,19 +124,21 @@ class BossTools:
         return {**defaults, **arguments}
 
     async def _start(self, arguments: dict[str, object]) -> object:
-        task, project = ToolFields.start(arguments, self._projects)
-        return WorkerBrief.summary(await self._workers.start(task, project))
+        task, project = ToolFields(arguments).start(self._projects)
+        return WorkerBrief(
+            await self._workers.start(WorkerStart(task, project))
+        ).summary()
 
     async def _status(self, arguments: dict[str, object]) -> object:
-        worker = await self._directory.find(ToolFields.text(arguments, "worker_id"))
-        return WorkerBrief.detail(worker, self._clock())
+        worker = await self._directory.find(ToolFields(arguments).text("worker_id"))
+        return WorkerBrief(worker).detail(self._clock())
 
     async def _list(self, _arguments: dict[str, object]) -> object:
-        return [WorkerBrief.summary(w) for w in await self._workers.workers()]
+        return [WorkerBrief(w).summary() for w in await self._workers.workers()]
 
     async def _stop(self, arguments: dict[str, object]) -> object:
-        worker = await self._directory.find(ToolFields.text(arguments, "worker_id"))
-        return WorkerBrief.summary(await self._workers.stop(worker["id"]))
+        worker = await self._directory.find(ToolFields(arguments).text("worker_id"))
+        return WorkerBrief(await self._workers.stop(worker["id"])).summary()
 
     @staticmethod
     async def _silent(_arguments: dict[str, object]) -> object:

@@ -18,7 +18,7 @@ from punt_vox.daemon.speech._code_currency import CodeCurrency
 def test_spell_says_signs_literally_outside_paths(
     text: str, in_path: bool, spoken: str
 ) -> None:
-    assert CodeCurrency.spell(text, in_path=in_path) == spoken
+    assert CodeCurrency(text).spell(in_path=in_path) == spoken
 
 
 @pytest.mark.parametrize(

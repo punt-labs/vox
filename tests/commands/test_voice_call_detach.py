@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.commands.voice_call_detach`."""
+"""Tests for :mod:`punt_vox.cli.commands.voice_call_detach`."""
 
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ import time
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_detach import (
+from punt_vox.cli.commands.voice_call_departure import Departure
+from punt_vox.cli.commands.voice_call_detach import (
     CallDetach,
     DetachSignalError,
     StopSignals,
 )
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 
 
 async def _signalled_while_busy(number: signal.Signals) -> None:
@@ -67,7 +68,7 @@ def test_work_that_raises_is_not_mistaken_for_a_signal() -> None:
 def test_leaving_prints_one_line_naming_the_call_and_both_verbs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code = CallDetach("abc123").leave("a cause", 7)
+    code = CallDetach("abc123").leave(Departure("a cause", 7))
     err = capsys.readouterr().err
     assert isinstance(code, typer.Exit)
     assert code.exit_code == 7
@@ -82,7 +83,7 @@ def test_leaving_prints_one_line_naming_the_call_and_both_verbs(
 def test_an_unsure_exit_says_the_call_may_be_live(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code = CallDetach("abc123").unsure("status lost", 3)
+    code = CallDetach("abc123").unsure(Departure.status_lost("status lost"))
     (line,) = capsys.readouterr().err.splitlines()
     assert code.exit_code == 3
     assert "status lost; the call may still be live" in line
@@ -92,7 +93,7 @@ def test_an_unsure_exit_says_the_call_may_be_live(
 def test_an_unreachable_voxd_says_the_call_cannot_be_told(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code = CallDetach("abc123").unreachable("status lost", 3)
+    code = CallDetach("abc123").unreachable(Departure.status_lost("status lost"))
     (line,) = capsys.readouterr().err.splitlines()
     assert code.exit_code == 3
     assert "voxd is unreachable" in line

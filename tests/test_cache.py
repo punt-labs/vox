@@ -11,13 +11,13 @@ from pathlib import Path
 from threading import Barrier, Lock
 from unittest.mock import patch
 
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.quip_cache import (
     CacheInfo,
     CacheKey,
     cache_clear,
-    cache_get,
-    cache_put,
     cache_status,
 )
 
@@ -53,15 +53,23 @@ def test_concurrent_first_access_uses_one_cache_lock() -> None:
 
 class TestCacheKey:
     def test_deterministic(self) -> None:
-        k1 = CacheKey("hello", "matilda", "elevenlabs").filename
-        k2 = CacheKey("hello", "matilda", "elevenlabs").filename
+        k1 = CacheKey(
+            "hello", SynthesisSpec(voice="matilda", provider="elevenlabs")
+        ).filename
+        k2 = CacheKey(
+            "hello", SynthesisSpec(voice="matilda", provider="elevenlabs")
+        ).filename
         assert k1 == k2
 
     def test_ends_with_mp3(self) -> None:
-        assert CacheKey("text", "voice", "provider").filename.endswith(".mp3")
+        assert CacheKey(
+            "text", SynthesisSpec(voice="voice", provider="provider")
+        ).filename.endswith(".mp3")
 
     def test_hex_prefix_length(self) -> None:
-        key = CacheKey("text", "voice", "provider").filename
+        key = CacheKey(
+            "text", SynthesisSpec(voice="voice", provider="provider")
+        ).filename
         stem = key.removesuffix(".mp3")
         assert len(stem) == 32
         # All hex chars
@@ -69,26 +77,30 @@ class TestCacheKey:
 
     def test_different_text_different_key(self) -> None:
         assert (
-            CacheKey("alpha", "v", "p").filename != CacheKey("bravo", "v", "p").filename
+            CacheKey("alpha", SynthesisSpec(voice="v", provider="p")).filename
+            != CacheKey("bravo", SynthesisSpec(voice="v", provider="p")).filename
         )
 
     def test_different_voice_different_key(self) -> None:
-        k1 = CacheKey("t", "matilda", "p").filename
-        k2 = CacheKey("t", "roger", "p").filename
+        k1 = CacheKey("t", SynthesisSpec(voice="matilda", provider="p")).filename
+        k2 = CacheKey("t", SynthesisSpec(voice="roger", provider="p")).filename
         assert k1 != k2
 
     def test_different_provider_different_key(self) -> None:
-        k1 = CacheKey("t", "v", "elevenlabs").filename
-        k2 = CacheKey("t", "v", "polly").filename
+        k1 = CacheKey("t", SynthesisSpec(voice="v", provider="elevenlabs")).filename
+        k2 = CacheKey("t", SynthesisSpec(voice="v", provider="polly")).filename
         assert k1 != k2
 
     def test_none_voice_and_provider(self) -> None:
-        key = CacheKey("hello", None, None).filename
+        key = CacheKey("hello", SynthesisSpec(voice=None, provider=None)).filename
         assert key.endswith(".mp3")
 
     def test_separator_prevents_collision(self) -> None:
         # "ab" + "c" vs "a" + "bc" must differ
-        assert CacheKey("ab", "c", "p").filename != CacheKey("a", "bc", "p").filename
+        assert (
+            CacheKey("ab", SynthesisSpec(voice="c", provider="p")).filename
+            != CacheKey("a", SynthesisSpec(voice="bc", provider="p")).filename
+        )
 
     def test_legacy_cache_is_not_served(self, tmp_path: Path) -> None:
         text, voice, provider = "hello", "matilda", "elevenlabs"
@@ -99,65 +111,105 @@ class TestCacheKey:
         ).hexdigest()
         _fake_mp3(tmp_path / f"{legacy_digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(CacheKey(text, voice, provider)) is None
+            assert (
+                CacheKey(text, SynthesisSpec(voice=voice, provider=provider)).lookup()
+                is None
+            )
         text2 = "greetings"
         legacy_digest_2 = hashlib.md5(
             f"{text2}\0\0".encode(),
             usedforsecurity=False,
         ).hexdigest()
-        assert CacheKey(text2, None, None).filename != f"{legacy_digest_2}.mp3"
+        assert (
+            CacheKey(text2, SynthesisSpec(voice=None, provider=None)).filename
+            != f"{legacy_digest_2}.mp3"
+        )
 
     def test_embedded_separator_is_unambiguous(self) -> None:
         assert (
-            CacheKey("a\0b", "c", "p").filename != CacheKey("a", "b\0c", "p").filename
+            CacheKey("a\0b", SynthesisSpec(voice="c", provider="p")).filename
+            != CacheKey("a", SynthesisSpec(voice="b\0c", provider="p")).filename
         )
 
     def test_cache_without_tail_fade_is_not_served(self, tmp_path: Path) -> None:
-        key = CacheKey("Hello there.", "adam", "elevenlabs", model="eleven_v3")
-        payload = json.dumps(
-            {"version": 2, **asdict(key)}, sort_keys=True, separators=(",", ":")
-        ).encode()
+        key = CacheKey(
+            "Hello there.",
+            SynthesisSpec(voice="adam", provider="elevenlabs", model="eleven_v3"),
+        )
+        # The version-2 payload was flat: the text and every setting side by side.
+        legacy = {
+            "version": 2,
+            "text": key.text,
+            "voice": "adam",
+            "provider": "elevenlabs",
+            "rate": None,
+            "model": "eleven_v3",
+            "language": None,
+            "tuning": asdict(key.spec.tuning),
+        }
+        payload = json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         _fake_mp3(tmp_path / f"{digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(key) is None
+            assert key.lookup() is None
 
     def test_unset_settings_differ_from_zero_and_false(self) -> None:
-        key = CacheKey("hello", None, None)
-        assert key.filename != CacheKey("hello", None, None, stability=0.0).filename
+        key = CacheKey("hello", SynthesisSpec(voice=None, provider=None))
         assert (
-            key.filename != CacheKey("hello", None, None, speaker_boost=False).filename
+            key.filename
+            != CacheKey(
+                "hello",
+                SynthesisSpec(
+                    voice=None, provider=None, tuning=VoiceTuning(stability=0.0)
+                ),
+            ).filename
+        )
+        assert (
+            key.filename
+            != CacheKey(
+                "hello",
+                SynthesisSpec(
+                    voice=None, provider=None, tuning=VoiceTuning(speaker_boost=False)
+                ),
+            ).filename
         )
 
     def test_path_in(self, tmp_path: Path) -> None:
-        key = CacheKey("hello", "matilda", "elevenlabs")
+        key = CacheKey("hello", SynthesisSpec(voice="matilda", provider="elevenlabs"))
         result = key.path_in(tmp_path)
         assert result == tmp_path / key.filename
         assert result.parent == tmp_path
 
 
 # ---------------------------------------------------------------------------
-# cache_get tests
+# CacheKey.lookup tests
 # ---------------------------------------------------------------------------
 
 
 class TestCacheGet:
     def test_miss_returns_none(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(CacheKey("nonexistent", None, None)) is None
+            assert (
+                CacheKey(
+                    "nonexistent", SynthesisSpec(voice=None, provider=None)
+                ).lookup()
+                is None
+            )
 
     def test_hit_returns_path(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            key = CacheKey("hello", "matilda", "elevenlabs")
+            key = CacheKey(
+                "hello", SynthesisSpec(voice="matilda", provider="elevenlabs")
+            )
             cached = tmp_path / key.filename
             _fake_mp3(cached)
-            result = cache_get(key)
+            result = key.lookup()
             assert result is not None
             assert result == cached
 
     def test_hit_updates_mtime(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            key = CacheKey("hello", None, None)
+            key = CacheKey("hello", SynthesisSpec(voice=None, provider=None))
             cached = tmp_path / key.filename
             _fake_mp3(cached)
             # Set mtime to the past
@@ -167,21 +219,21 @@ class TestCacheGet:
             os.utime(cached, (old_time, old_time))
             old_mtime = cached.stat().st_mtime
 
-            cache_get(key)
+            key.lookup()
             new_mtime = cached.stat().st_mtime
             assert new_mtime > old_mtime
 
     def test_empty_file_treated_as_miss(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            key = CacheKey("hello", None, None)
+            key = CacheKey("hello", SynthesisSpec(voice=None, provider=None))
             cached = tmp_path / key.filename
             cached.write_bytes(b"")
-            assert cache_get(key) is None
+            assert key.lookup() is None
             # Empty file should be deleted
             assert not cached.exists()
 
     def test_entry_removed_during_lru_refresh_is_a_miss(self, tmp_path: Path) -> None:
-        key = CacheKey("hello", None, None)
+        key = CacheKey("hello", SynthesisSpec(voice=None, provider=None))
         cached = key.path_in(tmp_path)
         _fake_mp3(cached)
 
@@ -193,12 +245,12 @@ class TestCacheGet:
             patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path),
             patch("punt_vox.daemon.quip_cache.os.utime", side_effect=remove_entry),
         ):
-            assert cache_get(key) is None
+            assert key.lookup() is None
         assert not cached.exists()
 
 
 # ---------------------------------------------------------------------------
-# cache_put tests
+# CacheKey.store tests
 # ---------------------------------------------------------------------------
 
 
@@ -208,9 +260,9 @@ class TestCachePut:
         source = tmp_path / "source.mp3"
         _fake_mp3(source, size=200)
 
-        key = CacheKey("hello", "matilda", "elevenlabs")
+        key = CacheKey("hello", SynthesisSpec(voice="matilda", provider="elevenlabs"))
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            result = cache_put(key, source)
+            result = key.store(source)
 
         assert result is not None
         assert result.exists()
@@ -222,7 +274,12 @@ class TestCachePut:
         source = tmp_path / "nonexistent.mp3"
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(CacheKey("hello", None, None), source) is None
+            assert (
+                CacheKey("hello", SynthesisSpec(voice=None, provider=None)).store(
+                    source
+                )
+                is None
+            )
 
     def test_empty_source_returns_none(self, tmp_path: Path) -> None:
         cache_dir = tmp_path / "cache"
@@ -230,7 +287,12 @@ class TestCachePut:
         source.write_bytes(b"")
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(CacheKey("hello", None, None), source) is None
+            assert (
+                CacheKey("hello", SynthesisSpec(voice=None, provider=None)).store(
+                    source
+                )
+                is None
+            )
 
     def test_creates_cache_dir(self, tmp_path: Path) -> None:
         cache_dir = tmp_path / "new_cache_dir"
@@ -238,7 +300,9 @@ class TestCachePut:
         _fake_mp3(source)
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            result = cache_put(CacheKey("hello", None, None), source)
+            result = CacheKey("hello", SynthesisSpec(voice=None, provider=None)).store(
+                source
+            )
 
         assert result is not None
         assert cache_dir.exists()
@@ -250,12 +314,17 @@ class TestCachePut:
         target = tmp_path / "existing.mp3"
         _fake_mp3(source, size=200)
         _fake_mp3(target)
-        key = CacheKey("Hello.", "matilda", "elevenlabs", vibe_tags="[whispers]")
+        key = CacheKey(
+            "Hello.",
+            SynthesisSpec(
+                voice="matilda", provider="elevenlabs", vibe_tags="[whispers]"
+            ),
+        )
         destination = key.path_in(cache_dir)
         destination.symlink_to(target)
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(key, source) is None
+            assert key.store(source) is None
 
         assert destination.is_symlink()
         assert target.read_bytes() == b"\xff" * 100
@@ -287,7 +356,9 @@ class TestEviction:
                 os.utime(f, (1000 + i, 1000 + i))
 
             # Adding one more should evict the oldest
-            cache_put(CacheKey("new_entry", None, None), source)
+            CacheKey("new_entry", SynthesisSpec(voice=None, provider=None)).store(
+                source
+            )
 
             mp3s = list(cache_dir.glob("*.mp3"))
             assert len(mp3s) <= 3

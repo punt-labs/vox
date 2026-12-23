@@ -9,11 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.panel_scene import PanelScene
 
 if TYPE_CHECKING:
-    from punt_vox.core.voice_target import RosterClient
+    from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.panel.ports import SettingsSource
 
 __all__ = ["PanelState"]
@@ -31,47 +30,20 @@ class PanelState:
     provider: str | None = None
     model: str | None = None
 
-    @staticmethod
-    def _normalise(raw: str | None) -> str | None:
-        """Return a stripped provider or model, treating blanks as absent."""
-        return (raw or "").strip() or None
-
     @classmethod
     def empty(cls) -> Self:
         """Return the safe default held before the first successful read."""
         return cls(notify="n", speak="y", voice=None, roster=())
 
-    @classmethod
-    def read(cls, store: SettingsSource) -> Self:
-        """Read the config independently of the daemon's voice roster."""
+    @staticmethod
+    def read(store: SettingsSource, *, choice: PanelState) -> PanelState:
+        """Read notify and speak from config; keep the voice choice of *choice*.
+
+        The provider, model and voice are not in the config: the daemon holds
+        them, and :class:`~punt_vox.panel.selection_pick.SelectionPick` reads them.
+        """
         cfg = store.read()
-        return cls(
-            notify=cfg.notify,
-            speak=cfg.speak,
-            voice=cfg.voice,
-            roster=(),
-            provider=cls._normalise(cfg.provider),
-            model=cls._normalise(cfg.model),
-        )
-
-    def with_roster(
-        self, client: RosterClient, *, previous: PanelState | None = None
-    ) -> Self:
-        """Read the current roster, reusing a compatible confirmed roster."""
-        if self.provider is None:
-            return self
-        if previous is not None and self._can_reuse_roster(previous):
-            return replace(self, roster=previous.roster)
-        return replace(
-            self, roster=tuple(client.voices(VoiceTarget(self.provider, self.model)))
-        )
-
-    def _can_reuse_roster(self, previous: PanelState) -> bool:
-        return (
-            (self.provider, self.model) == (previous.provider, previous.model)
-            and bool(previous.roster)
-            and (self.voice in (None, previous.voice) or self.voice in previous.roster)
-        )
+        return replace(choice, notify=cfg.notify, speak=cfg.speak)
 
     def with_notify(self, code: str) -> Self:
         """Return a copy with ``notify`` set to ``code``."""
@@ -80,10 +52,6 @@ class PanelState:
     def with_speak(self, code: str) -> Self:
         """Return a copy with ``speak`` set to ``code``."""
         return replace(self, speak=code)
-
-    def with_voice(self, voice: str) -> Self:
-        """Return a copy with ``voice`` set to ``voice``."""
-        return replace(self, voice=voice)
 
     def with_provider(
         self,
@@ -101,13 +69,17 @@ class PanelState:
         """
         return replace(self, provider=provider, model=model, roster=roster, voice=voice)
 
+    def draws_roster_for(self, triple: VoiceTriple) -> bool:
+        """Say whether the voice list on screen already serves *triple*."""
+        return (self.provider, self.model) == (
+            triple.provider,
+            triple.model or None,
+        ) and triple.voice in self.roster
+
+    def without_choice(self) -> Self:
+        """Return a copy that holds no provider, model, voice or roster."""
+        return replace(self, provider=None, model=None, voice=None, roster=())
+
     def scene(self) -> PanelScene:
         """Return this state as the scene it projects onto."""
-        return PanelScene(
-            notify=self.notify,
-            speak=self.speak,
-            voice=self.voice,
-            roster=self.roster,
-            provider=self.provider,
-            model=self.model,
-        )
+        return PanelScene(self)

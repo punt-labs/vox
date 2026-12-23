@@ -135,7 +135,7 @@ class WorkerRetirement:
         if alive:
             self._inventory.confirm(record.id)
         elif observed.state == "exited" and record.state != "exited":
-            observed = WorkerDiscard.retry(observed)
+            observed = WorkerDiscard(observed).retry()
             self._retire(observed)
         return observed
 
@@ -180,7 +180,7 @@ class WorkerRetirement:
         """Settle what the record owes right now, with the job's own mode."""
         record = self._inventory.get(worker_id)
         seen = (
-            WorkerDiscard.withheld(record)
+            WorkerDiscard(record).withheld()
             if withhold_discard and mode is DiscardMode.AUTOMATIC
             else record
         )

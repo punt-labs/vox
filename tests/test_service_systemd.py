@@ -19,7 +19,7 @@ from punt_vox.setup.service.systemd import PrivilegedRun, SystemdBackend
 
 _N_STOP = ("sudo", "-n", "systemctl", "stop", "voxd")
 _I_STOP = ("sudo", "systemctl", "stop", "voxd")
-_NEEDS_PASSWORD = "sudo: a password is required"
+_NEEDS_SUDO_AUTH = "sudo: a password is required"
 
 
 def _run(
@@ -63,10 +63,10 @@ def test_exit5_not_loaded_backend_failed() -> None:
 
 def test_exit1_no_tty_permission_denied_no_prompt() -> None:
     """No terminal: refuse with sudo's stderr verbatim; never prompt or probe."""
-    run, sudo = _run({_N_STOP: [(1, _NEEDS_PASSWORD)]}, tty=False)
+    run, sudo = _run({_N_STOP: [(1, _NEEDS_SUDO_AUTH)]}, tty=False)
     with pytest.raises(PrivilegeDeniedError) as info:
         run("stop")
-    assert _NEEDS_PASSWORD in str(info.value)
+    assert _NEEDS_SUDO_AUTH in str(info.value)
     assert "run `vox daemon stop` from a terminal" in str(info.value)
     assert _argvs(sudo) == [_N_STOP]
 
@@ -81,7 +81,9 @@ def test_exit1_tty_interactive_once(code: int, raised: type[Exception] | None) -
     Its exit 0 returns; its exit 4 is a refusal; any other non-zero exit is a
     ``BackendCommandError`` the lifecycle answers by observing again.
     """
-    run, sudo = _run({_N_STOP: [(1, _NEEDS_PASSWORD)], _I_STOP: [(code, "")]}, tty=True)
+    run, sudo = _run(
+        {_N_STOP: [(1, _NEEDS_SUDO_AUTH)], _I_STOP: [(code, "")]}, tty=True
+    )
     if raised is None:
         run("stop")
     else:
@@ -96,7 +98,7 @@ def test_mixed_nopasswd_still_prompts() -> None:
     A ``sudo -n -l`` probe would answer "permitted" here and skip the prompt
     the command still needs; with no probe, the interactive call is made.
     """
-    run, sudo = _run({_N_STOP: [(1, _NEEDS_PASSWORD)], _I_STOP: [(0, "")]}, tty=True)
+    run, sudo = _run({_N_STOP: [(1, _NEEDS_SUDO_AUTH)], _I_STOP: [(0, "")]}, tty=True)
     run("stop")
     assert _argvs(sudo) == [_N_STOP, _I_STOP]
     assert not any("-l" in argv for argv in _argvs(sudo))
@@ -105,7 +107,7 @@ def test_mixed_nopasswd_still_prompts() -> None:
 def test_never_reads_stderr_text() -> None:
     """The same exit code with different stderr gives the same classification."""
     outcomes = []
-    for stderr in (_NEEDS_PASSWORD, "sudo: Ein Passwort ist notwendig", ""):
+    for stderr in (_NEEDS_SUDO_AUTH, "sudo: Ein Passwort ist notwendig", ""):
         run, _ = _run({_N_STOP: [(1, stderr)]}, tty=False)
         with pytest.raises(PrivilegeDeniedError) as info:
             run("stop")

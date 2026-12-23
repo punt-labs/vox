@@ -141,7 +141,7 @@ class TestHealthPayloadFull:
         health = DaemonHealth(playback, lambda: 0, 0)
         playback.set_last_result(
             PlaybackResult(
-                path=Path("/tmp/x.mp3"), rc=0, elapsed_s=1.23, stderr="", ts=0.0
+                path=Path("/scratch/x.mp3"), rc=0, elapsed_s=1.23, stderr="", ts=0.0
             )
         )
         payload = health.full_payload()
@@ -188,7 +188,7 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         health = _make_health()
         health.set_daemon_version("1.2.3-fingerprint-sentinel")
@@ -205,12 +205,12 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         playback = PlaybackQueue(SystemPlaybackHost())
         playback.set_last_result(
             PlaybackResult(
-                path=Path("/tmp/x.mp3"),
+                path=Path("/scratch/x.mp3"),
                 rc=0,
                 elapsed_s=0.5,
                 stderr="secret stderr",

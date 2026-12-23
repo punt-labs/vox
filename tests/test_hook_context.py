@@ -15,8 +15,9 @@ import typer
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
 from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.daemon.bare_app import DaemonApp
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 from punt_vox.plugins.claude_code.hook_context_relay import (
@@ -25,7 +26,6 @@ from punt_vox.plugins.claude_code.hook_context_relay import (
     main,
 )
 from punt_vox.plugins.claude_code.hook_sequence import HookSequence
-from punt_vox.testing.app_factory import DaemonApp
 
 
 def _event(event: str, sequence: int, **fields: object) -> dict[str, object]:
@@ -44,22 +44,22 @@ def test_worker_sequence_excludes_unadmitted_context_and_is_monotonic() -> None:
         store.snapshot("session-a")
     store.ingest(_event("PostToolUse", 10))
     assert store.worker_sequence("session-a") == 0
-    store.ingest(_event("Stop", 6), worker_input=True)
-    store.ingest(_event("PostToolUse", 5), worker_input=True)
+    store.ingest_worker(_event("Stop", 6))
+    store.ingest_worker(_event("PostToolUse", 5))
     assert store.worker_sequence("session-a") == 6
     assert store.snapshot("session-a")["gaps"]["highest_seen"] == 10
     store.ingest(_event("PostToolUse", 12))
     assert store.worker_sequence("session-a") == 6
     with pytest.raises(ValueError, match="relay_seq"):
-        store.ingest(_event("Stop", 0), worker_input=True)
+        store.ingest_worker(_event("Stop", 0))
     assert store.worker_sequence("session-a") == 6
-    store.ingest(_event("Stop", 11), worker_input=True)
+    store.ingest_worker(_event("Stop", 11))
     assert store.worker_sequence("session-a") == 11
 
 
 def test_the_store_stamps_each_worker_event_with_its_own_clock() -> None:
     store = HookContextStore(clock=lambda: 42.5)
-    store.ingest(_event("SessionStart", 1), worker_input=True)
+    store.ingest_worker(_event("SessionStart", 1))
     assert store.snapshot("session-a")["last_event_at"] == 42.5
 
 
@@ -600,11 +600,11 @@ def test_context_cli_passes_session_and_prints_the_snapshot() -> None:
     """The CLI sends the explicit session and prints machine-readable output."""
     snapshot = {"goal": "inspect", "gaps": {"missing_count": 0}}
     with patch(
-        "punt_vox.cli_call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call.HookContextClient.snapshot",
         return_value=snapshot,
     ) as query:
         result = CliRunner().invoke(
-            CallCli.build_app(), ["context", "--session", "session-a"]
+            CallCli().build_app(), ["context", "--session", "session-a"]
         )
     query.assert_awaited_once_with("session-a")
     assert result.exit_code == 0
@@ -613,7 +613,7 @@ def test_context_cli_passes_session_and_prints_the_snapshot() -> None:
 
 def test_context_cli_describes_session_without_naming_a_harness() -> None:
     """The session selector is shared by hook sources."""
-    result = CliRunner().invoke(CallCli.build_app(), ["context", "--help"])
+    result = CliRunner().invoke(CallCli().build_app(), ["context", "--help"])
     assert result.exit_code == 0
     assert "Hook source's session ID." in result.stdout
 
@@ -675,11 +675,11 @@ async def test_send_event_requires_a_delivery_receipt() -> None:
 def test_context_cli_reports_a_missing_snapshot() -> None:
     """A rejected query cannot be mistaken for an empty, successful result."""
     with patch(
-        "punt_vox.cli_call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call.HookContextClient.snapshot",
         side_effect=VoxdProtocolError("no context"),
     ):
         result = CliRunner().invoke(
-            CallCli.build_app(), ["context", "--session", "session-a"]
+            CallCli().build_app(), ["context", "--session", "session-a"]
         )
     assert result.exit_code == 1
     assert "Hook context unavailable: no context" in result.stderr

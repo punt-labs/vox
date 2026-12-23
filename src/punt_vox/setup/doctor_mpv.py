@@ -47,21 +47,28 @@ MPV_HINTS: dict[str, str] = {
 class MpvCheck:
     """Verdict for an installed mpv: absent, unreadable, too old, or acceptable.
 
-    Nothing about this check needs shared doctor state -- it is stateless past
-    the imports -- so ``__new__`` takes no arguments and the class is a small
-    stateless facade over three subprocess-boundary helpers.
+    The check holds the one thing it judges, the path ``mpv`` resolved to (or
+    ``None`` when it is not installed), so every step reads the same binary.
     """
 
-    __slots__ = ()
+    __slots__ = ("_path",)
+    _path: str | None  # None: mpv is not on PATH, which the verdict reports
 
-    def __new__(cls) -> Self:
-        """Create a mpv check."""
-        return super().__new__(cls)
+    def __new__(cls, path: str | None) -> Self:
+        """Create a check of the mpv at *path*, or of its absence."""
+        self = super().__new__(cls)
+        self._path = path
+        return self
+
+    @classmethod
+    def located(cls) -> Self:
+        """Return the check of whichever ``mpv`` is first on ``PATH``."""
+        return cls(shutil.which("mpv"))
 
     def run(self) -> CheckResult:
         """Return the ``mpv`` verdict as a doctor :class:`CheckResult`."""
         hint = MPV_HINTS.get(platform.system(), MPV_HINTS["default"])
-        if shutil.which("mpv") is None:
+        if self._path is None:
             return CheckResult.fail(f"mpv: not found — {hint}")
         version = self._detect_version()
         if version is None:
@@ -78,17 +85,16 @@ class MpvCheck:
 
     def _detect_version(self) -> tuple[int, int, int] | None:
         # ``None`` is the documented "cannot determine" outcome at this
-        # subprocess boundary (mpv vanished from PATH mid-check, a broken
-        # binary, a timeout, or unparseable output). The caller surfaces it as
-        # a failing check, so this is absence-as-contract, not a value a caller
-        # must defensively treat as success (PY-TS-14). The binary is resolved
-        # to an absolute path first, mirroring the provider subprocess callers.
-        mpv_path = shutil.which("mpv")
-        if mpv_path is None:
+        # subprocess boundary (mpv not installed, a broken binary, a timeout, or
+        # unparseable output). The caller surfaces it as a failing check, so this
+        # is absence-as-contract, not a value a caller must defensively treat as
+        # success (PY-TS-14). The binary is the absolute path ``shutil.which``
+        # resolved, mirroring the provider subprocess callers.
+        if self._path is None:
             return None
         try:
             proc = subprocess.run(
-                [mpv_path, "--version"],
+                [self._path, "--version"],
                 capture_output=True,
                 text=True,
                 timeout=5,

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import signal
 from typing import TYPE_CHECKING, cast
 
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_detach import CallDetach
-from punt_vox.commands.voice_call_probe import CallProbe
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_departure import Departure
+from punt_vox.cli.commands.voice_call_detach import CallDetach
+from punt_vox.cli.commands.voice_call_probe import CallProbe
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -17,7 +19,7 @@ from punt_vox.core.client_errors import (
 )
 
 if TYPE_CHECKING:
-    from punt_vox.commands.voice_call_control import CallControl
+    from punt_vox.cli.commands.voice_call_control import CallControl
 
 _MINE = "abc123"
 
@@ -46,7 +48,7 @@ async def _where(
 ) -> CallStatusView:
     control = cast("CallControl", _Control(reply))
     detach = CallDetach(_MINE, placing=placing)
-    return await CallProbe(control).where(detach, "SIGTERM", 143)
+    return await CallProbe(control, detach).where(Departure.signalled(signal.SIGTERM))
 
 
 async def _says(
@@ -70,7 +72,9 @@ async def test_the_status_it_reads_is_kept_on_the_detach() -> None:
     """A signal handled before the probe's result is delivered sees the end."""
     ended = _status("ended")
     detach = CallDetach(_MINE)
-    await CallProbe(cast("CallControl", _Control(ended))).where(detach, "x", 143)
+    await CallProbe(cast("CallControl", _Control(ended)), detach).where(
+        Departure("x", 143)
+    )
     assert detach.last_end is ended
 
 

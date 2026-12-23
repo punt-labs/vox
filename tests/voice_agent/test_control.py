@@ -44,8 +44,7 @@ def test_blank_api_key_is_rejected_before_connecting() -> None:
 @pytest.mark.parametrize("names", [("",), ("clock", "clock")])
 def test_tool_catalog_requires_distinct_nonempty_names(names: tuple[str, ...]) -> None:
     with pytest.raises(ValueError, match="nonempty and unique"):
-        AgentBody.fingerprint(
-            AgentSettings.minimal(),
+        AgentBody(AgentSettings.minimal()).fingerprint(
             tuple(ClientTool(name, "Return time") for name in names),
         )
 

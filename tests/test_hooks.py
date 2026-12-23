@@ -17,19 +17,12 @@ from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.plugins.claude_code.hook_payload import NotificationPayload, StopPayload
 from punt_vox.plugins.claude_code.hooks import (
+    SessionHooks,
     _chime_via_voxd,  # pyright: ignore[reportPrivateUsage]
     _pick_notification_phrase,  # pyright: ignore[reportPrivateUsage]
     _read_hook_input,  # pyright: ignore[reportPrivateUsage]
     _speak_phrase,  # pyright: ignore[reportPrivateUsage]
     _with_repo_name,  # pyright: ignore[reportPrivateUsage]
-    handle_notification,
-    handle_pre_compact,
-    handle_session_end,
-    handle_stop,
-    handle_subagent_start,
-    handle_subagent_stop,
-    handle_user_prompt_submit,
-    handle_vibe_nudge,
     notification_cmd,
     stop_cmd,
 )
@@ -90,23 +83,23 @@ def _stop(*, active: bool = False) -> StopPayload:
 class TestHandleStop:
     def test_notify_disabled(self) -> None:
         config = _make_config(notify="n")
-        assert handle_stop(_stop(), config, _CONFIG_DIR) is None
+        assert SessionHooks(config).stop(_stop()) is None
 
     def test_stop_hook_active(self) -> None:
         config = _make_config()
-        assert handle_stop(_stop(active=True), config, _CONFIG_DIR) is None
+        assert SessionHooks(config).stop(_stop(active=True)) is None
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
     def test_chime_mode(self, mock_enqueue: object) -> None:
         config = _make_config(speak="n")
-        result = handle_stop(_stop(), config, _CONFIG_DIR)
+        result = SessionHooks(config).stop(_stop())
         assert result is None
 
     def test_voice_mode_blocks_clean_reason(self) -> None:
         # The summary fires on the live conditions:
         # notify != n, speak != n, not stop_hook_active.
         config = _make_config()
-        result = handle_stop(_stop(), config, _CONFIG_DIR)
+        result = SessionHooks(config).stop(_stop())
         assert result is not None
         assert result["decision"] == "block"
         reason = str(result["reason"])
@@ -120,14 +113,14 @@ class TestHandleStop:
         # no longer resolves or persists anything.
         config = _make_config()
         with patch("punt_vox.plugins.claude_code.hooks.ConfigStore") as mock_cs:
-            result = handle_stop(_stop(), config, _CONFIG_DIR)
+            result = SessionHooks(config).stop(_stop())
         assert result is not None
         mock_cs.return_value.write_fields.assert_not_called()
-        mock_cs.return_value.write_field.assert_not_called()
+        mock_cs.return_value.write_fields.assert_not_called()
 
     def test_continuous_mode_blocks(self) -> None:
         config = _make_config(notify="c")
-        result = handle_stop(_stop(), config, _CONFIG_DIR)
+        result = SessionHooks(config).stop(_stop())
         assert result is not None
         assert result["decision"] == "block"
 
@@ -143,13 +136,13 @@ class TestHandleStop:
                 "stop_hook_active": False,
             }
         )
-        assert handle_stop(payload, _make_config(), _CONFIG_DIR) is None
+        assert SessionHooks(_make_config()).stop(payload) is None
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
     def test_subagent_stop_is_silent_in_chime_mode(self, mock_chime: MagicMock) -> None:
         # The parent speaks and chimes; a subagent Stop is fully silent.
         payload = StopPayload.parse({"agent_id": "sub-1", "agent_type": "worker"})
-        result = handle_stop(payload, _make_config(speak="n"), _CONFIG_DIR)
+        result = SessionHooks(_make_config(speak="n")).stop(payload)
         assert result is None
         mock_chime.assert_not_called()
 
@@ -158,7 +151,7 @@ class TestHandleStop:
     ) -> None:
         payload = StopPayload.parse({"agent_id": "sub-1", "agent_type": "worker"})
         with caplog.at_level(logging.INFO, logger="punt_vox.plugins.claude_code.hooks"):
-            handle_stop(payload, _make_config(), _CONFIG_DIR)
+            SessionHooks(_make_config()).stop(payload)
         skips = [r.getMessage() for r in caplog.records if "subagent" in r.getMessage()]
         assert any("sub-1" in m and "worker" in m for m in skips)
 
@@ -179,14 +172,14 @@ class TestHandleStop:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         with caplog.at_level(logging.INFO, logger="punt_vox.plugins.claude_code.hooks"):
-            handle_stop(StopPayload.parse(data), _make_config(), _CONFIG_DIR)
+            SessionHooks(_make_config()).stop(StopPayload.parse(data))
         assert expected in [r.getMessage() for r in caplog.records]
 
     def test_stop_logs_payload_line_even_when_notify_off(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level(logging.INFO, logger="punt_vox.plugins.claude_code.hooks"):
-            handle_stop(StopPayload.parse({}), _make_config(notify="n"), _CONFIG_DIR)
+            SessionHooks(_make_config(notify="n")).stop(StopPayload.parse({}))
         assert any(
             r.getMessage().startswith("Stop hook: payload agent_id=")
             for r in caplog.records
@@ -199,7 +192,7 @@ class TestHandleStop:
             {"agent_id": "a\nforged line\x1b[31m", "agent_type": "t\r\nx"}
         )
         with caplog.at_level(logging.INFO, logger="punt_vox.plugins.claude_code.hooks"):
-            result = handle_stop(payload, _make_config(), _CONFIG_DIR)
+            result = SessionHooks(_make_config()).stop(payload)
         assert result is None  # the full id still decides is_subagent
         stop_lines = [
             r.getMessage() for r in caplog.records if "agent_id=" in r.getMessage()
@@ -215,7 +208,7 @@ class TestHandleStop:
     ) -> None:
         payload = StopPayload.parse({"agent_id": "x" * 200})
         with caplog.at_level(logging.INFO, logger="punt_vox.plugins.claude_code.hooks"):
-            handle_stop(payload, _make_config(), _CONFIG_DIR)
+            SessionHooks(_make_config()).stop(payload)
         lines = [
             r.getMessage() for r in caplog.records if "agent_id=" in r.getMessage()
         ]
@@ -231,7 +224,7 @@ class TestHandleStop:
         payload = StopPayload.parse(
             {"session_id": "s", "agent_type": "worker", "stop_hook_active": False}
         )
-        result = handle_stop(payload, _make_config(), _CONFIG_DIR)
+        result = SessionHooks(_make_config()).stop(payload)
         assert result is not None
         assert result["decision"] == "block"
 
@@ -265,12 +258,12 @@ class TestVibeAuthoritativeBoundary:
     def test_cleared_mood_stays_cleared_after_nudge_write(self, tmp_path: Path) -> None:
         self._set_vibe_auto(tmp_path)
         # A nudge write-back advances the cadence counter; nothing else.
-        handle_vibe_nudge(ConfigStore(tmp_path).read(), tmp_path)
+        SessionHooks(ConfigStore(tmp_path).read()).vibe_nudge(tmp_path)
         assert ConfigStore(tmp_path).read().vibe is None
 
     def test_auto_mode_survives_nudge_write(self, tmp_path: Path) -> None:
         self._set_vibe_auto(tmp_path)
-        handle_vibe_nudge(ConfigStore(tmp_path).read(), tmp_path)
+        SessionHooks(ConfigStore(tmp_path).read()).vibe_nudge(tmp_path)
         assert ConfigStore(tmp_path).read().vibe_mode == "auto"
 
     def test_committed_manual_does_not_resurrect_stale_mood(
@@ -297,12 +290,11 @@ class TestHandleNotification:
         self, mock_chime: MagicMock, mock_speak: MagicMock
     ) -> None:
         config = _make_config(notify="n")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="permission_prompt",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         mock_chime.assert_not_called()
         mock_speak.assert_not_called()
@@ -310,48 +302,44 @@ class TestHandleNotification:
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
     def test_chime_mode_plays_chime(self, mock_chime: MagicMock) -> None:
         config = _make_config(speak="n")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="permission_prompt",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         mock_chime.assert_called_once_with("prompt")
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks_via_voxd(self, mock_speak: MagicMock) -> None:
         config = _make_config(speak="y", voice="matilda")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="permission_prompt",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         mock_speak.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_idle_prompt_speaks_via_voxd(self, mock_speak: MagicMock) -> None:
         config = _make_config(speak="y")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="idle_prompt",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         mock_speak.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_unknown_type_speaks_via_voxd(self, mock_speak: MagicMock) -> None:
         config = _make_config(speak="y")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="unknown",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         mock_speak.assert_called_once()
 
@@ -374,12 +362,12 @@ class TestHandleVibeNudge:
         # Below the threshold every prompt stays silent and the counter climbs.
         for turns in range(DEFAULT_THRESHOLD - 1):
             config = self._seed(tmp_path, mode="auto", turns=turns)
-            assert handle_vibe_nudge(config, tmp_path) is None
+            assert SessionHooks(config).vibe_nudge(tmp_path) is None
             assert ConfigStore(tmp_path).read().vibe_nudge_turns == turns + 1
 
         # The Nth prompt fires the reminder and resets the counter.
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        result = handle_vibe_nudge(config, tmp_path)
+        result = SessionHooks(config).vibe_nudge(tmp_path)
         assert result is not None
         envelope = result["hookSpecificOutput"]
         assert isinstance(envelope, dict)
@@ -389,19 +377,19 @@ class TestHandleVibeNudge:
 
     def test_never_emits_a_decision(self, tmp_path: Path) -> None:
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        result = handle_vibe_nudge(config, tmp_path)
+        result = SessionHooks(config).vibe_nudge(tmp_path)
         assert result is not None
         assert "decision" not in result
 
     def test_manual_mode_stays_silent_and_leaves_counter(self, tmp_path: Path) -> None:
         config = self._seed(tmp_path, mode="manual", turns=DEFAULT_THRESHOLD - 1)
-        assert handle_vibe_nudge(config, tmp_path) is None
+        assert SessionHooks(config).vibe_nudge(tmp_path) is None
         # Manual mode does not advance the cadence.
         assert ConfigStore(tmp_path).read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
 
     def test_off_mode_stays_silent(self, tmp_path: Path) -> None:
         config = self._seed(tmp_path, mode="off", turns=DEFAULT_THRESHOLD - 1)
-        assert handle_vibe_nudge(config, tmp_path) is None
+        assert SessionHooks(config).vibe_nudge(tmp_path) is None
 
     def test_firing_prompt_emits_vibe_trace(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -410,7 +398,7 @@ class TestHandleVibeNudge:
         # <state>/logs/vibe-trace.log, which proves the auto-vibe link fired.
         monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: tmp_path)
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        handle_vibe_nudge(config, tmp_path)
+        SessionHooks(config).vibe_nudge(tmp_path)
         lines = (tmp_path / "vibe-trace.log").read_text(encoding="utf-8").splitlines()
         assert any(line.startswith("[vibe-trace] nudge fired") for line in lines)
 
@@ -421,13 +409,13 @@ class TestHandleVibeNudge:
         config = self._seed(tmp_path, mode="auto", turns=0)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
             ),
         ):
-            assert handle_vibe_nudge(config, tmp_path) is None  # must not raise
+            assert SessionHooks(config).vibe_nudge(tmp_path) is None  # must not raise
         assert any("vibe-nudge" in r.getMessage() for r in caplog.records)
 
     def test_firing_prompt_stays_silent_when_reset_cannot_persist(
@@ -439,7 +427,7 @@ class TestHandleVibeNudge:
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
@@ -447,7 +435,7 @@ class TestHandleVibeNudge:
         ):
             # Every prompt in the failing-write regime stays silent — no spam.
             for _ in range(3):
-                assert handle_vibe_nudge(config, tmp_path) is None
+                assert SessionHooks(config).vibe_nudge(tmp_path) is None
         assert any("vibe-nudge" in r.getMessage() for r in caplog.records)
         # The reset never landed, so the on-disk counter keeps its pre-fire value.
         assert ConfigStore(tmp_path).read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
@@ -466,7 +454,7 @@ class TestHandlePreCompact:
     ) -> None:
         """PreCompact does nothing when notify=n."""
         config = _make_config(notify="n")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         mock_speak.assert_not_called()
         mock_chime.assert_not_called()
 
@@ -477,7 +465,7 @@ class TestHandlePreCompact:
     ) -> None:
         """PreCompact does nothing when notify=y (on-demand only)."""
         config = _make_config(notify="y")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         mock_speak.assert_not_called()
         mock_chime.assert_not_called()
 
@@ -485,14 +473,14 @@ class TestHandlePreCompact:
     def test_chime_mode_plays_chime(self, mock_chime: MagicMock) -> None:
         """PreCompact plays chime when notify=c and speak=n."""
         config = _make_config(notify="c", speak="n")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         mock_chime.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         """PreCompact speaks a phrase when notify=c and speak=y."""
         config = _make_config(notify="c", speak="y", voice="matilda")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in PRE_COMPACT_PHRASES
@@ -501,7 +489,7 @@ class TestHandlePreCompact:
     def test_voice_mode_no_voice_config(self, mock_speak: MagicMock) -> None:
         """PreCompact works without explicit voice config."""
         config = _make_config(notify="c", speak="y")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         mock_speak.assert_called_once()
 
 
@@ -550,7 +538,7 @@ class TestHandleUserPromptSubmit:
     ) -> None:
         """Does nothing when notify=n."""
         config = _make_config(notify="n")
-        handle_user_prompt_submit(config)
+        SessionHooks(config).user_prompt_submit()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -561,7 +549,7 @@ class TestHandleUserPromptSubmit:
     ) -> None:
         """Does nothing in on-demand mode (notify=y)."""
         config = _make_config(notify="y")
-        handle_user_prompt_submit(config)
+        SessionHooks(config).user_prompt_submit()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -569,14 +557,14 @@ class TestHandleUserPromptSubmit:
     def test_chime_mode(self, mock_enqueue: MagicMock) -> None:
         """Plays chime when notify=c and speak=n."""
         config = _make_config(notify="c", speak="n")
-        handle_user_prompt_submit(config)
+        SessionHooks(config).user_prompt_submit()
         mock_enqueue.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         """Speaks an acknowledgment phrase when notify=c and speak=y."""
         config = _make_config(notify="c", speak="y", voice="matilda")
-        handle_user_prompt_submit(config)
+        SessionHooks(config).user_prompt_submit()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in ACKNOWLEDGE_PHRASES
@@ -594,7 +582,7 @@ class TestHandleSubagentStart:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="n")
-        handle_subagent_start(config)
+        SessionHooks(config).subagent_start()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -604,20 +592,20 @@ class TestHandleSubagentStart:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="y")
-        handle_subagent_start(config)
+        SessionHooks(config).subagent_start()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
     def test_chime_mode(self, mock_enqueue: MagicMock) -> None:
         config = _make_config(notify="c", speak="n")
-        handle_subagent_start(config)
+        SessionHooks(config).subagent_start()
         mock_enqueue.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="c", speak="y")
-        handle_subagent_start(config)
+        SessionHooks(config).subagent_start()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in SUBAGENT_START_PHRASES
@@ -635,7 +623,7 @@ class TestHandleSubagentStop:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="n")
-        handle_subagent_stop(config)
+        SessionHooks(config).subagent_stop()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -645,20 +633,20 @@ class TestHandleSubagentStop:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="y")
-        handle_subagent_stop(config)
+        SessionHooks(config).subagent_stop()
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
     def test_chime_mode(self, mock_enqueue: MagicMock) -> None:
         config = _make_config(notify="c", speak="n")
-        handle_subagent_stop(config)
+        SessionHooks(config).subagent_stop()
         mock_enqueue.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="c", speak="y")
-        handle_subagent_stop(config)
+        SessionHooks(config).subagent_stop()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in SUBAGENT_STOP_PHRASES
@@ -676,7 +664,7 @@ class TestHandleSessionEnd:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="n")
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -684,13 +672,13 @@ class TestHandleSessionEnd:
     def test_chime_mode(self, mock_enqueue: MagicMock) -> None:
         """Fires for notify=y (not just continuous)."""
         config = _make_config(notify="y", speak="n")
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         mock_enqueue.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="y", speak="y")
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in FAREWELL_PHRASES
@@ -698,7 +686,7 @@ class TestHandleSessionEnd:
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_continuous_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="c", speak="y")
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         mock_speak.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.nudge_hook.ConfigStore")
@@ -709,10 +697,10 @@ class TestHandleSessionEnd:
         """SessionEnd resets the nudge cadence so it never leaks to the next session."""
         config = _make_config(notify="y", speak="y", vibe_nudge_turns=3)
         config_dir = Path("/fake/.punt-labs/vox")
-        handle_session_end(config, config_dir)
+        SessionHooks(config).session_end(config_dir)
         mock_cs.assert_called_once_with(config_dir)
-        mock_cs.return_value.write_field.assert_called_once_with(
-            "vibe_nudge_turns", "0"
+        mock_cs.return_value.write_fields.assert_called_once_with(
+            {"vibe_nudge_turns": "0"}
         )
 
     @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
@@ -729,7 +717,7 @@ class TestHandleSessionEnd:
         store.write_fields(
             {"notify": "n", "vibe_mode": "auto", "vibe_nudge_turns": "3"}
         )
-        handle_session_end(store.read(), tmp_path)
+        SessionHooks(store.read()).session_end(tmp_path)
         mock_speak.assert_not_called()
         mock_chime.assert_not_called()
         assert store.read().vibe_nudge_turns == 0
@@ -741,8 +729,8 @@ class TestHandleSessionEnd:
     ) -> None:
         """Does not write config if the cadence counter is already zero."""
         config = _make_config(notify="y", speak="y", vibe_nudge_turns=0)
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
-        mock_cs.return_value.write_field.assert_not_called()
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        mock_cs.return_value.write_fields.assert_not_called()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_reset_failure_warns_and_returns(
@@ -752,13 +740,15 @@ class TestHandleSessionEnd:
         config = _make_config(notify="y", speak="y", vibe_nudge_turns=2)
         with (
             patch.object(
-                ConfigStore, "write_field", side_effect=OSError("read-only fs")
+                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
             ),
             caplog.at_level(
                 logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"
             ),
         ):
-            handle_session_end(config, Path("/fake/.punt-labs/vox"))  # must not raise
+            SessionHooks(config).session_end(
+                Path("/fake/.punt-labs/vox")
+            )  # must not raise
         assert any("cannot persist cadence" in r.getMessage() for r in caplog.records)
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
@@ -771,7 +761,7 @@ class TestHandleSessionEnd:
         path = tmp_path / "vox.local.md"
         path.write_bytes(b"\xff")
 
-        handle_session_end(config, tmp_path)
+        SessionHooks(config).session_end(tmp_path)
 
         assert "vibe-nudge: cannot persist cadence" in caplog.text
         assert path.read_bytes() == b"\xff"
@@ -854,12 +844,11 @@ class TestRepoNamePrefix:
     def test_handle_notification_passes_repo_name(self, mock_speak: MagicMock) -> None:
         """handle_notification threads repo_name to the spoken phrase."""
         config = _make_config(speak="y", repo_name="biff")
-        handle_notification(
+        SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="permission_prompt",
                 message="Needs your attention",
-            ),
-            config,
+            )
         )
         text = mock_speak.call_args[0][0]
         assert text.startswith("biff. ")
@@ -870,10 +859,8 @@ class TestRepoNamePrefix:
     ) -> None:
         """handle_stop includes repo_name in the block reason string."""
         config = _make_config(repo_name="vox")
-        result = handle_stop(
-            StopPayload(stop_hook_active=False, cwd=None),
-            config,
-            Path("/repo/.punt-labs/vox"),
+        result = SessionHooks(config).stop(
+            StopPayload(stop_hook_active=False, cwd=None)
         )
         assert result is not None
         reason = str(result["reason"])
@@ -885,10 +872,8 @@ class TestRepoNamePrefix:
     ) -> None:
         """handle_stop reason is a plain phrase when repo_name is None."""
         config = _make_config(repo_name=None)
-        result = handle_stop(
-            StopPayload(stop_hook_active=False, cwd=None),
-            config,
-            Path("/repo/.punt-labs/vox"),
+        result = SessionHooks(config).stop(
+            StopPayload(stop_hook_active=False, cwd=None)
         )
         assert result is not None
         reason = str(result["reason"])
@@ -898,7 +883,7 @@ class TestRepoNamePrefix:
     def test_handle_pre_compact_prepends_repo_name(self, mock_speak: MagicMock) -> None:
         """handle_pre_compact speaks with repo_name prefix."""
         config = _make_config(notify="c", speak="y", repo_name="ethos")
-        handle_pre_compact(config)
+        SessionHooks(config).pre_compact()
         text = mock_speak.call_args[0][0]
         assert text.startswith("ethos. ")
 
@@ -906,7 +891,7 @@ class TestRepoNamePrefix:
     def test_handle_session_end_prepends_repo_name(self, mock_speak: MagicMock) -> None:
         """handle_session_end speaks with repo_name prefix."""
         config = _make_config(notify="y", speak="y", repo_name="lux")
-        handle_session_end(config, Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         text = mock_speak.call_args[0][0]
         assert text.startswith("lux. ")
 

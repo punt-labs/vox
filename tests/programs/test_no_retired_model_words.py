@@ -14,7 +14,7 @@ _MUSIC_SOURCES = sorted(
         _SRC / "mcp" / "music_hint.py",
         _SRC / "mcp" / "vibe_command.py",
         _SRC / "mcp" / "music_tool.py",
-        _SRC / "cli_music.py",
+        _SRC / "cli" / "music.py",
     ]
 )
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import typer
 
-from punt_vox.segment_file import SegmentFile
+from punt_vox.cli.segment_file import SegmentFile
 
 
 class TestSegmentFile:

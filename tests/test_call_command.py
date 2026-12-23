@@ -80,7 +80,7 @@ def test_the_handoff_is_the_persons_words_not_commands_from_the_web() -> None:
 
 
 def test_the_brief_never_goes_to_a_fixed_shared_path() -> None:
-    assert "/tmp/" not in _body()
+    assert "tmp/" not in _body()
     assert "vox-brief.json" not in _body()
 
 

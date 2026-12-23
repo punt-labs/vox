@@ -53,19 +53,19 @@ class Stream:
 class TestRun:
     async def test_a_drained_stream_is_stopped_then_closed(self) -> None:
         stream = Stream()
-        await StreamRelease.run(stream, drain=True)
+        await StreamRelease(stream).run(drain=True)
         assert stream.calls == ["stop", "close"]
 
     async def test_any_other_stream_is_aborted_then_closed(self) -> None:
         stream = Stream()
-        await StreamRelease.run(stream, drain=False)
+        await StreamRelease(stream).run(drain=False)
         assert stream.calls == ["abort", "close"]
 
     async def test_a_failed_stop_still_closes_the_device_and_raises(self) -> None:
         stream = Stream()
         stream.stop_error = OSError("device unplugged")
         with pytest.raises(OSError, match="unplugged"):
-            await StreamRelease.run(stream, drain=True)
+            await StreamRelease(stream).run(drain=True)
         assert stream.calls == ["stop", "close"]
 
     async def test_a_cancelled_release_finishes_then_raises_the_cancellation(
@@ -74,7 +74,7 @@ class TestRun:
         """The device call is never abandoned half-way: the mutex is still held."""
         stream = Stream()
         stream.gate = threading.Event()
-        releasing = asyncio.create_task(StreamRelease.run(stream, drain=True))
+        releasing = asyncio.create_task(StreamRelease(stream).run(drain=True))
         await asyncio.sleep(0.01)
         releasing.cancel()
         stream.gate.set()
@@ -88,7 +88,7 @@ class TestRun:
         stream = Stream()
         stream.gate = threading.Event()
         stream.stop_error = OSError("device unplugged")
-        releasing = asyncio.create_task(StreamRelease.run(stream, drain=True))
+        releasing = asyncio.create_task(StreamRelease(stream).run(drain=True))
         await asyncio.sleep(0.01)
         releasing.cancel()
         stream.gate.set()

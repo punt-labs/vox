@@ -16,8 +16,8 @@ from uuid import uuid4
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.workers.actor import WorkerActor
@@ -26,6 +26,7 @@ from punt_vox.daemon.workers.git_failure import DiscardError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 POPEN = "punt_vox.daemon.workers.worktrees.subprocess.Popen"
@@ -464,8 +465,7 @@ def test_start_budget_covers_every_bounded_phase_of_a_start() -> None:
     client budget with room for the reply, or a slow start times out on
     the client and the spoken reason never arrives.
     """
-    phases = WorkerDeadlines.start_phases()
-    assert phases == (
+    phases = (
         WorkerDeadlines.RESOLVE,
         WorkerDeadlines.LOCK_WAIT,
         WorkerDeadlines.CREATE,
@@ -510,7 +510,7 @@ async def test_start_queued_behind_a_slow_start_is_refused_with_the_reason(
 
     actor = WorkerActor(_registry(tmp_path, SlowProvider()))
     first = asyncio.create_task(
-        actor.start("one", str(tmp_path), provider="fake", harness="test")
+        actor.start(WorkerStart("one", str(tmp_path), provider="fake", harness="test"))
     )
     try:
         await asyncio.to_thread(started.wait, 1)
@@ -519,7 +519,9 @@ async def test_start_queued_behind_a_slow_start_is_refused_with_the_reason(
             pytest.raises(ValueError, match="the worker controller is busy"),
         ):
             async with asyncio.timeout(1):
-                await actor.start("two", str(tmp_path), provider="fake", harness="test")
+                await actor.start(
+                    WorkerStart("two", str(tmp_path), provider="fake", harness="test")
+                )
         assert not first.done()
     finally:
         release.set()
@@ -558,7 +560,9 @@ async def test_start_refused_behind_a_slow_listing_names_the_controller(
             ):
                 async with asyncio.timeout(1):
                     await actor.start(
-                        "two", str(tmp_path), provider="fake", harness="test"
+                        WorkerStart(
+                            "two", str(tmp_path), provider="fake", harness="test"
+                        )
                     )
         finally:
             release.set()

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.cli.commands.voice_call_control import CallControl
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.voice_call_control import CallControl
 
 if TYPE_CHECKING:
-    from punt_vox.commands.daemon_rpc import DaemonRpc
+    from punt_vox.cli.commands.daemon_rpc import DaemonRpc
 
 
 @final

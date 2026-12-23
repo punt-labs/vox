@@ -22,11 +22,11 @@ from _program_fakes import FakeProgramGateway
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
-from punt_vox import music_control_verb as control
-from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_music import MusicCli
-from punt_vox.cli_output_command import OutputCommand
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music_control_verb import ON
+from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.status import ProgramStatus
@@ -380,7 +380,7 @@ def test_on_reports_the_started_tracks_in_json(
     assert payload == {
         "music": "on",
         "applied": True,
-        "message": control.ON.phrase,
+        "message": ON.phrase,
         "started": [1, 2, 3],
         "note": _NO_VIBE_NOTE,
     }
@@ -399,7 +399,7 @@ def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> N
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert payload["note"] == _NO_VIBE_NOTE
-    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+    assert text == f"{ON.phrase}\nnote: {_NO_VIBE_NOTE}"
 
 
 _TITLED_NO_VIBE_NOTE = StartRequest.NO_VIBE_TITLED_NOTE
@@ -417,7 +417,7 @@ def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert payload["note"] == _TITLED_NO_VIBE_NOTE
-    assert text == f"{control.ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
+    assert text == f"{ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
 
 
 def test_on_refuses_the_hint_placeholder_as_a_vibe(
@@ -466,7 +466,7 @@ def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert payload["note"] == _NO_VIBE_NOTE
-    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+    assert text == f"{ON.phrase}\nnote: {_NO_VIBE_NOTE}"
 
 
 def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -478,7 +478,7 @@ def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert "note" not in payload
-    assert text == control.ON.phrase
+    assert text == ON.phrase
 
 
 def test_on_without_a_vibe_prints_the_note_end_to_end(
@@ -508,7 +508,7 @@ def test_on_says_no_tracks_to_make_with_the_reason(
 
 
 def test_on_success_line_says_nothing_plays_yet() -> None:
-    assert "list" in control.ON.phrase
+    assert "list" in ON.phrase
 
 
 def test_on_with_empty_stdin_sends_no_prompts(

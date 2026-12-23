@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.daemon.voice_call.echo_watch import AbsorbReason
+    from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 
 __all__ = ["EchoGuard"]
 
@@ -185,15 +186,15 @@ class EchoGuard:
         )
         self._pending_until = _NEVER
 
-    def note_correction(self, response_id: str, original: str, corrected: str) -> None:
+    def note_correction(self, turn: ReplyCorrection) -> None:
         """Keep of the reply the correction names only what was played.
 
         A reply the provider named is found by its id; one it did not name is
         found by its words. A reply with nothing played is forgotten.
         """
-        index = self._named(response_id, SpokenWords(original))
+        index = self._named(turn.response_id, turn.spoken_original())
         if index is not None:
-            self._keep(index, corrected)
+            self._keep(index, turn.corrected)
 
     # None is the contract: the correction names no reply the guard remembers.
     def _named(self, response_id: str, original: SpokenWords) -> int | None:

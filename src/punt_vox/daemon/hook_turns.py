@@ -7,6 +7,7 @@ from typing import Self, final
 
 from punt_vox.core.hook_context_projection import HookText
 from punt_vox.daemon.hook_exchanges import Exchange, HookExchanges
+from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.hook_prompt_text import PromptText
 
 __all__ = ["HookTurns"]
@@ -38,15 +39,15 @@ class HookTurns:
         if prompt.is_command:
             self._exchanges.command(sequence)
             return
-        self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
-        self._exchanges.prompt(sequence, HookText.whole(prompt.typed()))
+        self._goal = self._newest(self._goal, sequence, HookText(prompt.words).clip())
+        self._exchanges.prompt(Utterance(sequence, HookText(prompt.typed()).whole()))
 
     def stop(self, sequence: int, raw: object) -> None:
         """Fold the assistant's reply that ended a turn."""
-        text = HookText.clip(raw)
+        text = HookText(raw).clip()
         self._assistant = self._newest(self._assistant, sequence, text)
-        if whole := HookText.whole(raw):
-            self._exchanges.reply(sequence, whole)
+        if whole := HookText(raw).whole():
+            self._exchanges.reply(Utterance(sequence, whole))
 
     def settle(self, has_gap: Callable[[int, int], bool]) -> None:
         """Drop the replies that can never be read; see ``HookExchanges.settle``."""

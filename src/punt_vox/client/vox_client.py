@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import io
 import logging
-import os
 import shutil
-import tempfile
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
@@ -19,6 +17,8 @@ if TYPE_CHECKING:
     from types import TracebackType
     from typing import IO
 
+    from punt_vox.core.types.voice_request import SelectionRequest
+    from punt_vox.core.types.voice_selection import VoiceSelection
     from punt_vox.core.voice_target import VoiceTarget
 
 from punt_vox.client.album_export import AlbumExport, ExportManifest
@@ -374,9 +374,9 @@ class VoxClient:
         msg: dict[str, object] = {"type": "rec_list", "id": uuid.uuid4().hex[:12]}
         with self._commands.guard():
             async with self._transport.exchange(msg) as exchange:
-                return await RecordingWire.read_listing(
+                return await RecordingWire(
                     exchange, timeout=_TIMEOUT_SHORT
-                )
+                ).read_listing()
 
     async def rec_remove(self, ref: str) -> None:
         """Delete recording *ref* from the store (a hostile/absent ref raises).
@@ -515,24 +515,11 @@ class VoxClient:
         try:
             for part in manifest.parts:
                 data = await self._fetch_part(album_id, part)
-                self._write_atomically(target / part, data)
+                manifest.write_part(target / part, data)
         except BaseException:
             shutil.rmtree(target, ignore_errors=True)
             raise
         return AlbumExport(target, manifest.missing)
-
-    @staticmethod
-    def _write_atomically(dest: Path, data: bytes) -> None:
-        """Write *data* to a temp sibling then ``os.replace`` onto *dest*."""
-        fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".part")
-        tmp = Path(tmp_name)
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(data)
-            tmp.replace(dest)
-        except OSError:
-            tmp.unlink(missing_ok=True)
-            raise
 
     async def voices(self, target: VoiceTarget) -> list[str]:
         """List the target's voices, using its default model if unspecified.
@@ -557,6 +544,33 @@ class VoxClient:
                 reason = "voices field 'voices' must be a list of strings"
                 raise ValueError(reason)
             return voices
+
+    async def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        """Change one of the daemon's provider, model or voice; return all three.
+
+        The daemon holds one choice per repo and a machine default. The
+        request's repo is the root of the repo it comes from: the change applies
+        to that repo's choice only, and a repo with none reads the machine
+        default. Without a repo the request acts on the machine default.
+
+        The request names at most one field. The daemon cascades the others (a
+        new provider takes its first model and voice, a new model its first
+        voice) and answers the whole triple with a result code. With no field it
+        returns the choice now held, choosing a default first when nothing is
+        held, so the reply is never a partial choice. A refusal
+        (``noCredentials``, ``emptyRoster``, ``unknownModel``, ``unknownVoice``)
+        is a reply, not an exception: the held choice is unchanged and the reply
+        carries the unchanged triple and the sentence to show.
+
+        Raises:
+            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
+            VoxdRejectionError: If the daemon rejects the request.
+            VoxdProtocolError: If the reply is not a JSON object, fields fail
+                validation, or the response deadline expires.
+        """
+        msg_out = {**request.to_wire(), "id": uuid.uuid4().hex[:12]}
+        resp = await self._transport.send_and_recv(msg_out, timeout=_TIMEOUT_PROVIDER)
+        return CommandChannel.read_selection(resp)
 
     async def health(self, *, output_dirs: bool = False) -> HealthStatus:
         """Return the daemon's health snapshot (liveness, port, version).

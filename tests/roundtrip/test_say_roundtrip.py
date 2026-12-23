@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from punt_vox.daemon.providers.say import SayProvider
 from roundtrip.backends import WhisperModel, whisper_transcript
 from roundtrip.oracle import assert_transcript, decode, synthesize
 from roundtrip.test_offline import CORPUS, REFERENCES
+
+logger = logging.getLogger(__name__)
 
 pytestmark = [
     pytest.mark.roundtrip,
@@ -31,4 +34,4 @@ async def test_say_roundtrip(
     decode(path)
     actual = await whisper_transcript(whisper_model, path)
     error = assert_transcript(expected, actual, 0.05)
-    print(f"say/whisper WER={error:.3f}: {text[:45]}")
+    logger.info("say/whisper WER=%.3f: %s", error, text[:45])

@@ -13,6 +13,7 @@ from punt_vox.daemon.voice_call.progress import CallProgress, ProgressEvents
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
@@ -23,9 +24,8 @@ def test_pending_decision_order_clear_and_receipt() -> None:
     profile = ClaudeProfile(store)
 
     def ingest(seq: int, event: str, **fields: object) -> None:
-        store.ingest(
+        store.ingest_worker(
             {"session_id": "w", "hook_event_name": event, "relay_seq": seq, **fields},
-            worker_input=True,
         )
 
     ingest(1, "UserPromptSubmit", prompt="start")
@@ -61,8 +61,8 @@ def test_new_decision_notification_is_also_a_receipt() -> None:
         "notification_type": "permission_prompt",
         "message": "Allow?",
     }
-    store.ingest(notification, worker_input=True)
-    store.ingest({**notification, "relay_seq": 4}, worker_input=True)
+    store.ingest_worker(notification)
+    store.ingest_worker({**notification, "relay_seq": 4})
     assert profile.inputs_since("w", 2) == [WorkerInput(4, "", decision=True)]
     assert profile.last_input("w") == WorkerInput(4, "", decision=True)
 
@@ -71,7 +71,9 @@ async def test_admitted_publication_deduplicated(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -153,7 +155,9 @@ async def test_unadmitted_context_cannot_suppress_worker_progress(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -191,7 +195,9 @@ async def test_failed_checkpoint_keeps_admitted_freshness_separate_from_delivery
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -225,7 +231,9 @@ def test_registry_hears_pending_dialog_without_user_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     payload: dict[str, object] = {
@@ -235,7 +243,7 @@ def test_registry_hears_pending_dialog_without_user_prompt(
         "notification_type": "permission_prompt",
         "message": "Allow?",
     }
-    store.ingest(payload, worker_input=True)
+    store.ingest_worker(payload)
     with (
         patch.object(
             FakeWorkerProvider, "progress", return_value=dict(store.snapshot(worker.id))
@@ -250,12 +258,16 @@ def test_registry_hears_pending_dialog_without_user_prompt(
             SteerRequest(worker.id, "The person's answer", choice=choice, prompt_seq=3)
         )
         assert baseline == 3
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) is None
-        store.ingest(
-            {**payload, "relay_seq": 5, "hook_event_name": "PostToolUse"},
-            worker_input=True,
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline)
+            is None
         )
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) == 5
+        store.ingest_worker(
+            {**payload, "relay_seq": 5, "hook_event_name": "PostToolUse"},
+        )
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline) == 5
+        )
         assert store.last_input(worker.id) == (0, "")
 
 
@@ -292,7 +304,9 @@ def test_mismatched_decision_requests_never_touch_the_transport(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     report: dict[str, object] = {"session_started": True}
     if pending:
         report["pending_decision"] = {
@@ -331,7 +345,9 @@ def test_missing_permission_sequence_never_touches_the_transport(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with (
         patch.object(FakeWorkerProvider, "steer") as text,
         patch.object(FakeWorkerProvider, "decide") as decision,
@@ -350,7 +366,9 @@ async def test_delayed_decision_does_not_publish_an_obsolete_question(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -383,7 +401,9 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     event: dict[str, object] = {
@@ -392,15 +412,14 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
         "relay_seq": 1,
         "prompt": "task",
     }
-    store.ingest(event, worker_input=True)
-    store.ingest(
+    store.ingest_worker(event)
+    store.ingest_worker(
         {
             **event,
             "relay_seq": 2,
             "hook_event_name": "Notification",
             "notification_type": "idle_prompt",
         },
-        worker_input=True,
     )
     assert store.snapshot(worker.id)["pending_decision"] is not None
     assert profile.last_input(worker.id) == WorkerInput(1, "task")
@@ -419,13 +438,12 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
         baseline = registry.steer(SteerRequest(worker.id, "followup"))
         text.assert_called_once()
         decision.assert_not_called()
-        store.ingest(
+        store.ingest_worker(
             {**event, "relay_seq": 3, "hook_event_name": "PostToolUse"},
-            worker_input=True,
         )
-        assert registry.receipt(worker.id, "followup", baseline) is None
-        store.ingest({**event, "relay_seq": 4, "prompt": "followup"}, worker_input=True)
-        assert registry.receipt(worker.id, "followup", baseline) == 4
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) is None
+        store.ingest_worker({**event, "relay_seq": 4, "prompt": "followup"})
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) == 4
         assert store.snapshot(worker.id)["pending_decision"] is None
 
 
@@ -435,7 +453,9 @@ async def test_superseded_stop_is_silent_and_preserves_a_queued_result(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     hooks = WorkerHooks(HookContextStore(), registry, asyncio.Lock(), events)
     conversation = AsyncMock(spec=Conversation)

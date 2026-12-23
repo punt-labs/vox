@@ -8,6 +8,7 @@ from typing import NamedTuple, final
 from punt_vox.core.rooted_git import RootedGit
 from punt_vox.daemon.workers.disk_files import DiskFiles
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
 
 class Tips(NamedTuple):
@@ -40,27 +41,25 @@ class BranchStatus:
         )
 
     @classmethod
-    def unsaved(
-        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
-    ) -> UnsavedWork:
+    def unsaved(cls, checkout: WorkerCheckout, *, launched: bool = True) -> UnsavedWork:
         """Report what retiring a worker would discard that no default branch has.
 
         A launch that failed ran no worker, so a checkout git never finished
         populating is its debris. Commits, edits and ignored files still
         count whatever ended the launch.
         """
-        dirty, ignored = cls.edits(project, worktree, branch, launched=launched)
-        commits, base = cls.commits_ahead(project, worktree, branch, launched=launched)
+        dirty, ignored = cls.edits(checkout, launched=launched)
+        commits, base = cls.commits_ahead(checkout, launched=launched)
         return UnsavedWork(commits, dirty, base, ignored)
 
     @classmethod
     def edits(
-        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
+        cls, checkout: WorkerCheckout, *, launched: bool = True
     ) -> tuple[bool, tuple[str, ...]]:
         """Say whether the checkout holds edits, and which ignored files."""
         if launched:
-            return cls.checkout_state(project, worktree)
-        return cls._launch_state(project, worktree, branch)
+            return cls.checkout_state(checkout.project, checkout.worktree)
+        return cls._launch_state(checkout)
 
     @classmethod
     def branch_unmerged(cls, project: Path, branch: str) -> UnsavedWork:
@@ -82,23 +81,23 @@ class BranchStatus:
         return UnsavedWork(commits, dirty=False, base=base)
 
     @classmethod
-    def _holds_unknown(
-        cls, project: Path, worktree: Path, branch: str, *, launched: bool
-    ) -> bool:
+    def _holds_unknown(cls, checkout: WorkerCheckout, *, launched: bool) -> bool:
         """Check for files in a checkout git holds no entry for.
 
         A worker that ran may have edited any file; only a failed launch's
         directory may hold what its own checkout wrote.
         """
+        worktree = checkout.worktree
         if not worktree.is_dir():
             return False
         if launched:
             return cls._holds_files(worktree)
-        return bool(cls._foreign_files(project, worktree, branch))
+        return bool(cls._foreign_files(checkout))
 
     @staticmethod
-    def _foreign_files(project: Path, worktree: Path, branch: str) -> list[str]:
+    def _foreign_files(checkout: WorkerCheckout) -> list[str]:
         """List the files of an unindexed checkout that the launch did not write."""
+        project, worktree, branch = checkout
         if not worktree.is_dir():
             return []
         if (worktree / ".git").is_dir():
@@ -106,12 +105,10 @@ class BranchStatus:
         start = "HEAD"
         if BranchStatus.has_branch(project, branch):
             start = f"refs/heads/{branch}"
-        return DiskFiles.foreign(RootedGit(project), worktree, start)
+        return DiskFiles(RootedGit(project), worktree).foreign(start)
 
     @classmethod
-    def _launch_state(
-        cls, project: Path, worktree: Path, branch: str
-    ) -> tuple[bool, tuple[str, ...]]:
+    def _launch_state(cls, checkout: WorkerCheckout) -> tuple[bool, tuple[str, ...]]:
         """Read a failed launch's checkout.
 
         A directory git never indexed is debris only when every file in it is
@@ -119,9 +116,10 @@ class BranchStatus:
         branch's start. Any other file is someone's, and git cannot say what
         it is.
         """
+        project, worktree, _ = checkout
         gitdir = cls._gitdir(worktree / ".git")
         if gitdir is None or not (gitdir / "index").exists():
-            foreign = cls._foreign_files(project, worktree, branch)
+            foreign = cls._foreign_files(checkout)
             if foreign:
                 raise ValueError(
                     f"the worktree {worktree} holds files git cannot read "
@@ -163,9 +161,9 @@ class BranchStatus:
         git = RootedGit(worktree)
         lines = cls._status(git)
         ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
-        return len(lines) > len(ignored) or DiskFiles.hides_edits(
+        return len(lines) > len(ignored) or DiskFiles(
             git, worktree
-        ), ignored
+        ).hides_edits(), ignored
 
     @staticmethod
     def _without_index(worktree: Path) -> tuple[bool, tuple[str, ...]]:
@@ -252,7 +250,7 @@ class BranchStatus:
 
     @classmethod
     def commits_ahead(
-        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
+        cls, checkout: WorkerCheckout, *, launched: bool = True
     ) -> tuple[int, str]:
         """Count the commits the default branch lacks, and name that branch.
 
@@ -266,17 +264,16 @@ class BranchStatus:
         Raises:
             ValueError: If the repository has no default branch to compare.
         """
+        project, _, branch = checkout
         if not RootedGit(project).output("for-each-ref", "--count=1", "refs/").strip():
             return 0, ""  # A repository with no commit has nothing to protect.
         refs = cls._default_refs(project, branch)
-        tips = cls.history(project, worktree, branch, launched=launched).commits
+        tips = cls.history(checkout, launched=launched).commits
         base = refs[0].removeprefix("refs/heads/").removeprefix("refs/remotes/")
         return cls._unmerged(project, tips, refs), base
 
     @classmethod
-    def history(
-        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
-    ) -> Tips:
+    def history(cls, checkout: WorkerCheckout, *, launched: bool = True) -> Tips:
         """List every commit that could hold the worker's work.
 
         The branch's tip and what the worktree's own ``HEAD`` and its whole
@@ -288,11 +285,12 @@ class BranchStatus:
         Raises:
             ValueError: If git cannot read the entry that exists.
         """
+        project, worktree, branch = checkout
         git = RootedGit(project)
         tip = git.reply("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
         admin = cls.admin_entry(project, worktree)
         if admin is None:
-            if cls._holds_unknown(project, worktree, branch, launched=launched):
+            if cls._holds_unknown(checkout, launched=launched):
                 raise ValueError(
                     f"git holds no entry for the checkout at {worktree}, which "
                     "holds files; retire it with --force to discard them"

@@ -9,91 +9,94 @@ every handler shares one parse path and one disconnect-safe send path.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
 from starlette.websockets import WebSocketDisconnect
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
-__all__ = [
-    "parse_optional_float",
-    "parse_optional_int",
-    "parse_optional_str",
-    "parse_present_str",
-    "parse_required_str",
-    "safe_send",
-]
+__all__ = ["WireMessage", "safe_send"]
 
 logger = logging.getLogger(__name__)
 
 
-def parse_optional_float(msg: dict[str, object], key: str) -> float | None:
-    """Extract an optional float field from a message dict."""
-    raw = msg.get(key)
-    if raw is None:
-        return None
-    return float(str(raw))
+@final
+class WireMessage:
+    """One inbound wire frame, read field by field at the daemon boundary.
 
-
-def parse_optional_int(msg: dict[str, object], key: str) -> int | None:
-    """Extract an optional int field from a message dict."""
-    raw = msg.get(key)
-    if raw is None:
-        return None
-    return int(str(raw))
-
-
-def parse_optional_str(msg: dict[str, object], key: str) -> str | None:
-    """Extract an optional string field; reject a non-string wire value.
-
-    An absent field or JSON null is absence (None), and an explicit ``""``
-    collapses to absence too. A present non-string -- a number, bool, list --
-    is a malformed frame, not a stringifiable value: reject it at the boundary
-    rather than coerce (``null`` -> ``"None"``) and let a bogus
-    ref/album/part/prompt reach a handler.
+    Every reader treats an absent field and JSON null alike, and rejects a
+    present value of the wrong type rather than coercing it, so a malformed
+    frame fails at the boundary instead of reaching a handler.
     """
-    raw = msg.get(key)
-    if raw is None:
-        return None
-    return _require_string(raw, key) or None
 
+    __slots__ = ("_msg",)
 
-def parse_present_str(msg: dict[str, object], key: str) -> str | None:
-    """Extract an optional string, keeping an explicit empty distinct from absence.
+    _msg: dict[str, object]
 
-    Like :func:`parse_optional_str`, an absent field or JSON null is absence
-    (None) and a present non-string is rejected. Unlike it, an explicit ``""``
-    is returned as ``""`` rather than collapsed to None -- for a caller that
-    must tell an absent field (a default applies, e.g. content-addressing) from
-    an explicit empty one (a value to reject downstream).
-    """
-    raw = msg.get(key)
-    if raw is None:
-        return None
-    return _require_string(raw, key)
+    def __new__(cls, msg: dict[str, object]) -> Self:
+        self = super().__new__(cls)
+        self._msg = msg
+        return self
 
+    def optional_float(self, key: str) -> float | None:  # None: field absent
+        """Return the field as a float, or None when it is absent."""
+        raw = self._msg.get(key)
+        if raw is None:
+            return None
+        return float(str(raw))
 
-def parse_required_str(msg: dict[str, object], key: str) -> str:
-    """Extract a required string field; reject a non-string wire value.
+    def optional_int(self, key: str) -> int | None:  # None: field absent
+        """Return the field as an int, or None when it is absent."""
+        raw = self._msg.get(key)
+        if raw is None:
+            return None
+        return int(str(raw))
 
-    An absent field or JSON null yields ``""`` so the caller applies its own
-    empty-value contract (e.g. an "empty text" rejection). A present non-string
-    is a malformed frame and is rejected rather than coerced (``123`` ->
-    ``"123"``), mirroring :func:`parse_optional_str` at the boundary.
-    """
-    raw = msg.get(key)
-    if raw is None:
-        return ""
-    return _require_string(raw, key)
+    def optional_str(self, key: str) -> str | None:  # None: field absent or ""
+        """Return a string field, collapsing an explicit ``""`` to absence.
 
+        A present non-string -- a number, bool, list -- is a malformed frame,
+        not a stringifiable value: reject it rather than coerce
+        (``null`` -> ``"None"``) and let a bogus ref/album/part/prompt reach a
+        handler.
+        """
+        raw = self._msg.get(key)
+        if raw is None:
+            return None
+        return self._string(raw, key) or None
 
-def _require_string(raw: object, key: str) -> str:
-    """Return ``raw`` narrowed to ``str``, or raise if it is not a string."""
-    if not isinstance(raw, str):
-        detail = f"{key} must be a string, got {type(raw).__name__}"
-        raise ValueError(detail)
-    return raw
+    def present_str(self, key: str) -> str | None:  # None: field absent
+        """Return a string field, keeping an explicit ``""`` distinct from absence.
+
+        For a caller that must tell an absent field (a default applies, e.g.
+        content-addressing) from an explicit empty one (a value to reject
+        downstream).
+        """
+        raw = self._msg.get(key)
+        if raw is None:
+            return None
+        return self._string(raw, key)
+
+    def required_str(self, key: str) -> str:
+        """Return a string field; an absent field or JSON null yields ``""``.
+
+        The caller applies its own empty-value contract (e.g. an "empty text"
+        rejection). A present non-string is rejected rather than coerced
+        (``123`` -> ``"123"``).
+        """
+        raw = self._msg.get(key)
+        if raw is None:
+            return ""
+        return self._string(raw, key)
+
+    @staticmethod
+    def _string(raw: object, key: str) -> str:
+        """Return ``raw`` narrowed to ``str``, or raise if it is not a string."""
+        if not isinstance(raw, str):
+            detail = f"{key} must be a string, got {type(raw).__name__}"
+            raise ValueError(detail)
+        return raw
 
 
 async def safe_send(websocket: WebSocket, payload: dict[str, object]) -> bool:

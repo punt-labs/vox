@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.daemon._parse import parse_optional_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.wire_reply import WireReply
@@ -66,12 +66,14 @@ class MusicNewHandler:
         """
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            base = parse_optional_str(msg, "base_prompt")
+            base = WireMessage(msg).optional_str("base_prompt")
             if not base or not base.strip():
                 await reply.error("music new requires a prompt")
                 return
             prompt = PromptSet.single(base).prompt_for(0)
-            with self._library.reserve(prompt, parse_optional_str(msg, "name")) as res:
+            with self._library.reserve(
+                prompt, WireMessage(msg).optional_str("name")
+            ) as res:
                 if not await reply.send({"type": "generating"}):
                     return
                 album_id = await self._library.produce(res)
@@ -98,11 +100,11 @@ class MusicManifestHandler:
         """Catalog-resolve the album id and reply with its on-disk name and parts."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            album = parse_optional_str(msg, "album")
+            album = WireMessage(msg).optional_str("album")
             if not album:
                 await reply.error("music get requires an album")
                 return
-            contents = await AlbumExportReader.export(self._library, AlbumId(album))
+            contents = await AlbumExportReader(self._library).export(AlbumId(album))
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return
@@ -130,7 +132,7 @@ class MusicRemoveHandler:
         """Catalog-resolve the album id and remove it unless it backs the source."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            album = parse_optional_str(msg, "album")
+            album = WireMessage(msg).optional_str("album")
             if not album:
                 await reply.error("music remove requires an album")
                 return

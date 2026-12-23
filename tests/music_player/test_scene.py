@@ -466,6 +466,13 @@ class TestSuccessiveRendersArePatchable:
         assert patched["music.albums"] == {"selected_row_ids": []}
 
 
+def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
+    request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request()
+    assert request.frame is not None
+    assert request.frame.flags is not None
+    assert request.frame.flags.floating
+
+
 def test_the_frame_id_is_the_frame_the_scene_lands_in(
     album_of: AlbumFactory,
 ) -> None:

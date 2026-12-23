@@ -9,12 +9,13 @@ import typer
 from _cli_text import plain
 from typer.testing import CliRunner
 
-from punt_vox.api_key_resolver import ApiKeyResolver
-from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_output_command import OutputCommand
-from punt_vox.cli_speech_command import KeyedSpeechCommand, SpeechCommand
-from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.core.types.cli_synthesis import VoiceSettings
+from punt_vox.cli.api_key_resolver import ApiKeyResolver
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.cli.speech_command import KeyedSpeechCommand, SpeechCommand
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,16 +40,18 @@ def test_the_verb_reads_its_voice_settings_as_one_value() -> None:
     args = ["speak", "hi", "--voice", "@sarah", "--rate", "120"]
     result = runner.invoke(_app(SpeechCommand, seen), [*args, "--speaker-boost"])
     assert result.exit_code == 0, result.output
-    assert SpeechCommand.settings(seen[0]) == VoiceSettings(
-        voice="@sarah",
+    assert SpeechCommand.settings(seen[0]) == SynthesisSpec(
+        voice="sarah",
         language=None,
         rate=120,
         provider=None,
         model=None,
-        stability=None,
-        similarity=None,
-        style=None,
-        speaker_boost=True,
+        tuning=VoiceTuning(
+            stability=None,
+            similarity=None,
+            style=None,
+            speaker_boost=True,
+        ),
     )
     assert "voice" not in seen[0].params
 

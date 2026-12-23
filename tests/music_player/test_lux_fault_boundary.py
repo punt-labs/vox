@@ -34,3 +34,13 @@ def test_cancellation_propagates_without_logging(
     ):
         raise asyncio.CancelledError
     assert not [r for r in caplog.records if r.name == __name__]
+
+
+def test_a_reused_boundary_reports_only_its_latest_operation() -> None:
+    boundary = LuxFaultBoundary(logging.getLogger(__name__), "operation failed")
+    with boundary:
+        raise ValueError("first")
+    with boundary:
+        pass
+
+    assert boundary.failed() is False

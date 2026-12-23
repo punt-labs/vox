@@ -26,7 +26,7 @@ def _feed(probe: CaptureProbe, frames: list[bytes]) -> int:
     """Observe each frame; return how many were accepted before a raise."""
     accepted = 0
     for pcm in frames:
-        probe.observe(pcm, _FRAME_S)
+        probe.observe(AudioChunk(pcm, _FRAME_S))
         accepted += 1
     return accepted
 
@@ -49,7 +49,7 @@ def test_the_raise_lands_on_the_frame_that_completes_the_limit() -> None:
     probe = CaptureProbe("aec")
     _feed(probe, [_SILENCE] * (_LIMIT_FRAMES - 1))
     with pytest.raises(ValueError):
-        probe.observe(_SILENCE, _FRAME_S)
+        probe.observe(AudioChunk(_SILENCE, _FRAME_S))
 
 
 def test_silence_short_of_the_limit_does_not_raise() -> None:
@@ -127,7 +127,7 @@ def test_an_odd_trailing_byte_is_dropped_not_counted(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.INFO, logger=_LEVEL_LOGGER):
-        CaptureProbe("aec").observe(b"\x00\x40\xff", 1.0)
+        CaptureProbe("aec").observe(AudioChunk(b"\x00\x40\xff", 1.0))
     assert _levels(caplog) == [
         "Call capture level over the first second: peak 16384, rms 16384"
     ]

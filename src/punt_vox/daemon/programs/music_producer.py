@@ -12,6 +12,7 @@ from __future__ import annotations
 import secrets
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.producer_errors import (
@@ -143,7 +144,9 @@ class MusicProducer:
         """
         partial = target.with_name(f".{target.name}.part")
         try:
-            await provider.generate_track(spec.prompt, duration_ms, partial)
+            await provider.generate_track(
+                TrackRequest(spec.prompt, duration_ms), partial
+            )
             spec.tags.write_to(partial)
             partial.replace(target)
         except BaseException:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 if TYPE_CHECKING:
     from punt_vox.daemon.hook_sessions import HookContextStore
@@ -17,23 +17,29 @@ logger = logging.getLogger(__name__)
 class WorkerRecovery:
     """Use durable records without replaying hooks or performing harness cleanup."""
 
-    __slots__ = ()
+    __slots__ = ("_store",)
+    _store: HookContextStore
 
-    @staticmethod
-    def restore(records: list[WorkerRecord], store: HookContextStore) -> None:
+    def __new__(cls, store: HookContextStore) -> Self:
+        """Restore checkpoints into *store*."""
+        self = super().__new__(cls)
+        self._store = store
+        return self
+
+    def restore(self, records: list[WorkerRecord]) -> None:
         """Restore each supported active checkpoint in isolation."""
         for record in records:
             if record.state not in ("starting", "ready"):
                 continue
             try:
-                checkpoint = WorkerRecovery.checkpoint(record)
+                checkpoint = self.checkpoint(record)
                 if checkpoint is not None:
-                    store.restore(record.id, checkpoint)
+                    self._store.restore(record.id, checkpoint)
             except (KeyError, TypeError, ValueError) as exc:
                 logger.warning(
                     "Worker %s hook checkpoint unavailable (%s)",
                     record.id,
-                    WorkerRecovery.reason(exc),
+                    self.reason(exc),
                 )
 
     @staticmethod

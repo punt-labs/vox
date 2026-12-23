@@ -140,10 +140,10 @@ class AlbumListReader:
             if not service.catalog.holds(album):
                 continue
             if isinstance(row, str):
-                seen.report(album.id.value, album.locator, row)
+                seen.report(album, row)
                 row = cls._unreadable(album, row)
             else:
-                seen.clear(album.id.value)
+                seen.clear(album)
             CreationOverlay(service, album).apply(row, overlays[album.id])
             rows.append(row)
         return rows

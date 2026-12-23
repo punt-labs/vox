@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from typer.testing import CliRunner, Result
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdRejectionError
 
@@ -33,7 +33,7 @@ _ENDED: dict[str, object] = {
     "ended_by": "agent",
     "transcript": [],
     "tool_calls": [],
-    "trace": "/tmp/call.jsonl",
+    "trace": "/scratch/call.jsonl",
 }
 _HANDOFF: dict[str, object] = {"call_id": "first", "status": "complete"}
 _BRIEFED_END: dict[str, object] = {**_ENDED, "handoff": _HANDOFF}
@@ -42,7 +42,7 @@ _LIVE_BRIEFED: dict[str, object] = {
     "call_id": "first",
     "transcript": [],
     "tool_calls": [],
-    "trace": "/tmp/call.jsonl",
+    "trace": "/scratch/call.jsonl",
     "handoff": {"call_id": "first", "status": "collecting"},
 }
 _BRIEF_IGNORED = "voxd did not accept the brief; restart voxd"
@@ -74,9 +74,9 @@ def _brief_file(tmp_path: Path, brief: object = _BRIEF) -> Path:
 def _call(voxd: _Voxd, *args: str, stdin: str | None = None) -> Result:
     with (
         patch.object(DaemonControl, "request", side_effect=voxd.request),
-        patch("punt_vox.commands.voice_call_follow.asyncio.sleep", AsyncMock()),
+        patch("punt_vox.cli.commands.voice_call_follow.asyncio.sleep", AsyncMock()),
     ):
-        return runner.invoke(CallCli.build_app(), list(args), input=stdin)
+        return runner.invoke(CallCli().build_app(), list(args), input=stdin)
 
 
 def test_a_brief_file_is_sent_as_content_in_call_start(tmp_path: Path) -> None:

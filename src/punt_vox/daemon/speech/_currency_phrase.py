@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._currency_amount import CurrencyAmount
 from punt_vox.daemon.speech._currency_dashed_word import DashedPiece
@@ -26,19 +26,27 @@ _SIBILANT_PLURALS = frozenset(
 class CurrencyPhrase:
     """Render each amount in a prose token and keep the words between them."""
 
-    @staticmethod
-    def pattern(text: str) -> re.Pattern[str]:
-        """Recognize prose amounts before stripping punctuation."""
-        return CurrencyGrammar.prose_pattern(text)
+    __slots__ = ("_core",)
+    _core: str
 
-    @classmethod
-    def speak(cls, core: str) -> str:
+    def __new__(cls, core: str) -> Self:
+        """Speak the amounts in the prose token *core*."""
+        self = super().__new__(cls)
+        self._core = core
+        return self
+
+    def pattern(self) -> re.Pattern[str]:
+        """Recognize prose amounts before stripping punctuation."""
+        return CurrencyGrammar(self._core).prose_pattern()
+
+    def speak(self) -> str:
         """Render each amount between em dashes; leave the token if none is money.
 
         Wrappers around an amount between em dashes are dropped as they are at
         the edges of a token, and its trailing prosody marks are kept.
         """
-        pattern = cls.pattern(core)
+        core, cls = self._core, CurrencyPhrase
+        pattern = self.pattern()
         pieces = core.split("—")
         spoken: list[str] = []
         for piece in pieces:
@@ -74,9 +82,9 @@ class CurrencyPhrase:
 
     @staticmethod
     def _render(match: re.Match[str]) -> str:
-        spoken = CurrencyAmount.speak(match)
+        spoken = CurrencyAmount(match).speak()
         if match["end_symbol"]:
-            spoken += f" to {CurrencyAmount.speak(match, 'end_')}"
+            spoken += f" to {CurrencyAmount(match).speak('end_')}"
         rates = match["rates"]
         possessive = match["possessive"] or ""
         if not rates and spoken.rsplit(" ", 1)[-1] in _SIBILANT_PLURALS:

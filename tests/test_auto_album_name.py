@@ -24,8 +24,9 @@ import pytest
 from _program_fakes import FakeProgramGateway
 from programs.conftest import QuietProducer, make_creations
 
-from punt_vox.cli_music import MusicCli
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.music import MusicCli
+from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import POOL_SIZE
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.daemon.programs.album_creator import AlbumCreator
@@ -41,7 +42,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.catalog_gateway import CatalogGateway
-    from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_tags import AlbumTags
 
 _BASE = "warm wintery holiday instrumental, sleigh bells and celesta"
@@ -132,12 +132,7 @@ def _create(request: StartRequest, root: Path) -> list[AlbumTags]:
     store = FilesystemProgramStore(root)
     catalog = Catalog(store.scan())
     creations = make_creations(QuietProducer())
-    AlbumCreator(catalog, store, creations).create(
-        style=request.style,
-        vibe=request.vibe,
-        name=request.name,
-        prompts=request.prompts,
-    )
+    AlbumCreator(catalog, store, creations).create(request)
     creations.shutdown()
     return [album.manifest.tags for album in catalog.by_tags(TagQuery())]
 
@@ -158,13 +153,13 @@ async def test_a_vibe_with_no_usable_text_tags_the_album_by_its_style(
     assert _stamped("holiday").fullmatch(tags.name), tags.name
 
 
-async def test_a_direct_style_with_no_usable_text_still_stores_a_vibe_tag(
+async def test_a_vibe_with_no_usable_text_is_stored_as_its_style(
     tmp_path: Path,
 ) -> None:
-    """voxd never stores an empty vibe, even for a caller no request guarded.
+    """voxd never stores an empty vibe: a vibe with no usable text is no vibe.
 
-    Both surfaces refuse such a style; a direct caller of the creator gets the
-    default style, which then stands in for the mood tag and leads the name.
+    The request refuses a style with no usable text, so only the vibe can reach
+    the creator in that state; the style then stands in for the mood tag.
     """
     store = FilesystemProgramStore(tmp_path)
     catalog = Catalog(store.scan())
@@ -172,15 +167,15 @@ async def test_a_direct_style_with_no_usable_text_still_stores_a_vibe_tag(
     prompts = _mcp_request(style="holiday", vibe=None).prompts
 
     AlbumCreator(catalog, store, creations).create(
-        style="!!!", vibe=None, name=None, prompts=prompts
+        StartRequest(style="holiday", vibe="!!!", name=None, prompts=prompts)
     )
     creations.shutdown()
 
     (album,) = catalog.by_tags(TagQuery())
     tags = album.manifest.tags
-    assert (tags.style, tags.vibe) == ("ambient", "ambient")
+    assert (tags.style, tags.vibe) == ("holiday", "holiday")
     assert tags.name is not None
-    assert _stamped("ambient").fullmatch(tags.name), tags.name
+    assert _stamped("holiday").fullmatch(tags.name), tags.name
 
 
 def _stamped(prefix: str) -> re.Pattern[str]:

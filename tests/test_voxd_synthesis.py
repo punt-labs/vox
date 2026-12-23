@@ -19,16 +19,19 @@ from typing import Self, cast, final
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _speech_defaults import use_fake_selector
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.direct_play import DirectPlayInvocation
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.providers.openai import OpenAIProvider
 from punt_vox.daemon.speech.normalize import SpeechText
 from punt_vox.daemon.speech_preparation import SpeechPreparation
@@ -37,6 +40,8 @@ from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.mark.asyncio
@@ -166,10 +171,10 @@ async def test_session_vibe_does_not_replay_pre_upgrade_cache_entry(
         SynthesisSpec(rate=150),
         SynthesisSpec(model="other-model"),
         SynthesisSpec(language="de"),
-        SynthesisSpec(stability=0.2),
-        SynthesisSpec(similarity=0.3),
-        SynthesisSpec(style=0.4),
-        SynthesisSpec(speaker_boost=False),
+        SynthesisSpec(tuning=VoiceTuning(stability=0.2)),
+        SynthesisSpec(tuning=VoiceTuning(similarity=0.3)),
+        SynthesisSpec(tuning=VoiceTuning(style=0.4)),
+        SynthesisSpec(tuning=VoiceTuning(speaker_boost=False)),
     ],
     ids=["rate", "model", "language", "stability", "similarity", "style", "boost"],
 )
@@ -202,9 +207,11 @@ def test_cache_isolates_synthesis_settings(
             result = await pipeline.synthesize_to_file(
                 "hello", replace(changed, rate=changed.rate or 90)
             )
-            print(
-                f"changed={changed!r} cached={result.cached} "
-                f"bytes={result.path.read_bytes()!r}"
+            logger.info(
+                "changed=%r cached=%s bytes=%r",
+                changed,
+                result.cached,
+                result.path.read_bytes(),
             )
             assert not result.cached
             assert result.path.read_bytes() == b"changed settings"
@@ -222,10 +229,7 @@ def _default_spec(**overrides: object) -> SynthesisSpec:
         "language": None,
         "rate": None,
         "vibe_tags": None,
-        "stability": None,
-        "similarity": None,
-        "style": None,
-        "speaker_boost": None,
+        "tuning": VoiceTuning(),
         "api_key": None,
     }
     defaults.update(overrides)
@@ -243,22 +247,15 @@ def _make_pipeline() -> SynthesisPipeline:
 
 def _record_result(results: list[dict[str, object]]) -> Callable[..., None]:
     """Return a record_result callback that appends to results."""
-    import time
 
-    def _record(
-        *,
-        path: Path,
-        rc: int,
-        elapsed: float,
-        stderr: str,
-    ) -> None:
+    def _record(result: PlaybackResult) -> None:
         results.append(
             {
-                "file": str(path),
-                "rc": rc,
-                "elapsed_s": round(elapsed, 4),
-                "stderr": stderr,
-                "ts": time.time(),
+                "file": str(result.path),
+                "rc": result.rc,
+                "elapsed_s": result.elapsed_s,
+                "stderr": result.stderr,
+                "ts": result.ts,
             }
         )
 
@@ -667,6 +664,10 @@ class TestApiKeyPassthroughIntegration:
 
         return _StubProvider
 
+    @pytest.fixture(autouse=True)
+    def _fake_selector(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        use_fake_selector(monkeypatch, tmp_path)
+
     def _run_record(
         self,
         api_key: str | None,
@@ -676,7 +677,7 @@ class TestApiKeyPassthroughIntegration:
         """Send a record message over a real WebSocket and return the response."""
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         stub_provider_cls = self._build_stub_provider(observed)
 
@@ -702,8 +703,8 @@ class TestApiKeyPassthroughIntegration:
         def _cache_noop(_key: _CacheKey, _path: Path) -> None:
             return None
 
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", _cache_miss)
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", _cache_noop)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.lookup", _cache_miss)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.store", _cache_noop)
 
         app = DaemonApp().app()
 
@@ -834,6 +835,10 @@ class TestCacheApiKeyBypass:
 
         return _CountingProvider
 
+    @pytest.fixture(autouse=True)
+    def _fake_selector(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        use_fake_selector(monkeypatch, tmp_path)
+
     def _run_record(
         self,
         *,
@@ -845,7 +850,7 @@ class TestCacheApiKeyBypass:
         """Send a ``record`` message over a real WebSocket."""
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         provider_cls = self._build_counting_provider(calls)
 
@@ -888,7 +893,7 @@ class TestCacheApiKeyBypass:
 
         return response
 
-    def test_api_key_call_bypasses_cache_get_and_put(
+    def test_api_key_call_bypasses_cache_lookup_and_store(
         self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
@@ -901,17 +906,17 @@ class TestCacheApiKeyBypass:
 
         from punt_vox.daemon.quip_cache import CacheKey as _CacheKey2
 
-        def spy_cache_get(_key: _CacheKey2) -> Path | None:
+        def spy_lookup(_key: _CacheKey2) -> Path | None:
             get_calls.append((_key,))
             return None
 
-        def spy_cache_put(_key: _CacheKey2, source: Path) -> Path | None:
+        def spy_store(_key: _CacheKey2, source: Path) -> Path | None:
             put_calls.append((_key, source))
             assert isinstance(source, Path)
             return source
 
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", spy_cache_get)
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", spy_cache_put)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.lookup", spy_lookup)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.store", spy_store)
 
         calls: list[str | None] = []
 
@@ -1010,7 +1015,7 @@ class TestCacheApiKeyBypass:
 
 
 class TestSynthesizeFailFast:
-    """0-byte synthesis must raise and skip cache_put to avoid poisoning."""
+    """0-byte synthesis must raise and skip the cache store to avoid poisoning."""
 
     def test_zero_byte_output_raises_and_skips_cache(self, tmp_path: Path) -> None:
         pipeline = _make_pipeline()
@@ -1028,8 +1033,8 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.daemon.synthesis_cache.cache_put") as mock_cache_put,
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.store") as mock_store,
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client = MagicMock()
@@ -1044,7 +1049,7 @@ class TestSynthesizeFailFast:
                     )
                 )
 
-        mock_cache_put.assert_not_called()
+        mock_store.assert_not_called()
         assert "path" in captured_temp
         assert not captured_temp["path"].exists()
 
@@ -1074,7 +1079,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
@@ -1117,7 +1122,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = slow_synth
@@ -1163,7 +1168,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
@@ -1210,7 +1215,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
@@ -1441,7 +1446,8 @@ class TestSynthesizeCacheObservability:
         spec = _default_spec(provider="openai")
         with patch(
             "punt_vox.daemon.speech_preparation.SpeechText.for_synthesis",
-            wraps=SpeechText.for_synthesis,
+            autospec=True,
+            side_effect=SpeechText.for_synthesis,
         ) as normalize:
             outcomes, synth_calls = self._run(
                 tmp_path, monkeypatch, [(text, spec)] * 16

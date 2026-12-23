@@ -6,6 +6,6 @@ installer enablement finds in production, not a stand-in.
 
 from __future__ import annotations
 
-from punt_vox.cli_installers import installer_registry
+from punt_vox.cli.installers import installer_registry
 
 INSTALLERS = installer_registry()
