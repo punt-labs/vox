@@ -88,3 +88,22 @@ async def test_filled_answers_an_error_when_no_provider_is_usable() -> None:
     assert req is not None
     assert await req.filled(held_defaults(None)) is None
     assert ws.types() == ["error"]
+
+
+@pytest.mark.asyncio
+async def test_a_non_integer_once_on_synthesize_is_answered_with_an_error() -> None:
+    ws = _Ws()
+    msg: dict[str, object] = {"id": "a", "text": "hi", "once": "soon"}
+    assert await SpeechRequest.parsed(msg, ws.socket()) is None
+    assert ws.types() == ["error"]
+
+
+def test_a_non_integer_once_on_record_is_now_rejected_not_ignored() -> None:
+    """Record shares ``from_msg``, which parses ``once``: a bad value is refused.
+
+    Before ``once`` moved onto the request only synthesize read it, so a record
+    message carrying a non-integer ``once`` was accepted.
+    """
+    msg: dict[str, object] = {"id": "a", "text": "hi", "once": "soon"}
+    with pytest.raises(ValueError, match="soon"):
+        SpeechRequest.from_msg(msg, MagicMock())
