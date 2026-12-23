@@ -29,7 +29,7 @@ from punt_vox.setup.service.launchctl_query import LaunchctlError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_PLIST = "/var/tmp/com.punt-labs.voxd.plist"  # test literal path, never written
+_PLIST = "/Library/LaunchDaemons/com.punt-labs.voxd.plist"  # literal, never written
 _LABEL = "com.punt-labs.voxd"
 
 

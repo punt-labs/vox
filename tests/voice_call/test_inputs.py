@@ -52,7 +52,7 @@ def test_from_wire_reads_turn_files(tmp_path: Path) -> None:
         [{"pcm_path": "rel.pcm"}],
         [{"pcm_path": "/x", "pause_s": -1}],
         [{"pcm_path": "/dev/zero"}],
-        [{"pcm_path": "/tmp"}],
+        [{"pcm_path": "/scratch"}],
     ],
 )
 def test_from_wire_refuses_malformed_scripts(raw: object) -> None:

@@ -137,10 +137,10 @@ class TestApplyVibeForSynthesis:
                 "https://example.org/price—$1million",
                 "https://example.org/price—$1 million",
             ),
-            ("/tmp/price—$1million", "/tmp/price—$1million"),
+            ("/scratch/price—$1million", "/scratch/price—$1million"),
             (
-                "Check /tmp/price—5€—final.csv for changes.",
-                "Check /tmp/price—5€—final.csv for changes.",
+                "Check /scratch/price—5€—final.csv for changes.",
+                "Check /scratch/price—5€—final.csv for changes.",
             ),
         ],
     )

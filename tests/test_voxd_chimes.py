@@ -31,7 +31,7 @@ class TestChimeResolver:
 
     def test_resolve_returns_path_when_asset_exists(self) -> None:
         resolver = ChimeResolver()
-        fake_path = Path("/tmp/chime_done.mp3")
+        fake_path = Path("/scratch/chime_done.mp3")
         with (
             patch("punt_vox.daemon.chimes.importlib.resources.files") as mock_files,
             patch.object(Path, "exists", return_value=True),

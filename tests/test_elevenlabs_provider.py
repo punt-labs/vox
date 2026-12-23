@@ -579,7 +579,7 @@ class TestElevenLabsProviderCharLimits:
             patch.object(ChunkedSynthesis, "synthesize") as mock_chunked,
             patch.object(provider, "_single_synthesize"),
         ):
-            provider.synthesize(request, Path("/tmp/out.mp3"))
+            provider.synthesize(request, Path("/scratch/out.mp3"))
             mock_chunked.assert_called_once()
 
     def test_flash_single_call_under_40k(self) -> None:
@@ -591,7 +591,7 @@ class TestElevenLabsProviderCharLimits:
             patch.object(provider, "_single_synthesize") as mock_single,
             patch.object(ChunkedSynthesis, "synthesize"),
         ):
-            provider.synthesize(request, Path("/tmp/out.mp3"))
+            provider.synthesize(request, Path("/scratch/out.mp3"))
             mock_single.assert_called_once()
 
 

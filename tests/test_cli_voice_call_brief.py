@@ -33,7 +33,7 @@ _ENDED: dict[str, object] = {
     "ended_by": "agent",
     "transcript": [],
     "tool_calls": [],
-    "trace": "/tmp/call.jsonl",
+    "trace": "/scratch/call.jsonl",
 }
 _HANDOFF: dict[str, object] = {"call_id": "first", "status": "complete"}
 _BRIEFED_END: dict[str, object] = {**_ENDED, "handoff": _HANDOFF}
@@ -42,7 +42,7 @@ _LIVE_BRIEFED: dict[str, object] = {
     "call_id": "first",
     "transcript": [],
     "tool_calls": [],
-    "trace": "/tmp/call.jsonl",
+    "trace": "/scratch/call.jsonl",
     "handoff": {"call_id": "first", "status": "collecting"},
 }
 _BRIEF_IGNORED = "voxd did not accept the brief; restart voxd"

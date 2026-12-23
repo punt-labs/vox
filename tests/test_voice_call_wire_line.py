@@ -21,9 +21,9 @@ def test_a_value_that_is_not_text_is_printed_as_text() -> None:
 
 
 def test_a_path_keeps_every_space() -> None:
-    assert WireLine("/tmp/a  b /c").path() == "/tmp/a  b /c"
+    assert WireLine("/scratch/a  b /c").path() == "/scratch/a  b /c"
 
 
 @pytest.mark.parametrize("breaker", ["\n", "\r", "\x1b", chr(0x2028), chr(0x2029)])
 def test_a_path_neutralizes_a_break_or_control(breaker: str) -> None:
-    assert WireLine(f"/tmp/a{breaker}b").path() == "/tmp/a?b"
+    assert WireLine(f"/scratch/a{breaker}b").path() == "/scratch/a?b"

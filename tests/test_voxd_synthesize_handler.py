@@ -466,7 +466,7 @@ class TestHandleSynthesizeOnceFlag:
 
         async def fake_synthesize(*args: object, **_kwargs: object) -> SynthesisOutcome:
             synthesis_calls.append(str(args[0]))
-            return SynthesisOutcome(path=Path("/tmp/fake.mp3"), cached=False)
+            return SynthesisOutcome(path=Path("/scratch/fake.mp3"), cached=False)
 
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize
@@ -662,7 +662,7 @@ class TestHandleSynthesizeCachedSignal:
         """Run the handler once with a stubbed outcome; return sent messages."""
 
         async def fake_synthesize(*_a: object, **_k: object) -> SynthesisOutcome:
-            return SynthesisOutcome(path=Path("/tmp/fake.mp3"), cached=cached)
+            return SynthesisOutcome(path=Path("/scratch/fake.mp3"), cached=cached)
 
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize

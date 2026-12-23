@@ -13,7 +13,16 @@ from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
 
 @pytest.mark.parametrize(
     "piece",
-    ["/tmp/x", "./a", "../a", "~/a", "C:\\dir", "C:/dir", "https://ex.com/x", "a://b"],
+    [
+        "/scratch/x",
+        "./a",
+        "../a",
+        "~/a",
+        "C:\\dir",
+        "C:/dir",
+        "https://ex.com/x",
+        "a://b",
+    ],
 )
 def test_path_pieces(piece: str) -> None:
     assert DashedPiece.PATH.match(piece)
@@ -24,7 +33,7 @@ def test_prose_slash_words_and_lone_marks_are_no_path(piece: str) -> None:
     assert DashedPiece.PATH.match(piece) is None
 
 
-@pytest.mark.parametrize("piece", ["id:ref", "foo@bar", "12:30", "/tmp/x"])
+@pytest.mark.parametrize("piece", ["id:ref", "foo@bar", "12:30", "/scratch/x"])
 def test_code_and_path_pieces_are_literal(piece: str) -> None:
     assert DashedPiece.LITERAL.match(piece)
 
@@ -37,9 +46,9 @@ def test_prose_pieces_are_not_literal(piece: str) -> None:
 @pytest.mark.parametrize(
     ("word", "offset"),
     [
-        ("/tmp/x—5€", 0),
-        ("(/tmp/x—5€)", 0),
-        ("—/tmp/x—5€", 0),
+        ("/scratch/x—5€", 0),
+        ("(/scratch/x—5€)", 0),
+        ("—/scratch/x—5€", 0),
         ("a/b—5€", 6),
         ("id:ref—5€", 6),
         ("ab—id:ref—5€", 9),
@@ -107,7 +116,7 @@ def _is_literal(text: str, tag_pattern: str = r"(?!)") -> bool:
 @pytest.mark.parametrize(
     ("text", "literal"),
     [
-        ("x—(/tmp/price)—5€", True),
+        ("x—(/scratch/price)—5€", True),
         ("x—:—5€", True),
         ("id:ref—7€", True),
         ("id:ref[sighs]—7€", False),
