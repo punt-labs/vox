@@ -541,7 +541,12 @@ class TestHandleSynthesizeOnceFlag:
                 with contextlib.suppress(asyncio.CancelledError):
                     await consumer
 
-        assert frames[2] == {"id": "retry", "type": "playing", "cached": False}
+        assert frames[2] == {
+            "id": "retry",
+            "type": "playing",
+            "cached": False,
+            "provider": "elevenlabs",
+        }
         result = playback.last_result
         assert result is not None and result.ok
         await handler({**msg, "id": "after-success"}, websocket)

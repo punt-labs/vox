@@ -158,6 +158,10 @@ class SynthesizeResult:
     warning: str | None = None
     dropped: str | None = None  # None: the daemon spoke it, or deduped it.
     queued: bool = False  # Accepted behind earlier audio; not yet playing.
+    # What the daemon spoke with, after filling what the request left unset.
+    provider: str | None = None  # None: the reply named none (a dropped request).
+    model: str | None = None
+    voice: str | None = None
 
     @classmethod
     def from_terminal(cls, request_id: str, terminal: dict[str, Any]) -> Self:
@@ -172,12 +176,18 @@ class SynthesizeResult:
         dropped = terminal.get("dropped")
         if isinstance(dropped, str):
             return cls(request_id, warning=notice, dropped=dropped)
+        provider = cls._named(terminal, "provider")
+        model = cls._named(terminal, "model")
+        voice = cls._named(terminal, "voice")
         if not terminal.get("deduped"):
             return cls(
                 request_id,
                 cached=bool(terminal.get("cached", False)),
                 warning=notice,
                 queued=terminal.get("type") == "queued",
+                provider=provider,
+                model=model,
+                voice=voice,
             )
         return cls(
             request_id,
@@ -185,6 +195,9 @@ class SynthesizeResult:
             original_played_at=cls._seconds(terminal, "original_played_at"),
             ttl_seconds_remaining=cls._seconds(terminal, "ttl_seconds_remaining"),
             warning=notice,
+            provider=provider,
+            model=model,
+            voice=voice,
         )
 
     NOT_SPOKEN: ClassVar[str] = "not spoken: a voice call took the output"
@@ -213,6 +226,12 @@ class SynthesizeResult:
         if self.ttl_seconds_remaining is not None:
             fields["ttl_seconds_remaining"] = self.ttl_seconds_remaining
         return fields
+
+    @staticmethod
+    def _named(terminal: dict[str, Any], key: str) -> str | None:
+        """Return the text *key* carries, or None when the reply names none."""
+        value = terminal.get(key)
+        return value if isinstance(value, str) else None
 
     @staticmethod
     def _seconds(terminal: dict[str, Any], key: str) -> float | None:

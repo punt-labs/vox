@@ -152,8 +152,9 @@ class UnmuteTool:
             entry: dict[str, object] = {
                 "id": result.request_id,
                 "text": seg_text,
-                "voice": seg_spec.voice,
-                "provider": seg_spec.provider,
+                # The client named none of these: what spoke is the daemon's answer.
+                "voice": result.voice,
+                "provider": result.provider,
                 "cached": result.cached,
                 **result.outcome_fields(),
             }

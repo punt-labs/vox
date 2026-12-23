@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cli.daemon import DaemonCli
 from punt_vox.cli.worker_repos import WorkerReposStatus
+from punt_vox.client.connect_failure import ConnectFailure
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement
@@ -102,7 +102,7 @@ class StatusCli:
         request = SelectionRequest(repo=None if root is None else str(root))
         try:
             return VoxClientSync().select_voice(request).triple
-        except (VoxdConnectionError, VoxdProtocolError):
+        except ConnectFailure.DAEMON_FAULTS:
             return None
 
     @staticmethod

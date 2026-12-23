@@ -96,3 +96,22 @@ def test_a_repo_with_no_choice_speaks_with_the_machine_default(tmp_path: Path) -
         default = vox.select_voice(SelectionRequest()).triple
         assert default == VoiceTriple("espeak", "", "de")
     assert _spoken(log) == ["de"]
+
+
+def test_the_reply_names_the_provider_and_voice_that_spoke(tmp_path: Path) -> None:
+    """The client sent neither, so the reply is the only place that says what spoke."""
+    env, _log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        result = vox.synthesize("hello", SynthesisSpec(repo="/work/a"))
+    assert (result.provider, result.voice) == ("espeak", "en")
+
+
+def test_the_reply_to_a_request_naming_a_voice_names_that_voice(
+    tmp_path: Path,
+) -> None:
+    env, _log = _recording_env(tmp_path)
+    with running_voxd(env) as vox:
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        result = vox.synthesize("hello", SynthesisSpec(repo="/work/a", voice="de"))
+    assert (result.provider, result.voice) == ("espeak", "de")

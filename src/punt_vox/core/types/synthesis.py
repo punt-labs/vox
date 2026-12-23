@@ -81,6 +81,32 @@ class SynthesisSpec:
             raise ValueError(msg)
         self.tuning.validate()
 
+    def reply_fields(self) -> dict[str, object]:
+        """Return what a speech reply adds: what spoke, and a rate advisory."""
+        fields = self.spoken_with()
+        rate = self.rate
+        if (self.provider or "").lower() == "elevenlabs" and rate not in (
+            None,
+            DEFAULT_RATE,
+        ):
+            fields["warning"] = (
+                f"ElevenLabs ignores the requested speech rate ({rate}%)."
+            )
+        return fields
+
+    def spoken_with(self) -> dict[str, object]:
+        """Return the provider, model and voice this spec names, as reply fields.
+
+        The daemon sends them in a speech reply once it has filled the spec, so a
+        client that named none learns what actually spoke. Unset fields are left out.
+        """
+        named: dict[str, object | None] = {
+            "provider": self.provider,
+            "model": self.model,
+            "voice": self.voice,
+        }
+        return {k: v for k, v in named.items() if v is not None}
+
     def to_client_kwargs(self) -> dict[str, object]:
         """Build a kwargs dict for ``VoxClientSync.synthesize`` / ``record``.
 

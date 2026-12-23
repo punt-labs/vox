@@ -176,7 +176,7 @@ async def test_speech_during_a_call_is_dropped_before_synthesis() -> None:
     synthesis.try_direct_play = AsyncMock()
     async with live_call(line):
         await _speech(synthesis, line)(_SPEECH_MSG, ws.socket())
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
     synthesis.synthesize_to_file.assert_not_called()
     synthesis.try_direct_play.assert_not_called()
 
@@ -187,7 +187,7 @@ async def test_direct_play_that_waited_out_a_call_replies_dropped() -> None:
     synthesis = MagicMock(spec=SynthesisPipeline)
     synthesis.try_direct_play = AsyncMock(return_value=CallDroppedError())
     await _speech(synthesis, line)(_SPEECH_MSG, ws.socket())
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
 
 
 @pytest.mark.asyncio
@@ -242,7 +242,7 @@ async def test_queued_speech_dropped_by_a_call_replies_dropped_not_playing(
     await _while_a_call_begins_and_ends(
         speaker, line, lambda: handler(msg, ws.socket())
     )
-    assert ws.bodies() == [_DROPPED]
+    assert ws.bodies() == [{**_DROPPED, "provider": "elevenlabs"}]
     assert speaker.played == []
 
 
@@ -495,7 +495,7 @@ async def test_speech_dropped_after_it_was_answered_queued_logs_a_warning(
             speaker, line, lambda: handler(msg, ws.socket())
         )
     assert ws.types() == ["queued", "done"]
-    assert ws.bodies()[-1] == _DROPPED
+    assert ws.bodies()[-1] == {**_DROPPED, "provider": "elevenlabs"}
     assert "queued, then dropped by a call" in caplog.text
 
 

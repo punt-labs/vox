@@ -163,7 +163,7 @@ class SpeechRequest:
             len(self.text),
             hit.log_text(),
         )
-        await self._wire.send(hit.done_frame())
+        await self._wire.send({**hit.done_frame(), **self.spec.spoken_with()})
 
     async def fault(self, fault: SafeFault | BaseException) -> None:
         """Audit a server-side OPERATIONAL failure and send a prefix-free frame.

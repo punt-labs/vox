@@ -78,3 +78,14 @@ async def test_a_request_naming_everything_reads_nothing() -> None:
 
     assert await SpeechDefaults(held).fill(named) == named
     assert held.seen == []
+
+
+@pytest.mark.asyncio
+async def test_a_provider_named_in_another_case_still_inherits_the_held_model() -> None:
+    """``ElevenLabs`` is the held ``elevenlabs``, so its model and voice follow."""
+    held = VoiceTriple("elevenlabs", "v3", "roger")
+    spec = await SpeechDefaults(FixedChoice(held)).fill(
+        SynthesisSpec(provider="ElevenLabs")
+    )
+
+    assert (spec.model, spec.voice) == ("v3", "roger")

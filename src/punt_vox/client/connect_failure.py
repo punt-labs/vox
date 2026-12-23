@@ -27,6 +27,7 @@ from websockets.exceptions import InvalidURI, WebSocketException
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
+    VoxdProtocolError,
     VoxdRefusedError,
 )
 
@@ -38,6 +39,15 @@ class ConnectFailure:
     """A connect to *endpoint* that raised; render it without the token."""
 
     __slots__ = ("_causes", "_endpoint")
+
+    # Every fault a call to voxd can raise: the client's own, a websocket failure
+    # mid-call, or the socket underneath. One tuple so every caller reports the same.
+    DAEMON_FAULTS: ClassVar[tuple[type[Exception], ...]] = (
+        VoxdConnectionError,
+        VoxdProtocolError,
+        WebSocketException,
+        OSError,
+    )
 
     # Any ``token=`` query value, wherever a cause put it.
     _TOKEN: ClassVar[re.Pattern[str]] = re.compile(r"token=[^&\s#'\"]+")

@@ -21,6 +21,7 @@ from _config_resolvers import resolver_at
 from _git_sandbox import break_head, init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
+from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
 from punt_vox.cli.commands.worker_requests import WorkerRequests
@@ -4101,3 +4102,32 @@ class TestDaemonLifecycleCommands:
             result = CliRunner().invoke(app, ["daemon", verb, "--json"])
         assert result.exit_code == 0
         assert json.loads(result.output) == {key: True, "message": "voxd done"}
+
+
+class TestStatusHeldChoiceFaults:
+    @pytest.mark.parametrize(
+        "fault",
+        [VoxdConnectionError("down"), WebSocketException("closed"), OSError("reset")],
+    )
+    @patch("punt_vox.cli.daemon.VoxClientSync")
+    def test_a_transport_fault_reports_no_choice_not_a_traceback(
+        self,
+        mock_daemon_cls: MagicMock,
+        fault: Exception,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import punt_vox.core.config as cfg
+
+        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+        mock_daemon_cls.return_value.health.return_value = HealthStatus.from_wire(
+            {"provider": "elevenlabs", "log_level": "debug"}
+        )
+        asked = MagicMock()
+        asked.select_voice.side_effect = fault
+        monkeypatch.setattr("punt_vox.cli.status.VoxClientSync", lambda: asked)
+
+        result = CliRunner().invoke(app, ["status"])
+
+        assert result.exit_code == 0
+        asked.select_voice.assert_called_once()

@@ -484,6 +484,20 @@ class TestUnmute:
         spec = mock_client.synthesize.call_args.args[1]
         assert spec.repo == str(find_repo_root())
 
+    def test_the_reply_names_what_the_daemon_spoke_with(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The client sent no provider or voice, so the reply reports voxd's."""
+        mock_client = MagicMock()
+        mock_client.synthesize.return_value = SynthesizeResult(
+            request_id="r1", provider="espeak", voice="en"
+        )
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
+
+        entry = json.loads(unmute(text="Hello"))[0]
+
+        assert (entry["provider"], entry["voice"]) == ("espeak", "en")
+
     def test_an_explicit_voice_is_sent(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")

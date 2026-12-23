@@ -66,7 +66,7 @@ class SpeechDefaults:
     def _filled(spec: SynthesisSpec, held: VoiceTriple) -> SynthesisSpec:
         """Return *spec* with each unset field taken from *held*."""
         provider = spec.provider or held.provider
-        inherits = provider == held.provider
+        inherits = provider.lower() == held.provider.lower()
         model = spec.model
         if model is None and inherits:
             model = held.model or None

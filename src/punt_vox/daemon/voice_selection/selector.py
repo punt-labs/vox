@@ -63,9 +63,11 @@ class VoiceSelector:
         """Return the whole choice in force for *repo*, changing nothing.
 
         This is the read speech makes: the same code that answers a
-        ``select_voice`` naming no field, so one rule decides the choice.
+        ``select_voice`` naming no field, so one rule decides the choice. It does
+        not tell the repo of a dropped choice: speech runs unseen, so the notice
+        waits for a requester that shows it.
         """
-        return self.select(VoiceRequest(SelectionRequest(repo=repo)))
+        return self._apply(VoiceRequest(SelectionRequest(repo=repo)), tell=False)
 
     def select(self, request: VoiceRequest) -> VoiceSelection:
         """Apply *request* and return the whole choice now in force for its repo.
@@ -76,13 +78,17 @@ class VoiceSelector:
             Exception: Whatever the catalogue raises while fetching a roster;
                 the held choices are then unchanged.
         """
+        return self._apply(request, tell=True)
+
+    def _apply(self, request: VoiceRequest, *, tell: bool) -> VoiceSelection:
+        """Apply *request*; when *tell*, the repo's dropped-choice notice is spent."""
         with self._lock:
             creds = self._catalogue.credentialed()
             book = self._loaded()
             reselected = self._reselected(book, request.repo, creds)
             held = self._commit(book.replacing_lost(creds, self._cascade))
             reply = self._answer(request, held, creds, reselected=reselected)
-            if self._dropped is not None:  # told: only a faulted request leaves it.
+            if tell and self._dropped is not None:  # only a faulted request skips it.
                 self._dropped = self._dropped.told(request.repo)
             return reply
 

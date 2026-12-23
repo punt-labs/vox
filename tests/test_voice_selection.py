@@ -714,3 +714,18 @@ def test_request_wire_frame_names_only_what_was_given() -> None:
 def test_request_reads_the_repo_from_the_wire_frame() -> None:
     request = VoiceRequest.from_wire({"type": "select_voice", "repo": "/work/a"})
     assert request.repo == "/work/a"
+
+
+def test_reading_the_held_choice_for_speech_does_not_consume_the_notice(
+    tmp_path: Path,
+) -> None:
+    """Speech reads the choice; only a requester that shows it is told it changed."""
+    rig = _Rig(tmp_path, creds={"say"})
+    _store_file(
+        rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
+    )
+
+    rig.selector.held_for("/work/a")
+    shown = rig.ask(repo="/work/a")
+
+    assert shown.reselected is True
