@@ -56,7 +56,7 @@ class CacheKey:
     def filename(self) -> str:
         """On-disk filename: 32-char MD5 hex + .mp3."""
         payload = json.dumps(
-            {"version": 3, "text": self.text, **self._settings(), **self._cue()},
+            {"version": 4, "text": self.text, **self._settings(), **self._cue()},
             sort_keys=True,
             separators=(",", ":"),
         ).encode()

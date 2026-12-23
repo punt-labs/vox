@@ -1,11 +1,14 @@
 """Anonymous cache lookup and billing-isolation boundaries."""
 
 import asyncio
+import hashlib
+import json
 import shutil
 import tempfile
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import BinaryIO
 from unittest.mock import patch
@@ -344,3 +347,24 @@ class TestCacheIdentityIsEffectiveAudio:
         stored = SynthesisSpec(provider="openai")
         asked = SynthesisSpec(provider="openai", rate=120)
         assert not await self._hits(tmp_path, stored, asked)
+
+
+def test_a_speed_model_never_replays_audio_cached_before_it_sent_speed() -> None:
+    """Entries stored while ElevenLabs ignored the rate must not satisfy a lookup."""
+    spec = SynthesisSpec(provider="elevenlabs", model="eleven_flash_v2_5", rate=90)
+    old_payload = json.dumps(
+        {
+            "version": 3,
+            "text": "hello",
+            "voice": "",
+            "provider": "elevenlabs",
+            "rate": 90,
+            "model": "eleven_flash_v2_5",
+            "language": None,
+            "tuning": asdict(spec.tuning),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    old_name = f"{hashlib.md5(old_payload, usedforsecurity=False).hexdigest()}.mp3"
+    assert CacheKey("hello", spec).filename != old_name
