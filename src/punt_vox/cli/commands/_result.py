@@ -8,12 +8,11 @@ codes); library callers inspect the fields directly.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
-    from punt_vox.core.types.vox_config import CommandStore
-    from punt_vox.core.voice_target import RosterClient
+    from punt_vox.cli.commands.selection_client import SelectionClient
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,20 +47,27 @@ class CommandResult:
             exit_code=1,
         )
 
+    @classmethod
+    def usage(cls, message: str) -> Self:
+        """Build the failure of a command line that cannot be run (exit code 2)."""
+        return replace(cls.failure(message), exit_code=2)
+
 
 @dataclass(frozen=True, slots=True)
 class Ctx:
     """Collaborators shared by every command function.
 
     Attributes:
-        store: The per-repo config reader/writer. Commands read the current
-            provider/voice/model from it and write updates back.
-        client: The daemon read commands make: ``voice``, ``model`` and
-            ``provider`` list the provider's voice roster through it.
+        client: The daemon. ``provider``, ``model`` and ``voice`` change the
+            choice through its ``select_voice`` call and list a roster through
+            ``voices``.
+        repo: The absolute root of the repo the command runs in, which the
+            daemon keeps this repo's choice under; ``None`` outside any repo,
+            where the command acts on the machine default.
     """
 
-    store: CommandStore
-    client: RosterClient
+    client: SelectionClient
+    repo: str | None  # None: outside a git repo, so the machine default.
 
 
 @dataclass(frozen=True, slots=True)

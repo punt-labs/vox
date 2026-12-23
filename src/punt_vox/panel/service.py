@@ -28,16 +28,13 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.lux_common import MenuEntry
-from punt_vox.panel.click_target import ClickTarget
+from punt_vox.panel.control_events import ControlEvents
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_push import PanelPush
 from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.panel.panel_settings import PanelSettings
-from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 from punt_vox.panel.settings_refresh import RefreshNotices, SettingsRefresh
-from punt_vox.panel.topics import PanelTopic
-from punt_vox.panel.voice_preview import VoicePreview
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -61,23 +58,23 @@ class VoxPanelService:
     """A session's Vox settings entry: read settings, apply a change, show the scene."""
 
     _refresh: SettingsRefresh
+    _events: ControlEvents
     _settings: PanelSettings
     _push: PanelPush
-    _voice_preview: VoicePreview
-    __slots__ = (
-        "_push",
-        "_refresh",
-        "_settings",
-        "_voice_preview",
-    )
+    __slots__ = ("_events", "_push", "_refresh", "_settings")
 
-    def __new__(cls, client: PanelDaemonClient, store: SettingsStore) -> Self:
-        """Create a vox panel service."""
+    def __new__(
+        cls,
+        client: PanelDaemonClient,
+        store: SettingsStore,
+        repo: str | None = None,  # None: outside any repo, so the machine default.
+    ) -> Self:
+        """Create a vox panel service for the repo rooted at *repo*."""
         self = super().__new__(cls)
-        self._settings = PanelSettings(client, store)
-        self._refresh = SettingsRefresh(client, store)
+        self._settings = PanelSettings(store)
+        self._events = ControlEvents(client, repo, logger)
+        self._refresh = SettingsRefresh(client, store, repo)
         self._push = PanelPush()
-        self._voice_preview = VoicePreview(client, store, logger)
         return self
 
     @property
@@ -87,7 +84,7 @@ class VoxPanelService:
 
     def prefetch(self) -> None:
         """Read settings once before any click, so the first click has some to show."""
-        self.refresh()
+        self._refresh.refresh(self._settings)
 
     async def acknowledge(self, client: LuxClient, latency: ClickLatency) -> None:
         """Install the held scene now -- the visible half of the click.
@@ -105,7 +102,7 @@ class VoxPanelService:
         just showed -- so this refreshes rather than installing again.
         """
         with latency.stage("refreshed"):
-            await asyncio.to_thread(self.refresh)
+            await asyncio.to_thread(self._refresh.refresh, self._settings)
         await self.push_scene(client)
 
     def scene(self) -> PanelScene:
@@ -180,71 +177,11 @@ class VoxPanelService:
 
         The three-way answer -- :attr:`~ControlPush.NONE`,
         :attr:`~ControlPush.REFRESH`, :attr:`~ControlPush.CORRECT` -- is not
-        just "did the scene change": provider/model commits
-        can abandon a commit (an unreadable roster, a provider swapped
-        mid-fetch) without raising, leaving confirmed settings where they were.
-        That abandonment is still a widget the caller already updated
+        just "did the scene change": a provider, model or voice pick the daemon
+        refuses leaves the confirmed settings where they were without raising.
+        That refusal is still a widget the caller already updated
         optimistically and this service never confirmed, so it answers
         :attr:`~ControlPush.CORRECT` like every raising failure does -- a
         bare re-derived ``bool`` cannot tell that apart from a genuine no-op.
         """
-        if topic == PanelTopic.NOTIFY:
-            return self._settings.commit_notify(
-                NOTIFY_SPEC.code_for_index(self._index(payload))
-            )
-        if topic == PanelTopic.MIC_MODE:
-            return self._settings.commit_speak(
-                MIC_MODE_SPEC.code_for_index(self._index(payload))
-            )
-        if topic == PanelTopic.VOICE:
-            return self._commit_voice(self._index(payload))
-        if topic == PanelTopic.PROVIDER:
-            return self._settings.commit_provider(
-                self._target().provider(self._index(payload))
-            )
-        if topic == PanelTopic.MODEL:
-            return self._settings.commit_model(
-                self._target().model(self._index(payload))
-            )
-        if topic == PanelTopic.VOICE_PREVIEW:
-            return self._preview()
-        logger.warning("vox-panel: no handler for topic %r", topic)
-        return ControlPush.NONE
-
-    def _commit_voice(self, index: int) -> ControlPush:
-        state = self._settings.snapshot()
-        return self._settings.commit_voice(state, ClickTarget(state).voice(index))
-
-    def _target(self) -> ClickTarget:
-        """Snapshot the held settings as the thing a click's index names."""
-        return ClickTarget(self._settings.snapshot())
-
-    def _preview(self) -> ControlPush:
-        """Play the held voice back; answer the push the notice band needs.
-
-        :class:`~punt_vox.panel.voice_preview.VoicePreview` speaks the line
-        and names the notice its outcome earns; this method only decides what
-        that notice does to the band.
-
-        A preview the caller just *heard* is the strongest evidence there is
-        that voxd is reachable, so success clears any warning still standing
-        -- otherwise a "voxd is unreachable" line outlives its own cause,
-        contradicted by the audio that just played. Every outcome here says
-        something, including the one where no voice is selected: a button
-        press that changes nothing on screen reads as a broken panel.
-        """
-        voice = self._settings.snapshot().voice
-        if voice is None:
-            logger.info("vox-panel: no voice selected yet; preview skipped")
-            self._settings.note(PanelNotice.no_voice_selected())
-            return ControlPush.REFRESH
-        return self._settings.note_preview(self._voice_preview.play(voice))
-
-    @staticmethod
-    def _index(payload: Mapping[str, object]) -> int:
-        """Return the payload's int ``value``, or raise if it is missing/wrong-typed."""
-        value = payload.get("value")
-        if not isinstance(value, int) or isinstance(value, bool):
-            msg = f"expected an int 'value' in the control payload, got {value!r}"
-            raise TypeError(msg)
-        return value
+        return self._events.apply(self._settings, topic, payload)

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon._parse import WireMessage
+from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.providers.api_key import ApiKeyCheck
 from punt_vox.daemon.speech_preparation import (
     SYNTHESIS_REJECTIONS,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.dedup import DedupHit
     from punt_vox.daemon.synthesis import SynthesisPipeline
     from punt_vox.daemon.synthesis_result import SynthesisOutcome
+    from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 
 __all__ = ["SpeechRequest"]
 
@@ -44,6 +46,7 @@ class SpeechRequest:
     spec: SynthesisSpec
     request_id: str
     websocket: WebSocket
+    once: int = 0  # Seconds in which an identical sentence is a duplicate; 0: off.
 
     @property
     def _wire(self) -> SpeechReply:
@@ -69,30 +72,86 @@ class SpeechRequest:
             text.encode("utf-8")
         except UnicodeEncodeError:
             raise ValueError("text must be valid UTF-8") from None
-        boost = msg.get("speaker_boost")
-        # ``provider`` is required on the wire (design §3.7): every client
-        # surface (MCP, hook, CLI, panel, record) fills it from state via
-        # :class:`SessionSpec` before crossing the wire. A hand-rolled
-        # client that omits it gets an id-stamped rejection here rather
-        # than a daemon-side guess .
+        # An unset provider, model or voice is filled from the daemon's held choice
+        # by :meth:`resolved`; only a field the client names is its own.
         spec = SynthesisSpec(
             voice=WireMessage(msg).optional_str("voice"),
-            provider=WireMessage(msg).required_str("provider"),
+            provider=WireMessage(msg).optional_str("provider"),
+            repo=WireMessage(msg).optional_str("repo"),
             model=WireMessage(msg).optional_str("model"),
             rate=WireMessage(msg).optional_int("rate"),
             language=WireMessage(msg).optional_str("language"),
             vibe_tags=WireMessage(msg).optional_str("vibe_tags"),
-            tuning=VoiceTuning(
-                stability=WireMessage(msg).optional_float("stability"),
-                similarity=WireMessage(msg).optional_float("similarity"),
-                style=WireMessage(msg).optional_float("style"),
-                speaker_boost=None if boost is None else bool(boost),
-            ),
+            tuning=cls._tuning(msg),
             api_key=_REQUEST_KEY.require(WireMessage(msg).optional_str("api_key")),
         )
         spec.validate()
         request_id = str(msg.get("id", ""))
-        return cls(text=text, spec=spec, request_id=request_id, websocket=websocket)
+        once = WireMessage(msg).optional_int("once") or 0
+        return cls(
+            text=text,
+            spec=spec,
+            request_id=request_id,
+            websocket=websocket,
+            once=once,
+        )
+
+    @staticmethod
+    def _tuning(msg: dict[str, object]) -> VoiceTuning:
+        """Return the voice settings a wire message carries."""
+        boost = msg.get("speaker_boost")
+        return VoiceTuning(
+            stability=WireMessage(msg).optional_float("stability"),
+            similarity=WireMessage(msg).optional_float("similarity"),
+            style=WireMessage(msg).optional_float("style"),
+            speaker_boost=None if boost is None else bool(boost),
+        )
+
+    def once_window(self) -> OnceWindow | None:
+        """Return the duplicate window this request asked for, or ``None``."""
+        return OnceWindow(self.text, float(self.once)) if self.once > 0 else None
+
+    def log_admitted(self) -> None:
+        """Log that this request passed the call line and is being served."""
+        logger.info("Synthesize: id=%r chars=%d", self.request_id, len(self.text))
+
+    @classmethod
+    async def parsed(
+        cls, msg: dict[str, object], websocket: WebSocket
+    ) -> Self | None:  # None: the client has been told why
+        """Return the parsed request, answering the client when it is malformed.
+
+        The connection stays open; the caller just ends the call on ``None``.
+        """
+        try:
+            return cls.from_msg(msg, websocket)
+        except ValueError as exc:
+            # WireReply makes a gone-peer send a clean no-op, matching the siblings.
+            await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
+        return None
+
+    async def filled(self, defaults: SpeechDefaults) -> SpeechRequest | None:
+        """Return this request with its voice filled, or answer why it cannot be.
+
+        A fault reading the held choice (a roster fetch, the store file) is a
+        daemon fault; ``None`` means the client has been told and the call ends.
+        """
+        try:
+            return await self.resolved(defaults)
+        except ValueError as exc:
+            await self._wire.error(exc)
+        except Exception as exc:  # PY-EH-6 request-handler boundary: keep the socket
+            logger.exception("Synthesize failed to read the voice choice")
+            await self._wire.fault(exc)
+        return None
+
+    async def resolved(self, defaults: SpeechDefaults) -> SpeechRequest:
+        """Return this request with its unset provider, model and voice filled.
+
+        Raises:
+            NoVoiceAvailableError: If a field is unset and no provider is usable.
+        """
+        return replace(self, spec=await defaults.fill(self.spec))
 
     async def synthesize(
         self,
@@ -156,7 +215,7 @@ class SpeechRequest:
             len(self.text),
             hit.log_text(),
         )
-        await self._wire.send(hit.done_frame())
+        await self._wire.send({**hit.done_frame(), **self.spec.spoken_with()})
 
     async def fault(self, fault: SafeFault | BaseException) -> None:
         """Audit a server-side OPERATIONAL failure and send a prefix-free frame.

@@ -7,14 +7,11 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.cli.guard import CliGuard
 from punt_vox.cli.text_input import TextInput
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.dirs import resolve_config_dir
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.core.types.synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,14 +24,12 @@ if TYPE_CHECKING:
 class CliSynthesis:
     """Translate CLI input and repo defaults into requests ready for voxd."""
 
-    __slots__ = ("_guard", "_text_input")
-    _guard: CliGuard
+    __slots__ = ("_text_input",)
     _text_input: TextInput
 
     def __new__(cls, formatter: OutputFormatter) -> Self:
         """Create a synthesis boundary using the command's formatter."""
         self = super().__new__(cls)
-        self._guard = CliGuard(formatter)
         self._text_input = TextInput(formatter)
         return self
 
@@ -52,7 +47,7 @@ class CliSynthesis:
             spec.validate()
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
-        return segments, self._fill_from_state(spec)
+        return segments, CliSynthesis._stamped(spec)
 
     def resolve_api_key(
         self, resolver: ApiKeyResolver, text: str | None, from_file: Path | None
@@ -63,11 +58,11 @@ class CliSynthesis:
         )
         return resolver.resolve()
 
-    def _fill_from_state(self, spec: SynthesisSpec) -> SynthesisSpec:
-        """Resolve defaults and report provider or model errors in CLI format."""
-        try:
-            return SessionSpec.for_repo().fill(spec)
-        except ProviderNotConfiguredError:
-            self._guard.fail(str(ProviderNotConfiguredError.for_cli()))
-        except ModelNotAvailableError as exc:
-            self._guard.fail(str(exc))
+    @staticmethod
+    def _stamped(spec: SynthesisSpec) -> SynthesisSpec:
+        """Return *spec* for this repo, with the repo's vibe tags when it sets none.
+
+        Provider, model and voice stay as the user gave them: voxd fills the rest.
+        """
+        tags = ConfigStore(resolve_config_dir()).read().vibe_tags
+        return SessionSpec.for_cwd(tags).fill(spec)

@@ -471,11 +471,9 @@ imports = [
 
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
-    "core.cascade",
     "core.host_rule",
     "core.provider_credential_requirements",
     "core.provider_credentials",
-    "core.voice_roster",
 ]
 imports = [
     "core_domain",
@@ -643,6 +641,12 @@ prefixes = [
     "daemon.voice_call.tool_trace",
     "daemon.voice_call.transcript",
     "daemon.voice_call.worker_directory",
+    "daemon.voice_selection.catalogue",
+    "daemon.voice_selection.handler",
+    "daemon.voice_selection.request",
+    "daemon.voice_selection.selector",
+    "daemon.voice_selection.store",
+    "daemon.voice_selection.stored_choices",
     "daemon.wire_fault",
     "daemon.wire_reply",
     "daemon.wire_text",
@@ -1088,11 +1092,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 89
+allow = 88
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 331
+allow = 327

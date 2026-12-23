@@ -4,16 +4,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from websockets.exceptions import WebSocketException
+
 from punt_vox.cli.daemon import DaemonCli
 from punt_vox.cli.worker_repos import WorkerReposStatus
+from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement
+from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.setup.desktop_registration import DesktopRegistration
 from punt_vox.setup.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.repo_config import RepoConfig
+    from punt_vox.core.types.voice_selection import VoiceTriple
 
 _PROVIDER_DISPLAY = {
     "elevenlabs": "ElevenLabs",
@@ -27,6 +34,10 @@ _LOG_UNKNOWN_REASON = {
     DaemonState.RUNNING: "daemon did not report a level",
     DaemonState.NOT_RUNNING: "daemon not reachable",
 }
+
+
+# Everything a read of voxd can raise: its own errors, a websocket failure, the socket.
+_DAEMON_FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
 
 
 @final
@@ -56,12 +67,12 @@ class StatusCli:
         health = daemon.health
         log_level = health.log_level if health is not None else "unknown"
         workers = WorkerReposStatus(daemon.state)
+        held = StatusCli._held(daemon.state)
         enablement = EnablementState.resolve_cwd()
         info: dict[str, object] = {
             **self._enablement_fields(enablement),
             "daemon": daemon.state.value.replace("_", " "),
-            "provider": cfg.provider or "unknown",
-            "voice": cfg.voice or None,
+            **StatusCli._choice_fields(held),
             "notify": cfg.notify,
             "speak": cfg.speak,
             "vibe_mode": cfg.vibe_mode,
@@ -74,6 +85,31 @@ class StatusCli:
         }
         label = self._log_label(log_level, daemon.state)
         self._formatter.emit(info, self._text(info, label, workers.label(), enablement))
+
+    @staticmethod
+    def _choice_fields(
+        held: VoiceTriple | None,  # None: voxd could not be asked
+    ) -> dict[str, object]:
+        """Return the provider, model and voice speech would use, or "unknown"."""
+        if held is None:
+            return {"provider": "unknown", "model": None, "voice": None}
+        return held.to_record()
+
+    @staticmethod
+    def _held(state: DaemonState) -> VoiceTriple | None:  # None: nothing to report
+        """Return the choice voxd holds for this repo, which speech would use.
+
+        A daemon that is not running, or has no usable provider, holds nothing
+        to report; the status shows "unknown" then.
+        """
+        if state is not DaemonState.RUNNING:
+            return None
+        root = find_repo_root()
+        request = SelectionRequest(repo=None if root is None else str(root))
+        try:
+            return VoxClientSync().select_voice(request).triple
+        except _DAEMON_FAULTS:
+            return None
 
     @staticmethod
     def _unreadable_fields(unreadable: str | None) -> dict[str, object]:

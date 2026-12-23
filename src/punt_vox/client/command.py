@@ -14,6 +14,8 @@ import uuid
 from typing import TYPE_CHECKING, Any, Self, final
 
 from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.programs import JsonObject
+from punt_vox.core.types.voice_selection import VoiceSelection
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -56,6 +58,16 @@ class CommandChannel:
             **fields,
         }
         return await self._transport.send_and_recv(msg, timeout=_TIMEOUT_COMMAND)
+
+    @staticmethod
+    def read_selection(reply: dict[str, Any]) -> VoiceSelection:
+        """Return the whole voice choice a ``select_voice`` *reply* carries.
+
+        Raises:
+            VoxdProtocolError: If the reply's fields fail validation.
+        """
+        with CommandChannel.guard():
+            return VoiceSelection.from_wire(JsonObject.coerce(reply, "select_voice"))
 
     @staticmethod
     @contextlib.contextmanager

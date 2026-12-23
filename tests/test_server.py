@@ -29,15 +29,20 @@ from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_text import ConfigText
 from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
+    find_repo_root,
     writable_config_dir as real_writable_config_dir,
 )
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.mcp.audio_tools import RecArgs
-from punt_vox.mcp.config_dir import ConfigDir
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
 from punt_vox.mcp.music_phrases import (
@@ -154,6 +159,9 @@ class _UnreachableClient:
     def voices(self, *_args: object, **_kwargs: object) -> NoReturn:
         raise VoxdConnectionError(_DAEMON_DOWN)
 
+    def select_voice(self, *_args: object, **_kwargs: object) -> NoReturn:
+        raise VoxdConnectionError(_DAEMON_DOWN)
+
     def provider_status(self, *_args: object, **_kwargs: object) -> NoReturn:
         # ``mic:status`` reads the daemon's provider readiness through
         # this seam (design §3.6); the hermetic default reports "daemon
@@ -190,14 +198,6 @@ _REAL_REFRESH = SessionConfig.refresh_from_config
 def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     """Reset server session config before every test.
 
-    Seeds the session with ``provider="elevenlabs"`` so surfaces that fill
-    from state through :class:`~punt_vox.core.session_spec.SessionSpec` -- the
-    ``mic:unmute`` synthesis path in particular -- have an authoritative
-    provider to send. Without a seed every ``TestUnmute`` case would hit
-    the F1 refusal introduced by  and exit before the assertion it
-    was written for. Tests that mean to exercise the unset-provider
-    branch reset ``_session._provider`` explicitly.
-
     Also makes ``refresh_from_config`` a no-op by default, so a test's session
     values are not overwritten by config defaults; tests that need refresh
     behavior use the ``_refresh_config`` fixture, which restores the real one.
@@ -206,7 +206,7 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     from punt_vox.core.vibe_trace import VibeTraceLog
     from punt_vox.mcp.vibe_command import MusicPreference
 
-    monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
+    monkeypatch.setattr(srv, "_session", SessionConfig())
     monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
     monkeypatch.setattr(
         SessionConfig, "refresh_from_config", MagicMock(return_value=None)
@@ -456,61 +456,56 @@ class TestUnmute:
 
         assert result[0]["warning"] == warning
 
-    def test_unconfigured_provider_returns_error_envelope(
-        self, monkeypatch: pytest.MonkeyPatch
+    def test_config_voice_is_not_sent_the_daemon_chooses(
+        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An unset session provider returns a JSON error, never crashes the tool.
-
-        Every sibling synthesis surface returns ``{"error": ...}`` on the F1
-        refusal (``session_spec.SessionSpec`` raises
-        :class:`ProviderNotConfiguredError`); ``mic:unmute`` must match. A bare
-        exception would surface as a FastMCP protocol-level ``ToolError``
-        instead, which the caller cannot introspect. The guard must also fire
-        BEFORE ``_session.set_vibe`` so a refused call leaves no trace on the
-        session's vibe state.
-        """
-        import punt_vox.mcp.server as srv
-
-        monkeypatch.setattr(srv, "_session", SessionConfig())  # no provider
-        mock_client = MagicMock()
-        monkeypatch.setattr(srv, "_voxd_client", lambda: mock_client)
-
-        vibe_before = srv._session._vibe_tags
-
-        result = json.loads(unmute(text="Hi", vibe_tags="[warm]"))
-
-        assert isinstance(result, dict)
-        assert "error" in result
-        assert "no TTS provider" in result["error"]
-        # The daemon was never contacted.
-        mock_client.synthesize.assert_not_called()
-        # The refusal left the session's vibe untouched.
-        assert srv._session._vibe_tags == vibe_before
-
-    def test_unconfigured_model_returns_error_envelope(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A hand-edited provider/model pair returns the F7 refusal, not a crash.
-
-        Same envelope contract as F1: the caller sees the wrong pair state
-        actually declared, not a silent substitution to the provider default.
-        """
-        import punt_vox.mcp.server as srv
-
-        # provider=openai + model=eleven_v3 is the hand-edited hazard from §3.9.
-        monkeypatch.setattr(
-            srv, "_session", SessionConfig(_provider="openai", _model="eleven_v3")
+        """A ``voice`` key in vox.md no longer reaches the wire: voxd fills it."""
+        ConfigStore(_refresh_config).write_fields(
+            {"provider": "elevenlabs", "model": "eleven_v3", "voice": "george"}
         )
         mock_client = MagicMock()
-        monkeypatch.setattr(srv, "_voxd_client", lambda: mock_client)
+        mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
-        result = json.loads(unmute(text="Hi"))
+        unmute(text="Hello")
 
-        assert isinstance(result, dict)
-        assert "error" in result
-        assert "eleven_v3" in result["error"]
-        assert "openai" in result["error"]
-        mock_client.synthesize.assert_not_called()
+        spec = mock_client.synthesize.call_args.args[1]
+        assert (spec.provider, spec.model, spec.voice) == (None, None, None)
+
+    def test_the_request_names_the_repo_it_speaks_for(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        mock_client = MagicMock()
+        mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
+
+        unmute(text="Hello")
+
+        spec = mock_client.synthesize.call_args.args[1]
+        assert spec.repo == str(find_repo_root())
+
+    def test_the_reply_names_what_the_daemon_spoke_with(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The client sent no provider or voice, so the reply reports voxd's."""
+        mock_client = MagicMock()
+        mock_client.synthesize.return_value = SynthesizeResult(
+            request_id="r1", provider="espeak", voice="en"
+        )
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
+
+        entry = json.loads(unmute(text="Hello"))[0]
+
+        assert (entry["provider"], entry["voice"]) == ("espeak", "en")
+
+    def test_an_explicit_voice_is_sent(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        mock_client = MagicMock()
+        mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
+
+        unmute(text="Hello", voice="roger")
+
+        assert mock_client.synthesize.call_args.args[1].voice == "roger"
 
     def test_segments(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mock_client = MagicMock()
@@ -1143,14 +1138,10 @@ class TestStatusTool:
 
         srv._session._notify = "c"
         srv._session._speak = "y"
-        srv._session.voice = "sarah"
-        srv._session.provider = "elevenlabs"
         srv._session._vibe_mode = "auto"
         srv._session._vibe_tags = "[excited]"
 
         result = json.loads(status())
-        assert result["provider"] == "elevenlabs"
-        assert result["voice"] == "sarah"
         assert result["notify"] == "c"
         assert result["speak"] == "y"
         assert result["vibe_mode"] == "auto"
@@ -1334,46 +1325,9 @@ class TestSuiteDoesNotTouchRealDaemon:
         with pytest.raises(_ReplacedClientReachedError):
             call()
 
-    @pytest.mark.parametrize(
-        "call",
-        [
-            pytest.param(
-                lambda: punt_vox.mcp.server._model_tool.dispatch("flash"), id="model"
-            ),
-            pytest.param(
-                lambda: punt_vox.mcp.server._provider_tool.dispatch("openai"),
-                id="provider",
-            ),
-            pytest.param(
-                lambda: punt_vox.mcp.server._voice_tool.dispatch("roger"),
-                id="voice",
-            ),
-        ],
-    )
-    def test_every_switch_write_reaches_a_replaced_writable_dir(
-        self, monkeypatch: pytest.MonkeyPatch, call: Callable[[], str]
-    ) -> None:
-        """A switch write reads ``ConfigDir.writable`` at call time, not at import."""
-        import punt_vox.mcp.server as srv
-
-        def reached() -> NoReturn:
-            raise _ReplacedWritableDirReachedError
-
-        client = MagicMock()
-        client.voices.return_value = ["roger"]
-        monkeypatch.setattr(srv, "_voxd_client", lambda: client)
-        monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
-        monkeypatch.setattr(ConfigDir, "writable", reached)
-        with pytest.raises(_ReplacedWritableDirReachedError):
-            call()
-
 
 class _ReplacedClientReachedError(Exception):
     """Raised by a replaced ``_voxd_client`` to prove a tool called it."""
-
-
-class _ReplacedWritableDirReachedError(Exception):
-    """Raised by a replaced ``ConfigDir.writable`` to prove a write looked it up."""
 
 
 # ---------------------------------------------------------------------------
@@ -1409,16 +1363,6 @@ class TestSessionConfig:
         state.set_vibe(mood="focused")
         assert (state.vibe, state.vibe_tags) == ("focused", "[calm]")
 
-    def test_set_voice_strips_sigil(self) -> None:
-        state = SessionConfig(_voice="roger")
-        assert state.set_voice("@aria") == "aria"
-        assert state.voice == "aria"
-
-    def test_set_voice_blank_leaves_voice(self) -> None:
-        state = SessionConfig(_voice="roger")
-        assert state.set_voice("@") is None
-        assert state.voice == "roger"
-
     def test_summary_sentence_notifications_off(self) -> None:
         state = SessionConfig(_notify="n")
         assert "notifications off" in state.summary_sentence()
@@ -1427,12 +1371,8 @@ class TestSessionConfig:
         ("speak", "delivery"), [("n", "chimes only"), ("y", "spoken")]
     )
     def test_summary_sentence_delivery(self, speak: str, delivery: str) -> None:
-        state = SessionConfig(
-            _notify="c", _speak=speak, _voice="roger", _vibe_mode="auto"
-        )
-        assert (
-            state.summary_sentence() == f"ready -- voice roger, {delivery}, auto vibe"
-        )
+        state = SessionConfig(_notify="c", _speak=speak, _vibe_mode="auto")
+        assert state.summary_sentence() == f"ready -- {delivery}, auto vibe"
 
 
 # ---------------------------------------------------------------------------
@@ -2046,11 +1986,23 @@ class TestStatusProgramSurface:
         assert "error" in block
 
 
+_POLLY_HELD = VoiceTriple("polly", "", "Joanna")
+
+
 class TestStatusProviderStatus:
     """The daemon-authoritative ``provider_status`` block on ``mic:status``."""
 
-    def _mock_client(self, payload: ProviderStatusPayload | Exception) -> MagicMock:
+    def _mock_client(
+        self,
+        payload: ProviderStatusPayload | Exception,
+        held: VoiceTriple | None = _POLLY_HELD,
+    ) -> MagicMock:
         client = MagicMock()
+        client.select_voice.return_value = (
+            VoiceSelection.unreachable("no usable provider")
+            if held is None
+            else VoiceSelection(held, SelectionResult.ok, False, "")
+        )
         if isinstance(payload, Exception):
             client.provider_status.side_effect = payload
         else:
@@ -2073,7 +2025,6 @@ class TestStatusProviderStatus:
             ProviderStatusPayload,
         )
 
-        srv._session._provider = "polly"
         payload = ProviderStatusPayload(
             (
                 ProviderReadiness(
@@ -2095,31 +2046,23 @@ class TestStatusProviderStatus:
         assert block["reason"] == "no_credentials"
         assert block["detail"] == "voxd has no AWS credentials"
 
-    def test_status_reports_unconfigured_without_calling_daemon(
+    def test_status_reports_unconfigured_when_the_daemon_holds_no_choice(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """No provider in state => ``reason="unconfigured"``, no daemon call.
+        """No usable provider => ``reason="unconfigured"``, with the daemon's message.
 
-        Asking the daemon in this state would be a wasted round-trip:
-        the missing provider is a client-side fact.  A fake client that
-        raises when called catches a regression that reintroduces the
-        wasteful probe.
+        The daemon holds nothing, so there is no provider whose readiness to ask.
         """
         import punt_vox.mcp.server as srv
 
-        srv._session._provider = None
-        client = MagicMock()
-        client.provider_status.side_effect = AssertionError(
-            "must not call daemon when unconfigured"
-        )
+        client = self._mock_client(AssertionError("no row to ask for"), held=None)
         monkeypatch.setattr(srv, "_voxd_client", lambda: client)
 
         block = json.loads(status())["provider_status"]
 
         assert block["ready"] is False
         assert block["reason"] == "unconfigured"
-        # F1 detail names the fix path.
-        assert "mic:provider" in block["detail"]
+        assert block["detail"] == "no usable provider"
 
     def test_status_provider_status_degrades_when_daemon_unreachable(
         self, monkeypatch: pytest.MonkeyPatch
@@ -2127,8 +2070,9 @@ class TestStatusProviderStatus:
         """A voxd fault yields ``reason="voxd_unavailable"``, never an exception."""
         import punt_vox.mcp.server as srv
 
-        srv._session._provider = "openai"
-        client = self._mock_client(VoxdConnectionError("not running"))
+        client = self._mock_client(
+            VoxdConnectionError("not running"), VoiceTriple("openai", "", "alloy")
+        )
         monkeypatch.setattr(srv, "_voxd_client", lambda: client)
 
         block = json.loads(status())["provider_status"]
@@ -2147,16 +2091,21 @@ class TestStatusProviderStatus:
             ProviderStatusPayload,
         )
 
-        srv._session._provider = "elevenlabs"
-        srv._session._model = "eleven_v3"
         payload = ProviderStatusPayload(
             (ProviderReadiness(name="elevenlabs", ready=True, reason="ok", detail=""),),
             preferred="elevenlabs",
         )
-        monkeypatch.setattr(srv, "_voxd_client", lambda: self._mock_client(payload))
+        held = VoiceTriple("elevenlabs", "eleven_v3", "adam")
+        monkeypatch.setattr(
+            srv, "_voxd_client", lambda: self._mock_client(payload, held)
+        )
 
         reply = json.loads(status())
-        assert reply["model"] == "eleven_v3"
+        assert (reply["provider"], reply["model"], reply["voice"]) == (
+            "elevenlabs",
+            "eleven_v3",
+            "adam",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2256,129 +2205,6 @@ class TestRefreshFromConfig:
         assert srv._session._speak == "y"
         assert srv._session._vibe_mode == "auto"
 
-    def test_voice_only_overwritten_when_config_has_value(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """In-memory voice survives refresh when config has no voice."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.voice = "matilda"
-
-        # Config has no voice field
-        (_refresh_config / "vox.md").write_text("---\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.voice == "matilda"
-
-    @pytest.mark.parametrize(
-        ("old_provider", "old_voice", "new_provider"),
-        [("polly", "joanna", "openai"), ("elevenlabs", "alice", "polly")],
-    )
-    def test_a_provider_change_clears_the_cached_voice_and_model(
-        self,
-        _refresh_config: Path,
-        old_provider: str,
-        old_voice: str,
-        new_provider: str,
-    ) -> None:
-        import punt_vox.mcp.server as srv
-
-        srv._session._provider = old_provider
-        srv._session._voice = old_voice
-        srv._session._model = "old-model"
-        (_refresh_config / "vox.md").write_text(f"---\nprovider: {new_provider}\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._provider == new_provider
-        assert not srv._session._voice
-        assert not srv._session._model
-
-    def test_the_same_provider_keeps_the_cached_voice(
-        self, _refresh_config: Path
-    ) -> None:
-        import punt_vox.mcp.server as srv
-
-        srv._session._provider = "polly"
-        srv._session._voice = "joanna"
-        (_refresh_config / "vox.md").write_text("---\nprovider: polly\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._voice == "joanna"
-
-    def test_voice_overwritten_when_config_has_value(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Config voice overwrites in-memory voice."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.voice = "matilda"
-
-        (_refresh_config / "vox.md").write_text('---\nvoice: "roger"\n---\n')
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.voice == "roger"
-
-    def test_provider_survives_when_config_empty(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """In-memory provider override survives when config has no provider."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.provider = "openai"
-
-        (_refresh_config / "vox.md").write_text("---\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.provider == "openai"
-
-    def test_model_survives_when_config_empty(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """In-memory model override survives when config has no model."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.model = "eleven_v3"
-
-        (_refresh_config / "vox.md").write_text("---\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.model == "eleven_v3"
-
-    def test_provider_switch_clears_the_previous_model(
-        self, _refresh_config: Path
-    ) -> None:
-        import punt_vox.mcp.server as srv
-
-        srv._session.provider = "openai"
-        srv._session.model = "gpt-4o-mini-tts"
-        ConfigStore(_refresh_config).write_fields(
-            {"provider": "polly", "model": "", "voice": "Joanna"}
-        )
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.provider == "polly"
-        assert srv._session.model is None
-
-    def test_model_loads_when_provider_is_a_session_override(
-        self, _refresh_config: Path
-    ) -> None:
-        import punt_vox.mcp.server as srv
-
-        srv._session.provider = "openai"
-        ConfigStore(_refresh_config).write_fields({"model": "gpt-4o-mini-tts"})
-
-        srv._session.refresh_from_config()
-
-        assert srv._session.provider == "openai"
-        assert srv._session.model == "gpt-4o-mini-tts"
-
 
 class TestRefreshIntegrationWithTools:
     """Verify tool calls pick up external config writes via refresh."""
@@ -2442,45 +2268,6 @@ class TestRefreshIntegrationWithTools:
         # And no vibe travelled into the Program start request.
         request = fake.calls[0].request
         assert request is not None and request.style is None
-
-    def test_unmute_uses_refreshed_voice(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """unmute picks up voice written to config externally."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.voice = "matilda"
-
-        ConfigStore(_refresh_config).write_fields({"voice": "roger"})
-
-        mock_client = MagicMock()
-        mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")
-        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
-
-        unmute(text="Hello")
-
-        spec = mock_client.synthesize.call_args.args[1]
-        assert spec.voice == "roger"
-
-    def test_unmute_preserves_inmemory_provider_when_config_empty(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Provider set via MCP tool survives refresh when config is empty."""
-        import punt_vox.mcp.server as srv
-
-        srv._session.provider = "openai"
-
-        # Config has no provider field
-        (_refresh_config / "vox.md").write_text("---\n---\n")
-
-        mock_client = MagicMock()
-        mock_client.synthesize.return_value = SynthesizeResult(request_id="r2")
-        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
-
-        unmute(text="Hello")
-
-        spec = mock_client.synthesize.call_args.args[1]
-        assert spec.provider == "openai"
 
 
 class TestPerToolLogging:

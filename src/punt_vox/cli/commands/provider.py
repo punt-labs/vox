@@ -11,9 +11,10 @@ from __future__ import annotations
 from typing import Self, final
 
 from punt_vox.cli.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.core.cascade import Cascade, RosterError
-from punt_vox.core.types.errors import ConfigValueError
+from punt_vox.cli.commands.selection import SelectionExchange
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
+from punt_vox.core.types.voice_request import SelectionRequest
+from punt_vox.core.types.voice_selection import VoiceTriple
 
 
 @final
@@ -27,47 +28,24 @@ class ProviderCommand:
         return super().__new__(cls)
 
     async def __call__(self, ctx: Ctx, name: str | None = None) -> CommandResult:
-        """List the five providers, or write a new one to the session config.
+        """List the five providers, or ask the daemon to select *name*.
 
         No arg: list ``elevenlabs``, ``openai``, ``polly``, ``say``, ``espeak``,
-        marking the current selection.
+        marking the provider the daemon holds for this repo.
 
-        Name given: validate against the closed enum. On a genuine change,
-        the cascade rule fires: writes provider + model = first
-        from ``MODEL_TABLE.available(name)`` (empty string for modelless) +
-        voice = first from the new provider's voice roster, all in one
-        atomic ``write_fields`` call. A re-publish of the same provider is
-        a no-op -- no roster fetch, no disk write. A daemon fault on the
-        roster fetch aborts the write and returns an error result rather
-        than persist a provider whose voice we could not read.
+        Name given: send the daemon a provider-only request and show the whole
+        triple it answers with, and the result code. The daemon cascades the
+        model and voice, and refuses a provider it cannot use.
         """
-        cfg = ctx.store.read()
-
+        exchange = SelectionExchange(ctx)
         if name is None:
-            listing = SwitchList(names=PROVIDER_NAMES, current=cfg.provider)
-            return CommandResult(text=listing.render(), json_data=listing.payload())
+            return exchange.read(self._listing)
+        return exchange.change(SelectionRequest(provider=name, repo=ctx.repo))
 
-        if name not in PROVIDER_NAMES:
-            allowed = ", ".join(PROVIDER_NAMES)
-            return CommandResult.failure(
-                f"unknown provider {name!r}. Allowed: {allowed}"
-            )
-
-        updates: dict[str, str] = {"provider": name}
-        if cfg.provider != name:
-            target = Cascade.default_target(name)
-            voice_default = Cascade.fetch_first_voice(ctx.client, target)
-            if isinstance(voice_default, RosterError):
-                return CommandResult.failure(voice_default.message)
-            updates.update(model=target.model_field, voice=voice_default)
-            try:
-                ctx.store.write_fields(updates)
-            except ConfigValueError as exc:
-                return CommandResult.failure(str(exc))
-        return CommandResult(
-            text=f"Provider: {name}",
-            json_data={**updates},
-        )
+    @staticmethod
+    def _listing(held: VoiceTriple) -> CommandResult:
+        listing = SwitchList(names=PROVIDER_NAMES, current=held.provider)
+        return CommandResult(text=listing.render(), json_data=listing.payload())
 
 
 provider: ProviderCommand = ProviderCommand()

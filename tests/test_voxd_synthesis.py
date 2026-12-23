@@ -19,6 +19,7 @@ from typing import Self, cast, final
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _speech_defaults import use_fake_selector
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
@@ -659,6 +660,10 @@ class TestApiKeyPassthroughIntegration:
 
         return _StubProvider
 
+    @pytest.fixture(autouse=True)
+    def _fake_selector(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        use_fake_selector(monkeypatch, tmp_path)
+
     def _run_record(
         self,
         api_key: str | None,
@@ -825,6 +830,10 @@ class TestCacheApiKeyBypass:
                 return []
 
         return _CountingProvider
+
+    @pytest.fixture(autouse=True)
+    def _fake_selector(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        use_fake_selector(monkeypatch, tmp_path)
 
     def _run_record(
         self,

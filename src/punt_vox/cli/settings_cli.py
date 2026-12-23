@@ -14,6 +14,7 @@ from punt_vox.cli.options import ProviderOpt
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.cli.status import StatusCli
 from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.repo_config import RepoConfig
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.vibe import VibeChange
@@ -64,8 +65,8 @@ _VoiceName = Annotated[
 class SettingsCli:
     """List and set the provider, model, voice and mood; report version and status.
 
-    model, provider and voice write the same config field the MCP tools
-    write, so the CLI and the ``mic`` tools share one write path.
+    model, provider and voice are thin clients of the daemon, which holds the
+    choice for this repo: each sends one partial request and shows the reply.
     """
 
     __slots__ = ("_output",)
@@ -125,30 +126,27 @@ class SettingsCli:
         """List or set the TTS model for the current provider.
 
         ``vox model`` lists the models the current provider offers, marking the
-        current selection. ``vox model <name>`` resolves elevenlabs shorthand
-        (``v3`` -> ``eleven_v3``, etc.) and writes it to
-        ``.punt-labs/vox/vox.md``.
+        daemon's choice. ``vox model <name>`` asks the daemon to select it
+        (elevenlabs shorthand such as ``v3`` is resolved there) and shows the
+        whole provider, model and voice it holds, with the result code.
         """
         self._run(cmds.model(self._ctx(), name))
 
     def provider(self, name: _ProviderName = None) -> None:
         """List or set the TTS provider.
 
-        ``vox provider`` lists the five providers, marking the current
-        selection. ``vox provider <name>`` writes to ``.punt-labs/vox/vox.md``.
-        On a genuine provider change the stale model is cleared in the same
-        write -- model names are provider-scoped, so ``eleven_v3`` reaching an
-        OpenAI request is an invalid API call.
+        ``vox provider`` lists the five providers, marking the daemon's choice.
+        ``vox provider <name>`` asks the daemon to select it; the daemon
+        cascades the model and voice and answers with all three and the result.
         """
         self._run(cmds.provider(self._ctx(), name))
 
     def voice(self, name: _VoiceName = None, provider: ProviderOpt = None) -> None:
         """List a provider's voices or set the active provider's voice.
 
-        ``vox voice`` lists the roster; ``vox voice <name>`` writes to
-        ``.punt-labs/vox/vox.md`` (a stray leading ``@`` is stripped).
-        ``--provider`` can list another provider's voices, but when setting a
-        voice it must match the active provider.
+        ``vox voice`` lists the roster; ``vox voice <name>`` asks the daemon to
+        select it (a stray leading ``@`` is stripped). ``--provider`` lists
+        another provider's voices; it cannot be combined with a name to set.
         """
         self._run(cmds.voice(self._ctx(), name, provider))
 
@@ -163,7 +161,8 @@ class SettingsCli:
     @staticmethod
     def _ctx() -> Ctx:
         """Wire the collaborators the command layer needs."""
-        return Ctx(RepoConfig(strict=True), VoxClientSync())
+        root = find_repo_root()
+        return Ctx(VoxClientSync(), None if root is None else str(root))
 
     def _run(self, coro: Coroutine[object, object, CommandResult]) -> None:
         """Drive *coro* to completion and route its result through the formatter.

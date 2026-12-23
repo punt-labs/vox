@@ -1,0 +1,521 @@
+%
+% voice-selection.tex
+%
+% Z specification of the daemon-owned provider, model and voice
+% selection.  The three choices are nested; the daemon holds one
+% coherent triple per repo plus a machine default, and every
+% transition moves all three together.
+%
+
+\documentclass[a4paper,10pt,fleqn]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fuzz}
+
+\begin{document}
+
+\title{Vox Voice Selection: A Z Specification}
+\author{Provider, model and voice as one daemon-owned choice}
+\date{December 2026}
+\maketitle
+
+\section{Introduction}
+
+A voice belongs to a provider, and in some providers to a model within
+it.  Today the MCP tools, the command line and the panel each fetch a
+roster and write the three fields one at a time.  This specification
+replaces that with one state held by the daemon, in which every triple is
+always complete and always coherent, and with one operation for each
+transition.
+
+The daemon keeps one triple for each repo, named by the repo root the
+request comes from, and one machine-wide default.  A repo with no
+triple of its own starts from the machine default.  A set request
+changes the triple of the repo it names and no other; a request naming
+no repo changes the machine default.  The machine default is stored the
+first time any request needs one, and then changed only by a request
+that names no repo.
+
+The first model of a provider and the first voice of a roster are the
+defaults; a provider with no models uses the distinguished model
+$noModel$.  Language and rate are not part of the selection and are not
+modelled.
+
+The set of providers whose credentials work changes while the daemon
+runs, so it is part of the state ($creds$) and has its own operation.
+Every set request first resolves the default selection when the store
+is empty, and only then applies the change.  In the model the machine
+default is the entry of the distinguished repo $machine$, so a request
+that names no repo is a request that names $machine$.
+
+\section{Basic Types}
+
+\begin{zed}
+  Provider ::= elevenlabs | openai | polly | say | espeak
+\also
+  Model ::= noModel | v3 | flash | tts1 | tts1hd
+\also
+  Voice ::= matilda | roger | nova | alloy | joanna | samantha | espeakDefault
+\also
+  Repo ::= machine | repoA | repoB
+\also
+  Result ::= ok | noCredentials | emptyRoster | unknownModel | unknownVoice
+           | nothingStored | nothingUsable | reselected
+\end{zed}
+
+\section{The Provider Catalogue}
+
+The catalogue is static: $models$ lists a provider's models in order,
+$roster$ lists the voices of a provider and model in order.  The
+instance below contains the awkward cases: $openai$, whose first model
+has an empty roster, so it can hold credentials and still not be
+usable; $elevenlabs$, whose second model ($flash$) has an empty roster;
+and the modelless providers $polly$, $say$ and $espeak$.
+$rosterOk$ holds the providers for which a complete triple can be
+formed from the first model; $usableIn~C$ holds those usable when $C$
+is the set of providers with working credentials; $dProv~U$ is the
+default provider among $U$, the one of lowest preference.
+
+\begin{axdef}
+  models : Provider \fun \iseq Model \\
+  roster : (Provider \cross Model) \pfun \iseq Voice \\
+  firstModel : Provider \fun Model \\
+  pref : Provider \fun \nat \\
+  rosterOk : \power Provider \\
+  usableIn : \power Provider \fun \power Provider \\
+  dProv : \power Provider \pfun Provider
+\where
+  models = \{ elevenlabs \mapsto \langle v3, flash \rangle,
+              openai \mapsto \langle tts1, tts1hd \rangle,
+              polly \mapsto \langle \rangle,
+              say \mapsto \langle \rangle,
+              espeak \mapsto \langle \rangle \} \\
+  roster = \{ (elevenlabs, v3) \mapsto \langle matilda, roger \rangle,
+              (elevenlabs, flash) \mapsto \langle \rangle,
+              (openai, tts1) \mapsto \langle \rangle,
+              (openai, tts1hd) \mapsto \langle nova \rangle,
+              (polly, noModel) \mapsto \langle joanna \rangle,
+              (say, noModel) \mapsto \langle samantha \rangle,
+              (espeak, noModel) \mapsto \langle espeakDefault \rangle \} \\
+  \forall p : Provider | models~p \neq \langle \rangle @
+      firstModel~p = head~(models~p) \\
+  \forall p : Provider | models~p = \langle \rangle @ firstModel~p = noModel \\
+  pref = \{ elevenlabs \mapsto 1, openai \mapsto 2, polly \mapsto 3,
+            say \mapsto 4, espeak \mapsto 5 \} \\
+  rosterOk = \{ p : Provider |
+      (p, firstModel~p) \in \dom roster \land
+      roster (p, firstModel~p) \neq \langle \rangle \} \\
+  \forall C : \power Provider @ usableIn~C = C \cap rosterOk \\
+  \dom dProv = \{ U : \power rosterOk | U \neq \emptyset \} \\
+  \forall U : \dom dProv @ dProv~U \in U \land
+      (\forall q : U @ pref~(dProv~U) \leq pref~q)
+\end{axdef}
+
+\section{The Selection}
+
+\begin{schema}{Triple}
+  provider : Provider \\
+  model : Model \\
+  voice : Voice
+\end{schema}
+
+\begin{schema}{Coherent}
+  Triple
+\where
+  provider \in rosterOk \\
+  (provider, model) \in \dom roster \\
+  model \in \ran (models~provider) \lor
+      (models~provider = \langle \rangle \land model = noModel) \\
+  voice \in \ran (roster (provider, model))
+\end{schema}
+
+The daemon holds a partial function from repos to triples, and every
+triple has a provider with working credentials.  The entry of $machine$
+is the machine default.  When any repo holds a triple the machine default
+is held too, because it is stored the first time a default is computed.
+An empty $held$ is the state before anything is stored; it is resolved by
+$Default$ before any client reads.
+
+\begin{schema}{Daemon}
+  creds : \power Provider \\
+  held : Repo \pfun Triple
+\where
+  \ran held \subseteq \{ Coherent @ \theta Triple \} \\
+  \forall Triple | \theta Triple \in \ran held @ provider \in creds \\
+  held \neq \emptyset \implies machine \in \dom held
+\end{schema}
+
+\begin{schema}{InitDaemon}
+  Daemon~'
+\where
+  held' = \emptyset
+\end{schema}
+
+The effective current triple of a repo is its own, else the machine
+default, else (on an empty store) the default one.  It exists only when
+something is usable.  $base!$ is the store with the machine default
+filled in, so an operation that changes one repo also stores the default
+it has just computed.
+
+\begin{schema}{Current}
+  Daemon \\
+  repo? : Repo \\
+  cur! : Triple \\
+  base! : Repo \pfun Triple
+\where
+  (repo? \in \dom held \land cur! = held~repo? \land base! = held) \lor
+  (repo? \notin \dom held \land machine \in \dom held \land
+     cur! = held~machine \land base! = held) \lor
+  (held = \emptyset \land usableIn~creds \neq \emptyset \land
+     cur!.provider = dProv~(usableIn~creds) \land
+     cur!.model = firstModel~(cur!.provider) \land
+     cur!.voice = head~(roster (cur!.provider, cur!.model)) \land
+     base! = \{ machine \mapsto cur! \})
+\end{schema}
+
+\begin{schema}{NothingUsable}
+  \Xi Daemon \\
+  repo? : Repo \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  held = \emptyset \\
+  usableIn~creds = \emptyset \\
+  result! = nothingUsable \\
+  answer! = \emptyset
+\end{schema}
+
+\section{Operations}
+
+\subsection{Set provider}
+
+Setting a provider cascades the model and the voice to that
+provider's defaults.  Naming the provider already in force keeps the
+chosen model and voice.
+
+\begin{schema}{SetProviderOk}
+  \Delta Daemon \\
+  Current \\
+  provider? : Provider \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  provider? \in usableIn~creds \\
+  provider? \neq cur!.provider \\
+  \exists Triple~' |
+      provider' = provider? \land
+      model' = firstModel~provider? \land
+      voice' = head~(roster (provider?, firstModel~provider?)) @
+    held' = base! \oplus \{ repo? \mapsto \theta Triple~' \} \\
+  creds' = creds \\
+  result! = ok \\
+  answer! = \{ held'~repo? \}
+\end{schema}
+
+\begin{schema}{SetProviderSame}
+  \Delta Daemon \\
+  Current \\
+  provider? : Provider \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  provider? = cur!.provider \\
+  held' = base! \land creds' = creds \\
+  result! = ok \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{schema}{SetProviderNoCredentials}
+  \Delta Daemon \\
+  Current \\
+  provider? : Provider \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  provider? \notin creds \\
+  held' = base! \land creds' = creds \\
+  result! = noCredentials \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{schema}{SetProviderEmptyRoster}
+  \Delta Daemon \\
+  Current \\
+  provider? : Provider \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  provider? \in creds \\
+  provider? \notin rosterOk \\
+  held' = base! \land creds' = creds \\
+  result! = emptyRoster \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{zed}
+  SetProvider \defs (SetProviderOk \lor SetProviderSame
+      \lor SetProviderNoCredentials \lor SetProviderEmptyRoster) \hide (cur!, base!)
+      \lor (NothingUsable \land [ provider? : Provider ])
+\end{zed}
+
+\subsection{Set model}
+
+Setting a model keeps the provider and cascades the voice to the first
+voice of the new roster.  Naming the model already in force keeps the
+chosen voice.  A model outside the provider's list, or one whose roster
+is empty, is refused.
+
+\begin{schema}{SetModelOk}
+  \Delta Daemon \\
+  Current \\
+  model? : Model \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  model? \neq cur!.model \\
+  model? \in \ran (models~(cur!.provider)) \\
+  (cur!.provider, model?) \in \dom roster \\
+  roster (cur!.provider, model?) \neq \langle \rangle \\
+  \exists Triple~' |
+      provider' = cur!.provider \land model' = model? \land
+      voice' = head~(roster (cur!.provider, model?)) @
+    held' = base! \oplus \{ repo? \mapsto \theta Triple~' \} \\
+  creds' = creds \\
+  result! = ok \\
+  answer! = \{ held'~repo? \}
+\end{schema}
+
+\begin{schema}{SetModelSame}
+  \Delta Daemon \\
+  Current \\
+  model? : Model \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  model? = cur!.model \\
+  held' = base! \land creds' = creds \\
+  result! = ok \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{schema}{SetModelUnknown}
+  \Delta Daemon \\
+  Current \\
+  model? : Model \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  model? \notin \ran (models~(cur!.provider)) \\
+  held' = base! \land creds' = creds \\
+  result! = unknownModel \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{schema}{SetModelEmptyRoster}
+  \Delta Daemon \\
+  Current \\
+  model? : Model \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  model? \in \ran (models~(cur!.provider)) \\
+  roster (cur!.provider, model?) = \langle \rangle \\
+  held' = base! \land creds' = creds \\
+  result! = emptyRoster \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{zed}
+  SetModel \defs (SetModelOk \lor SetModelSame \lor SetModelUnknown
+      \lor SetModelEmptyRoster) \hide (cur!, base!)
+      \lor (NothingUsable \land [ model? : Model ])
+\end{zed}
+
+\subsection{Set voice}
+
+\begin{schema}{SetVoiceOk}
+  \Delta Daemon \\
+  Current \\
+  voice? : Voice \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  voice? \neq cur!.voice \\
+  voice? \in \ran (roster (cur!.provider, cur!.model)) \\
+  \exists Triple~' |
+      provider' = cur!.provider \land model' = cur!.model \land
+      voice' = voice? @
+    held' = base! \oplus \{ repo? \mapsto \theta Triple~' \} \\
+  creds' = creds \\
+  result! = ok \\
+  answer! = \{ held'~repo? \}
+\end{schema}
+
+\begin{schema}{SetVoiceSame}
+  \Delta Daemon \\
+  Current \\
+  voice? : Voice \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  voice? = cur!.voice \\
+  held' = base! \land creds' = creds \\
+  result! = ok \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{schema}{SetVoiceUnknown}
+  \Delta Daemon \\
+  Current \\
+  voice? : Voice \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  voice? \notin \ran (roster (cur!.provider, cur!.model)) \\
+  held' = base! \land creds' = creds \\
+  result! = unknownVoice \\
+  answer! = \{ cur! \}
+\end{schema}
+
+\begin{zed}
+  SetVoice \defs (SetVoiceOk \lor SetVoiceSame \lor SetVoiceUnknown) \hide (cur!, base!)
+      \lor (NothingUsable \land [ voice? : Voice ])
+\end{zed}
+
+\subsection{Default selection}
+
+When nothing is stored the daemon chooses the usable provider of lowest
+preference, its first model and its first voice, and stores it as the
+machine default, whichever repo asked.  When no provider is usable the
+store stays empty and the failure is reported.  When anything is held,
+$Default$ changes nothing.
+
+\begin{schema}{DefaultOk}
+  \Delta Daemon \\
+  result! : Result
+\where
+  held = \emptyset \\
+  usableIn~creds \neq \emptyset \\
+  \exists Triple~' |
+      provider' = dProv~(usableIn~creds) \land
+      model' = firstModel~provider' \land
+      voice' = head~(roster (provider', model')) @
+    held' = \{ machine \mapsto \theta Triple~' \} \\
+  creds' = creds \\
+  result! = ok
+\end{schema}
+
+\begin{schema}{DefaultHeld}
+  \Xi Daemon \\
+  result! : Result
+\where
+  held \neq \emptyset \\
+  result! = ok
+\end{schema}
+
+\begin{zed}
+  Default \defs DefaultOk \lor DefaultHeld \lor (NothingUsable \hide (repo?))
+\end{zed}
+
+\subsection{Changing credentials}
+
+The set of providers with working credentials may change.  A held
+triple whose provider keeps its credentials is kept.  When some held
+triple loses its provider and something is usable, each such repo triple
+is dropped, so that repo follows the machine default again, and a lost
+machine default is chosen again and reported as $reselected$.  When
+nothing is usable the store is emptied and $nothingUsable$ is reported.
+
+\begin{schema}{SetCredentialsKept}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \forall Triple | \theta Triple \in \ran held @ provider \in creds? \\
+  creds' = creds? \\
+  held' = held \\
+  result! = ok
+\end{schema}
+
+\begin{schema}{SetCredentialsReselected}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \exists Triple | \theta Triple \in \ran held @ provider \notin creds? \\
+  usableIn~creds? \neq \emptyset \\
+  creds' = creds? \\
+  \exists Triple~' |
+      provider' = dProv~(usableIn~creds?) \land
+      model' = firstModel~provider' \land
+      voice' = head~(roster (provider', model')) @
+    held' = \{ machine \mapsto \theta Triple~' \} \oplus
+      \{ r : \dom held | (held~r).provider \in creds? @ r \mapsto held~r \} \\
+  result! = reselected
+\end{schema}
+
+\begin{schema}{SetCredentialsNothingUsable}
+  \Delta Daemon \\
+  creds? : \power Provider \\
+  result! : Result
+\where
+  \exists Triple | \theta Triple \in \ran held @ provider \notin creds? \\
+  usableIn~creds? = \emptyset \\
+  creds' = creds? \\
+  held' = \emptyset \\
+  result! = nothingUsable
+\end{schema}
+
+\begin{zed}
+  SetCredentials \defs SetCredentialsKept \lor SetCredentialsReselected
+      \lor SetCredentialsNothingUsable
+\end{zed}
+
+\subsection{Reading}
+
+The triple in force for a repo is read as it is: the repo's own, else
+the machine default.  Reading never stores a triple for the repo.  On an
+empty store the internal read reports $nothingStored$; the daemon's
+public read runs $Default$ first, so a client sees $nothingStored$
+never, and $nothingUsable$ when nothing can be chosen.
+
+\begin{schema}{Read}
+  \Xi Daemon \\
+  repo? : Repo \\
+  triple! : Triple \\
+  result! : Result \\
+  answer! : \finset Triple
+\where
+  machine \in \dom held \\
+  (repo? \in \dom held \land triple! = held~repo?) \lor
+    (repo? \notin \dom held \land triple! = held~machine) \\
+  result! = ok \\
+  answer! = \{ triple! \}
+\end{schema}
+
+\begin{schema}{ReadEmpty}
+  \Xi Daemon \\
+  repo? : Repo \\
+  result! : Result
+\where
+  held = \emptyset \land result! = nothingStored
+\end{schema}
+
+\subsection{The public read path}
+
+The daemon re-reads which providers have working credentials on every
+request and on load, so every read and every set request begins with
+$SetCredentials$.  $Refresh$ is $SetCredentials$ with its result named
+$refresh!$, so that the read that follows keeps its own $result!$.  The
+public read is then $Refresh$, followed by $Default$ (which changes
+nothing when anything is held), followed by $Read$.  When nothing is
+usable the answer is empty: $answer!$ is the empty set, so no triple is
+reported with $nothingUsable$.
+
+\begin{zed}
+  Refresh \defs SetCredentials [ refresh! / result! ]
+\also
+  PublicRead \defs (Refresh \semi ((Default \hide (result!, answer!)) \semi Read))
+      \lor (Refresh \semi NothingUsable)
+\end{zed}
+
+\end{document}

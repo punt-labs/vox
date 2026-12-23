@@ -610,13 +610,15 @@ Every row states what the caller sees through the API. The log line is
 additionally required in every row, for the audit trail; it is never the
 channel a client is asked to read.
 
-### F1 — state declares no provider
+### F1 — the daemon holds no usable provider
 
-Owner: the client (the daemon cannot know what repo you are in).
+Owner: the daemon, which holds the selection (see `voice-selection.md`). A repo
+that sets nothing speaks with the machine default, so this arises only when no
+provider has working credentials.
 
-- `mic:unmute`, `mic:rec new`: `{"error": "no TTS provider is configured for
-  this repo; set one with mic:provider <name>"}` — the existing
-  `SegmentBatch` envelope (`synthesis_batch.py:75–86`).
+- `mic:unmute`, `mic:rec new`: the daemon rejects the request with its message
+  naming each provider and why it is unusable — the existing `SegmentBatch`
+  envelope (`synthesis_batch.py:75–86`).
 - `mic:status`: `"provider": null`, `provider_status.reason ==
   "unconfigured"`.
 - `mic:provider`, `mic:model`, `mic:voice` with no argument: list normally

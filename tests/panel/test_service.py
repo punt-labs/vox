@@ -18,6 +18,11 @@ from punt_vox.core.client_errors import (
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_selection import (
+    SelectionResult,
+    VoiceSelection,
+    VoiceTriple,
+)
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
@@ -35,11 +40,11 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest, SceneShown, UpdateRequest
 
     from punt_vox.client.results import SynthesizeResult
+    from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.types.vox_config import VoxConfig
     from punt_vox.panel.ports import HubListener
 
 
-@final
 class _FakeDaemonClient:
     """A ``PanelDaemonClient`` double: canned voices, and a raise-toggle synth."""
 
@@ -49,13 +54,26 @@ class _FakeDaemonClient:
         *,
         raise_on_synth: bool = False,
         voices_by_provider: dict[str, list[str]] | None = None,
+        selections: list[VoiceSelection] | None = None,
+        held: VoiceTriple | None = None,
+        nothing_usable: bool = False,
     ) -> None:
+        self._nothing_usable = nothing_usable
+        self._selections = selections or []
+        self.held = held or VoiceTriple("elevenlabs", "", "roger")
         self._voices = voices if voices is not None else ["aria", "roger"]
         self._voices_by_provider = voices_by_provider or {}
         self._raise_on_synth = raise_on_synth
         self.synth_calls: list[tuple[str, SynthesisSpec | None]] = []
         self.roster_reads = 0
         self.roster_reads_by_provider: list[str | None] = []
+
+    def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        if request.is_read and self._nothing_usable:
+            return VoiceSelection(None, SelectionResult.nothing_usable, False, "")
+        if request.is_read:
+            return VoiceSelection(self.held, SelectionResult.ok, False, "")
+        return self._selections.pop(0)
 
     def voices(self, provider: VoiceTarget) -> list[str]:
         self.roster_reads += 1
@@ -203,6 +221,13 @@ class _FakeRest:
         raise NotImplementedError
 
 
+def _held_reply() -> VoiceSelection:
+    """The reply a daemon holding the default test choice gives a read."""
+    return VoiceSelection(
+        VoiceTriple("elevenlabs", "", "roger"), SelectionResult.ok, False, ""
+    )
+
+
 def _config(
     voice: str | None = "roger",
     provider: str | None = "elevenlabs",
@@ -265,6 +290,10 @@ class TestPrefetch:
 
     def test_daemon_unavailable_keeps_the_empty_default(self) -> None:
         class _BrokenClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                msg = "voxd unreachable"
+                raise VoxdConnectionError(msg)
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 msg = "voxd unreachable"
                 raise VoxdConnectionError(msg)
@@ -278,6 +307,10 @@ class TestPrefetch:
 
     def test_daemon_unavailable_sets_the_notice(self) -> None:
         class _BrokenClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                msg = "voxd unreachable"
+                raise VoxdConnectionError(msg)
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 msg = "voxd unreachable"
                 raise VoxdConnectionError(msg)
@@ -293,6 +326,10 @@ class TestPrefetch:
         """Only the voxd-unreachable transient is swallowed -- a protocol bug is not."""
 
         class _MisbehavingClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                msg = "unexpected reply"
+                raise VoxdProtocolError(msg)
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 msg = "unexpected reply"
                 raise VoxdProtocolError(msg)
@@ -333,28 +370,6 @@ class TestApplyEvent:
         assert store.written["speak"] == "n"
         assert service.scene().state.speak == "n"
 
-    def test_voice_writes_the_name_and_updates_state(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), (store := _FakeStore(_config())))
-        service.prefetch()
-        service.apply_event(PanelTopic.VOICE, {"value": 1})
-        assert store.written["voice"] == "aria"
-        assert service.scene().state.voice == "aria"
-
-    def test_voice_pick_rejects_a_model_changed_on_disk(self, tmp_path: Path) -> None:
-        """RejectStaleVoice leaves the saved target and voice unchanged."""
-        store = ConfigStore(tmp_path)
-        store.write_fields(
-            {"provider": "openai", "model": "gpt-4o-mini-tts", "voice": "alloy"}
-        )
-        service = VoxPanelService(_FakeDaemonClient(["alloy", "marin"]), store)
-        service.prefetch()
-        store.write_fields({"model": "tts-1", "voice": "alloy"})
-
-        with pytest.raises(ConfigValueError, match="active model changed"):
-            service.apply_event(PanelTopic.VOICE, {"value": 2})
-
-        assert store.read().voice == "alloy"
-
     def test_voice_preview_does_not_write_and_reports_no_repush(self) -> None:
         client = _FakeDaemonClient()
         service = VoxPanelService(client, _FakeStore(_config()))
@@ -376,31 +391,13 @@ class TestApplyEvent:
         no audio, no notice, no scene change, and only a daemon log line
         recording that anything happened at all.
         """
-        client = _FakeDaemonClient()
+        client = _FakeDaemonClient(nothing_usable=True)
         service = VoxPanelService(client, _FakeStore(_config(voice=None)))
         service.prefetch()
         changed = service.apply_event(PanelTopic.VOICE_PREVIEW, {})
         assert client.synth_calls == []
         assert changed is ControlPush.REFRESH
         assert service.scene().notice == PanelNotice.no_voice_selected()
-
-    def test_voice_preview_after_provider_is_cleared_points_to_provider_menu(
-        self, tmp_path: Path
-    ) -> None:
-        client = _FakeDaemonClient()
-        store = ConfigStore(tmp_path)
-        store.write_fields({"provider": "elevenlabs", "voice": "roger"})
-        service = VoxPanelService(client, store)
-        service.prefetch()
-        assert service.scene().state.roster == ("aria", "roger")
-
-        store.write_fields({"provider": ""})
-
-        assert service.apply_event(PanelTopic.VOICE_PREVIEW, {}) is ControlPush.REFRESH
-        assert client.synth_calls == []
-        assert service.scene().notice.message == (
-            "⚠ pick a provider from the Provider menu to preview a voice"
-        )
 
     def test_a_heard_preview_clears_a_stale_voxd_warning(self) -> None:
         """Audio the user just heard is proof the warning about voxd is stale.
@@ -449,212 +446,23 @@ class TestApplyEvent:
             r.name for r in caplog.records if "voice preview" in r.getMessage()
         ] == ["punt_vox.panel.service"]
 
-    def test_provider_writes_the_name_and_cascades_model_and_voice(self) -> None:
-        """Cascade rule: provider + first-model + first-voice, atomic."""
-        service = VoxPanelService(
-            _FakeDaemonClient(voices_by_provider={"openai": ["alloy", "nova"]}),
-            (store := _FakeStore(_config(provider="elevenlabs", model="eleven_v3"))),
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.PROVIDER, {"value": 2})  # openai
-        assert store.written["provider"] == "openai"
-        # Model cascades to MODEL_TABLE.available("openai")[0].
-        assert store.written["model"] == "tts-1"
-        # Voice cascades to roster[0].
-        assert store.written["voice"] == "alloy"
-        scene = service.scene()
-        assert scene.state.provider == "openai"
-        assert scene.state.model == "tts-1"
-        assert scene.state.voice == "alloy"
-
-    def test_provider_refetches_roster_and_updates_scene(self) -> None:
-        """A provider switch pulls the new roster into the panel scene."""
-        client = _FakeDaemonClient(
-            voices_by_provider={
-                "elevenlabs": ["benno", "aria"],
-                "espeak": ["en", "en-us"],
-            }
-        )
-        service = VoxPanelService(
-            client,
-            _FakeStore(_config(voice="benno", provider="elevenlabs")),
-        )
-        service.prefetch()
-        # espeak has index 4 in PROVIDER_NAMES (elevenlabs, openai, polly, say, espeak).
-        service.apply_event(PanelTopic.PROVIDER, {"value": 5})
-        scene = service.scene()
-        assert scene.state.provider == "espeak"
-        assert scene.state.roster == ("en", "en-us")
-        # The roster refetch queried voxd for the new provider by name.
-        assert "espeak" in client.roster_reads_by_provider
-
-    def test_provider_cascades_voice_to_first_regardless_of_prior_voice(self) -> None:
-        """Cascade rule: voice always becomes ``roster[0]``.
-
-        Supersedes the  'clear when absent from roster' behavior with a
-        stronger invariant: the new provider's first voice is written every
-        time, so a stale voice can never leak past a switch.
-        """
-        client = _FakeDaemonClient(
-            voices_by_provider={
-                "elevenlabs": ["benno", "aria"],
-                "espeak": ["en", "en-us"],
-            }
-        )
-        service = VoxPanelService(
-            client,
-            (store := _FakeStore(_config(voice="benno", provider="elevenlabs"))),
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.PROVIDER, {"value": 5})  # espeak
-        assert store.written["voice"] == "en"
-        assert service.scene().state.voice == "en"
-
-    def test_provider_cascades_voice_to_first_even_when_prior_is_valid(self) -> None:
-        """A voice that happens to exist in the new roster is still overwritten.
-
-        The cascade is deterministic: setting a provider always writes
-        ``roster[0]``. This is intentional -- the caller can override with
-        a follow-up voice write.
-        """
-        client = _FakeDaemonClient(
-            voices_by_provider={
-                "openai": ["alloy", "nova"],
-                "say": ["alloy", "samantha"],
-            }
-        )
-        service = VoxPanelService(
-            client, (store := _FakeStore(_config(voice="alloy", provider="openai")))
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.PROVIDER, {"value": 4})  # say
-        assert store.written["voice"] == "alloy"  # say roster[0]
-        assert service.scene().state.voice == "alloy"
-
-    def test_provider_no_op_when_unchanged_leaves_roster_and_voice_intact(self) -> None:
-        """Re-publish of the same provider does not rewrite the disk or drop state."""
-        client = _FakeDaemonClient(voices_by_provider={"elevenlabs": ["benno", "aria"]})
-        service = VoxPanelService(
-            client, (store := _FakeStore(_config(voice="benno", provider="elevenlabs")))
-        )
-        service.prefetch()
-        client.roster_reads_by_provider.clear()
-        service.apply_event(PanelTopic.PROVIDER, {"value": 1})  # elevenlabs (same)
-        assert "provider" not in store.written
-        assert "voice" not in store.written
-        # And no wasteful roster refetch for a no-op switch.
-        assert client.roster_reads_by_provider == []
-        assert service.scene().state.voice == "benno"
-
-    def test_provider_no_op_clearing_a_stale_notice_asks_for_a_repush(self) -> None:
-        """Clearing a displayed notice IS a scene change, so it needs a push.
-
-        A re-publish of the already-selected provider writes nothing, but it
-        does wipe whatever warning the notice band was showing. Answering
-        ``NONE`` there left that wipe stranded in daemon memory: the runner
-        pushes nothing, and the display goes on rendering a warning the panel
-        no longer holds.
-        """
-        client = _FakeDaemonClient(voices_by_provider={"elevenlabs": ["benno", "aria"]})
-        service = VoxPanelService(
-            client, (store := _FakeStore(_config(voice="benno", provider="elevenlabs")))
-        )
-        service.prefetch()
-        service.note_rejection("voxd said no")
-        assert service.scene().notice.is_present
-
-        changed = service.apply_event(PanelTopic.PROVIDER, {"value": 1})  # same
-
-        assert changed is ControlPush.REFRESH
-        assert service.scene().notice == PanelNotice.silent()
-        assert "provider" not in store.written
-
-    def test_provider_no_op_over_a_silent_panel_asks_for_nothing(self) -> None:
-        """With no notice to clear, the same re-publish really is a no-op."""
-        client = _FakeDaemonClient(voices_by_provider={"elevenlabs": ["benno", "aria"]})
-        service = VoxPanelService(
-            client, (store := _FakeStore(_config(voice="benno", provider="elevenlabs")))
-        )
-        service.prefetch()
-        assert not service.scene().notice.is_present
-
-        changed = service.apply_event(PanelTopic.PROVIDER, {"value": 1})  # same
-
-        assert changed is ControlPush.NONE
-        assert "provider" not in store.written
-
-    def test_provider_roster_wire_rejection_surfaces_reason_verbatim(self) -> None:
-        """A daemon-sent rejection during a roster fetch shows voxd's reason.
-
-        The panel distinguishes a daemon refusal from a transport failure so a
-        healthy daemon is not misreported as unavailable.
-        """
-        detail = "Unknown provider 'openai'. Available: elevenlabs, say"
-
-        class _RejectingClient:
-            call_count = 0
-
-            def voices(self, provider: VoiceTarget) -> list[str]:
-                self.call_count += 1
-                if self.call_count > 1:  # first call is the prefetch
-                    raise VoxdRejectionError(detail)
-                return ["benno", "aria"]
-
-            def synthesize(self, *args: object, **kwargs: object) -> object:
-                raise NotImplementedError
-
-        service = VoxPanelService(
-            _RejectingClient(),  # type: ignore[arg-type]
-            (store := _FakeStore(_config(voice="benno", provider="elevenlabs"))),
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.PROVIDER, {"value": 2})  # openai
-        assert "provider" not in store.written
-        assert "voice" not in store.written
-        notice = service.scene().notice
-        assert notice == PanelNotice.voxd_rejected(detail)
-        assert detail in notice.message
-
-    def test_prefetch_rejected_model_keeps_model_picker_available(self) -> None:
-        detail = "Model 'tts-2' is not available for provider 'openai'"
-
-        class _RejectingClient:
-            def voices(self, provider: VoiceTarget) -> list[str]:
-                if provider.model == "tts-2":
-                    raise VoxdRejectionError(detail)
-                assert provider == VoiceTarget("openai", "gpt-4o-mini-tts")
-                return ["alloy", "marin"]
-
-            def synthesize(self, *args: object, **kwargs: object) -> object:
-                raise NotImplementedError
-
-        store = _FakeStore(_config(provider="openai", model="tts-2", voice="nova"))
-        service = VoxPanelService(_RejectingClient(), store)  # type: ignore[arg-type]
-        service.refresh()
-        scene = service.scene()
-        assert scene.notice == PanelNotice.voxd_rejected(detail)
-        assert scene.state.provider == "openai"
-        assert scene.state.roster == ()
-        model_combo = next(
-            element
-            for element in scene.render_request().elements
-            if element["id"] == scene.roster_combo_id(PanelTopic.MODEL)
-        )
-        items = model_combo["items"]
-        assert isinstance(items, list)
-        service.apply_event(PanelTopic.MODEL, {"value": items.index("gpt-4o-mini-tts")})
-        assert store.written == {"model": "gpt-4o-mini-tts", "voice": "alloy"}
-
     @pytest.mark.parametrize("rejected", [False, True])
     def test_refresh_does_not_overwrite_concurrent_model_pick(
         self, rejected: bool
     ) -> None:
         """RejectStaleRefresh preserves the newer model and its roster."""
+        picked = VoiceSelection(
+            VoiceTriple("openai", "gpt-4o-mini-tts", "alloy"),
+            SelectionResult.ok,
+            False,
+            "",
+        )
 
-        class _RacingClient:
+        class _RacingClient(_FakeDaemonClient):
             race = False
 
-            def voices(self, target: VoiceTarget) -> list[str]:
+            def voices(self, provider: VoiceTarget) -> list[str]:
+                target = provider
                 if target.model == "gpt-4o-mini-tts":
                     return ["alloy", "marin"]
                 assert target == VoiceTarget("openai", "tts-1")
@@ -664,163 +472,29 @@ class TestApplyEvent:
                         raise VoxdRejectionError("old roster refused")
                 return ["alloy"]
 
-        client = _RacingClient()
+        client = _RacingClient(
+            selections=[picked], held=VoiceTriple("openai", "tts-1", "alloy")
+        )
         store = _FakeStore(_config(provider="openai", model="tts-1", voice="alloy"))
-        service = VoxPanelService(client, store)  # type: ignore[arg-type]
+        service = VoxPanelService(client, store)
         service.prefetch()
         client.race = True
+        # A voice the roster on screen lacks, so the refresh fetches its roster.
+        client.held = VoiceTriple("openai", "tts-1", "nova")
 
         service.refresh()
 
-        assert store.written["model"] == "gpt-4o-mini-tts"
+        assert store.written == {}
         assert service.scene().state.model == "gpt-4o-mini-tts"
         assert service.scene().state.roster == ("alloy", "marin")
-
-    def test_provider_roster_fetch_error_aborts_the_write(self) -> None:
-        """VoxdConnectionError on the roster fetch surfaces a notice, no disk write.
-
-        The panel must not persist a provider whose roster we could not read --
-        otherwise the on-disk voice can end up stale against a roster the panel
-        never got to compare against.
-        """
-
-        class _RosterFailingClient:
-            call_count = 0
-
-            def voices(self, provider: VoiceTarget) -> list[str]:
-                self.call_count += 1
-                if self.call_count > 1:  # first call is the prefetch
-                    msg = "voxd unreachable"
-                    raise VoxdConnectionError(msg)
-                return ["benno", "aria"]
-
-            def synthesize(self, *args: object, **kwargs: object) -> object:
-                raise NotImplementedError
-
-        client = _RosterFailingClient()
-        service = VoxPanelService(
-            client,  # type: ignore[arg-type]
-            (store := _FakeStore(_config(voice="benno", provider="elevenlabs"))),
-        )
-        service.prefetch()
-        changed = service.apply_event(PanelTopic.PROVIDER, {"value": 5})  # espeak
-        # The widget already applied "espeak" optimistically the instant the
-        # click fired; ``_state`` never moved, so only a full reinstall
-        # (``ControlPush.CORRECT``) snaps it back -- a ``REFRESH`` diff
-        # against the last confirmed render has nothing to patch.
-        assert changed is ControlPush.CORRECT
-        assert "provider" not in store.written
-        assert "voice" not in store.written
-        assert service.scene().notice == PanelNotice.voxd_unavailable()
-        # Original state is intact -- the failed switch left nothing changed.
-        assert service.scene().state.provider == "elevenlabs"
-        assert service.scene().state.voice == "benno"
-
-    def test_model_writes_the_name_and_updates_state(self) -> None:
-        """PanelSwitchTarget installs the model from the shown target."""
-        service = VoxPanelService(
-            _FakeDaemonClient(),
-            (store := _FakeStore(_config(provider="openai", model="tts-1"))),
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.MODEL, {"value": 2})  # tts-1-hd
-        assert store.written["model"] == "tts-1-hd"
-        assert service.scene().state.model == "tts-1-hd"
-
-    @pytest.mark.parametrize(
-        ("saved_provider", "saved_model", "saved_voice", "changed"),
-        [
-            ("polly", None, "Joanna", "provider"),
-            ("openai", "tts-1-hd", "nova", "model"),
-        ],
-    )
-    def test_model_pick_rejects_a_target_changed_on_disk(
-        self,
-        tmp_path: Path,
-        saved_provider: str,
-        saved_model: str | None,
-        saved_voice: str,
-        changed: str,
-    ) -> None:
-        """PanelSwitchTarget cannot write when the expected target is stale."""
-        store = ConfigStore(tmp_path)
-        store.write_fields(
-            {"provider": "openai", "model": "gpt-4o-mini-tts", "voice": "alloy"}
-        )
-        service = VoxPanelService(_FakeDaemonClient(["alloy"]), store)
-        service.prefetch()
-        store.write_fields(
-            {
-                "provider": saved_provider,
-                "model": saved_model or "",
-                "voice": saved_voice,
-            }
-        )
-
-        with pytest.raises(ConfigValueError, match=f"active {changed} changed"):
-            service.apply_event(PanelTopic.MODEL, {"value": 1})
-
-        after = store.read()
-        assert (after.provider, after.model, after.voice) == (
-            saved_provider,
-            saved_model,
-            saved_voice,
-        )
-
-    def test_model_click_indexes_past_the_sentinel(self) -> None:
-        """The combo always leads with ``(none)``, so 1 is the first model.
-
-        The service resolves the click through the same ``ChoiceList`` the
-        scene was rendered from, and that list leads with the sentinel
-        whether or not a model is chosen -- so the offset cannot differ
-        between the render and the click that answers it.
-        """
-        service = VoxPanelService(
-            _FakeDaemonClient(),
-            (store := _FakeStore(_config(provider="openai", model=None))),
-        )
-        service.prefetch()
-        service.apply_event(PanelTopic.MODEL, {"value": 1})
-        assert store.written["model"] == "tts-1"
-
-    def test_model_roster_fetch_error_aborts_the_write(self) -> None:
-        """VoxdConnectionError on the model-switch roster fetch aborts the commit.
-
-        Mirrors ``test_provider_roster_fetch_error_aborts_the_write``: the
-        disk must never land a model whose companion voice we could not
-        read, and the widget's optimistic pick needs a full reinstall
-        (``ControlPush.CORRECT``), not a diff that finds nothing changed.
-        """
-
-        class _RosterFailingClient:
-            call_count = 0
-
-            def voices(self, provider: VoiceTarget) -> list[str]:
-                self.call_count += 1
-                if self.call_count > 1:  # first call is the prefetch
-                    msg = "voxd unreachable"
-                    raise VoxdConnectionError(msg)
-                return ["benno", "aria"]
-
-            def synthesize(self, *args: object, **kwargs: object) -> object:
-                raise NotImplementedError
-
-        client = _RosterFailingClient()
-        service = VoxPanelService(
-            client,  # type: ignore[arg-type]
-            (store := _FakeStore(_config(provider="openai"))),
-        )
-        service.prefetch()
-        changed = service.apply_event(PanelTopic.MODEL, {"value": 2})  # tts-1-hd
-        assert changed is ControlPush.CORRECT
-        assert "model" not in store.written
-        assert "voice" not in store.written
-        assert service.scene().notice == PanelNotice.voxd_unavailable()
 
     def test_voice_preview_lets_a_real_bug_propagate(self) -> None:
         """Only the voxd-unreachable transient is swallowed -- a protocol bug is not."""
 
         class _MisbehavingClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                return _held_reply()
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 return ["roger"]
 
@@ -1020,7 +694,10 @@ class TestRefreshDoesNotReinstall:
         self,
     ) -> None:
         store = _FakeStore(_config(provider="elevenlabs", model="eleven_flash_v2_5"))
-        service = VoxPanelService(_FakeDaemonClient(), store)
+        openai = VoiceSelection(
+            VoiceTriple("openai", "tts-1", "alloy"), SelectionResult.ok, False, ""
+        )
+        service = VoxPanelService(_FakeDaemonClient(selections=[openai]), store)
         service.refresh()
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
@@ -1159,6 +836,10 @@ class TestRefreshAndRecover:
         two unrelated subsystems failed, and the message must say both."""
 
         class _BrokenClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                msg = "voxd unreachable"
+                raise VoxdConnectionError(msg)
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 msg = "voxd unreachable"
                 raise VoxdConnectionError(msg)
@@ -1182,6 +863,9 @@ class TestRefreshAndRecover:
         detail = "Unknown provider 'openai'"
 
         class _RejectingClient:
+            def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+                raise VoxdRejectionError(detail)
+
             def voices(self, provider: VoiceTarget) -> list[str]:
                 raise VoxdRejectionError(detail)
 
@@ -1289,7 +973,8 @@ class TestAcknowledgeAndService:
         from punt_lux.applets import ClickLatency
 
         store = _FakeStore(_config(voice="aria"))
-        service = VoxPanelService(_FakeDaemonClient(), store)
+        held = VoiceTriple("elevenlabs", "", "aria")
+        service = VoxPanelService(_FakeDaemonClient(held=held), store)
         rest = _FakeRest()
         latency: ClickLatency = ClickLatency("vox-panel")
         await service.acknowledge(cast("LuxClient", rest), latency)
