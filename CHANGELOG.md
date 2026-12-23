@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Closing the Music window or the Vox panel keeps it closed. Before, the next track change, play or pause brought the window back, and so did every voxd restart or reconnect to Lux. Only the menu entry opens a window, and it opens showing the current state. (PL-2140)
-- `music play` by album id or saved name, and a bare `music play`, reply "♪ Playing <album>." Before, they replied "♪ radio mode — full crate" while playing one album. A blank album reference is refused instead of playing every album. (PL-2247)
+- `music play` by album id or saved name, and a bare `music play`, reply "♪ Playing" followed by the album's name. Before, they replied "♪ radio mode — full crate" while playing one album. A blank album reference is refused instead of playing every album. (PL-2247)
 - An album's mood comes only from the `vibe` passed to `music on`, not from the session's vibe. With no vibe, the album is tagged and named by its style and the reply says so. (PL-2248)
 - voxd finds albums again when a folder sync renames, adds or removes album folders while it runs. Before, play, list and remove failed with "album gone". `music remove` deletes every copy of the album, including sync conflict copies, and reports an error if one survives. (PL-2243)
 - The panel line for the `provider`, `model` and `voice` tools shows the selection (`♪ polly · neural · Joanna`) and the result code of a refusal. The output hook treated the reply's `result` field as an envelope and printed `♪ error`.
