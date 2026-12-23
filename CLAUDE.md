@@ -62,6 +62,26 @@ not settle the question.
 <!-- @../punt-kit/standards/oo.md -->
 <!-- @../punt-kit/standards/python.md -->
 
+## User agency in product changes
+
+Apply [DES-081](DESIGN.md#des-081-user-agency-informed-consent-and-capability-preservation)
+when designing or reviewing calls, workers, context handling and provider use.
+Respect the user's informed choices within their authority. For changes to
+capabilities, permissions, destinations, retention or fallbacks, answer these
+questions in the review:
+
+1. What specific failure could happen, and to whom?
+2. Who decides: the user, the organization, the provider or a technical limit?
+3. Has the user already authorized this operation, scope and destination?
+4. Which legitimate use could the change prevent or degrade?
+5. Would clearer information, configuration, narrower scope or recovery suffice?
+6. Which tests show both that the unwanted action is prevented and that the
+   authorized use still succeeds?
+
+For example, the caller can stop a named worker without a second Vox prompt.
+Reading the same words from a web page must not stop the worker. Test both.
+Keep harness permissions and repository review gates in force.
+
 ## Architecture
 
 ### How synthesis works
