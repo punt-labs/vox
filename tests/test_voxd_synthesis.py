@@ -41,6 +41,8 @@ from punt_vox.daemon.synthesis_cache import SynthesisCache
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
+logger = logging.getLogger(__name__)
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -205,9 +207,11 @@ def test_cache_isolates_synthesis_settings(
             result = await pipeline.synthesize_to_file(
                 "hello", replace(changed, rate=changed.rate or 90)
             )
-            print(
-                f"changed={changed!r} cached={result.cached} "
-                f"bytes={result.path.read_bytes()!r}"
+            logger.info(
+                "changed=%r cached=%s bytes=%r",
+                changed,
+                result.cached,
+                result.path.read_bytes(),
             )
             assert not result.cached
             assert result.path.read_bytes() == b"changed settings"

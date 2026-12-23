@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from punt_vox.daemon.speech.normalize import normalize_for_speech
 from roundtrip.backends import transcriber
 from roundtrip.oracle import assert_transcript, decode, synthesize, words
 from roundtrip.test_offline import CORPUS
+
+logger = logging.getLogger(__name__)
 
 pytestmark = [pytest.mark.roundtrip, pytest.mark.integration]
 
@@ -65,4 +68,4 @@ async def test_live_roundtrip(
     actual = await transcriber(backend)(path)
     reference = normalize_for_speech(text)
     error = assert_transcript(reference, actual, live_limit(reference))
-    print(f"{provider}/{backend} WER={error:.3f}: {text[:45]}")
+    logger.info("%s/%s WER=%.3f: %s", provider, backend, error, text[:45])
