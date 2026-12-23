@@ -40,22 +40,22 @@ class TestFrame:
         assert request.frame is not None
         assert (request.frame.frame_id or request.scene_id) == PanelScene.FRAME_ID
 
-    def test_uses_an_explicit_size_not_auto_resize(self) -> None:
+    def test_declares_no_size_so_lux_fits_the_frame_to_its_content(self) -> None:
         request = _scene().render_request()
         assert request.frame is not None
-        assert request.frame.size is not None
-        assert request.frame.flags is None
+        assert request.frame.size is None
 
-    def test_size_is_within_the_confirmed_range(self) -> None:
+    def test_does_not_ask_for_auto_resize(self) -> None:
         request = _scene().render_request()
         assert request.frame is not None
-        size = request.frame.size
-        assert size is not None
-        width, height = size
-        assert 330 <= width <= 350
-        # Height range widened after the Voice engine trio landed:
-        # provider combo + model combo + section label added ~100px.
-        assert 320 <= height <= 360
+        assert request.frame.flags is not None
+        assert not request.frame.flags.auto_resize
+
+    def test_the_frame_floats_above_the_tiles(self) -> None:
+        request = _scene().render_request()
+        assert request.frame is not None
+        assert request.frame.flags is not None
+        assert request.frame.flags.floating
 
 
 class TestStatusLine:

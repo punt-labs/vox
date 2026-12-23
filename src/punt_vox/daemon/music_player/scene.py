@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_lux.wire.model import SeparatorElement, TextElement
-from punt_lux.wire.operations import FrameSpec, RenderRequest
+from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
 from punt_vox.daemon.music_player.album_table import AlbumTable
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
@@ -72,5 +72,9 @@ class AlbumListScene:
             scene_id=_SCENE_ID,
             elements=elements,
             title=_TITLE,
-            frame=FrameSpec(lifetime="owned", end_action="owner"),
+            frame=FrameSpec(
+                flags=FrameFlags(floating=True),
+                lifetime="owned",
+                end_action="owner",
+            ),
         )

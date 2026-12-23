@@ -7,17 +7,8 @@ empty unless :class:`~punt_vox.panel.panel_notice.PanelNotice` carries a
 warning, so the scene's shape never changes between the silent and the
 warning case.
 
-The frame uses a fixed ``size`` rather than ``frame.flags.auto_resize``: this
-panel's section labels render as ImGui's ``separator_text`` widget, which by
-design always spans the full available width -- the same as a plain
-separator. That intentional full-width element feeds back into
-``auto_resize``'s size computation, so the frame can never converge narrower
-than the display's default fill no matter how compact the actual controls
-are. A frame sized to the real content is the only fix for a static panel
-like this one; ``auto_resize`` remains the right tool for content whose size
-genuinely varies. ``frame_size`` only takes effect on a frame's first
-creation -- a later push with a different size is silently ignored -- so this
-size must be correct from the panel's very first render.
+The frame declares no ``size``: it floats, and Lux sizes a floating frame to
+its content, so the panel opens tight around its rows.
 """
 
 from __future__ import annotations
@@ -28,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_lux.wire.model import SeparatorElement, TextElement
-from punt_lux.wire.operations import FrameSpec, RenderRequest
+from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
 from punt_vox.core.models import MODEL_TABLE
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
@@ -49,11 +40,6 @@ _TITLE = "Vox"
 _STATUS_ID = "vox.panel.status"
 _ENGINE_LABEL_ID = "vox.panel.voice_engine"
 _ENGINE_LABEL = "Voice engine"
-# The widest row (the Voice combo plus its inline preview button) measured
-# ~330-350px wide against the locked mockup. Height grew with the Voice engine
-# trio (provider combo, model combo, section label) from ~240 to ~340; the
-# range test tracks the new bounds.
-_FRAME_SIZE = (340, 340)
 
 
 @final
@@ -97,5 +83,9 @@ class PanelScene:
             title=_TITLE,
             # The owner ends the frame, so the user's close reaches the panel and
             # the window stays closed until the Vox entry reopens it.
-            frame=FrameSpec(size=_FRAME_SIZE, lifetime="owned", end_action="owner"),
+            frame=FrameSpec(
+                flags=FrameFlags(floating=True),
+                lifetime="owned",
+                end_action="owner",
+            ),
         )

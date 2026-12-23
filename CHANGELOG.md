@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Music player and the Vox settings panel float above Lux's tiled frames. Lux tiles every frame unless its sender sets the `floating` frame flag; both scenes now set it, so each opens at its own size. The Vox panel no longer declares a fixed size, so Lux fits it to its rows. Content, ids and handlers are unchanged. Vox now requires `punt-lux` 0.38, which has the flag and fits a floating frame to its content. The installed Lux must be 0.38 or later as well: an older Lux ignores the flag and tiles both frames.
 - The daemon holds the voice selection. Provider, model and voice are one choice, kept per repo with a machine-wide default, and one `select_voice` request changes at most one of them and returns the whole triple with a result code. Before, the CLI, the MCP tools and the panel each fetched the roster and wrote the config themselves. With nothing stored, the daemon picks the usable provider of lowest preference, its first model and its first voice, so a working combination needs no setup. A refused request never changes the held choice, and a provider that loses its credentials falls back to the default.
 - `vox provider`, `vox model` and `vox voice`, the MCP tools of the same names, and the panel's three controls are thin clients of `select_voice`. `vox voice NAME --provider X` now exits 2: one request carries at most one of the three.
 

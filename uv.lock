@@ -1814,7 +1814,7 @@ wheels = [
 
 [[package]]
 name = "punt-lux"
-version = "0.36.0"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -1834,23 +1834,23 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/5e/5a6bdf66484fffb5a5a0ff051d2501cd87ee1440f3446b608307452d16a0/punt_lux-0.36.0.tar.gz", hash = "sha256:27a8e61c38398179dea5c84f1848af143083b2bedddf7951e00e32101996e289", size = 1106701, upload-time = "2026-12-13T14:25:35.371Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5a/8a/9d39e5154f7c576dcb0e7fd04ac80427cfd09891900683b73a65e9163a1d/punt_lux-0.38.0.tar.gz", hash = "sha256:234f189208778c02f59ed4d8bd6b7284f946775db8ead087cb3abe18b70187d1", size = 1544229, upload-time = "2026-12-22T22:54:33.496Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/e8/577d93b608cfc48f18b206692651d17e972360bea5505df36a9db32e7714/punt_lux-0.36.0-py3-none-any.whl", hash = "sha256:ec9c348b371c4743a04c5ef07efe548a43df3576c1953250b20d030f6cda46b4", size = 1421303, upload-time = "2026-12-13T14:25:33.727Z" },
+    { url = "https://files.pythonhosted.org/packages/68/65/79cd55f6a681367d9c505817618b3cd3862c2941ce48895c0d982fee3d3e/punt_lux-0.38.0-py3-none-any.whl", hash = "sha256:f9e28dca5d5cfa8262c7a4664912ce65f468d6b595b1a20b255281ad54ee60a1", size = 1925265, upload-time = "2026-12-22T22:54:31.322Z" },
 ]
 
 [[package]]
 name = "punt-lux-client"
-version = "0.36.0"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/a2/0e19d9640bc4388d9fb27ce155d582cae1bad98b38ed265773f269e80259/punt_lux_client-0.36.0.tar.gz", hash = "sha256:5ffbc8c17a6df528d018d3637df7d5970d252a9357ddbde291eb2278cf60913e", size = 359180, upload-time = "2026-12-13T14:25:15.779Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/e1/06c2661fa99ef051c8c73f620712069d4a0cbcb19a3ea41c468937da5836/punt_lux_client-0.38.0.tar.gz", hash = "sha256:20161b0a1506242b29e3c99757f9ca39f4e7c671d8e5b2e6d3b894668b5c9482", size = 414439, upload-time = "2026-12-22T22:54:03.35Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/70/be1433c19a92cf835615b8a822d4a9f76f501b3a4e8a4cba6c165216a333/punt_lux_client-0.36.0-py3-none-any.whl", hash = "sha256:ac94cba49bd091aebe2ecacddbb7cff9600efcda62e78c81a9f947cf452f8843", size = 566251, upload-time = "2026-12-13T14:25:14.282Z" },
+    { url = "https://files.pythonhosted.org/packages/48/25/98e1b37b8b6fba2ec89eca0ced4922e8e9c5261bc3c204dfad59baf6c4b4/punt_lux_client-0.38.0-py3-none-any.whl", hash = "sha256:9c33e1adde7986e65104107138f13cd889fffb159778a1bc46f96627f3e1637b", size = 647431, upload-time = "2026-12-22T22:54:01.894Z" },
 ]
 
 [[package]]
@@ -1885,11 +1885,11 @@ wheels = [
 
 [[package]]
 name = "punt-service"
-version = "0.36.0"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/96/ff/a6a38fc145000041c25c91047cd688252b2290fe055337a168ec90cdc8b1/punt_service-0.36.0.tar.gz", hash = "sha256:1c67fedf98cdf0fdd09f6053ef9d908d60a9d355f3482c419576243363d62f8c", size = 18428, upload-time = "2026-12-13T14:24:22.754Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2f/30/658770908da063dff537b92a75a9cd38f292b79ed685435c8e4ec1bfd708/punt_service-0.38.0.tar.gz", hash = "sha256:7551e2efcaf70a41820672233b2e46ed7df1d1040c905c5574bcc8aca5628639", size = 20129, upload-time = "2026-12-22T22:52:43.644Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/f5/ed58dd83b287473bdf59223d76302fef45de8ea6e4fe7ca64c728188db1d/punt_service-0.36.0-py3-none-any.whl", hash = "sha256:1a434ab15a9bde182c7098d787750e9bb7ef35e5d6744bab6f2fa212f042b562", size = 28185, upload-time = "2026-12-13T14:24:21.862Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/9f/72eba14548f8c1be45f71b25b07ad1e16b05e670448837a4bc4b0cf11059/punt_service-0.38.0-py3-none-any.whl", hash = "sha256:9ab7c7908e9b057ed2148e5f1fea7c96476be39d7423bd1dc496f566ada1f376", size = 31203, upload-time = "2026-12-22T22:52:42.746Z" },
 ]
 
 [[package]]
@@ -1972,7 +1972,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0,<3" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "punt-lux", specifier = ">=0.36.0,<0.37" },
+    { name = "punt-lux", specifier = ">=0.38.0,<0.39" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydub", specifier = ">=0.25.0" },
     { name = "sounddevice", marker = "extra == 'call'", specifier = ">=0.5.6" },

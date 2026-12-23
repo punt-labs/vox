@@ -37,7 +37,7 @@ dependencies = [
     "dnspython>=2.9.0",
     "elevenlabs>=2.0.0",
     # The MCP server (server.py) and the voice call's docs lookup are built on
-    # standalone fastmcp 4. The range matches punt-lux 0.36's own. The floor also
+    # standalone fastmcp 4. The range matches punt-lux 0.38's own. The floor also
     # clears Dependabot alert #60 (fastmcp >=3.0.0,<3.4.10). The <5 cap: a major
     # release of fastmcp is a deliberate, tested move.
     "fastmcp>=4.2.0,<5",
@@ -56,7 +56,7 @@ dependencies = [
     # patched in 1.7.6); the floor keeps a PyPI install off them.
     "joserfc>=1.7.6",
     "markdown-it-py>=4.0.0",
-    # The range matches punt-lux 0.36's own, which fastmcp 4 requires. The floor
+    # The range matches punt-lux 0.38's own, which fastmcp 4 requires. The floor
     # also clears Dependabot security alert #57 (mcp < 1.30.0); a PyPI install
     # does not read uv.lock. The <3 cap: mcp has removed a server API in a major
     # release before (mcp.server.fastmcp, in 2.0).
@@ -82,7 +82,7 @@ dependencies = [
     # keeping the lock current is what keeps tests honest. The ceiling is the
     # next minor: lux is pre-1.0 and has removed an API in a minor release
     # (client.frame.raise_), so a minor bump is a deliberate, tested move.
-    "punt-lux>=0.36.0,<0.37",
+    "punt-lux>=0.38.0,<0.39",
 ]
 
 [project.optional-dependencies]
