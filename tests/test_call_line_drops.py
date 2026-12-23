@@ -182,6 +182,27 @@ async def test_speech_during_a_call_is_dropped_before_synthesis() -> None:
 
 
 @pytest.mark.asyncio
+async def test_speech_during_a_call_is_dropped_when_no_provider_is_usable() -> None:
+    """The drop decision precedes the defaults fill.
+
+    A host that can speak with nothing still answers a call-time request as
+    dropped, not as a fault.
+    """
+    line, ws = CallLine(), _Ws()
+    synthesis = MagicMock(spec=SynthesisPipeline)
+    handler = SynthesizeHandler(
+        synthesis=synthesis,
+        playback=PlaybackQueue(SystemPlaybackHost()),
+        once_dedup=OnceDedup(),
+        defaults=held_defaults(None),
+        call_line=line,
+    )
+    async with live_call(line):
+        await handler({"id": "s1", "text": "hello", "provider": "espeak"}, ws.socket())
+    assert ws.bodies() == [{**_DROPPED, "provider": "espeak"}]
+
+
+@pytest.mark.asyncio
 async def test_direct_play_that_waited_out_a_call_replies_dropped() -> None:
     line, ws = CallLine(), _Ws()
     synthesis = MagicMock(spec=SynthesisPipeline)

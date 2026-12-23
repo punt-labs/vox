@@ -578,6 +578,7 @@ prefixes = [
     "daemon.synthesis_backend",
     "daemon.synthesis_cache",
     "daemon.synthesize_handler",
+    "daemon.synthesize_intake",
     "daemon.system_handlers",
     "daemon.system_playback_host",
     "daemon.system_routes",

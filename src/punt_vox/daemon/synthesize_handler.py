@@ -7,18 +7,17 @@ import logging
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.dedup import OnceDedup
 from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
-from punt_vox.daemon.speech_reply import SpeechReply
 from punt_vox.daemon.speech_request import SpeechRequest
 from punt_vox.daemon.synthesis import (
     LOCAL_PROVIDERS,
     SynthesisPipeline,
 )
+from punt_vox.daemon.synthesize_intake import SynthesizeIntake
 from punt_vox.daemon.types import MessageHandler
 
 if TYPE_CHECKING:
@@ -35,10 +34,10 @@ logger = logging.getLogger(__name__)
 class SynthesizeHandler(MessageHandler):
     """Handle 'synthesize' WebSocket messages: TTS + enqueue playback."""
 
-    __slots__ = ("_call_line", "_defaults", "_once_dedup", "_playback", "_synthesis")
+    __slots__ = ("_call_line", "_intake", "_once_dedup", "_playback", "_synthesis")
 
     _call_line: CallLine
-    _defaults: SpeechDefaults
+    _intake: SynthesizeIntake
     _once_dedup: OnceDedup
     _playback: PlaybackQueue
     _synthesis: SynthesisPipeline
@@ -58,7 +57,7 @@ class SynthesizeHandler(MessageHandler):
         """
         self = super().__new__(cls)
         self._call_line = call_line
-        self._defaults = defaults
+        self._intake = SynthesizeIntake(defaults)
         self._synthesis = synthesis
         self._playback = playback
         self._once_dedup = once_dedup
@@ -85,47 +84,27 @@ class SynthesizeHandler(MessageHandler):
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Synthesize speech and enqueue for playback."""
         # Malformed input gets an id-stamped reply without closing the connection.
-        parsed = await SynthesizeHandler._parsed(msg, websocket, self._defaults)
+        parsed = await SynthesizeIntake.parsed(msg, websocket)
         if parsed is None:
             return
-        req, once = parsed
 
+        # The drop decision comes before the defaults fill: a request a live call
+        # refuses must be dropped whatever this host can speak with.
         admission = self._call_line.admit()
-        if admission.declined(f"speech id={req.request_id!r}"):
-            await req.reply(self._call_line.declined_reply())
+        if admission.declined(f"speech id={parsed.request_id!r}"):
+            await parsed.reply(self._call_line.declined_reply())
             return
 
-        await self._dispatch(req, once, admission)
+        req = await self._intake.filled(parsed)
+        if req is None:
+            return
+        await self._dispatch(req, admission)
 
-    @staticmethod
-    async def _parsed(
-        msg: dict[str, object], websocket: WebSocket, defaults: SpeechDefaults
-    ) -> tuple[SpeechRequest, int] | None:  # None: the client has been told why
-        """Return the request with its voice filled and its ``once`` window.
-
-        A malformed request is rejected, and a fault reading the held choice (a
-        roster fetch, the store file) is a daemon fault; both answer the client
-        and end the call without closing the connection.
-        """
-        reply = SpeechReply(websocket, str(msg.get("id", "")))
-        try:
-            req = await SpeechRequest.from_msg(msg, websocket).resolved(defaults)
-            return req, WireMessage(msg).optional_int("once") or 0
-        except ValueError as exc:
-            # WireReply makes a gone-peer send a clean no-op, matching the siblings.
-            await reply.error(exc)
-        except Exception as exc:  # PY-EH-6 request-handler boundary: keep the socket
-            logger.exception("Synthesize failed to read the voice choice")
-            await reply.fault(exc)
-        return None
-
-    async def _dispatch(
-        self, req: SpeechRequest, once: int, admission: Admission
-    ) -> None:
+    async def _dispatch(self, req: SpeechRequest, admission: Admission) -> None:
         """Play a local provider directly, else synthesize to a file and enqueue."""
         with ExitStack() as reservation:
-            if once > 0:
-                window = OnceWindow(req.text, float(once))
+            if req.once > 0:
+                window = OnceWindow(req.text, float(req.once))
                 hit = self._once_dedup.check_and_record(window)
                 if hit is not None:
                     await req.reply_duplicate(hit)

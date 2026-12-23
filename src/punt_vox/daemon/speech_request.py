@@ -45,6 +45,7 @@ class SpeechRequest:
     spec: SynthesisSpec
     request_id: str
     websocket: WebSocket
+    once: int = 0  # Seconds in which an identical sentence is a duplicate; 0: off.
 
     @property
     def _wire(self) -> SpeechReply:
@@ -70,7 +71,6 @@ class SpeechRequest:
             text.encode("utf-8")
         except UnicodeEncodeError:
             raise ValueError("text must be valid UTF-8") from None
-        boost = msg.get("speaker_boost")
         # An unset provider, model or voice is filled from the daemon's held choice
         # by :meth:`resolved`; only a field the client names is its own.
         spec = SynthesisSpec(
@@ -81,17 +81,30 @@ class SpeechRequest:
             rate=WireMessage(msg).optional_int("rate"),
             language=WireMessage(msg).optional_str("language"),
             vibe_tags=WireMessage(msg).optional_str("vibe_tags"),
-            tuning=VoiceTuning(
-                stability=WireMessage(msg).optional_float("stability"),
-                similarity=WireMessage(msg).optional_float("similarity"),
-                style=WireMessage(msg).optional_float("style"),
-                speaker_boost=None if boost is None else bool(boost),
-            ),
+            tuning=cls._tuning(msg),
             api_key=_REQUEST_KEY.require(WireMessage(msg).optional_str("api_key")),
         )
         spec.validate()
         request_id = str(msg.get("id", ""))
-        return cls(text=text, spec=spec, request_id=request_id, websocket=websocket)
+        once = WireMessage(msg).optional_int("once") or 0
+        return cls(
+            text=text,
+            spec=spec,
+            request_id=request_id,
+            websocket=websocket,
+            once=once,
+        )
+
+    @staticmethod
+    def _tuning(msg: dict[str, object]) -> VoiceTuning:
+        """Return the voice settings a wire message carries."""
+        boost = msg.get("speaker_boost")
+        return VoiceTuning(
+            stability=WireMessage(msg).optional_float("stability"),
+            similarity=WireMessage(msg).optional_float("similarity"),
+            style=WireMessage(msg).optional_float("style"),
+            speaker_boost=None if boost is None else bool(boost),
+        )
 
     async def resolved(self, defaults: SpeechDefaults) -> SpeechRequest:
         """Return this request with its unset provider, model and voice filled.
