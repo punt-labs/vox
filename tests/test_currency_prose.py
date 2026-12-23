@@ -11,9 +11,9 @@ from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
     [
         ("(+5¥), \u2212.5£.", "(+¥5), \u2212£.5."),
         ("₹5 5₹ 5₩ 5₽", "₹5 ₹5 ₩5 ₽5"),
-        ("€1,50 1,50€ ,50€ /tmp/5€", "€1,50 €1,50 ,50€ /tmp/5€"),
+        ("€1,50 1,50€ ,50€ /scratch/5€", "€1,50 €1,50 ,50€ /scratch/5€"),
         ("5k€ 5€/month 5€-10€", "5k€ €5/month 5€-10€"),
-        ("/tmp/price—5€—final.csv a/b—5€", "/tmp/price—5€—final.csv a/b—€5"),
+        ("/scratch/price—5€—final.csv a/b—5€", "/scratch/price—5€—final.csv a/b—€5"),
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:

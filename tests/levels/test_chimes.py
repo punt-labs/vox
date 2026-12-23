@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
 
 from levels import meter
 from punt_vox.daemon.chimes import ChimeResolver
+
+logger = logging.getLogger(__name__)
 
 pytestmark = pytest.mark.levels
 
@@ -45,7 +48,7 @@ def assert_chime(path: Path) -> meter.Loudness:
 @pytest.mark.parametrize("signal", SIGNALS)
 def test_chime_signal(signal: str) -> None:
     level = assert_chime(chime(signal))
-    print(f"chime {signal}: {level}")
+    logger.info("chime %s: %s", signal, level)
 
 
 def test_chimes_match_in_loudness() -> None:

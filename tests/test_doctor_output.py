@@ -17,6 +17,8 @@ from punt_vox.daemon.output_health import OutputHealth
 from punt_vox.setup.doctor_output import OutputDirCheck
 from punt_vox.setup.doctor_result import CheckResult
 
+_AUTH_VALUE = "doctor-test"
+
 _MUSIC_ON_ADVICE = "created when 'vox music on' saves its first album"
 
 
@@ -31,7 +33,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
         daemon_output = tmp_path / "daemon-output"
         daemon_output.mkdir()
         monkeypatch.setenv("VOX_OUTPUT_DIR", str(daemon_output))
-    daemon = DaemonApp(auth_token="doctor-test").app()
+    daemon = DaemonApp(auth_token=_AUTH_VALUE).app()
 
     shell_output = tmp_path / "shell-output"
     if not daemon_override:

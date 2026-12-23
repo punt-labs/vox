@@ -584,18 +584,18 @@ class TestSayCommand:
         mock_instance.synthesize.return_value = SynthesizeResult(request_id="abc")
 
         runner = CliRunner()
-        secret = "sk_SECRET_never_echo"
-        result = runner.invoke(app, ["say", "hello world", "--api-key", secret])
+        canary = "sk_SECRET_never_echo"
+        result = runner.invoke(app, ["say", "hello world", "--api-key", canary])
 
         assert result.exit_code == 0
-        assert secret not in result.output
+        assert canary not in result.output
         # JSON mode also must not echo it — the payload only includes id.
         result_json = runner.invoke(
             app,
-            ["--json", "say", "hello world", "--api-key", secret],
+            ["--json", "say", "hello world", "--api-key", canary],
         )
         assert result_json.exit_code == 0
-        assert secret not in result_json.output
+        assert canary not in result_json.output
 
     @patch(f"{_CLI}.VoxClientSync")
     def test_say_api_key_empty_argv_normalized_to_none(
@@ -3112,10 +3112,10 @@ class TestDesktopInstallCommand:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """PL-PP-4: an exported ElevenLabs key must not reach the config."""
-        secret = "sk-elevenlabs-supersecret"
+        canary = "sk-elevenlabs-supersecret"
         config_path = tmp_path / "Claude" / "claude_desktop_config.json"
         audio_dir = tmp_path / "audio"
-        monkeypatch.setenv("ELEVENLABS_API_KEY", secret)
+        monkeypatch.setenv("ELEVENLABS_API_KEY", canary)
 
         runner = CliRunner()
         with (
@@ -3142,7 +3142,7 @@ class TestDesktopInstallCommand:
 
         assert result.exit_code == 0
         raw = config_path.read_text()
-        assert secret not in raw
+        assert canary not in raw
         assert "ELEVENLABS_API_KEY" not in raw
         server = json.loads(raw)["mcpServers"]["vox"]
         assert server["env"] == {

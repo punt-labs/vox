@@ -26,7 +26,7 @@ def test_amounts_are_spoken(core: str, spoken: str) -> None:
 
 @pytest.mark.parametrize(
     "core",
-    ["cost—value", "/tmp/price—$1million", "a:b—$5", "—", "()"],
+    ["cost—value", "/scratch/price—$1million", "a:b—$5", "—", "()"],
 )
 def test_tokens_without_spoken_money_stay(core: str) -> None:
     assert _speak(core) == core
@@ -51,7 +51,7 @@ def test_tokens_without_spoken_money_stay(core: str) -> None:
         ("$1million—(€2billion", "1 million dollars—2 billion euros"),
         ("€2billion),—$5", "2 billion euros,—5 dollars"),
         ("https://example.org/price—$1million", "https://example.org/price—$1million"),
-        ("/tmp/price—$1million", "/tmp/price—$1million"),
+        ("/scratch/price—$1million", "/scratch/price—$1million"),
     ],
 )
 def test_speak_prose_amounts(core: str, expected: str) -> None:

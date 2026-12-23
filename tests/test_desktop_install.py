@@ -17,7 +17,7 @@ from punt_vox.daemon.config import DaemonConfig
 from punt_vox.setup.desktop_install import DesktopInstaller
 
 _MOD = "punt_vox.setup.desktop_install"
-_SECRET = "sk-elevenlabs-supersecret-value"
+_CANARY = "sk-elevenlabs-supersecret-value"
 
 
 class TestConfigPath:
@@ -140,11 +140,11 @@ class TestServerEnvNeverCarriesSecret:
     def test_env_excludes_api_key_even_when_exported(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("ELEVENLABS_API_KEY", _SECRET)
+        monkeypatch.setenv("ELEVENLABS_API_KEY", _CANARY)
         env = DesktopInstaller("elevenlabs", tmp_path / "audio").server_env()
 
         assert "ELEVENLABS_API_KEY" not in env
-        assert _SECRET not in "".join(env.values())
+        assert _CANARY not in "".join(env.values())
 
     def test_env_is_only_routing_config(self, tmp_path: Path) -> None:
         env = DesktopInstaller("say", tmp_path / "audio").server_env()
@@ -178,7 +178,7 @@ class TestDaemonCanAuthenticate:
         without ``vox daemon install`` must NOT report the daemon as
         authenticated.
         """
-        monkeypatch.setenv("ELEVENLABS_API_KEY", _SECRET)
+        monkeypatch.setenv("ELEVENLABS_API_KEY", _CANARY)
         with patch(f"{_MOD}.keys_env_file", return_value=tmp_path / "absent.env"):
             installer = DesktopInstaller("elevenlabs", tmp_path)
             assert not installer.daemon_can_authenticate()
@@ -189,7 +189,7 @@ class TestDaemonCanAuthenticate:
         """The daemon's runtime source (keys.env) satisfies the check."""
         monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         keys_file = tmp_path / "keys.env"
-        keys_file.write_text(f"ELEVENLABS_API_KEY={_SECRET}\n")
+        keys_file.write_text(f"ELEVENLABS_API_KEY={_CANARY}\n")
         with patch(f"{_MOD}.keys_env_file", return_value=keys_file):
             assert DesktopInstaller("elevenlabs", tmp_path).daemon_can_authenticate()
 
@@ -224,7 +224,7 @@ class TestCredentialGuidance:
     def test_names_variable_and_keys_env_without_secret(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("ELEVENLABS_API_KEY", _SECRET)
+        monkeypatch.setenv("ELEVENLABS_API_KEY", _CANARY)
         keys_file = tmp_path / "keys.env"
         with patch(f"{_MOD}.keys_env_file", return_value=keys_file):
             guidance = DesktopInstaller("elevenlabs", tmp_path).credential_guidance()
@@ -232,7 +232,7 @@ class TestCredentialGuidance:
         assert "ELEVENLABS_API_KEY" in guidance
         assert str(keys_file) in guidance
         assert "vox daemon install" in guidance
-        assert _SECRET not in guidance
+        assert _CANARY not in guidance
 
     def test_keyless_provider_raises_value_error(self, tmp_path: Path) -> None:
         """A keyless provider has no key var, so guidance is a contract error.
@@ -283,7 +283,7 @@ class TestDaemonReadsKeysEnv:
     ) -> None:
         monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         keys_file = tmp_path / "keys.env"
-        keys_file.write_text(f"ELEVENLABS_API_KEY={_SECRET}\n")
+        keys_file.write_text(f"ELEVENLABS_API_KEY={_CANARY}\n")
 
         cfg = DaemonConfig(
             run_dir=tmp_path / "run",
@@ -295,4 +295,4 @@ class TestDaemonReadsKeysEnv:
         import os
 
         assert "ELEVENLABS_API_KEY" in loaded
-        assert os.environ["ELEVENLABS_API_KEY"] == _SECRET
+        assert os.environ["ELEVENLABS_API_KEY"] == _CANARY

@@ -11,6 +11,8 @@ from punt_vox.daemon.health import DaemonHealth
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
+_AUTH_VALUE = "secret"
+
 
 def test_given_health_serves_the_health_route() -> None:
     playback = PlaybackQueue(SystemPlaybackHost())
@@ -42,7 +44,7 @@ def test_each_app_call_serves_the_health_it_was_built_with() -> None:
 
 def test_an_auth_token_closes_the_socket_to_strangers() -> None:
     with (
-        TestClient(DaemonApp(auth_token="secret").app()) as client,
+        TestClient(DaemonApp(auth_token=_AUTH_VALUE).app()) as client,
         pytest.raises(WebSocketDisconnect),
         client.websocket_connect("/ws"),
     ):

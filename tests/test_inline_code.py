@@ -45,6 +45,6 @@ def test_adjacent_spans_do_not_rescan_the_same_token() -> None:
             return piece
 
     spans = "x`$1`"
-    text = CountedText("/tmp/" + spans * 100)
+    text = CountedText("/scratch/" + spans * 100)
     assert InlineCode(text).rewrite_currency() == text
     assert text.read < 10 * len(text)

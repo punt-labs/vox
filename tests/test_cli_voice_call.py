@@ -38,7 +38,7 @@ _LIVE: dict[str, object] = {
     "call_id": "first",
     "transcript": [],
     "tool_calls": [],
-    "trace": "/tmp/call-trace.jsonl",
+    "trace": "/scratch/call-trace.jsonl",
 }
 _ENDED: dict[str, object] = {
     "state": "ended",
@@ -48,7 +48,7 @@ _ENDED: dict[str, object] = {
         {"role": "agent", "text": "Started a worker on demo."},
     ],
     "tool_calls": [{"tool": "start_worker", "arguments": {"repo": "demo"}}],
-    "trace": "/tmp/call-trace.jsonl",
+    "trace": "/scratch/call-trace.jsonl",
 }
 
 
@@ -154,7 +154,7 @@ def test_bare_call_with_a_script_starts_follows_and_reports(tmp_path: Path) -> N
     assert "call live | 0 tool calls" in result.output
     assert "agent: Started a worker on demo." in result.output
     assert "tool: start_worker({'repo': 'demo'}) -> ok" in result.output
-    assert "trace: /tmp/call-trace.jsonl" in result.output
+    assert "trace: /scratch/call-trace.jsonl" in result.output
 
 
 @pytest.mark.usefixtures("no_poll_delay")
@@ -413,7 +413,7 @@ def test_a_failed_call_names_nobody_as_who_ended_it() -> None:
     )
     assert view.ended_by == ""
     assert view.line().startswith("call failed | 1 tool calls | ")
-    assert view.report()[-2:] == ["error: boom", "trace: /tmp/call-trace.jsonl"]
+    assert view.report()[-2:] == ["error: boom", "trace: /scratch/call-trace.jsonl"]
     assert not [line for line in view.report() if line.startswith("ended by")]
 
 
@@ -708,14 +708,19 @@ def test_the_help_states_the_rule_for_leaving_a_call_and_the_clock() -> None:
 
 
 def test_a_call_that_failed_to_connect_reports_its_trace() -> None:
-    failed = {**_ENDED, "state": "failed", "error": "no agent", "trace": "/tmp/t.jsonl"}
+    failed = {
+        **_ENDED,
+        "state": "failed",
+        "error": "no agent",
+        "trace": "/scratch/t.jsonl",
+    }
     request = AsyncMock(return_value=failed)
     with patch.object(DaemonControl, "request", request):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "Call unavailable" in result.output
     assert "error: no agent" in result.output
-    assert "trace: /tmp/t.jsonl" in result.output
+    assert "trace: /scratch/t.jsonl" in result.output
 
 
 def test_a_start_refused_beside_a_live_call_reports_no_other_call() -> None:
@@ -756,13 +761,15 @@ def test_conflicting_call_input_flags_are_rejected(
 
 @pytest.mark.usefixtures("no_poll_delay")
 def test_following_stops_when_voxd_reports_another_call() -> None:
-    first = {**_LIVE, "trace": "/tmp/first.jsonl"}
-    voxd = _Voxd(first, {**_LIVE, "call_id": "second", "trace": "/tmp/second.jsonl"})
+    first = {**_LIVE, "trace": "/scratch/first.jsonl"}
+    voxd = _Voxd(
+        first, {**_LIVE, "call_id": "second", "trace": "/scratch/second.jsonl"}
+    )
     with _voxd(voxd):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped", "status"]
-    assert "trace: /tmp/first.jsonl" in result.output
+    assert "trace: /scratch/first.jsonl" in result.output
     assert "second" not in result.output
 
 

@@ -21,33 +21,33 @@ hooks: ## Install the repository's local quality gates
 
 .PHONY: test-playback-capture test-playback-capture-live
 test-playback-capture: ## Real daemon to PulseAudio monitor to Whisper
-	uv run --group roundtrip pytest tests/roundtrip/test_playback_capture.py -m "playback and not integration" -s
+	uv run --group roundtrip pytest tests/roundtrip/test_playback_capture.py -m "playback and not integration" -s --log-cli-level=INFO
 
 test-playback-capture-live: ## Credentialed daemon playback capture
-	uv run --group roundtrip pytest tests/roundtrip/test_playback_capture.py -m "playback and integration" -s
+	uv run --group roundtrip pytest tests/roundtrip/test_playback_capture.py -m "playback and integration" -s --log-cli-level=INFO
 
 .PHONY: test-roundtrip test-roundtrip-live test-roundtrip-auth test-roundtrip-say
 .PHONY: test-agent test-levels test-levels-live
 test-roundtrip: ## Offline real espeak-ng to CPU Whisper intelligibility check
-	uv run --group roundtrip pytest tests/roundtrip -m "roundtrip and not integration and not agent and not quarantine" -s
+	uv run --group roundtrip pytest tests/roundtrip -m "roundtrip and not integration and not agent and not quarantine" -s --log-cli-level=INFO
 
 test-roundtrip-live: ## Credentialed TTS to Scribe/Whisper matrix
-	uv run --group roundtrip pytest tests/roundtrip/test_live.py -m "roundtrip and integration and not quarantine" -s
+	uv run --group roundtrip pytest tests/roundtrip/test_live.py -m "roundtrip and integration and not quarantine" -s --log-cli-level=INFO
 
 test-roundtrip-auth: ## Live cloud credential rejection (no valid keys needed)
 	uv run --group roundtrip pytest tests/roundtrip/test_live_auth.py -m "integration and not quarantine"
 
 test-roundtrip-say: ## Real macOS Say to CPU Whisper intelligibility check
-	uv run --group roundtrip pytest tests/roundtrip/test_say_roundtrip.py -m "roundtrip and integration and not quarantine" -s
+	uv run --group roundtrip pytest tests/roundtrip/test_say_roundtrip.py -m "roundtrip and integration and not quarantine" -s --log-cli-level=INFO
 
 test-agent: ## Headless Claude Code to vox plugin to CPU Whisper
-	uv run --group roundtrip pytest tests/roundtrip -m "agent and not quarantine" -s
+	uv run --group roundtrip pytest tests/roundtrip -m "agent and not quarantine" -s --log-cli-level=INFO
 
 test-levels: ## Chime and synthetic-track loudness, silence, track-change checks (ffmpeg, mpv)
-	uv run pytest tests/levels -m "levels and not integration" -s
+	uv run pytest tests/levels -m "levels and not integration" -s --log-cli-level=INFO
 
 test-levels-live: ## Live ElevenLabs music loudness, silence, track change, chime headroom
-	uv run pytest tests/levels -m "levels and integration" -s
+	uv run pytest tests/levels -m "levels and integration" -s --log-cli-level=INFO
 
 test-e2e: ## Packaging e2e -- drive the INSTALLED `vox` binary and `vox mcp` server (run `make install` first)
 	uv run pytest tests/e2e -v -m "e2e and not quarantine"
