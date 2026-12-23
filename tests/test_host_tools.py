@@ -39,5 +39,20 @@ def test_the_path_is_read_when_the_command_starts(
     assert Path(os.fspath(tool)) == fake
 
 
+def test_a_tool_is_found_on_the_path_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path / "other-bin"
+    other.mkdir()
+    fake = other / "child-tool"
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    tool = HostTool("child-tool")
+    assert Path(tool.found_on(str(other))) == fake
+    with pytest.raises(FileNotFoundError, match="child-tool"):
+        os.fspath(tool)
+
+
 def test_a_tool_prints_as_the_call_that_builds_it() -> None:
     assert repr(HostTool("tmux")) == "HostTool('tmux')"

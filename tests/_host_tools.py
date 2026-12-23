@@ -45,13 +45,22 @@ class HostTool(os.PathLike[str]):
         self._name = name
         return self
 
-    def __fspath__(self) -> str:
-        """Return the absolute path of the program, or raise if there is none."""
-        found = shutil.which(self._name)
+    def found_on(self, search_path: str | None = None) -> str:
+        """Return the program's absolute path on *search_path*, or raise.
+
+        With no *search_path* the test process's ``PATH`` is searched.  Pass the
+        ``PATH`` a child will run with so the program found is the one the child
+        would have found.
+        """
+        found = shutil.which(self._name, path=search_path)
         if found is None:
             msg = f"{self._name}: not found on PATH"
             raise FileNotFoundError(msg)
         return found
+
+    def __fspath__(self) -> str:
+        """Return the absolute path of the program, or raise if there is none."""
+        return self.found_on()
 
     def __repr__(self) -> str:
         """Return the constructor call that rebuilds this tool."""

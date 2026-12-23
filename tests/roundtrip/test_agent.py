@@ -67,7 +67,7 @@ def vox_daemon(tmp_path: Path) -> Iterator[dict[str, str]]:
     with (
         log.open("w", encoding="utf-8") as output,
         subprocess.Popen(
-            [VOXD, "--host", "127.0.0.1", "--port", "0"],
+            [VOXD.found_on(env["PATH"]), "--host", "127.0.0.1", "--port", "0"],
             cwd=tmp_path,
             env=env,
             stdout=output,
