@@ -15,9 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Speech uses the selection the daemon holds. `mic:unmute` without a voice, `vox say`, `vox rec new`, `mic:rec new` and hook speech send no provider, model or voice; the daemon fills them from the choice held for the repo (the machine default when the repo has none), and an explicit one wins for that request without changing the held choice. Before, switching provider, model or voice changed only the daemon's choice while speech was still prepared from `vox.md`, so it used the old voice, or failed when `vox.md` named no provider. The `voice`, `provider` and `model` keys of `vox.md` are no longer read for speech. `mic:status`, `vox status` and `vox voice` with no argument report the daemon's selection.
 - A repo is told once that a held provider lost its credentials and the choice was made again (`reselected`). Before, only the first repo to ask was told.
+- The package is organised into components: `punt_vox.core`, `client`, `daemon`, `mcp`, `cli`, `setup` and `plugins.claude_code`. Python import paths of the old flat modules changed. The `vox`, `voxd` and `vox-server` commands, the MCP tools and the wire protocol are unchanged.
 
 ### Fixed
 
+- Closing the Music window or the Vox panel keeps it closed. Before, the next track change, play or pause brought the window back, and so did every voxd restart or reconnect to Lux. Only the menu entry opens a window, and it opens showing the current state. (PL-2140)
+- `music play` by album id or saved name, and a bare `music play`, reply "♪ Playing <album>." Before, they replied "♪ radio mode — full crate" while playing one album. A blank album reference is refused instead of playing every album. (PL-2247)
+- An album's mood comes only from the `vibe` passed to `music on`, not from the session's vibe. With no vibe, the album is tagged and named by its style and the reply says so. (PL-2248)
+- voxd finds albums again when a folder sync renames, adds or removes album folders while it runs. Before, play, list and remove failed with "album gone". `music remove` deletes every copy of the album, including sync conflict copies, and reports an error if one survives. (PL-2243)
 - The panel line for the `provider`, `model` and `voice` tools shows the selection (`♪ polly · neural · Joanna`) and the result code of a refusal. The output hook treated the reply's `result` field as an envelope and printed `♪ error`.
 
 - The development plugin's commands and music-create skill call the development plugin's own tools. Each command and skill has a `-dev` copy naming the `mcp__plugin_vox-dev_mic__*` tools, as the plugin standard requires; before, a command loaded from the working tree was allowed the installed plugin's tools instead. The release removes the copies from the tagged plugin and restores them afterwards.
