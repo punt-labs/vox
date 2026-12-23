@@ -2556,16 +2556,16 @@ async def test_connect_to_a_closed_local_port_is_a_refusal() -> None:
 # The voxd token never reaches an error message
 # ---------------------------------------------------------------------------
 
-_SECRET = "SEKRIT-token-0451"
+_CANARY = "SEKRIT-token-0451"
 
 
 @pytest.mark.asyncio
 async def test_an_invalid_uri_never_carries_the_token() -> None:
     """websockets' InvalidURI embeds the whole URI, query string included."""
-    client = VoxClient(host="box#frag", port=8421, token=_SECRET)
+    client = VoxClient(host="box#frag", port=8421, token=_CANARY)
     with pytest.raises(VoxdConnectionError) as caught:
         await client.connect()
-    assert _SECRET not in str(caught.value)
+    assert _CANARY not in str(caught.value)
     assert "invalid" in str(caught.value)
 
 
@@ -2575,10 +2575,10 @@ async def test_a_bare_ipv6_host_connects_without_leaking_the_token() -> None:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    client = VoxClient(host="::1", port=port, token=_SECRET)
+    client = VoxClient(host="::1", port=port, token=_CANARY)
     with pytest.raises(VoxdConnectionError) as caught:
         await client.connect()
-    assert _SECRET not in str(caught.value)
+    assert _CANARY not in str(caught.value)
     assert "isn't a valid URI" not in str(caught.value)
 
 
@@ -2589,10 +2589,10 @@ async def test_a_redirect_to_a_fragment_never_carries_the_token() -> None:
     )
     port = server.sockets[0].getsockname()[1]
     async with server:
-        client = VoxClient(host="127.0.0.1", port=port, token=_SECRET)
+        client = VoxClient(host="127.0.0.1", port=port, token=_CANARY)
         with pytest.raises(VoxdConnectionError) as caught:
             await client.connect()
-    assert _SECRET not in str(caught.value)
+    assert _CANARY not in str(caught.value)
 
 
 # ---------------------------------------------------------------------------
@@ -2615,7 +2615,7 @@ async def test_connect_ignores_a_proxy_in_the_environment(
     server = await _answer_once(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
     port = server.sockets[0].getsockname()[1]
     async with server:
-        client = VoxClient(host="127.0.0.1", port=port, token=_SECRET)
+        client = VoxClient(host="127.0.0.1", port=port, token=_CANARY)
         with pytest.raises(VoxdConnectionError, match="403"):
             await client.connect()
 
