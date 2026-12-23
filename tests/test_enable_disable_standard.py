@@ -31,6 +31,7 @@ from _git_sandbox import (
     git_failure,
     init_repo,
 )
+from _host_tools import BASH
 from _installers import INSTALLERS
 from _vox_repos import (
     init_repo_with_baseline,
@@ -536,7 +537,7 @@ def test_settings_sorted_insertion_reversed_order_parity(tmp_path: Path) -> None
 
 def _run_hook_gate(repo: Path) -> int:
     script = f'source "{_HOOKS_DIR / "repo-root.sh"}" && vox_hook_is_enabled "{repo}"'
-    res = subprocess.run(["bash", "-c", script], check=False)
+    res = subprocess.run([BASH, "-c", script], check=False)
     return res.returncode
 
 

@@ -10,6 +10,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from _host_tools import GIT
 
 from punt_vox.core.gitignore_entry import VoxGitignore
 from punt_vox.core.personal_target_guard import PersonalTargetGuard
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def _git_repo(path: Path) -> Path:
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run([GIT, "init", "-q", str(path)], check=True)
     return path
 
 
@@ -52,7 +53,7 @@ def test_the_guard_refuses_a_tracked_target(tmp_path: Path) -> None:
     repo = _git_repo(tmp_path)
     target = repo / "CLAUDE.local.md"
     target.write_text("mine\n", encoding="utf-8")
-    subprocess.run(["git", "-C", str(repo), "add", target.name], check=True)
+    subprocess.run([GIT, "-C", str(repo), "add", target.name], check=True)
     guard: PersonalGuard = PersonalTargetGuard(repo)
 
     with pytest.raises(ValueError, match="tracked"):

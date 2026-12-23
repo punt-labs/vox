@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 
 from punt_vox.daemon.workers.branch_status import BranchStatus
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
@@ -15,7 +16,7 @@ _IDENT = ("-c", "user.email=t@t", "-c", "user.name=t")
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        [GIT, "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 

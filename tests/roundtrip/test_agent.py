@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from _host_tools import VOXD
 
 from punt_vox.core.paths import recordings_dir, run_dir
 from roundtrip.backends import load_whisper, whisper_transcript
@@ -66,7 +67,7 @@ def vox_daemon(tmp_path: Path) -> Iterator[dict[str, str]]:
     with (
         log.open("w", encoding="utf-8") as output,
         subprocess.Popen(
-            ["voxd", "--host", "127.0.0.1", "--port", "0"],
+            [VOXD, "--host", "127.0.0.1", "--port", "0"],
             cwd=tmp_path,
             env=env,
             stdout=output,

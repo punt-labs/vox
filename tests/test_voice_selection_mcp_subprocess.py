@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from _host_tools import GIT
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from test_voice_selection_subprocess import espeak_env, running_voxd
@@ -31,7 +32,7 @@ def _repo(parent: Path, name: str, env: Mapping[str, str]) -> Path:
     """Make a git repo with vox enabled; the tools refuse a repo where it is off."""
     repo = parent / name
     repo.mkdir()
-    subprocess.run(["git", "init", "--quiet", str(repo)], env=dict(env), check=True)
+    subprocess.run([GIT, "init", "--quiet", str(repo)], env=dict(env), check=True)
     subprocess.run(
         [str(_VOX), "enable"], env=dict(env), cwd=repo, check=True, timeout=60
     )

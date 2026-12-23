@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from _host_tools import GIT
 
 from punt_vox.daemon.workers.branch_status import BranchStatus
 from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.subprocess
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        [GIT, "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
@@ -166,7 +167,7 @@ def test_discard_removes_a_worktree_still_locked_from_its_creation(
     assert not _is_listed(repo, worktree)
     probe = subprocess.run(
         [
-            "git",
+            GIT,
             "-C",
             str(repo),
             "show-ref",
@@ -203,7 +204,7 @@ def test_discard_removes_a_worktree_whose_git_file_vanished(
     )
     probe = subprocess.run(
         [
-            "git",
+            GIT,
             "-C",
             str(repo),
             "show-ref",

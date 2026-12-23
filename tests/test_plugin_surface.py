@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check-plugin-surface.sh"
 
@@ -25,7 +26,7 @@ pytestmark = pytest.mark.subprocess
 
 def _run(surface: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(_SCRIPT), str(surface)],
+        [BASH, str(_SCRIPT), str(surface)],
         text=True,
         capture_output=True,
         check=False,
@@ -69,7 +70,7 @@ class TestAcceptsAWellFormedSurface:
     def test_the_real_surface_passes(self) -> None:
         # No argument: the gate defaults to this repo's own plugin/ directory.
         result = subprocess.run(
-            ["bash", str(_SCRIPT)], text=True, capture_output=True, check=False
+            [BASH, str(_SCRIPT)], text=True, capture_output=True, check=False
         )
         assert result.returncode == 0, result.stderr
 

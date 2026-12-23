@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import IO, Any, NoReturn, Self, cast, final
 
 import pytest
+from _host_tools import GIT
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -342,7 +343,7 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
             assert home_config.read_text(encoding="utf-8") == ancestor_state
             home_config.unlink()
             repo = home / "project"
-            subprocess.run(["git", "init", "--quiet", repo], env=env, check=True)
+            subprocess.run([GIT, "init", "--quiet", repo], env=env, check=True)
             repo_provider = subprocess.check_output(
                 [binary, "provider", "--json"], cwd=repo, env=env, text=True
             )

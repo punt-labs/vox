@@ -12,6 +12,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from _host_tools import MAKE
+
 ROOT = Path(__file__).resolve().parents[1]
 MAKEFILE = ROOT / "Makefile"
 THIS_FILE = Path(__file__).resolve()
@@ -76,7 +78,7 @@ def targets_run_automatically() -> list[str]:
 
 def dry_run(targets: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["make", "-n", *targets],
+        [MAKE, "-n", *targets],
         cwd=ROOT,
         capture_output=True,
         text=True,

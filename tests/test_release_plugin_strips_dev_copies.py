@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH, GIT
 
 pytestmark = pytest.mark.subprocess
 
@@ -45,7 +46,7 @@ def _dev_repo(tmp_path: Path) -> Path:
     for path, text in files.items():
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text(text)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo)], check=True)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "dev state")
     return repo
@@ -53,7 +54,7 @@ def _dev_repo(tmp_path: Path) -> Path:
 
 def _run(repo: Path, script: str) -> None:
     done = subprocess.run(
-        ["bash", str(repo / "scripts" / script)],
+        [BASH, str(repo / "scripts" / script)],
         capture_output=True,
         text=True,
         check=False,

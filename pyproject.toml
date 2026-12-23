@@ -233,7 +233,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S603", "S607", "ARG", "FBT", "PLC0415"]
+"tests/*" = ["S101", "S603", "ARG", "FBT", "PLC0415"]
 "scripts/*" = ["T20"]
 "tools/*" = ["T20", "S603", "S607"]
 "typings/*" = ["A002", "N818"]
@@ -1096,7 +1096,7 @@ allow = 86
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 51
+allow = 50
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 327

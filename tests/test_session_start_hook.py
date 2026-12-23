@@ -35,6 +35,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _PLUGIN_SRC = _REPO_ROOT / "plugin"
@@ -124,7 +125,7 @@ def _run(
     # the real repo root, found the real enablement marker, and spawned a
     # REAL vox-panel against the live Lux hub. `home` itself has
     # no marker, so the spawn block is never reached.
-    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    subprocess.run([GIT, "init", "-q", str(home)], check=True)
     hook = plugin_dir / "hooks" / "session-start.sh"
     stub_bin = home.parent / "panel-stub-bin"
     sentinel = home.parent / "panel-sentinel.log"

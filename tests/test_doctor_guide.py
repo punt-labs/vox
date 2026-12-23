@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _host_tools import GIT
 from _installers import INSTALLERS
 
 from punt_vox.setup.doctor_guide_files import GuideFiles
@@ -256,7 +257,7 @@ class TestImportLineCheck:
         """
         if (repo / ".git").exists():
             return
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run([GIT, "init", "-q", str(repo)], check=True)
         exclude = repo / ".git" / "info" / "exclude"
         exclude.parent.mkdir(exist_ok=True)
         exclude.write_text(
@@ -387,7 +388,7 @@ class TestImportLineCheck:
     def test_local_remedy_is_accepted_by_the_command_it_names(
         self, tmp_path: Path
     ) -> None:
-        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        subprocess.run([GIT, "init", "-q", str(tmp_path)], check=True)
         self._enable(tmp_path, "local")
         assert self._run(tmp_path)[-1].symbol == "✗"
         RepoEnablements(tmp_path, INSTALLERS).scoped("local").enable(refresh=True)

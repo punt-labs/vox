@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from _host_tools import FFMPEG, PACTL, PAREC
 
 
 def prerequisite(reason: str) -> None:
@@ -79,7 +80,7 @@ def pulse_environment(directory: Path) -> Generator[dict[str, str]]:
             if process.poll() is not None or time.monotonic() > deadline:
                 prerequisite("headless PulseAudio failed to start; see pulseaudio.log")
             time.sleep(0.05)
-        subprocess.run(["pactl", "set-default-sink", "capture"], env=env, check=True)
+        subprocess.run([PACTL, "set-default-sink", "capture"], env=env, check=True)
         yield env
 
 
@@ -89,7 +90,7 @@ def capture(directory: Path, env: dict[str, str]) -> Generator[Path]:
     with raw.open("wb") as output:
         process = subprocess.Popen(
             [
-                "parec",
+                PAREC,
                 "--device=capture.monitor",
                 "--format=s16le",
                 "--rate=22050",
@@ -104,7 +105,7 @@ def capture(directory: Path, env: dict[str, str]) -> Generator[Path]:
             while True:
                 assert process.poll() is None, "parec failed to start"
                 sources = subprocess.check_output(
-                    ["pactl", "list", "short", "source-outputs"], env=env
+                    [PACTL, "list", "short", "source-outputs"], env=env
                 )
                 if sources.strip():
                     break
@@ -117,7 +118,7 @@ def capture(directory: Path, env: dict[str, str]) -> Generator[Path]:
             process.communicate(timeout=10)
     subprocess.run(
         [
-            "ffmpeg",
+            FFMPEG,
             "-v",
             "error",
             "-y",

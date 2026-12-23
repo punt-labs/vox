@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 from _installers import INSTALLERS
 
 from punt_vox.core.config import ConfigStore
@@ -85,14 +86,14 @@ def test_enable_gitignores_local_config(tmp_path: Path) -> None:
 
 @pytest.mark.subprocess
 def test_enable_keeps_runtime_locks_out_of_git_status(tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "--quiet", "--template="], cwd=tmp_path, check=True)
+    subprocess.run([GIT, "init", "--quiet", "--template="], cwd=tmp_path, check=True)
     RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable()
     _config_store(tmp_path).write_fields({"vibe": "[focused]"})
     (tmp_path / "example.lock").touch()
 
     result = subprocess.run(
         [
-            "git",
+            GIT,
             "-c",
             "core.excludesFile=/dev/null",
             "status",

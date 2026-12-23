@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from _host_tools import GIT
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy, _registry
 
@@ -245,7 +246,7 @@ def _git_repo(tmp_path: Path) -> Path:
             "root",
         ],
     ):
-        subprocess.run(["git", "-C", str(repo), *args], check=True)
+        subprocess.run([GIT, "-C", str(repo), *args], check=True)
     return repo
 
 
@@ -292,7 +293,7 @@ def test_timed_out_launch_discards_the_worktree_git_finished_anyway(
     assert record.last_report["worktree_discarded"] is True
     assert not Path(record.worktree).exists()
     branches = subprocess.run(
-        ["git", "-C", str(repo), "branch", "--list", record.branch],
+        [GIT, "-C", str(repo), "branch", "--list", record.branch],
         check=True,
         capture_output=True,
         text=True,

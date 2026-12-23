@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import IO, cast
 
 import pytest
+from _host_tools import TRUE
 
 from punt_vox.setup.service.backend import PortProbeError
 from punt_vox.setup.service.not_asked import NotAskedError
@@ -31,7 +32,7 @@ def _why(path: Path, service_port: int = DEFAULT_PORT) -> str:
 
 def _dead_pid() -> int:
     """Return a pid that has exited and been reaped."""
-    with subprocess.Popen(["true"]) as done:
+    with subprocess.Popen([TRUE]) as done:
         done.wait()
         return done.pid
 

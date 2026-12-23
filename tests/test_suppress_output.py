@@ -29,6 +29,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH
 
 _HOOK = (
     Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "suppress-output.sh"
@@ -92,7 +93,7 @@ def _invoke(
     if tool_input is not None:
         payload["tool_input"] = tool_input
     proc = subprocess.run(
-        ["bash", str(_HOOK)],
+        [BASH, str(_HOOK)],
         input=json.dumps(payload),
         capture_output=True,
         text=True,

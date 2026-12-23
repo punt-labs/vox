@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH, GIT
 
 pytestmark = pytest.mark.subprocess
 
@@ -32,7 +33,7 @@ def _repo(tmp_path: Path, *, with_commands: bool) -> Path:
     if with_commands:
         (repo / "plugin" / "commands").mkdir()
         (repo / "plugin" / "commands" / "call-dev.md").write_text("dev\n")
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo)], check=True)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "dev state")
     manifest.write_text('{"name": "vox"}\n')
@@ -45,7 +46,7 @@ def _repo(tmp_path: Path, *, with_commands: bool) -> Path:
 
 def _run(repo: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(repo / "scripts" / "restore-dev-plugin.sh")],
+        [BASH, str(repo / "scripts" / "restore-dev-plugin.sh")],
         capture_output=True,
         text=True,
         check=False,

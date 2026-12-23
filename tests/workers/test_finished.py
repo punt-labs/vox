@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _host_tools import GIT
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 from typer.testing import CliRunner
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        [GIT, "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 

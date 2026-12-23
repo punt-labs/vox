@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from _host_tools import MAKE
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,7 @@ ALLOWANCE_CEILING = {
     "design-advisory": 327,
     "oo": 0,
     "coupling": 86,
-    "suppressions": 51,
+    "suppressions": 50,
 }
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "; true", "set +e", "continue-on-error", "DESIGN_VERB")
@@ -102,7 +103,7 @@ def test_gate_recipe_runs_its_ratchet_and_cannot_ignore_failure(
 @pytest.mark.parametrize("hostile", ["diff", "list", ""])
 def test_design_gate_runs_check_whatever_the_environment_says(hostile: str) -> None:
     result = subprocess.run(
-        ["make", "-n", "check-design"],
+        [MAKE, "-n", "check-design"],
         cwd=ROOT,
         env={**os.environ, "DESIGN_VERB": hostile},
         capture_output=True,
@@ -116,7 +117,7 @@ def test_design_gate_runs_check_whatever_the_environment_says(hostile: str) -> N
 @pytest.mark.subprocess
 def test_design_verb_can_still_be_lowered_on_the_command_line() -> None:
     result = subprocess.run(
-        ["make", "-n", "check-design", "DESIGN_VERB=diff"],
+        [MAKE, "-n", "check-design", "DESIGN_VERB=diff"],
         cwd=ROOT,
         capture_output=True,
         text=True,

@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from _host_tools import GIT, TMUX
 from test_workers import TrivialProfile
 from typer.testing import CliRunner
 
@@ -65,10 +66,10 @@ def test_policy_requires_allowlisted_top_level_and_creates_worktree(
 ) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+    subprocess.run([GIT, "init", str(repo)], check=True, capture_output=True)
     subprocess.run(
         [
-            "git",
+            GIT,
             "-C",
             str(repo),
             "-c",
@@ -102,7 +103,7 @@ def test_policy_requires_allowlisted_top_level_and_creates_worktree(
     policy.create(repo, worktree, "vox-worker/test")
     assert (worktree / ".git").is_file()
     branch = subprocess.run(
-        ["git", "-C", str(worktree), "branch", "--show-current"],
+        [GIT, "-C", str(worktree), "branch", "--show-current"],
         check=True,
         capture_output=True,
         text=True,
@@ -145,7 +146,7 @@ def test_real_tmux_literal_steering_clean_env_and_stop(
         assert not (tmp_path / "injected").exists()
         pane = subprocess.run(
             [
-                "tmux",
+                TMUX,
                 "-L",
                 "vox-workers",
                 "display-message",
@@ -177,7 +178,7 @@ def test_real_tmux_literal_steering_clean_env_and_stop(
 def test_allow_accepts_a_real_top_level_and_refuses_its_child(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo)], check=True)
     (repo / "child").mkdir()
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     assert policy.allow(str(repo)) == (str(repo.resolve()),)
@@ -202,7 +203,7 @@ def test_allow_then_disallow_a_relative_spelling_of_a_real_top_level(
     """
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo)], check=True)
     monkeypatch.chdir(repo)
     sent: list[tuple[str, dict[str, str]]] = []
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))

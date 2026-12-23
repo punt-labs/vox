@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from _git_sandbox import break_head, commit_all, git, init_repo
+from _host_tools import GIT
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.dirs import (
@@ -426,7 +427,7 @@ class TestWritableConfigDir:
         repo = no_config_dir
         child = repo / "a" / "b"
         child.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run([GIT, "init", "-q"], cwd=repo, check=True)
         host_ignore = "build/\n"
         gitignore = repo / ".gitignore"
         gitignore.write_text(host_ignore, encoding="utf-8")
@@ -436,7 +437,7 @@ class TestWritableConfigDir:
         store.write_fields({"voice": "roger"})
 
         status = subprocess.check_output(
-            ["git", "-c", "core.excludesFile=", "status", "--short", "-uall"],
+            [GIT, "-c", "core.excludesFile=", "status", "--short", "-uall"],
             cwd=repo,
             text=True,
         ).splitlines()
@@ -455,15 +456,15 @@ class TestWritableConfigDir:
         own = _config(base, vox_md='---\nvoice: "roger"\n---\n')
         child = base / "a" / "b"
         child.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", "--template="], cwd=repo, check=True)
+        subprocess.run([GIT, "init", "-q", "--template="], cwd=repo, check=True)
         subprocess.run(
-            ["git", "-c", "core.excludesFile=", "add", str(own / "vox.md")],
+            [GIT, "-c", "core.excludesFile=", "add", str(own / "vox.md")],
             cwd=repo,
             check=True,
         )
         subprocess.run(
             [
-                "git",
+                GIT,
                 "-c",
                 "user.name=Test",
                 "-c",
@@ -483,7 +484,7 @@ class TestWritableConfigDir:
         ConfigStore(writable_config_dir(child)).write_fields({"vibe": "focused"})
 
         status = subprocess.check_output(
-            ["git", "-c", "core.excludesFile=", "status", "--short", "-uall"],
+            [GIT, "-c", "core.excludesFile=", "status", "--short", "-uall"],
             cwd=repo,
             text=True,
         ).splitlines()

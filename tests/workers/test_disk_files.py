@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 
 from punt_vox.core.rooted_git import RootedGit
 from punt_vox.daemon.workers.disk_files import DiskFiles
@@ -15,7 +16,7 @@ pytestmark = pytest.mark.subprocess
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        [GIT, "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 

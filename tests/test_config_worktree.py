@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -193,7 +194,7 @@ def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) ->
         return done.stdout
 
     def git(cwd: Path, *args: str) -> None:
-        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+        subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
 
     # /tmp has no vox config above it, so only the throwaway repo's counts.
     with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
