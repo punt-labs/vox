@@ -1821,3 +1821,4 @@
 {"ts":"2026-12-22T23:04:10Z","commit":"3fc72b7b","source":null,"files_scored":886,"files_improved":0,"files_regressed":5,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-22T23:05:23Z","commit":"3fc72b7b","source":null,"files_scored":887,"files_improved":1,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/mcp/status.py":{"efferent_coupling":[8.0,7.0],"max_lcom":[0.333,0.0],"avg_lcom":[0.333,0.0]}},"backfilled":["src/punt_vox/mcp/held_provider.py"]}
 {"ts":"2026-12-23T00:34:05Z","commit":"f1a99cc2","source":null,"files_scored":887,"files_improved":1,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/daemon/speech_reply.py":{"efferent_coupling":[2.0,1.0]}}}
+{"ts":"2026-12-23T00:46:46Z","commit":"4629d84e","source":null,"files_scored":887,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}

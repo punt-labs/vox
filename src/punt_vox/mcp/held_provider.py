@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client.connect_failure import ConnectFailure
+from websockets.exceptions import WebSocketException
+
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.provider import ProviderReadiness
 from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.mcp.config_dir import ConfigDir
@@ -16,6 +18,10 @@ if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import VoiceSelection
 
 __all__ = ["HeldProvider"]
+
+# The daemon-transport faults reported inside the reply rather than letting them
+# cross the ``mic:status`` boundary as a raised tool error.
+_DAEMON_FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
 
 # What the status shows for the choice when voxd holds none or cannot be asked.
 _NO_CHOICE: dict[str, object] = {"provider": None, "model": None, "voice": None}
@@ -75,7 +81,7 @@ class HeldProvider:
             return self._client().select_voice(
                 SelectionRequest(repo=None if root is None else str(root))
             )
-        except ConnectFailure.DAEMON_FAULTS as exc:
+        except _DAEMON_FAULTS as exc:
             return str(exc)
 
     def _readiness(self, held: VoiceSelection) -> ProviderReadiness:
@@ -87,7 +93,7 @@ class HeldProvider:
         provider = held.triple.provider
         try:
             payload = self._client().provider_status(provider)
-        except ConnectFailure.DAEMON_FAULTS as exc:
+        except _DAEMON_FAULTS as exc:
             return ProviderReadiness(
                 name=provider, ready=False, reason="voxd_unavailable", detail=str(exc)
             )
