@@ -31,6 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 
 _SCRIPT = (
     Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "session-start.sh"
@@ -162,7 +163,7 @@ def _run_tree(tmp_path: Path, *, claude_comm: str) -> tuple[int, int, int]:
     repo_dir = tmp_path / "repo"
     (repo_dir / ".punt-labs" / "vox").mkdir(parents=True)
     (repo_dir / ".punt-labs" / "vox" / "enabled").touch()
-    subprocess.run(["git", "init", "-q", str(repo_dir)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo_dir)], check=True)
     trace_file = tmp_path / "relay_trace.txt"
 
     env = dict(os.environ)

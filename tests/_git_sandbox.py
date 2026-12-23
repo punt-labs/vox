@@ -13,6 +13,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from _host_tools import GIT
+
 __all__ = [
     "break_head",
     "clean_git_env",
@@ -35,7 +37,7 @@ def clean_git_env() -> dict[str, str]:
 def git(repo: Path, *args: str) -> str:
     """Run ``git *args`` in *repo* and return its stdout; raise if it fails."""
     done = subprocess.run(
-        ["git", *args],
+        [GIT, *args],
         cwd=repo,
         env=clean_git_env(),
         check=True,

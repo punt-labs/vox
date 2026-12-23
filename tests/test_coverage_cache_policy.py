@@ -8,6 +8,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from _host_tools import GIT
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/test.yml"
 POLICY = textwrap.dedent(
@@ -38,7 +39,7 @@ def test_baseline_reuse(
 ) -> None:
     def git(*args: str) -> str:
         return subprocess.check_output(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
+            [GIT, "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
             cwd=tmp_path,
             text=True,
         ).strip()

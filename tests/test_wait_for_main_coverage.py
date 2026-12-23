@@ -22,6 +22,7 @@ from typing import cast
 
 import pytest
 import yaml
+from _host_tools import BASH, PS
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/wait-for-main-coverage.sh"
@@ -479,7 +480,7 @@ def test_an_unwritable_step_summary_warns_and_does_not_fail_a_hit(
 def _leftovers(pgid: int) -> list[str]:
     """Command lines of the processes still in process group `pgid`."""
     ps = subprocess.run(
-        ["ps", "-eo", "pgid=,args="], capture_output=True, text=True, check=True
+        [PS, "-eo", "pgid=,args="], capture_output=True, text=True, check=True
     ).stdout
     found: list[str] = []
     for line in ps.splitlines():
@@ -498,7 +499,7 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
     # Its own session: the script and everything it starts share one process
     # group whose id is the script's pid, so only our own processes are seen.
     proc = subprocess.Popen(
-        ["bash", str(SCRIPT), SHA, "3571", "1"],
+        [BASH, str(SCRIPT), SHA, "3571", "1"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -527,7 +528,7 @@ def test_sigterm_reports_interrupted_and_cleans_up(tmp_path: Path) -> None:
     env = _script_env(tmp_path, extra_env={"TMPDIR": str(scratch)})
 
     proc = subprocess.Popen(
-        ["bash", str(SCRIPT), SHA, "100", "1"],
+        [BASH, str(SCRIPT), SHA, "100", "1"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

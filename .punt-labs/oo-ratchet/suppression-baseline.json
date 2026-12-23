@@ -1,12 +1,12 @@
 {
-  "total": 57,
+  "total": 50,
   "by_category": {
     "noqa": 6,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 0,
-    "per_file_ignores": 46
+    "per_file_ignores": 39
   },
   "by_file": {
     "src/punt_vox/core/provider_credential_requirements.py": {
@@ -40,10 +40,10 @@
       "noqa": 1
     },
     "tests/*": {
-      "per_file_ignores": 10
+      "per_file_ignores": 5
     },
     "scripts/*": {
-      "per_file_ignores": 3
+      "per_file_ignores": 1
     },
     "tools/*": {
       "per_file_ignores": 3
@@ -118,5 +118,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-22T15:12:26Z"
+  "updated_at": "2026-12-23T20:05:08Z"
 }

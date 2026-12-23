@@ -14,6 +14,7 @@ from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
+from _host_tools import TRUE
 from _lifecycle_fakes import FakeClock, probe_over
 
 from punt_vox.core.client_errors import VoxdConnectionError
@@ -112,7 +113,7 @@ def test_a_stale_port_file_with_a_foreign_listener_sends_no_token(
     """The crash leftover: our serve.port names 8421, serve.pid a pid that is
     gone, and another user's process accepts connections on the port."""
     connect = _listening(monkeypatch)
-    with subprocess.Popen(["true"]) as done:
+    with subprocess.Popen([TRUE]) as done:
         done.wait()
     dead = done.pid
     (tmp_path / "serve.port").write_text("8421")

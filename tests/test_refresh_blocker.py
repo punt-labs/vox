@@ -7,6 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from _host_tools import GIT
 from _installers import INSTALLERS
 
 from punt_vox.core.enablement_state import EnablementState
@@ -22,7 +23,7 @@ _MANIFEST = ".vendored-manifest"
 
 
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    subprocess.run([GIT, "-C", str(repo), *args], check=True, capture_output=True)
 
 
 def _project(repo: Path) -> RepoEnablement:

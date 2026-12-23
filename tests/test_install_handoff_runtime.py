@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH
 
 pytestmark = pytest.mark.subprocess
 
@@ -71,7 +72,7 @@ def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
         "VOX_TEST_LOG": str(log),
     }
     proc = subprocess.run(
-        ["bash", str(_SCRIPT)],
+        [BASH, str(_SCRIPT)],
         env=env,
         capture_output=True,
         text=True,

@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from _host_tools import BASH, GIT, PGREP, PKILL
 
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 
@@ -84,7 +85,7 @@ def _run_hook(
 ) -> int:
     payload = json.dumps({"cwd": cwd, "hook_event_name": event})
     result = subprocess.run(
-        ["bash", str(_HOOKS_DIR / name)],
+        [BASH, str(_HOOKS_DIR / name)],
         input=payload,
         text=True,
         capture_output=True,
@@ -101,7 +102,7 @@ def _make_repo(parent: Path) -> Path:
     # walking up to the enclosing repo (pytest's tmp lives under the repo tree).
     repo = parent / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([GIT, "init", "-q", str(repo)], check=True)
     return repo
 
 
@@ -487,13 +488,13 @@ class TestPanelSpawn:
         yield
         pattern = f"vox-panel --session-pid {os.getpid()}"
         survivors = subprocess.run(
-            ["pgrep", "-f", pattern],
+            [PGREP, "-f", pattern],
             check=False,
             capture_output=True,
             text=True,
         )
         subprocess.run(
-            ["pkill", "-f", pattern],
+            [PKILL, "-f", pattern],
             check=False,
             capture_output=True,
         )
@@ -579,7 +580,7 @@ class TestPanelSpawn:
     ) -> int:
         payload = json.dumps({"cwd": str(cwd)})
         result = subprocess.run(
-            ["bash", str(_HOOKS_DIR / "session-start.sh")],
+            [BASH, str(_HOOKS_DIR / "session-start.sh")],
             input=payload,
             text=True,
             capture_output=True,
@@ -614,7 +615,7 @@ class TestPanelSpawn:
     ) -> None:
         repo = tmp_path / repo_name
         repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run([GIT, "init", "-q", str(repo)], check=True)
         _mark_enabled(repo)
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
@@ -699,7 +700,7 @@ class TestPanelSpawn:
         scratch = isolated_root / "unenabled"
         scratch.mkdir()
         result = subprocess.run(
-            ["bash", str(_HOOKS_DIR / "session-start.sh")],
+            [BASH, str(_HOOKS_DIR / "session-start.sh")],
             input="not json at all",
             text=True,
             capture_output=True,
@@ -739,7 +740,7 @@ class TestPanelSpawn:
         scratch.mkdir()
         try:
             result = subprocess.run(
-                ["bash", str(_HOOKS_DIR / "session-start.sh")],
+                [BASH, str(_HOOKS_DIR / "session-start.sh")],
                 stdin=write_only,
                 capture_output=True,
                 text=True,
@@ -781,7 +782,7 @@ class TestPanelSpawn:
         elsewhere.mkdir()
 
         result = subprocess.run(
-            ["bash", str(_HOOKS_DIR / "session-start.sh")],
+            [BASH, str(_HOOKS_DIR / "session-start.sh")],
             input=json.dumps({"cwd": "relative/nonexistent/path"}),
             text=True,
             capture_output=True,
@@ -947,7 +948,7 @@ class TestManifestRefusal:
         # from PATH and never inherit pytest's cwd (the enabled repo).
         env["PATH"] = _path_without_vox_panel()
         return subprocess.run(
-            ["bash", str(plugin / "hooks" / "session-start.sh")],
+            [BASH, str(plugin / "hooks" / "session-start.sh")],
             input=json.dumps({"cwd": str(cwd)}),
             text=True,
             capture_output=True,
@@ -1005,7 +1006,7 @@ class TestJqLessPayloadDecoding:
     ) -> None:
         repo = tmp_path / repo_name
         repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run([GIT, "init", "-q", str(repo)], check=True)
         _mark_enabled(repo)
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()

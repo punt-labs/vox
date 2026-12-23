@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from _host_tools import GIT
 
 from punt_vox.core.config import ConfigStore
 
@@ -110,7 +111,7 @@ def _free_port() -> int:
 
 def _git_repo(path: Path) -> Path:
     path.mkdir()
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run([GIT, "init", "-q", str(path)], check=True)
     return path
 
 

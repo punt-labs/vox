@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from _host_tools import GIT
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
 from tools.entry_reach import ModuleReach
@@ -478,7 +479,7 @@ def _gate(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _git(cwd: Path, *args: str) -> str:
     result = subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        [GIT, "-c", "user.name=t", "-c", "user.email=t@t", *args],
         cwd=cwd,
         capture_output=True,
         text=True,

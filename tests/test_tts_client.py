@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from _host_tools import FFMPEG
 from pydub import AudioSegment
 
 from punt_vox.core.types.provider_protocols import (
@@ -274,7 +275,7 @@ class TestStitchAudio:
 
         subprocess.run(
             [
-                "ffmpeg",
+                FFMPEG,
                 "-y",
                 "-f",
                 "lavfi",

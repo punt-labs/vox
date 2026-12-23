@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from _host_tools import SH
 
 _INSTALL_SH = Path(__file__).resolve().parent.parent / "install.sh"
 
@@ -262,7 +263,7 @@ class InstallSandbox:
         }
         env.update(extra_env or {})
         proc = subprocess.run(
-            ["sh", str(_INSTALL_SH), *args],
+            [SH, str(_INSTALL_SH), *args],
             cwd=self._work,
             env=env,
             capture_output=True,
