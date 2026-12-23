@@ -12,6 +12,8 @@ from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.health import HealthStatus
 
+_AUTH_VALUE = "t"
+
 # The reply the operation returns; identity proves drive() passes it through.
 _HEALTHY = MagicMock(spec=HealthStatus)
 
@@ -26,10 +28,12 @@ def test_drive_connects_runs_the_operation_and_closes() -> None:
     client = _client()
     client.health.return_value = _HEALTHY
     with patch("punt_vox.client.driver.VoxClient", return_value=client) as made:
-        result = SyncDriver(host="h", port=1, token="t").drive(lambda c: c.health())
+        result = SyncDriver(host="h", port=1, token=_AUTH_VALUE).drive(
+            lambda c: c.health()
+        )
 
     assert result is _HEALTHY
-    made.assert_called_once_with(host="h", port=1, token="t")
+    made.assert_called_once_with(host="h", port=1, token=_AUTH_VALUE)
     client.connect.assert_awaited_once_with()
     client.close.assert_awaited_once_with()
 

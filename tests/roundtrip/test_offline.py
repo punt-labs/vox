@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,8 @@ from roundtrip.oracle import (
     word_error_rate,
     words,
 )
+
+logger = logging.getLogger(__name__)
 
 pytestmark = pytest.mark.roundtrip
 
@@ -63,7 +66,7 @@ async def test_offline_roundtrip(
     actual = await whisper_transcript(whisper_model, path)
     assert 1 / min(len(words(ref)) for ref in REFERENCES) > THRESHOLD
     error = assert_transcript(expected, actual, THRESHOLD)
-    print(f"offline WER={error:.4f} limit={THRESHOLD}: {text[:45]}")
+    logger.info("offline WER=%.4f limit=%s: %s", error, THRESHOLD, text[:45])
 
 
 @pytest.mark.parametrize(
@@ -91,7 +94,7 @@ async def test_injected_fault_is_rejected(
     decode(path)
     actual = await whisper_transcript(whisper_model, path)
     error = word_error_rate(expected, actual)
-    print(f"{fault} WER={error:.4f} limit={THRESHOLD}: {actual}")
+    logger.info("%s WER=%.4f limit=%s: %s", fault, error, THRESHOLD, actual)
     with pytest.raises(AssertionError, match="WER="):
         assert_transcript(expected, actual, THRESHOLD)
 
@@ -103,9 +106,10 @@ async def test_wrong_speech_is_rejected(
     decode(path)
     actual = await whisper_transcript(whisper_model, path)
     expected = "Purple elephants dance beneath distant silver stars."
-    print(
-        f"negative WER={word_error_rate(expected, actual):.3f} "
-        f"(must exceed {THRESHOLD})"
+    logger.info(
+        "negative WER=%.3f (must exceed %s)",
+        word_error_rate(expected, actual),
+        THRESHOLD,
     )
     with pytest.raises(AssertionError, match="WER="):
         assert_transcript(expected, actual, THRESHOLD)

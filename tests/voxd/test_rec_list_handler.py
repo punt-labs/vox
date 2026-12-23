@@ -15,6 +15,8 @@ from punt_vox.client.vox_client import VoxClient
 from punt_vox.daemon.rec_list_handler import RecListHandler
 from punt_vox.daemon.record_store import RecordingEntry, RecordStore
 
+_AUTH_VALUE = "tok"
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -78,7 +80,7 @@ class TestRecList:
             new_callable=AsyncMock,
             return_value=peer,
         ):
-            rows = await VoxClient(port=8421, token="tok").rec_list()
+            rows = await VoxClient(port=8421, token=_AUTH_VALUE).rec_list()
 
         assert peer.recv.await_count > 1
         assert not sent

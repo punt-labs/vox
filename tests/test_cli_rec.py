@@ -31,6 +31,8 @@ from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
 
+_AUTH_VALUE = "tok"
+
 if TYPE_CHECKING:
     from typing import IO
 
@@ -403,7 +405,7 @@ def test_get_corrupt_wire_download_leaves_no_file(
         "punt_vox.client.transport.websockets.asyncio.client.connect",
         AsyncMock(return_value=ws),
     )
-    gateway = VoxClientSync(port=8421, token="tok")
+    gateway = VoxClientSync(port=8421, token=_AUTH_VALUE)
     cli, formatter = _cli(gateway)
 
     with pytest.raises(typer.Exit):

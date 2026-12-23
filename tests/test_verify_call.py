@@ -61,7 +61,7 @@ tool: stop_worker({'worker_id': 'abcd1234'}) -> ok
 user: Yes.
 user: Give me a minute, I need to think.
 ended by caller
-trace: /tmp/call.jsonl
+trace: /scratch/call.jsonl
 """
 
 
@@ -565,7 +565,7 @@ def test_worker_cleanup_fails_when_the_call_started_no_worker() -> None:
 def _report(trace: Path | None) -> str:
     """Return a good end-of-call report whose trace line names ``trace``."""
     line = f"trace: {trace}\n" if trace else ""
-    return _GOOD.replace("trace: /tmp/call.jsonl\n", line)
+    return _GOOD.replace("trace: /scratch/call.jsonl\n", line)
 
 
 class _Voxd:
@@ -1525,7 +1525,7 @@ user: Yes.
 tool: note_handoff({}) -> ok
 agent: Goodbye.
 ended by agent
-trace: /tmp/call.jsonl
+trace: /scratch/call.jsonl
 handoff: complete
 handoff answer ferry [B] The evening ferry
 """
@@ -1533,7 +1533,7 @@ _HANDOFF_PARTIAL = """\
 call ended by caller | 0 tool calls | agent: Which ferry?
 agent: Hi, it's Vox. I have the notes on the harbor ferry timetable.
 ended by caller
-trace: /tmp/call.jsonl
+trace: /scratch/call.jsonl
 handoff: partial (the caller hung up before the agent closed the call)
 handoff unresolved ferry (not discussed): Which ferry should the timetable list first?
 """
@@ -1694,7 +1694,7 @@ def test_main_runs_a_handoff_scenario_and_prints_its_verdicts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(_trace_file(tmp_path), {}, {})
-    voxd.launch_out = _HANDOFF_PARTIAL.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.launch_out = _HANDOFF_PARTIAL.replace("/scratch/call.jsonl", str(voxd.trace))
     voxd.status_out = voxd.launch_out
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
     monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
@@ -1715,7 +1715,7 @@ def test_main_stops_at_the_first_scenario_that_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(_trace_file(tmp_path), {}, {})
-    voxd.launch_out = _HANDOFF_COMPLETE.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.launch_out = _HANDOFF_COMPLETE.replace("/scratch/call.jsonl", str(voxd.trace))
     voxd.status_out = voxd.launch_out
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
     monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
@@ -1777,7 +1777,7 @@ def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped
 ) -> None:
     voxd = _Voxd(_trace_file(tmp_path), {}, {})
     voxd.after_code = 1  # The worker list after the call cannot be read.
-    voxd.launch_out = _HANDOFF_PARTIAL.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.launch_out = _HANDOFF_PARTIAL.replace("/scratch/call.jsonl", str(voxd.trace))
     voxd.status_out = voxd.launch_out
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
     monkeypatch.setattr(verify_workers.subprocess, "run", voxd)

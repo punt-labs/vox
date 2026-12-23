@@ -12,6 +12,8 @@ from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.core.types.voice_selection import SelectionResult, VoiceTriple
 
+_AUTH_VALUE = "tok"
+
 _REPLY: dict[str, object] = {
     "type": "voice_selection",
     "provider": "polly",
@@ -27,7 +29,7 @@ def _client(reply: dict[str, object]) -> tuple[VoxClient, AsyncMock]:
     ws = AsyncMock()
     ws.transport = MagicMock()
     ws.recv = AsyncMock(return_value=json.dumps(reply))
-    client = VoxClient(port=8421, token="tok")
+    client = VoxClient(port=8421, token=_AUTH_VALUE)
     client._transport._ws = ws  # pyright: ignore[reportPrivateUsage]
     return client, ws
 

@@ -29,6 +29,8 @@ from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesH
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 from punt_vox.daemon.types import MessageHandler
 
+_AUTH_VALUE = "expected-server-token"
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -238,8 +240,8 @@ class TestWsRouteOrigin:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Present Origin: closed 1008, token never inspected, no token leaked."""
-        token = "expected-server-token"
-        router = _make_router(auth_token=token)
+        presented = "expected-server-token"
+        router = _make_router(auth_token=presented)
 
         closed: list[int] = []
         accepted = False
@@ -254,7 +256,7 @@ class TestWsRouteOrigin:
         fake_ws = MagicMock()
         fake_ws.headers = {"origin": "https://evil.example"}
         # A *valid* token must still be refused when Origin is present.
-        fake_ws.query_params = {"token": token}
+        fake_ws.query_params = {"token": presented}
         fake_ws.client = ("203.0.113.9", 5555)
         fake_ws.close = _close
         fake_ws.accept = _accept
@@ -273,15 +275,15 @@ class TestWsRouteOrigin:
         assert len(warnings) == 1
         assert "203.0.113.9" in warnings[0].getMessage()
         blob = " ".join(r.getMessage() for r in caplog.records)
-        assert token not in blob
+        assert presented not in blob
 
     @pytest.mark.asyncio
     async def test_no_origin_valid_token_accepted(self) -> None:
         """Absent Origin + valid token: handshake accepted, never closed 1008."""
         from starlette.websockets import WebSocketDisconnect, WebSocketState
 
-        token = "expected-server-token"
-        router = _make_router(auth_token=token)
+        presented = "expected-server-token"
+        router = _make_router(auth_token=presented)
 
         accepted = False
         closed: list[int] = []
@@ -298,7 +300,7 @@ class TestWsRouteOrigin:
 
         fake_ws = MagicMock()
         fake_ws.headers = {}
-        fake_ws.query_params = {"token": token}
+        fake_ws.query_params = {"token": presented}
         fake_ws.accept = _accept
         fake_ws.close = _close
         fake_ws.receive_text = _receive_text
@@ -313,7 +315,7 @@ class TestWsRouteOrigin:
     @pytest.mark.asyncio
     async def test_no_origin_bad_token_rejected(self) -> None:
         """Absent Origin + bad token: falls through to auth, closed 1008."""
-        router = _make_router(auth_token="expected-server-token")
+        router = _make_router(auth_token=_AUTH_VALUE)
 
         closed: list[int] = []
 

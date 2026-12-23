@@ -24,7 +24,7 @@ def _ended_status() -> dict[str, object]:
         "call_id": "first",
         "transcript": [{"role": "agent", "text": "Started a worker on demo."}],
         "tool_calls": [{"tool": "start_worker", "arguments": {"repo": "demo"}}],
-        "trace": "/tmp/call-trace.jsonl",
+        "trace": "/scratch/call-trace.jsonl",
     }
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -17,6 +18,8 @@ from punt_vox.core.paths import recordings_dir, run_dir
 from roundtrip.backends import load_whisper, whisper_transcript
 from roundtrip.claude_session import ClaudeSession
 from roundtrip.oracle import THRESHOLD, assert_transcript, decode
+
+logger = logging.getLogger(__name__)
 
 pytestmark = [pytest.mark.agent, pytest.mark.roundtrip]
 
@@ -157,6 +160,6 @@ async def test_agent_plugin_roundtrip(
     decode(path)
     actual = await whisper_transcript(model, path)
     error = assert_transcript(_TEXT, actual, THRESHOLD)
-    print(f"agent WER={error:.4f} limit={THRESHOLD}; Claude cost=${cost:.4f}")
+    logger.info("agent WER=%.4f limit=%s; Claude cost=$%.4f", error, THRESHOLD, cost)
     with pytest.raises(AssertionError, match="WER"):
         assert_transcript(_TEXT.replace("garden", "wooden"), actual, THRESHOLD)

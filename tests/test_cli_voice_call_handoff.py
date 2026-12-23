@@ -42,7 +42,7 @@ def _ended(handoff: object = None) -> dict[str, object]:
         "ended_by": "agent",
         "transcript": [{"role": "agent", "text": "Bye."}],
         "tool_calls": [],
-        "trace": "/tmp/call.jsonl",
+        "trace": "/scratch/call.jsonl",
     }
     if handoff is not None:
         status["handoff"] = handoff

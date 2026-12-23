@@ -27,7 +27,7 @@ def store(tmp_path: Path) -> RecordStore:
 # Hostile names a wire client must never be able to turn into a write path.
 _HOSTILE_NAMES = [
     "/etc/passwd",
-    "/tmp/pwned.mp3",
+    "/scratch/pwned.mp3",
     "../../../etc/cron.d/x",
     "../secret.mp3",
     "sub/dir/out.mp3",

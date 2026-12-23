@@ -57,12 +57,12 @@ def test_a_scaled_amount_beside_a_slash_word_converts() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "/tmp/price—5€—final.csv",
+        "/scratch/price—5€—final.csv",
         "https://ex.com/x—5€",
         "~/a—5€",
         "./a—5€",
         "C:\\dir—5€",
-        "5€—/tmp/x",
+        "5€—/scratch/x",
     ],
 )
 def test_paths_joined_by_em_dashes_stay_literal(path: str) -> None:
