@@ -30,7 +30,10 @@ async def test_audio_advisory_preserves_payload_and_stamps_id(
             "type": "audio",
             "cached": True,
             "provider": "ElevenLabs",
-            "warning": "ElevenLabs ignores the requested speech rate (120%).",
+            "warning": (
+                "ElevenLabs model eleven_v3 does not apply a speech rate;"
+                " the requested 120% was not used."
+            ),
         }
     ]
     assert "warning" not in payload

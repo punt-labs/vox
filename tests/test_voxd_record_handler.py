@@ -272,7 +272,9 @@ class TestRecordHandler:
         ack, audio = sent
         assert "warning" not in ack
         assert (
-            audio["warning"] == "ElevenLabs ignores the requested speech rate (120%)."
+            audio["warning"]
+            == "ElevenLabs model eleven_v3 does not apply a speech rate;"
+            " the requested 120% was not used."
         )
         assert (store.root / str(audio["name"])).read_bytes() == data
 

@@ -182,6 +182,7 @@ src/punt_vox/core/types/capture.py,core,domain,src/punt_vox/core/types/capture.p
 src/punt_vox/core/types/track_request.py,core,domain,src/punt_vox/core/types/track_request.py
 src/punt_vox/core/types/direct_play.py,core,domain,src/punt_vox/core/types/direct_play.py
 src/punt_vox/core/types/errors.py,core,domain,src/punt_vox/core/types/errors.py
+src/punt_vox/core/types/elevenlabs_speed.py,core,domain,src/punt_vox/core/types/elevenlabs_speed.py
 src/punt_vox/core/types/export_result.py,core,domain,src/punt_vox/core/types/export_result.py
 src/punt_vox/core/types/expressive_tags.py,core,domain,src/punt_vox/core/types/expressive_tags.py
 src/punt_vox/core/types/health.py,core,domain,src/punt_vox/core/types/health.py

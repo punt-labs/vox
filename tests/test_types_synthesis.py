@@ -197,3 +197,56 @@ class TestSpecNormalizesVoiceOnConstruction:
     def test_normalized_voice_reaches_client_kwargs(self) -> None:
         kwargs = SynthesisSpec(voice="@matilda").to_client_kwargs()
         assert kwargs["voice"] == "matilda"
+
+
+class TestSynthesisSpecRateAdvisory:
+    """reply_fields warns only about a rate ElevenLabs did not apply."""
+
+    @pytest.mark.parametrize("model", ["eleven_v3", "eleven_v4", None])
+    def test_a_model_without_speed_names_itself(self, model: str | None) -> None:
+        spec = SynthesisSpec(provider="elevenlabs", model=model, rate=120)
+        shown = model or "eleven_v3"
+        assert spec.reply_fields()["warning"] == (
+            f"ElevenLabs model {shown} does not apply a speech rate;"
+            " the requested 120% was not used."
+        )
+
+    def test_a_speed_model_applying_the_rate_has_no_warning(self) -> None:
+        spec = SynthesisSpec(
+            provider="elevenlabs", model="eleven_multilingual_v2", rate=120
+        )
+        assert "warning" not in spec.reply_fields()
+
+    def test_a_clamped_rate_reports_what_was_used(self) -> None:
+        spec = SynthesisSpec(
+            provider="elevenlabs", model="eleven_multilingual_v2", rate=50
+        )
+        assert spec.reply_fields()["warning"] == (
+            "ElevenLabs applies speech rates from 70% to 120%; 50% was used as 70%."
+        )
+
+    @pytest.mark.parametrize("rate", [None, DEFAULT_RATE])
+    def test_the_default_rate_never_warns(self, rate: int | None) -> None:
+        spec = SynthesisSpec(provider="elevenlabs", model="eleven_v3", rate=rate)
+        assert "warning" not in spec.reply_fields()
+
+
+class TestSynthesisSpecAudible:
+    """audible() keeps only the rate the provider applies, for cache identity."""
+
+    def test_elevenlabs_without_speed_drops_the_rate(self) -> None:
+        spec = SynthesisSpec(provider="elevenlabs", model="eleven_v3", rate=120)
+        assert spec.audible() == SynthesisSpec(provider="elevenlabs", model="eleven_v3")
+
+    def test_elevenlabs_with_speed_keeps_the_applied_rate(self) -> None:
+        spec = SynthesisSpec(
+            provider="elevenlabs", model="eleven_flash_v2_5", rate=50, voice="sarah"
+        )
+        assert spec.audible() == SynthesisSpec(
+            provider="elevenlabs", model="eleven_flash_v2_5", rate=70, voice="sarah"
+        )
+
+    @pytest.mark.parametrize("provider", ["openai", "polly", "say", "espeak", None])
+    def test_another_provider_keeps_its_rate(self, provider: str | None) -> None:
+        spec = SynthesisSpec(provider=provider, rate=120)
+        assert spec.audible() == spec

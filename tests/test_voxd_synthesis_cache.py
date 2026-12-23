@@ -1,11 +1,14 @@
 """Anonymous cache lookup and billing-isolation boundaries."""
 
 import asyncio
+import hashlib
+import json
 import shutil
 import tempfile
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import BinaryIO
 from unittest.mock import patch
@@ -292,3 +295,76 @@ class TestSynthesisCache:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"):
             assert await lookup.store(SynthesisOutcome(source, False)) is None
             assert await lookup.outcome() is None
+
+
+class TestCacheIdentityIsEffectiveAudio:
+    """A setting the provider does not apply never splits a cache entry."""
+
+    @staticmethod
+    async def _hits(
+        tmp_path: Path, stored: SynthesisSpec, asked: SynthesisSpec
+    ) -> bool:
+        key = CacheKey("hello", stored)
+        lookup = SynthesisCache.for_request("hello", asked, 5)
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
+            key.path_in(tmp_path).write_bytes(b"audio")
+            outcome = await lookup.outcome()
+        if outcome is None:
+            return False
+        OutcomeDiscard(outcome).now()
+        return True
+
+    @pytest.mark.parametrize("model", ["eleven_v3", "eleven_v4"])
+    @pytest.mark.parametrize("rate", [70, 90, 100, 120, 250])
+    async def test_a_model_without_speed_shares_one_entry_across_rates(
+        self, tmp_path: Path, model: str, rate: int
+    ) -> None:
+        stored = SynthesisSpec(provider="elevenlabs", model=model)
+        asked = SynthesisSpec(provider="elevenlabs", model=model, rate=rate)
+        assert await self._hits(tmp_path, stored, asked)
+
+    async def test_a_speed_model_keeps_distinct_rates_apart(
+        self, tmp_path: Path
+    ) -> None:
+        slow = SynthesisSpec(provider="elevenlabs", model="eleven_flash_v2_5", rate=90)
+        fast = SynthesisSpec(provider="elevenlabs", model="eleven_flash_v2_5", rate=120)
+        assert not await self._hits(tmp_path, slow, fast)
+
+    async def test_a_speed_model_shares_an_entry_between_equal_applied_rates(
+        self, tmp_path: Path
+    ) -> None:
+        flash = "eleven_flash_v2_5"
+        normal = SynthesisSpec(provider="elevenlabs", model=flash, rate=100)
+        unset = SynthesisSpec(provider="elevenlabs", model=flash)
+        low = SynthesisSpec(provider="elevenlabs", model=flash, rate=50)
+        clamped = SynthesisSpec(provider="elevenlabs", model=flash, rate=70)
+        assert await self._hits(tmp_path, unset, normal)
+        assert await self._hits(tmp_path, clamped, low)
+
+    async def test_another_provider_still_keys_on_its_rate(
+        self, tmp_path: Path
+    ) -> None:
+        stored = SynthesisSpec(provider="openai")
+        asked = SynthesisSpec(provider="openai", rate=120)
+        assert not await self._hits(tmp_path, stored, asked)
+
+
+def test_a_speed_model_never_replays_audio_cached_before_it_sent_speed() -> None:
+    """Entries stored while ElevenLabs ignored the rate must not satisfy a lookup."""
+    spec = SynthesisSpec(provider="elevenlabs", model="eleven_flash_v2_5", rate=90)
+    old_payload = json.dumps(
+        {
+            "version": 3,
+            "text": "hello",
+            "voice": "",
+            "provider": "elevenlabs",
+            "rate": 90,
+            "model": "eleven_flash_v2_5",
+            "language": None,
+            "tuning": asdict(spec.tuning),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    old_name = f"{hashlib.md5(old_payload, usedforsecurity=False).hexdigest()}.mp3"
+    assert CacheKey("hello", spec).filename != old_name

@@ -32,6 +32,7 @@ domain = [
     "punt_vox.core.types.capture",
     "punt_vox.core.types.config_field_store",
     "punt_vox.core.types.direct_play",
+    "punt_vox.core.types.elevenlabs_speed",
     "punt_vox.core.types.errors",
     "punt_vox.core.types.export_result",
     "punt_vox.core.types.expressive_tags",

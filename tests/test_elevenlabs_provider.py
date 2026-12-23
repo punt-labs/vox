@@ -7,7 +7,7 @@ import ssl
 from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -25,6 +25,7 @@ from punt_vox.daemon.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.daemon.providers.elevenlabs_catalog_entry import (
     _VOICE_CACHE_TTL_S,  # pyright: ignore[reportPrivateUsage]
 )
+from punt_vox.daemon.providers.elevenlabs_client import VoiceSettings
 from punt_vox.daemon.providers.provider_faults import ProviderTransportError
 from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
@@ -431,36 +432,114 @@ class TestElevenLabsProviderCheckHealth:
 
 
 class TestElevenLabsProviderRate:
-    @pytest.mark.parametrize("rate", [90, 100, 120])
-    def test_rate_does_not_change_sdk_request_or_audio(
+    @staticmethod
+    def _sent_settings(
+        client: MagicMock, model: str, rate: int | None, out: Path
+    ) -> VoiceSettings | None:
+        ElevenLabsProvider(model=model, client=client).synthesize(
+            AudioRequest(text="test", voice="matilda", rate=rate), out
+        )
+        sent = client.text_to_speech.stream.call_args.kwargs
+        return cast("VoiceSettings | None", sent.get("voice_settings"))
+
+    @pytest.mark.parametrize(
+        ("model", "rate", "speed"),
+        [
+            ("eleven_multilingual_v2", 90, 0.9),
+            ("eleven_multilingual_v2", 120, 1.2),
+            ("eleven_flash_v2_5", 110, 1.1),
+            ("eleven_turbo_v2_5", 80, 0.8),
+            ("eleven_flash_v2_5", 50, 0.7),
+            ("eleven_flash_v2_5", 200, 1.2),
+        ],
+    )
+    def test_a_speed_model_receives_the_requested_speed(
         self,
-        elevenlabs_provider: ElevenLabsProvider,
         mock_elevenlabs_client: MagicMock,
         tmp_output_dir: Path,
+        model: str,
+        rate: int,
+        speed: float,
+    ) -> None:
+        settings = self._sent_settings(
+            mock_elevenlabs_client, model, rate, tmp_output_dir / "a.mp3"
+        )
+        assert settings is not None
+        assert settings.speed == pytest.approx(speed)
+
+    @pytest.mark.parametrize("model", ["eleven_v3", "eleven_v4"])
+    @pytest.mark.parametrize("rate", [90, 100, 120])
+    def test_a_model_without_speed_sends_none(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        tmp_output_dir: Path,
+        model: str,
         rate: int,
     ) -> None:
-        stream = mock_elevenlabs_client.text_to_speech.stream
-        default = tmp_output_dir / "default.mp3"
-        requested = tmp_output_dir / "requested.mp3"
-        elevenlabs_provider.synthesize(
-            AudioRequest(
-                text="test", voice="matilda", tuning=VoiceTuning(stability=0.5)
-            ),
-            default,
+        assert (
+            self._sent_settings(
+                mock_elevenlabs_client, model, rate, tmp_output_dir / "b.mp3"
+            )
+            is None
         )
-        elevenlabs_provider.synthesize(
+
+    @pytest.mark.parametrize("rate", [None, 100])
+    def test_normal_speed_leaves_the_voice_settings_alone(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        tmp_output_dir: Path,
+        rate: int | None,
+    ) -> None:
+        assert (
+            self._sent_settings(
+                mock_elevenlabs_client,
+                "eleven_flash_v2_5",
+                rate,
+                tmp_output_dir / "c.mp3",
+            )
+            is None
+        )
+
+    def test_speed_travels_with_the_other_tuning_fields(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        tmp_output_dir: Path,
+    ) -> None:
+        ElevenLabsProvider(
+            model="eleven_flash_v2_5", client=mock_elevenlabs_client
+        ).synthesize(
             AudioRequest(
                 text="test",
                 voice="matilda",
+                rate=120,
                 tuning=VoiceTuning(stability=0.5),
-                rate=rate,
             ),
-            requested,
+            tmp_output_dir / "d.mp3",
         )
-        default_call, requested_call = stream.call_args_list
-        assert requested_call == default_call
-        assert requested_call.kwargs["voice_settings"].speed is None
-        assert requested.read_bytes() == default.read_bytes()
+        settings = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs[
+            "voice_settings"
+        ]
+        assert settings.speed == pytest.approx(1.2)
+        assert settings.stability == 0.5
+        assert settings.style is None
+
+    def test_changing_the_rate_changes_the_sdk_request_on_a_speed_model(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        tmp_output_dir: Path,
+    ) -> None:
+        stream = mock_elevenlabs_client.text_to_speech.stream
+        provider = ElevenLabsProvider(
+            model="eleven_multilingual_v2", client=mock_elevenlabs_client
+        )
+        for rate in (90, 120):
+            provider.synthesize(
+                AudioRequest(text="test", voice="matilda", rate=rate),
+                tmp_output_dir / f"{rate}.mp3",
+            )
+        slow, fast = stream.call_args_list
+        assert slow.kwargs["voice_settings"].speed == pytest.approx(0.9)
+        assert fast.kwargs["voice_settings"].speed == pytest.approx(1.2)
 
 
 class TestElevenLabsProviderDefaultModel:
