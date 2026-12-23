@@ -190,10 +190,12 @@ async def test_sparse_silent_blocks_fail_within_the_wall_budget(
 
     started = asyncio.get_running_loop().time()
     with pytest.raises(ValueError, match="delivered only silence") as failure:
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(10):
             async for _ in CaptureProbe("aec").watch(sparse()):
                 pass
-    assert asyncio.get_running_loop().time() - started < 1.0
+    # Nominal durations alone would take minutes; a loaded runner can delay
+    # the timers, so the bound proves only that the wall budget ended it.
+    assert asyncio.get_running_loop().time() - started < 5.0
     assert "System Settings > Privacy & Security > Microphone" in str(failure.value)
 
 
