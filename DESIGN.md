@@ -4436,3 +4436,51 @@ spoken formats (`docs/spoken-programs-design.md`) was under review.
 | An estimate and a confirm step before a creation spends | The person is in control of what they ask for; the step is friction. |
 | A vox script format | The ElevenLabs request bodies already describe a part; a second format would be translated into them. |
 | Replace a failed music track with an extra one | It adds a rule to creation for one format; an album has the tracks that were made. |
+
+## DES-080: The Daemon Holds the Voice Selection; Provider, Model and Voice Travel Together
+
+**Date:** 2026-12-22
+**Status:** SETTLED
+**Topic:** Where the speaking provider, model and voice live, and who changes them
+
+### Decision
+
+The rulings below are Jim's, made 2026-12-22.
+
+1. **One choice, three parts.** A provider, a model and a voice are one
+   selection. A voice belongs to a provider and a model belongs to a provider,
+   so changing one part can invalidate the others. They are held, changed and
+   reported together, never as three settings.
+2. **The daemon holds it.** `voxd` is the only writer of the selection. The CLI
+   (`vox provider`, `vox model`, `vox voice`), the MCP tools of the same names
+   and the panel's three controls are thin clients of one `select_voice`
+   request. None of them fetches the roster or writes configuration itself.
+3. **One axis per request.** A `select_voice` request changes at most one of
+   the three parts and returns the whole selection with a result code.
+   `vox voice NAME --provider X` exits 2: one request carries at most one part.
+4. **Per repo, with a machine default.** Each repo holds its own selection. A
+   repo with none uses the machine-wide default.
+5. **The system starts on a working combination.** With nothing stored, the
+   daemon picks the usable provider of lowest preference, that provider's
+   first model and its first voice. A person needs no setup to hear speech.
+6. **A refusal changes nothing.** A refused request leaves the held selection
+   as it was. A provider that loses its credentials falls back to the default,
+   and the next repo to ask is told once that the choice was made again
+   (`reselected`).
+7. **Speech reads the held selection.** `mic:unmute` without a voice, `vox say`,
+   `vox rec new`, `mic:rec new` and hook speech send no provider, model or
+   voice. The daemon fills them from the repo's selection. An explicit one
+   wins for that request and does not change the held selection. The `voice`,
+   `provider` and `model` keys of `vox.md` are no longer read for speech.
+8. **Status reports the daemon's selection.** `mic:status`, `vox status` and
+   `vox voice` with no argument read it from the daemon.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| Each client keeps its own cascade of provider, model and voice rules and writes `vox.md` | Three copies of the rules disagreed: switching a voice changed the daemon's choice while speech was still prepared from `vox.md`, so it used the old voice or failed when `vox.md` named no provider. |
+| Change provider, model and voice as three independent settings | A voice from one provider cannot speak through another; the parts must be checked and changed together. |
+| One request that sets several parts at once | A refusal would leave the question of which parts applied; one part per request makes a refusal change nothing. |
+| One machine-wide selection only | Different repos can want different voices; a machine default covers a repo that has no choice. |
+| Fail when nothing is stored | A fresh install would be silent until someone configured it. |
