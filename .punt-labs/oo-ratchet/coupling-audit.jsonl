@@ -1823,4 +1823,3 @@
 {"ts":"2026-12-23T00:34:05Z","commit":"f1a99cc2","source":null,"files_scored":887,"files_improved":1,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/daemon/speech_reply.py":{"efferent_coupling":[2.0,1.0]}}}
 {"ts":"2026-12-23T00:46:46Z","commit":"4629d84e","source":null,"files_scored":887,"files_improved":0,"files_regressed":4,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-23T03:57:04Z","commit":"ccd9e238","source":null,"files_scored":887,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/core/config_unreadable_error.py":{"max_lcom":[1.0,0.0],"avg_lcom":[1.0,0.0]}}}
-{"ts":"2026-12-23T05:29:33Z","commit":"a38380e8","source":null,"files_scored":887,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/core/types/programs/format.py":{"max_lcom":[1.0,0.0],"avg_lcom":[1.0,0.0]}}}

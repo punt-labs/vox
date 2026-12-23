@@ -2,19 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
-from typing import Self
+from typing import Final
 
 __all__ = ["Format"]
-
-
-@dataclass(frozen=True, slots=True)
-class _FormatTraits:
-    """What a format fixes besides its wire name: capacity and surface label."""
-
-    pool_size: int
-    label: str
 
 
 class Format(StrEnum):
@@ -25,25 +16,29 @@ class Format(StrEnum):
     from the start. The string values are the wire/JSON form.
     """
 
-    _traits: _FormatTraits
-
-    PLAYLIST = ("playlist", 12, "music")
-    PODCAST = ("podcast", 6, "podcast")
-    AUDIOBOOK = ("audiobook", 6, "audiobook")
-
-    def __new__(cls, wire: str, pool_size: int, label: str) -> Self:
-        """Bind the wire name as the value and the traits beside it."""
-        self = str.__new__(cls, wire)
-        self._value_ = wire
-        self._traits = _FormatTraits(pool_size, label)
-        return self
+    PLAYLIST = "playlist"
+    PODCAST = "podcast"
+    AUDIOBOOK = "audiobook"
 
     @property
     def pool_size(self) -> int:
         """Return the full-pool Part count for this format (Z ``poolSize``)."""
-        return self._traits.pool_size
+        return _POOL_SIZE[self]
 
     @property
     def label(self) -> str:
         """Return the human surface label -- ``playlist`` renders as ``music``."""
-        return self._traits.label
+        return _LABEL[self]
+
+
+_POOL_SIZE: Final[dict[Format, int]] = {
+    Format.PLAYLIST: 12,
+    Format.PODCAST: 6,
+    Format.AUDIOBOOK: 6,
+}
+
+_LABEL: Final[dict[Format, str]] = {
+    Format.PLAYLIST: "music",
+    Format.PODCAST: "podcast",
+    Format.AUDIOBOOK: "audiobook",
+}
