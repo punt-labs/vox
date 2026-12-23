@@ -64,7 +64,7 @@ not settle the question.
 
 ## User agency in product changes
 
-Apply [DES-080](DESIGN.md#des-080-user-agency-informed-consent-and-capability-preservation)
+Apply [DES-081](DESIGN.md#des-081-user-agency-informed-consent-and-capability-preservation)
 when designing or reviewing calls, workers, context handling and provider use.
 Respect the user's informed choices within their authority. For changes to
 capabilities, permissions, destinations, retention or fallbacks, answer these

@@ -1,7 +1,7 @@
 # Agent Instructions
 
 For product decisions, apply the [user agency checklist](CLAUDE.md#user-agency-in-product-changes)
-and [DES-080](DESIGN.md#des-080-user-agency-informed-consent-and-capability-preservation).
+and [DES-081](DESIGN.md#des-081-user-agency-informed-consent-and-capability-preservation).
 
 > **Authoritative workflow is `CLAUDE.md` (noted 2026-07-03).** This file is a generic onboarding stub. vox requires **all changes to land via pull request; direct pushes to `main` are prohibited** (branch protection). Below, "push" means push your **feature branch** and open a PR — never push to `main`.
 
