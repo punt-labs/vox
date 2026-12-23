@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Self
 
 from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.dedup import OnceDedup
-from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
 from punt_vox.daemon.speech_request import SpeechRequest
@@ -17,7 +16,6 @@ from punt_vox.daemon.synthesis import (
     LOCAL_PROVIDERS,
     SynthesisPipeline,
 )
-from punt_vox.daemon.synthesize_intake import SynthesizeIntake
 from punt_vox.daemon.types import MessageHandler
 
 if TYPE_CHECKING:
@@ -34,10 +32,10 @@ logger = logging.getLogger(__name__)
 class SynthesizeHandler(MessageHandler):
     """Handle 'synthesize' WebSocket messages: TTS + enqueue playback."""
 
-    __slots__ = ("_call_line", "_intake", "_once_dedup", "_playback", "_synthesis")
+    __slots__ = ("_call_line", "_defaults", "_once_dedup", "_playback", "_synthesis")
 
     _call_line: CallLine
-    _intake: SynthesizeIntake
+    _defaults: SpeechDefaults
     _once_dedup: OnceDedup
     _playback: PlaybackQueue
     _synthesis: SynthesisPipeline
@@ -57,7 +55,7 @@ class SynthesizeHandler(MessageHandler):
         """
         self = super().__new__(cls)
         self._call_line = call_line
-        self._intake = SynthesizeIntake(defaults)
+        self._defaults = defaults
         self._synthesis = synthesis
         self._playback = playback
         self._once_dedup = once_dedup
@@ -84,7 +82,7 @@ class SynthesizeHandler(MessageHandler):
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Synthesize speech and enqueue for playback."""
         # Malformed input gets an id-stamped reply without closing the connection.
-        parsed = await SynthesizeIntake.parsed(msg, websocket)
+        parsed = await SpeechRequest.parsed(msg, websocket)
         if parsed is None:
             return
 
@@ -95,7 +93,7 @@ class SynthesizeHandler(MessageHandler):
             await parsed.reply(self._call_line.declined_reply())
             return
 
-        req = await self._intake.filled(parsed)
+        req = await parsed.filled(self._defaults)
         if req is None:
             return
         await self._dispatch(req, admission)
@@ -103,15 +101,14 @@ class SynthesizeHandler(MessageHandler):
     async def _dispatch(self, req: SpeechRequest, admission: Admission) -> None:
         """Play a local provider directly, else synthesize to a file and enqueue."""
         with ExitStack() as reservation:
-            if req.once > 0:
-                window = OnceWindow(req.text, float(req.once))
+            if window := req.once_window():
                 hit = self._once_dedup.check_and_record(window)
                 if hit is not None:
                     await req.reply_duplicate(hit)
                     return
                 reservation.callback(self._once_dedup.rollback_for(window))
 
-            logger.info("Synthesize: id=%r chars=%d", req.request_id, len(req.text))
+            req.log_admitted()
             if await self._play_local(req, reservation, admission):
                 return
             await self._synthesize_and_enqueue(req, reservation, admission)

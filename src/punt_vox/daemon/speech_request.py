@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Self
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon._parse import WireMessage
+from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.providers.api_key import ApiKeyCheck
 from punt_vox.daemon.speech_preparation import (
     SYNTHESIS_REJECTIONS,
@@ -105,6 +106,44 @@ class SpeechRequest:
             style=WireMessage(msg).optional_float("style"),
             speaker_boost=None if boost is None else bool(boost),
         )
+
+    def once_window(self) -> OnceWindow | None:
+        """Return the duplicate window this request asked for, or ``None``."""
+        return OnceWindow(self.text, float(self.once)) if self.once > 0 else None
+
+    def log_admitted(self) -> None:
+        """Log that this request passed the call line and is being served."""
+        logger.info("Synthesize: id=%r chars=%d", self.request_id, len(self.text))
+
+    @classmethod
+    async def parsed(
+        cls, msg: dict[str, object], websocket: WebSocket
+    ) -> Self | None:  # None: the client has been told why
+        """Return the parsed request, answering the client when it is malformed.
+
+        The connection stays open; the caller just ends the call on ``None``.
+        """
+        try:
+            return cls.from_msg(msg, websocket)
+        except ValueError as exc:
+            # WireReply makes a gone-peer send a clean no-op, matching the siblings.
+            await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
+        return None
+
+    async def filled(self, defaults: SpeechDefaults) -> SpeechRequest | None:
+        """Return this request with its voice filled, or answer why it cannot be.
+
+        A fault reading the held choice (a roster fetch, the store file) is a
+        daemon fault; ``None`` means the client has been told and the call ends.
+        """
+        try:
+            return await self.resolved(defaults)
+        except ValueError as exc:
+            await self._wire.error(exc)
+        except Exception as exc:  # PY-EH-6 request-handler boundary: keep the socket
+            logger.exception("Synthesize failed to read the voice choice")
+            await self._wire.fault(exc)
+        return None
 
     async def resolved(self, defaults: SpeechDefaults) -> SpeechRequest:
         """Return this request with its unset provider, model and voice filled.
