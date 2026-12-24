@@ -45,6 +45,26 @@ def _repo(parent: Path, name: str) -> Path:
     return repo
 
 
+def test_status_distinguishes_saved_voice_from_readiness(tmp_path: Path) -> None:
+    env = espeak_env(tmp_path)
+    repo = _repo(tmp_path, "repo")
+    store = Path(env["HOME"]) / ".punt-labs/vox/voice-selection.json"
+    store.parent.mkdir(parents=True)
+    choice = {"provider": "elevenlabs", "model": "eleven_v3", "voice": "matilda"}
+    store.write_text(json.dumps({"default": choice, "repos": []}))
+    with running_voxd(env):
+        status = _vox(["status", "--json"], env, repo)
+        assert status.returncode == 0, status.stderr
+        fields = json.loads(status.stdout)
+        assert choice.items() <= fields.items()
+        assert "Restore" in fields["selection_error"]
+        assert "Restore" in _vox(["status"], env, repo).stdout
+        assert _vox(["provider", "espeak"], env, repo).returncode == 0
+        recovered = json.loads(_vox(["status", "--json"], env, repo).stdout)
+        assert recovered["provider"] == "espeak"
+        assert "selection_error" not in recovered
+
+
 def test_provider_then_model_then_voice_then_read_back(tmp_path: Path) -> None:
     """Each command sends one partial request; the triple reads back from voxd."""
     env = espeak_env(tmp_path)

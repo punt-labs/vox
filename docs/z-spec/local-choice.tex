@@ -1,0 +1,27 @@
+\begin{zed}
+  Choice ::= inherit | enabled | disabled \\
+  Flag ::= yes | no
+\end{zed}
+\begin{schema}{Checkout}
+  personal : Choice \\ project, veto, effective : Flag
+\where
+  effective = yes \iff (veto = no \land (personal = enabled \lor
+      (personal = inherit \land project = yes)))
+\end{schema}
+\begin{schema}{SetPersonal}
+  \Delta Checkout \\ action? : Choice
+\where
+  action? \neq inherit \\ action? = enabled \implies veto = no \\
+  personal' = action? \\ project' = project \\ veto' = veto
+\end{schema}
+\begin{schema}{ProjectChange}
+  \Delta Checkout \\ shared?, blocked? : Flag
+\where
+  project' = shared? \\ veto' = blocked? \\ personal' = personal
+\end{schema}
+\begin{schema}{PersonalPurge}
+  \Delta Checkout
+\where
+  project' = project \\ veto' = veto \\
+  personal' = \IF project = yes \THEN disabled \ELSE inherit
+\end{schema}

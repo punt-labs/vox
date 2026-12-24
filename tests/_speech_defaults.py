@@ -47,6 +47,10 @@ class FixedChoice:
         """Return the repos asked for so far."""
         return self._seen
 
+    def saved_for(self, repo: str | None) -> VoiceTriple | None:
+        self._seen.append(repo)
+        return self._triple
+
     def held_for(self, repo: str | None) -> VoiceSelection:
         self._seen.append(repo)
         if self._triple is None:
@@ -54,6 +58,9 @@ class FixedChoice:
                 None, SelectionResult.nothing_usable, False, "no provider is usable"
             )
         return VoiceSelection(self._triple, SelectionResult.ok, False, "")
+
+    def check_replacement(self, choice: VoiceTriple) -> None:
+        raise AssertionError(f"a fixed choice never needs replacement: {choice}")
 
 
 def held_defaults(triple: VoiceTriple | None = HELD) -> SpeechDefaults:

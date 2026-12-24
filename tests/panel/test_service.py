@@ -343,23 +343,24 @@ class TestPrefetch:
 
 
 class TestApplyEvent:
+    @pytest.mark.parametrize("speak", ["n", "y"])
     @pytest.mark.parametrize(
-        ("selection", "notify", "speak"),
-        [(0, "n", "n"), (1, "y", "n"), (2, "c", "y")],
+        ("selection", "notify"),
+        [(0, "n"), (1, "y"), (2, "c")],
         ids=["off", "normal", "continuous"],
     )
-    def test_notify_from_chimes_updates_config_and_scene(
+    def test_notify_preserves_mic_mode_in_config_and_scene(
         self, tmp_path: Path, selection: int, notify: str, speak: str
     ) -> None:
         store = ConfigStore(tmp_path)
-        store.write_fields({"notify": "y", "speak": "n"})
+        store.write_fields({"notify": "y", "speak": speak})
         service = VoxPanelService(_FakeDaemonClient(), store)
         service.prefetch()
 
         changed = service.apply_event(PanelTopic.NOTIFY, {"value": selection})
 
         assert changed is ControlPush.REFRESH
-        config = store.read()
+        config = ConfigStore(tmp_path).read()
         scene = service.scene()
         assert (config.notify, config.speak) == (notify, speak)
         assert (scene.state.notify, scene.state.speak) == (notify, speak)
@@ -954,7 +955,7 @@ class TestConcurrentApplyEvent:
         speak_thread.join(timeout=2)
 
         scene = service.scene()
-        assert batches == [{"notify": "c", "speak": "y"}]
+        assert batches == [{"notify": "c"}]
         assert scene.state.notify == "c"
         assert scene.state.speak == "n"
         assert store.written == {"notify": "c", "speak": "n"}

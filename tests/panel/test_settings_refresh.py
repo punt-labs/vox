@@ -17,6 +17,7 @@ from punt_vox.core.types.voice_selection import (
 )
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_settings import PanelSettings
+from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.settings_refresh import RefreshNotices, SettingsRefresh
 
 if TYPE_CHECKING:
@@ -27,6 +28,24 @@ def _held(provider: str, model: str, voice: str) -> VoiceSelection:
     return VoiceSelection(
         VoiceTriple(provider, model, voice), SelectionResult.ok, False, ""
     )
+
+
+def test_reload_while_offline_keeps_disk_modes_current(tmp_path: Path) -> None:
+    store = ConfigStore(tmp_path)
+    store.write_fields({"notify": "c", "speak": "n"})
+    client = MagicMock(spec=VoxClientSync)
+    client.select_voice.side_effect = VoxdConnectionError("offline")
+    service = VoxPanelService(client, ConfigStore(tmp_path))
+    service.prefetch()
+    scene = service.scene()
+    assert (scene.state.notify, scene.state.speak) == ("c", "n")
+    assert scene.notice == PanelNotice.voxd_unavailable()
+    store.write_fields({"notify": "n", "speak": "y"})
+    assert service.refresh(external=True)
+    scene = service.scene()
+    assert (scene.state.notify, scene.state.speak) == ("n", "y")
+    assert scene.notice == PanelNotice.voxd_unavailable()
+    client.synthesize.assert_not_called()
 
 
 @pytest.mark.parametrize("unavailable", [False, True], ids=["reread", "retain"])

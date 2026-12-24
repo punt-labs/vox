@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from _host_tools import GIT
+from _git_sandbox import git
 from _installers import INSTALLERS
 
 from punt_vox.core.enablement_state import EnablementState
@@ -22,13 +21,9 @@ _LOCAL_LINE = "@.punt-labs/local/vox/CLAUDE.md"
 _MANIFEST = ".vendored-manifest"
 
 
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run([GIT, "-C", str(repo), *args], check=True, capture_output=True)
-
-
 def _project(repo: Path) -> RepoEnablement:
     """Return a project-scope enablement of a freshly enabled real repository."""
-    _git(repo, "init", "-q")
+    git(repo, "init", "-q")
     enablement = RepoEnablements(repo, INSTALLERS).scoped("project")
     enablement.enable()
     return enablement
@@ -36,7 +31,7 @@ def _project(repo: Path) -> RepoEnablement:
 
 def _personal(repo: Path) -> RepoEnablement:
     """Return a personal-scope enablement of a freshly enabled real repository."""
-    _git(repo, "init", "-q")
+    git(repo, "init", "-q")
     enablement = RepoEnablements(repo, INSTALLERS).scoped("local")
     enablement.enable()
     return enablement
@@ -157,7 +152,7 @@ def test_a_personal_scope_under_the_project_scope_is_blocked(tmp_path: Path) -> 
 
 def test_a_tracked_personal_host_is_blocked(tmp_path: Path) -> None:
     enablement = _personal(tmp_path)
-    _git(tmp_path, "add", "-f", "CLAUDE.local.md")
+    git(tmp_path, "add", "-f", "CLAUDE.local.md")
     assert _reason(enablement) is BlockerReason.PERSONAL_TARGET
     assert _refused(enablement)
 

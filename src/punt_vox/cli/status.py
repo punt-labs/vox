@@ -6,21 +6,22 @@ from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
 
+from punt_vox.cli.commands.selection import SelectionReport
 from punt_vox.cli.daemon import DaemonCli
 from punt_vox.cli.worker_repos import WorkerReposStatus
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.enablement_state import EnablementState
-from punt_vox.core.enablement_status import EffectiveEnablement
 from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.setup.desktop_registration import DesktopRegistration
 from punt_vox.setup.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:
     from punt_vox.cli.output_formatter import OutputFormatter
+    from punt_vox.core.enablement_status import EffectiveEnablement
     from punt_vox.core.repo_config import RepoConfig
-    from punt_vox.core.types.voice_selection import VoiceTriple
+    from punt_vox.core.types.voice_selection import VoiceSelection
 
 _PROVIDER_DISPLAY = {
     "elevenlabs": "ElevenLabs",
@@ -88,26 +89,30 @@ class StatusCli:
 
     @staticmethod
     def _choice_fields(
-        held: VoiceTriple | None,  # None: voxd could not be asked
+        held: VoiceSelection | None,  # None: voxd could not be asked
     ) -> dict[str, object]:
-        """Return the provider, model and voice speech would use, or "unknown"."""
+        """Report saved settings separately from a current failure to use them."""
+        unknown: dict[str, object] = {
+            "provider": "unknown",
+            "model": None,
+            "voice": None,
+        }
         if held is None:
-            return {"provider": "unknown", "model": None, "voice": None}
-        return held.to_record()
+            return unknown
+        choice = unknown if held.triple is None else held.triple.to_record()
+        if SelectionReport(held).refused:
+            choice["selection_error"] = held.message
+        return choice
 
     @staticmethod
-    def _held(state: DaemonState) -> VoiceTriple | None:  # None: nothing to report
-        """Return the choice voxd holds for this repo, which speech would use.
-
-        A daemon that is not running, or has no usable provider, holds nothing
-        to report; the status shows "unknown" then.
-        """
+    def _held(state: DaemonState) -> VoiceSelection | None:
+        """Return the selection reply for this repo, or None if voxd is unreachable."""
         if state is not DaemonState.RUNNING:
             return None
         root = find_repo_root()
         request = SelectionRequest(repo=None if root is None else str(root))
         try:
-            return VoxClientSync().select_voice(request).triple
+            return VoxClientSync().select_voice(request)
         except _DAEMON_FAULTS:
             return None
 
@@ -177,12 +182,11 @@ class StatusCli:
 
     @staticmethod
     def _optional_lines(info: dict[str, object]) -> list[str]:
-        """Return the vibe, tags and unreadable-settings lines that apply."""
-        lines: list[str] = []
-        if info["vibe"]:
-            lines.append(f"Vibe:      {info['vibe']}")
-        if info["vibe_tags"]:
-            lines.append(f"Tags:      {info['vibe_tags']}")
-        if "settings_unreadable" in info:
-            lines.append(f"settings file unreadable: {info['settings_unreadable']}")
-        return lines
+        """Return the vibe, tags and diagnostic lines that apply."""
+        labels = {
+            "vibe": "Vibe:      ",
+            "vibe_tags": "Tags:      ",
+            "settings_unreadable": "settings file unreadable: ",
+            "selection_error": "Speech unavailable: ",
+        }
+        return [f"{label}{info[key]}" for key, label in labels.items() if info.get(key)]

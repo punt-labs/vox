@@ -16,7 +16,12 @@ import pytest
 from _voice_catalogue import ALL_PROVIDERS, FakeCatalogue
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.core.types.provider_errors import ProviderUnavailableError
+from punt_vox.core.types.no_voice_error import NoVoiceAvailableError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+)
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_request import (
     InvalidSelectionRequestError,
     SelectionRequest,
@@ -28,6 +33,7 @@ from punt_vox.core.types.voice_selection import (
 )
 from punt_vox.daemon.voice_selection.request import VoiceRequest
 from punt_vox.daemon.voice_selection.selector import VoiceSelector
+from punt_vox.daemon.voice_selection.speech_defaults import SpeechDefaults
 from punt_vox.daemon.voice_selection.store import SelectionStore
 
 if TYPE_CHECKING:
@@ -306,30 +312,153 @@ def test_credentials_kept_keeps_selection(rig: _Rig) -> None:
     assert reply.reselected is False
 
 
-def test_credentials_lost_reselects(rig: _Rig) -> None:
+@pytest.mark.parametrize("repo", [None, "/work/a"])
+@pytest.mark.parametrize(
+    "fields", [{"provider": "elevenlabs"}, {"model": "v3"}, {"voice": "matilda"}]
+)
+async def test_explicit_same_value_pins_even_the_automatic_default(
+    rig: _Rig, repo: str | None, fields: dict[str, str]
+) -> None:
+    assert rig.held(repo) == ELEVEN_V3_MATILDA
+    assert rig.ask(repo=repo, **fields).result is SelectionResult.ok
+    before = rig.path.read_bytes()
+    rig.catalogue.set_credentials({"polly"})
+    for selector in (rig.selector, rig.restarted()):
+        reply = selector.held_for(repo)
+        assert reply.result is SelectionResult.no_credentials
+        assert reply.triple == ELEVEN_V3_MATILDA
+        assert "ELEVENLABS_KEY" in reply.message
+        with pytest.raises(NoVoiceAvailableError, match="elevenlabs"):
+            await SpeechDefaults(selector).fill(SynthesisSpec(repo=repo))
+        assert rig.path.read_bytes() == before
+    rig.catalogue.set_credentials({"elevenlabs", "polly"})
+    filled = await SpeechDefaults(selector).fill(SynthesisSpec(repo=repo))
+    assert (filled.provider, filled.model, filled.voice) == (
+        "elevenlabs",
+        "v3",
+        "matilda",
+    )
+
+
+def test_offline_repo_survives_other_writes_and_recovers_exact_choice(
+    rig: _Rig,
+) -> None:
+    rig.ask(repo="/work/a", model="turbo")
+    chosen = rig.ask(repo="/work/a", voice="sarah")
+    rig.catalogue.set_credentials({"polly", "say"})
+    rig.selector = rig.restarted()
+    assert rig.ask(repo="/work/b", provider="say").result is SelectionResult.ok
+    assert (
+        rig.ask(repo="/work/a", voice="joanna").result is SelectionResult.no_credentials
+    )
+    assert rig.stored_repos()["/work/a"]["voice"] == "sarah"
+    rig.catalogue.set_credentials(set(ALL_PROVIDERS))
+    assert rig.ask(repo="/work/a") == chosen
+    assert rig.held("/work/b").provider == "say"
+
+
+def test_credentials_lost_keeps_explicit_voice(rig: _Rig) -> None:
     rig.ask(voice="roger")
     rig.catalogue.set_credentials({"polly", "say"})
     reply = rig.ask()
-    assert reply.triple == VoiceTriple("polly", "", "joanna")
-    assert rig.stored()["provider"] == "polly"
+    assert reply.result is SelectionResult.no_credentials
+    assert reply.triple == VoiceTriple("elevenlabs", "v3", "roger")
+    assert rig.stored()["provider"] == "elevenlabs"
+
+
+async def test_per_call_key_uses_only_the_saved_provider(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_bytes()
+    rig.catalogue.set_credentials({"polly"})
+    defaults = SpeechDefaults(rig.selector)
+    filled = await defaults.fill(SynthesisSpec(api_key="test-only"))
+    assert (filled.provider, filled.model, filled.voice) == (
+        "elevenlabs",
+        "v3",
+        "roger",
+    )
+    assert rig.path.read_bytes() == before
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec())
+
+
+async def test_one_shot_switch_does_not_depend_on_old_roster(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_bytes()
+    rig.catalogue.fail_roster("elevenlabs", "v3", ValueError("roster down"))
+    defaults = SpeechDefaults(rig.restarted())
+    other = SynthesisSpec(provider="polly")
+    assert await defaults.fill(other) == other
+    assert rig.path.read_bytes() == before
 
 
 def test_credentials_lost_reply_carries_reselected_flag(rig: _Rig) -> None:
     rig.ask()
     rig.catalogue.set_credentials({"say"})
+    rig.selector = rig.restarted()
     lost = rig.ask()
     assert lost.reselected is True
     assert lost.result is SelectionResult.reselected
     assert rig.ask().reselected is False
 
 
-def test_credentials_lost_on_a_set_request_flags_reselected(rig: _Rig) -> None:
+def test_automatic_empty_roster_reports_voice_problem_not_missing_key(
+    tmp_path: Path,
+) -> None:
+    rig = _Rig(tmp_path, creds={"elevenlabs"})
+    assert rig.held() == ELEVEN_V3_MATILDA
+    rig.catalogue.empty_roster("elevenlabs", "v3")
+    reply = rig.restarted().held_for(None)
+    assert reply.result is SelectionResult.nothing_usable
+    assert "elevenlabs: its first model has no voices" in reply.message
+    assert "ELEVENLABS_KEY" not in reply.message
+
+
+def test_automatic_retired_voice_reselects_within_working_provider(rig: _Rig) -> None:
+    gone = VoiceTriple("elevenlabs", "v3", "withdrawn")
+    rig.path.write_text(
+        json.dumps({"default": gone.to_record(), "automatic": True, "repos": []})
+    )
+    reply = rig.ask()
+    assert reply.result is SelectionResult.reselected
+    assert reply.triple == ELEVEN_V3_MATILDA
+
+
+def test_automatic_roster_auth_refusal_preserves_http_reason(tmp_path: Path) -> None:
+    rig = _Rig(tmp_path, creds={"elevenlabs"})
+    assert rig.held() == ELEVEN_V3_MATILDA
+    rig.catalogue.fail_roster(
+        "elevenlabs", "v3", ProviderAuthError.rejected("elevenlabs", 401)
+    )
+    selector = rig.restarted()
+    reply = selector.held_for(None)
+    assert reply.result is SelectionResult.nothing_usable
+    assert "HTTP 401" in reply.message
+    assert "ELEVENLABS_KEY" not in reply.message
+    assert "Your choice is saved" not in reply.message
+    assert "HTTP 401" in selector.held_for(None).message
+    rig.catalogue.heal_rosters()
+    assert selector.held_for(None).triple == ELEVEN_V3_MATILDA
+
+
+def test_automatic_selection_skips_rejected_gate_without_losing_other_candidates(
+    rig: _Rig,
+) -> None:
+    rig.catalogue.fail_roster(
+        "elevenlabs", "v3", ProviderAuthError.rejected("elevenlabs", 401)
+    )
+    assert rig.held() == VoiceTriple("polly", "", "joanna")
+
+
+def test_explicit_switch_while_offline_supersedes_saved_choice(rig: _Rig) -> None:
     rig.ask(provider="elevenlabs")
     rig.catalogue.set_credentials({"polly", "say"})
     reply = rig.ask(provider="say")
-    assert reply.reselected is True
+    assert reply.reselected is False
     assert reply.result is SelectionResult.ok
     assert reply.triple == VoiceTriple("say", "", "samantha")
+    rig.catalogue.set_credentials(set(ALL_PROVIDERS))
+    assert rig.restarted().held_for(None) == reply
 
 
 def test_credentials_lost_nothing_usable_empties_store(rig: _Rig) -> None:
@@ -350,13 +479,14 @@ def test_selection_survives_a_restart(rig: _Rig) -> None:
 
 
 def test_load_rechecks_credentials(rig: _Rig) -> None:
-    """A stored provider whose credentials are gone at startup is replaced."""
+    """A stored provider whose credentials are gone at startup stays pinned."""
     rig.ask(voice="roger")
     rig.catalogue.set_credentials({"say"})
     restarted = VoiceSelector(rig.catalogue, SelectionStore(rig.path))
     reply = restarted.select(VoiceRequest(SelectionRequest()))
-    assert reply.triple == VoiceTriple("say", "", "samantha")
-    assert reply.reselected is True
+    assert reply.triple == VoiceTriple("elevenlabs", "v3", "roger")
+    assert reply.result is SelectionResult.no_credentials
+    assert not reply.reselected
 
 
 def _store_file(path: Path, default: VoiceTriple, repo: str, own: VoiceTriple) -> None:
@@ -371,13 +501,12 @@ def _store_file(path: Path, default: VoiceTriple, repo: str, own: VoiceTriple) -
     )
 
 
-def test_stored_choices_with_lost_credentials_are_dropped_on_load(
+def test_stored_choices_with_lost_credentials_survive_load(
     tmp_path: Path,
 ) -> None:
     """A restart with the stored providers' keys gone does not fault.
 
-    The repo's own choice is dropped, so the repo follows the default again;
-    the lost default is chosen again from what still works.
+    Neither the default nor the repo's own choice is replaced by a live one.
     """
     rig = _Rig(tmp_path, creds={"say"})
     _store_file(
@@ -387,12 +516,12 @@ def test_stored_choices_with_lost_credentials_are_dropped_on_load(
         VoiceTriple("polly", "", "joanna"),
     )
 
+    before = rig.path.read_bytes()
     reply = rig.ask(repo="/work/a")
-
-    assert reply.triple == VoiceTriple("say", "", "samantha")
-    assert reply.reselected is True
-    assert rig.stored() == {"provider": "say", "model": "", "voice": "samantha"}
-    assert rig.stored_repos() == {}
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+    assert reply.result is SelectionResult.no_credentials
+    assert rig.held() == ELEVEN_V3_MATILDA
+    assert rig.path.read_bytes() == before
 
 
 def test_stored_choices_with_lost_credentials_and_nothing_usable_report_it(
@@ -405,11 +534,11 @@ def test_stored_choices_with_lost_credentials_and_nothing_usable_report_it(
 
     reply = rig.ask(repo="/work/a")
 
-    assert reply.result is SelectionResult.nothing_usable
-    assert reply.triple is None
+    assert reply.result is SelectionResult.no_credentials
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
 
 
-def test_a_repo_choice_with_lost_credentials_follows_the_default_after_load(
+def test_a_repo_choice_with_lost_credentials_stays_unavailable_after_load(
     tmp_path: Path,
 ) -> None:
     rig = _Rig(tmp_path, creds={"elevenlabs", "say"})
@@ -420,19 +549,16 @@ def test_a_repo_choice_with_lost_credentials_follows_the_default_after_load(
     first = rig.ask(repo="/work/a")
     second = rig.ask(repo="/work/a")
 
-    assert first.triple == ELEVEN_V3_MATILDA
-    assert first.reselected is True
-    assert second.reselected is False
+    assert first.triple == VoiceTriple("polly", "", "joanna")
+    assert first.result is SelectionResult.no_credentials
+    assert first == second
+    assert rig.held() == ELEVEN_V3_MATILDA
 
 
-def test_each_repo_is_told_once_of_a_choice_lost_before_the_load(
+def test_each_repo_reports_its_own_unavailability_until_recovery(
     tmp_path: Path,
 ) -> None:
-    """The dropped-choice report is per requester, not for the first asker only.
-
-    The default is lost, and /work/a's own choice with it. /work/b has no
-    choice of its own, so it follows the lost default.
-    """
+    """Each requester sees the missing credentials for its own destination."""
     rig = _Rig(tmp_path, creds={"say"})
     _store_file(
         rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
@@ -443,27 +569,106 @@ def test_each_repo_is_told_once_of_a_choice_lost_before_the_load(
     again_for_a = rig.ask(repo="/work/a")
     again_for_b = rig.ask(repo="/work/b")
 
-    assert [first_for_a.reselected, first_for_b.reselected] == [True, True]
-    assert [again_for_a.reselected, again_for_b.reselected] == [False, False]
+    assert first_for_a == again_for_a
+    assert first_for_b == again_for_b
+    assert "POLLY_KEY" in first_for_a.message
+    assert "ELEVENLABS_KEY" in first_for_b.message
 
 
-def test_a_provider_gate_refusal_on_load_drops_the_choice(tmp_path: Path) -> None:
+def test_a_provider_gate_refusal_on_load_preserves_the_choice(tmp_path: Path) -> None:
     """The gate can refuse a roster fetch the credential check let through."""
     rig = _Rig(tmp_path)
     rig.ask(provider="polly")
     gate = ProviderUnavailableError("POLLY gate refused")
     rig.catalogue.fail_roster("polly", "", gate)
 
-    reply = rig.restarted().select(VoiceRequest(SelectionRequest()))
+    selector = rig.restarted()
+    reply = selector.held_for(None)
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+    assert reply.result is SelectionResult.no_credentials
+    rig.catalogue.heal_rosters()
+    assert selector.held_for(None).result is SelectionResult.ok
 
-    assert reply.triple == ELEVEN_V3_MATILDA
-    assert reply.reselected is True
+
+def test_provider_auth_failure_reports_the_real_cause_and_recovers(rig: _Rig) -> None:
+    saved = rig.ask(voice="roger")
+    failure = ProviderAuthError.rejected("elevenlabs", 401)
+    rig.catalogue.fail_roster("elevenlabs", "v3", failure)
+    selector = rig.restarted()
+    refused = selector.held_for(None)
+    assert refused.triple == saved.triple
+    assert refused.result is SelectionResult.no_credentials
+    assert "HTTP 401" in refused.message
+    rig.catalogue.heal_rosters()
+    assert selector.held_for(None) == saved
 
 
-def test_a_stored_triple_the_catalogue_cannot_back_is_discarded(rig: _Rig) -> None:
-    rig.path.write_text(
-        json.dumps({"provider": "elevenlabs", "model": "v3", "voice": "gone"})
+def test_unbacked_choice_never_authorizes_another_voice(rig: _Rig) -> None:
+    gone = VoiceTriple("elevenlabs", "v3", "gone")
+    _store_file(rig.path, gone, "/work/a", ELEVEN_V3_MATILDA)
+    before = rig.path.read_bytes()
+    reply = rig.ask()
+    assert reply.triple == gone
+    assert reply.result is SelectionResult.empty_roster
+    assert rig.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("saved", "spec", "expected"),
+    [
+        (
+            VoiceTriple("elevenlabs", "v3", "gone"),
+            SynthesisSpec(voice="roger"),
+            VoiceTriple("elevenlabs", "v3", "roger"),
+        ),
+        (
+            VoiceTriple("elevenlabs", "gone", "sarah"),
+            SynthesisSpec(model="turbo"),
+            VoiceTriple("elevenlabs", "turbo", "sarah"),
+        ),
+        (
+            VoiceTriple("elevenlabs", "gone", "gone"),
+            SynthesisSpec(model="turbo", voice="george"),
+            VoiceTriple("elevenlabs", "turbo", "george"),
+        ),
+    ],
+)
+async def test_one_shot_replacement_uses_effective_triple_without_saving(
+    rig: _Rig, saved: VoiceTriple, spec: SynthesisSpec, expected: VoiceTriple
+) -> None:
+    _store_file(rig.path, saved, "/work/a", ELEVEN_V3_MATILDA)
+    before = rig.path.read_bytes()
+    defaults = SpeechDefaults(rig.selector)
+    assert (await defaults.fill(spec)).spoken_with() == expected.to_record()
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec())
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec(voice="still-gone"))
+    rig.catalogue.set_credentials({"polly"})
+    with pytest.raises(NoVoiceAvailableError, match="ELEVENLABS_KEY"):
+        await defaults.fill(spec)
+    assert rig.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"voice": "roger"}, VoiceTriple("elevenlabs", "v3", "roger")),
+        ({"model": "turbo"}, VoiceTriple("elevenlabs", "turbo", "george")),
+    ],
+)
+def test_explicit_repair_of_a_withdrawn_voice(
+    rig: _Rig, fields: dict[str, str], expected: VoiceTriple
+) -> None:
+    gone = VoiceTriple("elevenlabs", "v3", "gone")
+    _store_file(rig.path, ELEVEN_V3_MATILDA, "/work/a", gone)
+    assert rig.ask(repo="/work/a").result is SelectionResult.empty_roster
+    assert (
+        rig.ask(repo="/work/a", provider="elevenlabs").result is not SelectionResult.ok
     )
+    assert rig.held("/work/a") == gone
+    assert rig.ask(repo="/work/a", **fields).result is SelectionResult.ok
+    assert rig.restarted().held_for("/work/a").triple == expected
     assert rig.held() == ELEVEN_V3_MATILDA
 
 
@@ -557,14 +762,15 @@ def test_unreadable_store_file_is_a_fault(
     assert rig.path.read_text() == before
 
 
-def test_non_utf8_store_file_is_read_as_absent(rig: _Rig) -> None:
+@pytest.mark.parametrize("damaged", [b"\xff\xfe not utf-8 \x80", b"{", b""])
+def test_damaged_store_cannot_authorize_fallback(rig: _Rig, damaged: bytes) -> None:
     rig.ask(voice="roger")
-    rig.path.write_bytes(b"\xff\xfe not utf-8 \x80")
+    rig.path.write_bytes(damaged)
 
     restarted = rig.restarted()
-    reply = restarted.select(VoiceRequest(SelectionRequest()))
-
-    assert reply.triple == ELEVEN_V3_MATILDA
+    with pytest.raises(ValueError):
+        restarted.select(VoiceRequest(SelectionRequest()))
+    assert rig.path.read_bytes() == damaged
 
 
 def test_a_surviving_default_needs_no_roster_fetch_when_a_repo_choice_is_lost(
@@ -576,7 +782,8 @@ def test_a_surviving_default_needs_no_roster_fetch_when_a_repo_choice_is_lost(
 
     reply = rig.ask(repo="/work/a")
 
-    assert reply.triple == ELEVEN_V3_MATILDA
+    assert reply.triple == VoiceTriple("polly", "", "joanna")
+    assert reply.result is SelectionResult.no_credentials
 
 
 def test_a_surviving_default_is_kept_when_no_first_model_roster_has_a_voice(
@@ -589,7 +796,9 @@ def test_a_surviving_default_is_kept_when_no_first_model_roster_has_a_voice(
 
     reply = rig.ask(repo="/work/a")
 
-    assert reply.triple == VoiceTriple("elevenlabs", "turbo", "george")
+    assert reply.triple == VoiceTriple("say", "", "samantha")
+    assert reply.result is SelectionResult.no_credentials
+    assert rig.stored()["model"] == "turbo"
 
 
 def test_failing_save_leaves_the_held_selection_unchanged(
@@ -659,7 +868,7 @@ def test_a_repo_follows_the_default_until_it_has_a_choice_of_its_own(
     assert rig.held("/work/b") == VoiceTriple("say", "", "samantha")
 
 
-def test_a_repo_whose_provider_lost_credentials_follows_the_default_again(
+def test_a_repo_whose_provider_lost_credentials_remains_pinned(
     rig: _Rig,
 ) -> None:
     rig.ask(repo="/work/a", voice="roger")
@@ -667,10 +876,10 @@ def test_a_repo_whose_provider_lost_credentials_follows_the_default_again(
 
     reply = rig.ask(repo="/work/a")
 
-    assert reply.triple == VoiceTriple("polly", "", "joanna")
-    assert reply.reselected is True
-    assert reply.result is SelectionResult.reselected
-    assert "/work/a" not in rig.stored_repos()
+    assert reply.triple == VoiceTriple("elevenlabs", "v3", "roger")
+    assert not reply.reselected
+    assert reply.result is SelectionResult.no_credentials
+    assert rig.stored_repos()["/work/a"]["voice"] == "roger"
 
 
 def test_repo_choices_survive_a_restart(rig: _Rig) -> None:
@@ -719,13 +928,14 @@ def test_request_reads_the_repo_from_the_wire_frame() -> None:
 def test_reading_the_held_choice_for_speech_does_not_consume_the_notice(
     tmp_path: Path,
 ) -> None:
-    """Speech reads the choice; only a requester that shows it is told it changed."""
+    """The same refusal remains visible to speech and interactive requests."""
     rig = _Rig(tmp_path, creds={"say"})
     _store_file(
         rig.path, ELEVEN_V3_MATILDA, "/work/a", VoiceTriple("polly", "", "joanna")
     )
 
-    rig.selector.held_for("/work/a")
+    speech = rig.selector.held_for("/work/a")
     shown = rig.ask(repo="/work/a")
 
-    assert shown.reselected is True
+    assert shown == speech
+    assert shown.result is SelectionResult.no_credentials

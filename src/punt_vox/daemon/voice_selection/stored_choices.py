@@ -1,132 +1,125 @@
-"""The stored choices the catalogue still backs, and those dropped for lost keys."""
+"""Check just the requested selection without changing the saved destination."""
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.provider_errors import ProviderUnavailableError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+)
+from punt_vox.core.types.voice_selection import SelectionResult, VoiceSelection
 from punt_vox.core.voice_choice import UnbackedChoiceError, VoiceChoice
-from punt_vox.daemon.voice_selection.book import SelectionBook
 
 if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.core.voice_catalogue import VoiceCatalogue
+    from punt_vox.daemon.voice_selection.book import SelectionBook
+    from punt_vox.daemon.voice_selection.request import VoiceRequest
+    from punt_vox.daemon.voice_selection.store import SelectionStore
 
-__all__ = ["LoadedSelection", "StoredChoices", "UnmetCredentials"]
-
-logger = logging.getLogger(__name__)
-
-
-@final
-class LoadedSelection:
-    """A book read from the store, and which entries were dropped from it.
-
-    An entry is dropped as lost when its provider lost its credentials: the
-    selector then chooses again and the reply says so. Entries are named as
-    the store names them: the machine default as ``None``, a repo by its root.
-    """
-
-    __slots__ = ("_book", "_lost", "_told")
-
-    _book: SelectionBook
-    _lost: frozenset[str | None]
-    _told: frozenset[str | None]  # the requesters already told of the loss.
-
-    def __new__(
-        cls,
-        book: SelectionBook,
-        lost: frozenset[str | None],
-        told: frozenset[str | None] = frozenset(),
-    ) -> Self:
-        """Create the selection holding *book*, from which *lost* were dropped.
-
-        *told* names the requesters (a repo, or ``None`` for a request naming
-        none) that were already told of the loss.
-        """
-        self = super().__new__(cls)
-        self._book = book
-        self._lost = lost
-        self._told = told
-        return self
-
-    @property
-    def book(self) -> SelectionBook:
-        """Return the choices that were kept."""
-        return self._book
-
-    @property
-    def has_lost(self) -> bool:
-        """Return whether any entry was dropped as lost."""
-        return bool(self._lost)
-
-    def lost_for(self, repo: str | None) -> bool:
-        """Return whether *repo* is yet to be told its entry was dropped.
-
-        A repo with an entry of its own (kept or dropped) acts on it; any
-        other repo, like ``None``, acts on the machine default. Each repo is
-        told once, whichever repo asked before it.
-        """
-        if repo in self._told:
-            return False
-        has_own = repo in self._book.repos or repo in self._lost
-        return (repo if has_own else None) in self._lost
-
-    def told(self, repo: str | None) -> LoadedSelection:
-        """Return this selection once *repo* has been told what was dropped."""
-        return LoadedSelection(self._book, self._lost, self._told | {repo})
+__all__ = ["StoredChoices", "UnmetCredentials"]
 
 
 @final
 class StoredChoices:
-    """The triples a store file names, checked against the catalogue of the moment."""
+    """Cache validation separately from intent, under the selector's lock.
 
-    __slots__ = ("_catalogue", "_creds", "_name")
+    A credential change invalidates the cache. A failed validation is never
+    cached: the next request checks again without replaying earlier speech.
+    """
 
+    __slots__ = ("_book", "_catalogue", "_checked", "_creds", "_store")
+    _book: SelectionBook | None
+    _store: SelectionStore
     _catalogue: VoiceCatalogue
     _creds: frozenset[str]
-    _name: str
+    _checked: set[VoiceTriple]
 
-    def __new__(cls, catalogue: VoiceCatalogue, name: str) -> Self:
-        """Create the check of the file called *name* against *catalogue* now."""
+    def __new__(cls, catalogue: VoiceCatalogue, store: SelectionStore) -> Self:
+        """Bind the live catalogue without probing a stored provider."""
         self = super().__new__(cls)
         self._catalogue = catalogue
-        self._creds = catalogue.credentialed()
-        self._name = name
+        self._book = None
+        self._store = store
+        self._creds = frozenset()
+        self._checked = set()
         return self
 
-    def loaded(self, entries: dict[str | None, VoiceTriple]) -> LoadedSelection:
-        """Return the entries the catalogue backs, as a book, and those dropped.
+    def loaded(self) -> SelectionBook:
+        """Read the durable book once, retrying a failed load on the next call."""
+        if self._book is None:
+            self._book = self._store.load()
+        return self._book
 
-        An entry whose provider lost its credentials, by the credential check or
-        by the provider gate refusing the roster fetch, is dropped as lost. One
-        the catalogue answered no to is dropped without that record. Any other
-        fault propagates.
-        """
-        kept: dict[str | None, VoiceChoice] = {}
-        lost: set[str | None] = set()
-        for key, triple in entries.items():
-            try:
-                kept[key] = self._backed(triple)
-            except UnbackedChoiceError as exc:
-                self._dropped(key, exc)
-            except ProviderUnavailableError as exc:
-                lost.add(key)
-                self._dropped(key, exc)
-        repos = {repo: choice for repo, choice in kept.items() if repo is not None}
-        return LoadedSelection(SelectionBook(kept.get(None), repos), frozenset(lost))
+    def commit(self, book: SelectionBook) -> None:
+        """Publish only successful writes and retire validation of old choices."""
+        if book != self._book:
+            self._store.save(book)
+            self._book = book
+            self._checked.clear()
 
-    def _backed(self, triple: VoiceTriple) -> VoiceChoice:
-        if triple.provider not in self._creds:
-            raise ProviderUnavailableError.missing(
-                triple.provider, UnmetCredentials(self._catalogue)
+    def credentials(self) -> frozenset[str]:
+        """Refresh readiness for each new request, including after restoration."""
+        creds = self._catalogue.credentialed()
+        if creds != self._creds:
+            self._checked.clear()
+            self._creds = creds
+        return creds
+
+    def refusal(
+        self, choice: VoiceTriple, request: VoiceRequest
+    ) -> VoiceSelection | None:
+        """Report the saved triple and a remedy when it cannot currently speak."""
+        if choice.provider not in self._creds:
+            missing = ProviderUnavailableError.missing(
+                choice.provider, UnmetCredentials(self._catalogue)
             )
-        return VoiceChoice.from_triple(self._catalogue, triple)
+            return self._unavailable(choice, missing, request)
+        if choice in self._checked:
+            return None
+        return self._validate(choice, request)
 
-    def _dropped(self, key: str | None, why: object) -> None:
-        where = "default" if key is None else key
-        logger.warning(
-            "dropping stored voice choice for %r in %s: %s", where, self._name, why
+    def _validate(
+        self, choice: VoiceTriple, request: VoiceRequest
+    ) -> VoiceSelection | None:
+        """Validate a selection against the roster, retaining provider refusals."""
+        try:
+            VoiceChoice.from_triple(self._catalogue, choice)
+        except (ProviderUnavailableError, ProviderAuthError) as exc:
+            return self._unavailable(choice, exc, request)
+        except UnbackedChoiceError as exc:
+            # A replacement goes through the normal cascade validation.
+            # The retired choice itself never enters the readiness cache.
+            if request.replaces_voice(choice):
+                return None
+            return VoiceSelection(
+                choice,
+                SelectionResult.empty_roster,
+                reselected=False,
+                message=f"Saved selection unavailable: {exc}. Check your voice choice.",
+            )
+        self._checked.add(choice)
+        return None
+
+    def _unavailable(
+        self,
+        choice: VoiceTriple,
+        reason: ProviderUnavailableError | ProviderAuthError,
+        request: VoiceRequest,
+    ) -> VoiceSelection:
+        message = str(reason)
+        if not self.loaded().may_reselect(request.repo):
+            message = (
+                f"Saved provider {choice.provider!r} unavailable: {reason}. "
+                "Restore its credentials or select another provider. "
+                "Your choice is saved."
+            )
+        return VoiceSelection(
+            choice,
+            SelectionResult.no_credentials,
+            reselected=False,
+            message=message,
         )
 
 
@@ -135,7 +128,6 @@ class UnmetCredentials:
     """The credential requirement in the words the catalogue gives for it."""
 
     __slots__ = ("_catalogue",)
-
     _catalogue: VoiceCatalogue
 
     def __new__(cls, catalogue: VoiceCatalogue) -> Self:

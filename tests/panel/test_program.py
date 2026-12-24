@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, cast, final
 
 from punt_vox.panel.program import VoxPanelProgram
 
 if TYPE_CHECKING:
     import pytest
+
+    from punt_vox.panel.leg import VoxPanelLeg
 
 
 @final
@@ -58,6 +60,32 @@ class _FakeWatch:
 
 
 class TestRun:
+    async def test_crash_retries_before_session_end(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        watch = _FakeWatch()
+        delays: list[float] = []
+        tick = asyncio.sleep
+
+        async def sleep(delay: float) -> None:
+            delays.append(delay)
+            if len(delays) == 6:
+                watch.end()
+                await asyncio.Event().wait()
+
+        monkeypatch.setattr(asyncio, "sleep", sleep)
+        leg = cast("VoxPanelLeg", _CrashingLeg())
+        program = VoxPanelProgram(_FakeClaim(taken=True), leg, watch)
+        task = asyncio.create_task(program.run())
+        try:
+            await tick(0)
+            await tick(0)
+            assert "crashed" in caplog.text
+            assert delays == [2, 4, 8, 16, 30, 30]
+        finally:
+            watch.end()
+            await task
+
     async def test_refused_claim_never_starts_the_leg(self) -> None:
         leg = _FakeLeg()
         program = VoxPanelProgram(_FakeClaim(taken=False), leg, _FakeWatch())  # type: ignore[arg-type]

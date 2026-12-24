@@ -159,8 +159,9 @@ class _FakeMenu:
     def __init__(self) -> None:
         self.registered: list[tuple[str, str, str]] = []
 
-    async def register(self, entry: MenuEntry) -> None:
+    async def register(self, entry: MenuEntry) -> bool:
         self.registered.append((entry.callback_id, entry.label, entry.frame_id))
+        return True
 
 
 @final
@@ -267,6 +268,35 @@ def _subscription(
         _FakeMenu(),
         _connect(listener, []),
     )
+
+
+async def test_register_recovers_without_a_second_handshake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
+    )
+    menu = _FakeMenu()
+    listener = _RecordingListener()
+    calls: list[int] = []
+    sub = LuxSubscription(
+        _FakeCommands(), _FakeOpener(), menu, _connect(listener, calls)
+    )
+
+    async def register(self: _FakeMenu, entry: MenuEntry) -> bool:
+        self.registered.append((entry.callback_id, entry.label, entry.frame_id))
+        return len(self.registered) == 3
+
+    async def listen(self: _RecordingListener) -> None:
+        assert self._on_connect is not None
+        await _fire(self._on_connect)
+        await asyncio.sleep(0.1)
+
+    monkeypatch.setattr(_FakeMenu, "register", register)
+    monkeypatch.setattr(_RecordingListener, "listen", listen)
+    await sub.run()
+    assert len(calls) == 1
+    assert menu.registered == [("music", "Music", "vox.music")] * 3
 
 
 async def test_run_registers_the_menu_and_subscribes_once() -> None:

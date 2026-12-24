@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.lux_common import hub_retry
 
 if TYPE_CHECKING:
     from punt_lux.applets.claim import AppletClaim
@@ -52,26 +55,25 @@ class VoxPanelProgram:
         """
         if not self._claim.take():
             return
-        leg = asyncio.create_task(self._leg.serve())
+        leg = asyncio.create_task(self._serve(self._leg))
         try:
             await self._watch.until_session_ends()
         finally:
             leg.cancel()
             await asyncio.gather(leg, return_exceptions=True)
-            self._log_if_crashed(leg)
 
     @staticmethod
-    def _log_if_crashed(leg: asyncio.Task[None]) -> None:
-        """Log the leg's terminal exception, unless it is the expected cancellation.
-
-        ``leg`` is done by the time this runs (the caller already gathered
-        it), so this never blocks -- it only decides whether the outcome is
-        the requested shutdown or a bug that would otherwise vanish with no
-        trace.
-        """
-        try:
-            exc = leg.exception()
-        except asyncio.CancelledError:
-            return
-        if exc is not None:
-            logger.error("vox-panel: the leg's serve loop crashed", exc_info=exc)
+    async def _serve(leg: VoxPanelLeg) -> None:
+        """Restart a crashed listener only while this session owns the claim."""
+        backoff = hub_retry.HubBackoff(2.0)
+        while True:
+            started = time.monotonic()
+            try:
+                await leg.serve()
+                return
+            except Exception:
+                delay = backoff.after_run(time.monotonic() - started)
+                logger.exception(
+                    "vox-panel: serve loop crashed; retrying in %.1fs", delay
+                )
+                await asyncio.sleep(delay)

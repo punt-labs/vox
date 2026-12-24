@@ -249,6 +249,31 @@ def _engine_combo(request: RenderRequest, label: str) -> tuple[str, object]:
 class TestRunnerServiceSeam:
     """A real ``VoxPanelService`` driven through a real ``PanelRunner``."""
 
+    async def test_click_replaces_stale_control_notice_and_poll_clears_recovery(
+        self, tmp_path: Path
+    ) -> None:
+        client = MagicMock(spec=VoxClientSync)
+        client.select_voice.return_value = VoiceSelection(
+            _BENNO, SelectionResult.no_credentials, False, "Restore ElevenLabs"
+        )
+        service = VoxPanelService(client, ConfigStore(tmp_path))
+        service.note_control_rejected("model")
+        rest = _Rest()
+
+        def rest_factory() -> LuxClient:
+            return cast("LuxClient", rest)
+
+        guard = PanelGuard(service, rest_factory, PANEL_LOGGER)
+        runner = PanelRunner(service, rest_factory, guard, PANEL_LOGGER)
+        await runner.clicked()
+        assert "Restore ElevenLabs" in service.scene().notice.message
+        assert "reverted" not in service.scene().notice.message
+        client.select_voice.return_value = _held(_BENNO)
+        client.voices.side_effect = [["benno"]]
+        await runner.reconciled()
+        assert service.scene().notice == PanelNotice.silent()
+        assert service.scene().state.roster == ("benno",)
+
     async def test_a_first_menu_install_is_not_confirmed_until_it_answers(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
