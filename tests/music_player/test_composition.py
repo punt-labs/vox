@@ -17,6 +17,7 @@ import time
 from typing import TYPE_CHECKING, cast, final
 from unittest.mock import MagicMock
 
+import pytest
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.core.types.programs.status import ProgramStatus
@@ -29,7 +30,6 @@ from punt_vox.daemon.programs.change_signal import ChangeSignal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import pytest
     from punt_lux.client import LuxClient
     from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
@@ -427,6 +427,27 @@ async def test_a_failing_click_projection_does_not_kill_the_publisher(
 
     await _stop(task)
     assert any("music menu open failed" in r.getMessage() for r in caplog.records)
+
+
+async def test_repeated_fatal_faults_back_off_until_stop(
+    album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
+    sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(_FakeClient()))
+    publisher = _CollapsingLeg()
+    _inject_legs(sub, publisher, _BlockingLeg())
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+        publisher.runs = 0
+        if len(delays) == 5:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await sub.run()
+    assert delays == [5, 10, 20, 30, 30]
 
 
 async def test_a_fatal_leg_fault_restarts_both_legs(

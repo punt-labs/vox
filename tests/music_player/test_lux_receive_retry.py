@@ -1,5 +1,6 @@
 """Retry diagnostics summarize a whole outage instead of logging every tick."""
 
+import asyncio
 import logging
 
 import pytest
@@ -7,6 +8,25 @@ from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.core.lux_common import HubOutageLog
 from punt_vox.daemon.music_player.lux_receive_retry import LuxReceiveRetry
+
+
+async def test_fault_resume_and_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    retry = LuxReceiveRetry(HubOutageLog(logging.getLogger(__name__)))
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async def listen() -> None:
+        if len(delays) == 1100:
+            retry.connected()
+        if len(delays) < 1101:
+            raise HubUnavailableError("offline")
+        retry.connected()
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    await retry.run(listen, 5)
+    assert delays == [5, 10, 20] + [30] * 1097 + [5]
 
 
 @pytest.mark.parametrize("error", [HubUnavailableError, ValueError])

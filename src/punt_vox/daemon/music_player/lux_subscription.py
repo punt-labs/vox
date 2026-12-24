@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.lux_common import HubOutageLog, MenuEntry
+from punt_vox.core.lux_common import HubOutageLog, MenuEntry, hub_retry
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_receive_retry import LuxReceiveRetry
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
@@ -58,11 +58,13 @@ class LuxSubscription:
         "_entry",
         "_events",
         "_menu",
+        "_menu_retry",
         "_presenter",
         "_retry",
     )
     _presenter: ScenePresenter
     _menu: MenuRegistrar
+    _menu_retry: hub_retry.MenuRetry
     _entry: MenuEntry
     _connect_hub: Callable[[EventHandler, CallbackHandler, ConnectHandler], HubListener]
     _events: MusicEventReceiver
@@ -84,8 +86,9 @@ class LuxSubscription:
         """Create a lux subscription."""
         self = super().__new__(cls)
         self._presenter = presenter
-        self._menu = menu
         self._entry = MenuEntry("music", "Music", presenter.frame_id())
+        self._menu = menu
+        self._menu_retry = hub_retry.MenuRetry()
         self._connect_hub = connect_hub
         self._events = MusicEventReceiver(service, presenter)
         self._retry = LuxReceiveRetry(
@@ -117,7 +120,10 @@ class LuxSubscription:
                 "subscribed to topics %s; listening",
                 ", ".join(topic.value for topic in MusicTopic),
             )
-            await listener.listen()
+            try:
+                await listener.listen()
+            finally:
+                await self._menu_retry.stop()
 
         await self._retry.run(listen, _RETRY_SECONDS)
 
@@ -155,4 +161,6 @@ class LuxSubscription:
         # The handshake is the ground-truth "luxd is back" signal for both legs,
         # so it closes the shared outage window before the menu register runs.
         self._retry.connected()
-        await self._menu.register(self._entry)
+        await self._menu_retry.connected(
+            lambda: self._menu.register(self._entry), _RETRY_SECONDS
+        )

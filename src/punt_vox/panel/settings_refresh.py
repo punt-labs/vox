@@ -108,5 +108,7 @@ class SettingsRefresh:
         except (OSError, UnicodeDecodeError) as exc:
             return before, notices.for_unreadable_config(), exc
         outcome = self._pick.read(fresh)
-        state = before if outcome.fault is not None else outcome.state
+        # Only the picker depends on voxd. A failed read must not discard
+        # the modes just confirmed on disk, including an explicit mute.
+        state = fresh if outcome.fault is not None else outcome.state
         return state, notices.for_read(outcome), outcome.fault

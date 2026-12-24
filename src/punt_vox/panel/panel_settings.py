@@ -121,15 +121,10 @@ class PanelSettings:
             return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
-        """Persist the notification level, enabling speech for Continuous."""
+        """Persist only the notification level, leaving Mic Mode to its control."""
         with self._lock:
-            state = self._state.with_notify(code)
-            updates = {"notify": code}
-            if code == "c":
-                updates["speak"] = "y"
-                state = state.with_speak("y")
-            self._store.write_fields(updates)
-            self._state = state
+            self._store.write_fields({"notify": code})
+            self._state = self._state.with_notify(code)
             self._notice = PanelNotice.silent()
             return ControlPush.REFRESH
 

@@ -392,13 +392,14 @@ class TestNotifyInAWorktree:
         self._run(work, monkeypatch, "normal")
         assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
 
-    def test_continuous_still_turns_speech_on(
+    def test_continuous_preserves_inherited_mute(
         self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         main, work = trees
         _write(main, "vox.local.md", _fields(speak="n"))
         self._run(work, monkeypatch, "continuous")
-        assert _store(work).read().speak == "y"
+        assert _store(work).read().speak == "n"
+        assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
 
 
 # -- round 7: one reader, one rule --------------------------------------------
