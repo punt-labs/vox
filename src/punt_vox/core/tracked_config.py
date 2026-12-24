@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.config_text import ConfigText
 from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 from punt_vox.core.config_values import ConfigValues
 
@@ -66,7 +67,7 @@ class TrackedConfig:
         valid ``vox.local.md`` beside it is still read.
         """
         try:
-            return self._own.path.exists()
+            return ConfigText(self._own.path).exists()
         except OSError as exc:
             self._refuse_or_note(exc, problems, strict=strict)
             return False

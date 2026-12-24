@@ -13,6 +13,7 @@ from punt_vox.core.config_target import (
     DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR,
     RepoConfigTarget,
 )
+from punt_vox.core.config_text import ConfigText
 from punt_vox.core.config_values import ConfigValues
 from punt_vox.core.git_checkout import GitCheckout
 from punt_vox.core.music_directory import MusicDirectory
@@ -71,7 +72,7 @@ def _is_present(path: Path) -> bool:
     it instead of falling back to another repo's.
     """
     try:
-        return path.exists()
+        return ConfigText(path).exists()
     except OSError:
         return _is_link(path)
 
@@ -126,10 +127,7 @@ def _is_link(path: Path) -> bool:
 
 def _is_dangling(path: Path) -> bool:
     """Return whether *path* is a symlink to nothing; an unstattable one is not."""
-    try:
-        return path.is_symlink() and not path.exists()
-    except OSError:
-        return False
+    return _is_link(path) and not _is_present(path)
 
 
 def resolve_config_dir(start: Path | None = None) -> Path:
