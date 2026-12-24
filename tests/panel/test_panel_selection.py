@@ -163,6 +163,42 @@ class TestRequests:
 
 
 class TestReply:
+    def test_refused_switch_keeps_the_new_reason_when_saved_choice_is_offline(
+        self,
+    ) -> None:
+        daemon = _Daemon(
+            _reply(_ELEVEN, SelectionResult.no_credentials, "OpenAI refused")
+        )
+        daemon.held = _reply(
+            _ELEVEN, SelectionResult.no_credentials, "Restore ElevenLabs"
+        )
+        daemon.roster_fault = VoxdRejectionError("roster unavailable")
+        service = _service(daemon)
+        service.apply_event(PanelTopic.PROVIDER, _provider("openai"))
+        assert "OpenAI refused" in service.scene().notice.message
+        assert service.scene().state.voice == "matilda"
+
+    def test_saved_offline_choice_is_visible_until_recovery(self) -> None:
+        daemon = _Daemon()
+        daemon.held = _reply(_OPENAI, SelectionResult.no_credentials, "Restore OpenAI")
+        daemon.roster_fault = AssertionError("must not fetch an unavailable roster")
+        service = _service(daemon)
+        scene = service.scene()
+        assert (scene.state.provider, scene.state.model, scene.state.voice) == (
+            "openai",
+            "tts-1",
+            "alloy",
+        )
+        assert "Restore OpenAI" in scene.notice.message
+        assert "alloy" in scene.notice.message
+        assert not scene.state.roster
+        daemon.roster_fault = None
+        daemon.held = _reply(_OPENAI)
+        assert service.refresh(external=True)
+        assert service.scene().state.roster == ("alloy", "nova")
+        assert not service.scene().notice.is_present
+        assert not daemon.spoken
+
     def test_picking_a_provider_shows_the_model_and_voice_the_daemon_chose(
         self,
     ) -> None:

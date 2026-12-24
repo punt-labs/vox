@@ -83,6 +83,13 @@ class VoiceRequest:
         provider = self._request.provider
         return provider is not None and provider.lower() != current.provider
 
+    def replaces_voice(self, current: VoiceTriple) -> bool:
+        """Allow a valid new model or voice to repair a withdrawn selection."""
+        field = self._request.field
+        if field is VoiceField.model:
+            return self._request.name != current.model
+        return field is VoiceField.voice
+
     def transition(
         self, cascade: VoiceCascade, current: VoiceTriple, creds: frozenset[str]
     ) -> Transition:

@@ -4440,7 +4440,7 @@ spoken formats (`docs/spoken-programs-design.md`) was under review.
 ## DES-080: The Daemon Holds the Voice Selection; Provider, Model and Voice Travel Together
 
 **Date:** 2026-12-22
-**Status:** SETTLED
+**Status:** SETTLED; DES-082 supersedes the credential-loss rule in point 6.
 **Topic:** Where the speaking provider, model and voice live, and who changes them
 
 ### Decision
@@ -4544,3 +4544,65 @@ These are design requirements. The delivery issues cover continuity
 (PL-1908), listening context (PL-2358), provider choice (PL-2336), author
 permissions (PL-2359), caller authority (PL-1891), unnecessary confirmations
 (PL-1915) and fallback reporting (PL-862).
+
+## DES-082: Keep explicit choices when availability changes
+
+**Date:** 2026-12-24
+**Status:** SETTLED
+**Topic:** Voice destinations, personal enablement, notifications and Lux recovery
+
+### Decision
+
+The user chooses which provider receives speech. A credential outage cannot
+authorize another provider to receive the text. This applies DES-081 point 6
+and supersedes the fallback in DES-080 point 6.
+
+1. **Remember the destination.** An accepted provider, model or voice change
+   saves all three for the requested scope. Choosing the current value counts.
+   A repository inherits the machine choice until it makes its own choice.
+   Reading a setting never pins an inherited value. `voxd` writes the complete
+   selection file atomically before updating memory. Other repositories keep
+   their choices even if their providers are offline.
+2. **Separate readiness from choice.** The daemon checks credentials for each
+   request. It validates the requested selection against the provider's voices
+   when first needed and after a change in availability. With missing credentials
+   it returns the saved fields, `noCredentials` and a remedy. The CLI reports
+   `selection_error` in status JSON. The panel shows the saved voice and disables
+   its unavailable list and preview. Restoration takes effect on the next read
+   or new speech request once the daemon can see the restored credentials.
+   A service whose environment changed outside the process may need a restart.
+3. **Limit fallback.** With no selection, use the normal provider order. Only
+   a computed machine default carries `automatic: true` in `voice-selection.json`.
+   Earlier records have no evidence distinguishing an automatic choice from a
+   deliberate one. Treat unmarked records as explicit. A damaged file fails the
+   request; an absent file allows initial selection. A provider named for one
+   request can serve it without changing the saved destination. Its model and
+   voice defaults belong to that provider. A per-call key stays temporary.
+   Recovery never queues or repeats speech, recording or a selection change.
+4. **Keep local settings independent.** A personal enable installs the personal
+   guide, import and permissions even when the project is already enabled.
+   A personal disable writes the local veto before cleanup, even if the project
+   is already off. Project opt-out takes precedence. Project changes leave the
+   personal choice alone. Changing notification frequency writes only `notify`;
+   only the mic control writes `speak`. A failed voice refresh leaves the
+   notification and mic values read from disk in effect.
+5. **Recover the connection.** The panel and Music listener restore their own
+   subscriptions and menu entries. A failed registration retries independently
+   of socket keepalives. A new handshake retires the previous registration task.
+   The panel starts retries at two seconds and Music at five. Delays double up
+   to 30 seconds without an attempt limit. A handshake resets listener backoff;
+   supervisors reset after 30 seconds of stable operation. Session end and
+   daemon shutdown cancel the respective tasks. Failure is logged immediately.
+   Only a user click opens a window. No retry repeats a click or a control write.
+
+### Evidence and limits
+
+The [destination model](docs/z-spec/voice-intent.tex),
+[personal choice model](docs/z-spec/local-choice.tex) and
+[retry model](docs/z-spec/lux-retry.tex) describe the transitions.
+`tests/test_speech_selection_subprocess.py` exercises an isolated daemon,
+including provider loss, restart, restoration and one-request overrides.
+`tests/test_enable_disable_standard.py` checks the CLI and shell hook against
+project changes and opt-out. The panel tests cover both mic modes, offline
+reads, registration recovery and shutdown. The retry rule applies to long-lived
+listeners. Synthesis and recording remain bounded individual requests.

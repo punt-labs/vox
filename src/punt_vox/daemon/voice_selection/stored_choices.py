@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.core.voice_catalogue import VoiceCatalogue
     from punt_vox.daemon.voice_selection.book import SelectionBook
+    from punt_vox.daemon.voice_selection.request import VoiceRequest
     from punt_vox.daemon.voice_selection.store import SelectionStore
 
 __all__ = ["StoredChoices", "UnmetCredentials"]
@@ -66,17 +67,32 @@ class StoredChoices:
             self._creds = creds
         return creds
 
-    def refusal(self, choice: VoiceTriple) -> VoiceSelection | None:
+    def refusal(
+        self, choice: VoiceTriple, request: VoiceRequest
+    ) -> VoiceSelection | None:
         """Report the saved triple and a remedy when it cannot currently speak."""
         if choice.provider not in self._creds:
-            return self._unavailable(choice)
+            missing = ProviderUnavailableError.missing(
+                choice.provider, UnmetCredentials(self._catalogue)
+            )
+            return self._unavailable(choice, missing)
         if choice in self._checked:
             return None
+        return self._validate(choice, request)
+
+    def _validate(
+        self, choice: VoiceTriple, request: VoiceRequest
+    ) -> VoiceSelection | None:
+        """Validate a selection against the roster, retaining provider refusals."""
         try:
             VoiceChoice.from_triple(self._catalogue, choice)
-        except (ProviderUnavailableError, ProviderAuthError):
-            return self._unavailable(choice)
+        except (ProviderUnavailableError, ProviderAuthError) as exc:
+            return self._unavailable(choice, exc)
         except UnbackedChoiceError as exc:
+            # A replacement goes through the normal cascade validation.
+            # The retired choice itself never enters the readiness cache.
+            if request.replaces_voice(choice):
+                return None
             return VoiceSelection(
                 choice,
                 SelectionResult.empty_roster,
@@ -86,14 +102,15 @@ class StoredChoices:
         self._checked.add(choice)
         return None
 
-    def _unavailable(self, choice: VoiceTriple) -> VoiceSelection:
-        provider = choice.provider
-        reason = self._catalogue.unmet_reason(provider)
+    @staticmethod
+    def _unavailable(
+        choice: VoiceTriple, reason: ProviderUnavailableError | ProviderAuthError
+    ) -> VoiceSelection:
         return VoiceSelection(
             choice,
             SelectionResult.no_credentials,
             reselected=False,
-            message=f"Saved provider {provider!r} unavailable: {reason}. "
+            message=f"Saved provider {choice.provider!r} unavailable: {reason}. "
             "Restore its credentials or select another provider. Your choice is saved.",
         )
 

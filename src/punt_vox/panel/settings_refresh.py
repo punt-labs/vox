@@ -92,7 +92,7 @@ class SettingsRefresh:
             fresh,
             notice,
             refresh_notice=external
-            or (failure is not None and not notices.success.is_present),
+            or (notice.is_present and not notices.success.is_present),
         )
         if changed and failure is not None:
             logger.warning(

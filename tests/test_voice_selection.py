@@ -17,7 +17,10 @@ from _voice_catalogue import ALL_PROVIDERS, FakeCatalogue
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.types.no_voice_error import NoVoiceAvailableError
-from punt_vox.core.types.provider_errors import ProviderUnavailableError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+)
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_request import (
     InvalidSelectionRequestError,
@@ -363,6 +366,32 @@ def test_credentials_lost_keeps_explicit_voice(rig: _Rig) -> None:
     assert rig.stored()["provider"] == "elevenlabs"
 
 
+async def test_per_call_key_uses_only_the_saved_provider(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_bytes()
+    rig.catalogue.set_credentials({"polly"})
+    defaults = SpeechDefaults(rig.selector)
+    filled = await defaults.fill(SynthesisSpec(api_key="test-only"))
+    assert (filled.provider, filled.model, filled.voice) == (
+        "elevenlabs",
+        "v3",
+        "roger",
+    )
+    assert rig.path.read_bytes() == before
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec())
+
+
+async def test_one_shot_switch_does_not_depend_on_old_roster(rig: _Rig) -> None:
+    rig.ask(voice="roger")
+    before = rig.path.read_bytes()
+    rig.catalogue.fail_roster("elevenlabs", "v3", ValueError("roster down"))
+    defaults = SpeechDefaults(rig.restarted())
+    other = SynthesisSpec(provider="polly")
+    assert await defaults.fill(other) == other
+    assert rig.path.read_bytes() == before
+
+
 def test_credentials_lost_reply_carries_reselected_flag(rig: _Rig) -> None:
     rig.ask()
     rig.catalogue.set_credentials({"say"})
@@ -513,6 +542,19 @@ def test_a_provider_gate_refusal_on_load_preserves_the_choice(tmp_path: Path) ->
     assert selector.held_for(None).result is SelectionResult.ok
 
 
+def test_provider_auth_failure_reports_the_real_cause_and_recovers(rig: _Rig) -> None:
+    saved = rig.ask(voice="roger")
+    failure = ProviderAuthError.rejected("elevenlabs", 401)
+    rig.catalogue.fail_roster("elevenlabs", "v3", failure)
+    selector = rig.restarted()
+    refused = selector.held_for(None)
+    assert refused.triple == saved.triple
+    assert refused.result is SelectionResult.no_credentials
+    assert "HTTP 401" in refused.message
+    rig.catalogue.heal_rosters()
+    assert selector.held_for(None) == saved
+
+
 def test_unbacked_choice_never_authorizes_another_voice(rig: _Rig) -> None:
     gone = VoiceTriple("elevenlabs", "v3", "gone")
     _store_file(rig.path, gone, "/work/a", ELEVEN_V3_MATILDA)
@@ -521,6 +563,28 @@ def test_unbacked_choice_never_authorizes_another_voice(rig: _Rig) -> None:
     assert reply.triple == gone
     assert reply.result is SelectionResult.empty_roster
     assert rig.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"voice": "roger"}, VoiceTriple("elevenlabs", "v3", "roger")),
+        ({"model": "turbo"}, VoiceTriple("elevenlabs", "turbo", "george")),
+    ],
+)
+def test_explicit_repair_of_a_withdrawn_voice(
+    rig: _Rig, fields: dict[str, str], expected: VoiceTriple
+) -> None:
+    gone = VoiceTriple("elevenlabs", "v3", "gone")
+    _store_file(rig.path, ELEVEN_V3_MATILDA, "/work/a", gone)
+    assert rig.ask(repo="/work/a").result is SelectionResult.empty_roster
+    assert (
+        rig.ask(repo="/work/a", provider="elevenlabs").result is not SelectionResult.ok
+    )
+    assert rig.held("/work/a") == gone
+    assert rig.ask(repo="/work/a", **fields).result is SelectionResult.ok
+    assert rig.restarted().held_for("/work/a").triple == expected
+    assert rig.held() == ELEVEN_V3_MATILDA
 
 
 def test_request_names_at_most_one_field() -> None:

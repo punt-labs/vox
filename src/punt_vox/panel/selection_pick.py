@@ -104,7 +104,7 @@ class SelectionPick:
         self = super().__new__(cls)
         self._client = client
         self._repo = repo
-        self._faults = faults
+        self._faults = (VoxdRejectionError, *faults)
         return self
 
     @classmethod
@@ -131,34 +131,43 @@ class SelectionPick:
     def _exchange(self, request: SelectionRequest, shown: PanelState) -> PickOutcome:
         try:
             reply = self._client.select_voice(request)
-        except VoxdRejectionError as exc:
-            return PickOutcome.failed(shown, exc)
         except self._faults as exc:
             logger.warning("vox-panel: select_voice failed: %s", exc, exc_info=exc)
             return PickOutcome.failed(shown, exc)
-        return self._shown(reply, shown)
-
-    def _shown(self, reply: VoiceSelection, shown: PanelState) -> PickOutcome:
-        corrects = reply.result is not SelectionResult.ok
-        notice = (
-            PanelNotice.silent()
-            if not corrects
-            else PanelNotice.warning(f"⚠ {reply.message or self._default_text(reply)}")
+        # A refused switch can return a usable previous choice. Keep its
+        # list if present, but never mask a refusal by probing an offline one.
+        offline = reply.result is SelectionResult.no_credentials and (
+            request.is_read or not shown.roster
         )
-        if reply.triple is None:
+        return self._shown(reply, shown, offline=offline)
+
+    def _shown(
+        self, reply: VoiceSelection, shown: PanelState, *, offline: bool
+    ) -> PickOutcome:
+        corrects = reply.result is not SelectionResult.ok
+        notice = self._notice(reply)
+        choice = reply.triple
+        if choice is None:
             return PickOutcome(shown.without_choice(), notice, corrects=True)
-        state, fault = self._with_roster(shown, reply.triple)
+        if offline:
+            notice = PanelNotice.warning(
+                f"{notice.message} Saved voice: {choice.voice}."
+            )
+        state, fault = self._with_roster(shown, choice, offline=offline)
         if fault is not None:
             failed = PickOutcome.failed(shown, fault)
             return PickOutcome(state, failed.notice, corrects=True, fault=fault)
         return PickOutcome(state, notice, corrects)
 
     @staticmethod
-    def _default_text(reply: VoiceSelection) -> str:
-        return f"the daemon answered {reply.result.value}"
+    def _notice(reply: VoiceSelection) -> PanelNotice:
+        if reply.result is SelectionResult.ok:
+            return PanelNotice.silent()
+        message = reply.message or f"the daemon answered {reply.result.value}"
+        return PanelNotice.warning(f"⚠ {message}")
 
     def _with_roster(
-        self, shown: PanelState, triple: VoiceTriple
+        self, shown: PanelState, triple: VoiceTriple, *, offline: bool
     ) -> tuple[PanelState, Exception | None]:
         """Return the triple as a state, with the voice list its provider draws.
 
@@ -166,19 +175,18 @@ class SelectionPick:
         fault; the triple stays, because the daemon already holds it.
         """
         model = triple.model or None
-        roster = shown.roster
-        if not shown.draws_roster_for(triple):
+        fault: Exception | None = None
+        if offline:
+            roster: tuple[str, ...] = ()
+        elif shown.draws_roster_for(triple):
+            roster = shown.roster
+        else:
             try:
-                roster = tuple(self._client.voices(VoiceTarget(triple.provider, model)))
-            except VoxdRejectionError as exc:
-                return shown.with_provider(
-                    triple.provider, roster=(), model=model, voice=triple.voice
-                ), exc
+                target = VoiceTarget(triple.provider, model)
+                roster = tuple(self._client.voices(target))
             except self._faults as exc:
                 logger.warning("vox-panel: roster fetch failed: %s", exc, exc_info=exc)
-                return shown.with_provider(
-                    triple.provider, roster=(), model=model, voice=triple.voice
-                ), exc
+                roster, fault = (), exc
         return shown.with_provider(
             triple.provider, roster=roster, model=model, voice=triple.voice
-        ), None
+        ), fault

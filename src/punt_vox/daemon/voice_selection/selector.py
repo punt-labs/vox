@@ -47,6 +47,12 @@ class VoiceSelector:
         """Return the selector over this machine's providers and daemon store."""
         return cls(ProviderCatalogue.installed(), SelectionStore.installed())
 
+    def saved_for(self, repo: str | None) -> VoiceTriple | None:
+        """Read saved defaults for an override without probing another provider."""
+        root = SelectionRequest(repo=repo).root
+        with self._lock:
+            return self._live.loaded().effective(root)
+
     def held_for(self, repo: str | None) -> VoiceSelection:
         """Read the selection and readiness for one speech request."""
         with self._lock:
@@ -71,7 +77,7 @@ class VoiceSelector:
     def _checked(
         self, request: VoiceRequest, current: VoiceTriple, creds: frozenset[str]
     ) -> VoiceSelection:
-        refusal = self._live.refusal(current)
+        refusal = self._live.refusal(current, request)
         if refusal is None:
             return self._apply(request, current, creds, reselected=False)
         if not self._live.loaded().may_reselect(request.repo):

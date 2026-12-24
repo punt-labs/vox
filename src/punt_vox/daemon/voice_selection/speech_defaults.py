@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
+from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS
 from punt_vox.core.types.no_voice_error import NoVoiceAvailableError
 from punt_vox.core.types.voice_selection import SelectionResult
 
@@ -18,6 +19,10 @@ __all__ = ["HeldChoices", "SpeechDefaults"]
 
 class HeldChoices(Protocol):
     """What speech reads: the choice held for a request's repo."""
+
+    def saved_for(self, repo: str | None) -> VoiceTriple | None:
+        """Read the stored destination without contacting a provider."""
+        ...
 
     def held_for(self, repo: str | None) -> VoiceSelection:
         """Return the whole choice in force for *repo* (``None``: the machine)."""
@@ -54,8 +59,32 @@ class SpeechDefaults:
             NoVoiceAvailableError: If a field is unset and no provider is usable.
             OSError: If the daemon's store cannot be read or written.
         """
-        if spec.provider and spec.model is not None and spec.voice:
+        if all((spec.provider, spec.model is not None, spec.voice)):
             return spec
+        if spec.provider or spec.api_key:
+            saved = await asyncio.to_thread(self._selector.saved_for, spec.repo)
+            if (override := self._override(spec, saved)) is not None:
+                return override
+        return await self._inherited(spec)
+
+    @staticmethod
+    def _override(
+        spec: SynthesisSpec, saved: VoiceTriple | None
+    ) -> SynthesisSpec | None:
+        """Use only a named or saved destination for a caller's own API key.
+
+        The synthesis pipeline checks the provider inside the per-call key
+        context. A different named provider needs no fields from the store.
+        """
+        if saved is None:
+            return spec if all((spec.provider, spec.api_key)) else None
+        if spec.provider and spec.provider.lower() != saved.provider.lower():
+            return spec
+        if spec.api_key and saved.provider in PROVIDER_KEY_VARS:
+            return SpeechDefaults._filled(spec, saved)
+        return None
+
+    async def _inherited(self, spec: SynthesisSpec) -> SynthesisSpec:
         # The read may fetch a roster from a provider's API, so it runs in a thread.
         reply = await asyncio.to_thread(self._selector.held_for, spec.repo)
         held = reply.triple

@@ -47,6 +47,10 @@ class FixedChoice:
         """Return the repos asked for so far."""
         return self._seen
 
+    def saved_for(self, repo: str | None) -> VoiceTriple | None:
+        self._seen.append(repo)
+        return self._triple
+
     def held_for(self, repo: str | None) -> VoiceSelection:
         self._seen.append(repo)
         if self._triple is None:
