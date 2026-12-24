@@ -1,4 +1,4 @@
-"""The one writer of a repo's notify level, speak mode and vibe."""
+"""The one writer of a repo's settings and of what each session holds."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from punt_vox.core.config_writer import Written
 from punt_vox.core.types.session_settings import SettingsReply
 from punt_vox.core.types.vibe_nudge import NudgeReply
 from punt_vox.core.vibe_cadence import VibeCadence
+from punt_vox.daemon.session_settings.sessions import SessionStore
 
 if TYPE_CHECKING:
     from punt_vox.core.types.session_settings import SettingsRequest
@@ -35,20 +36,25 @@ class SessionSettings:
     wrong is the daemon's fault and propagates.
 
     One lock covers both operations: counting a prompt reads the count and then
-    writes it, so without the lock two prompts could count as one, and a count
-    could overwrite the zero a mode change had just written.
+    writes it, so without the lock two prompts could count as one.
     """
 
-    __slots__ = ("_cadence", "_lock")
+    __slots__ = ("_cadence", "_lock", "_sessions")
 
     _cadence: VibeCadence
     _lock: threading.Lock
+    _sessions: SessionStore
 
-    def __new__(cls, cadence: VibeCadence | None = None) -> Self:
-        """Create the writer; *cadence* defaults to the standard reminder pace."""
+    def __new__(
+        cls,
+        cadence: VibeCadence | None = None,  # None: the standard reminder pace.
+        sessions: SessionStore | None = None,  # None: this machine's own store.
+    ) -> Self:
+        """Create the writer over *sessions*, reminding at the pace of *cadence*."""
         self = super().__new__(cls)
         self._cadence = cadence if cadence is not None else VibeCadence()
         self._lock = threading.Lock()
+        self._sessions = sessions if sessions is not None else SessionStore.installed()
         return self
 
     def apply(self, request: SettingsRequest) -> SettingsReply:
@@ -76,36 +82,30 @@ class SessionSettings:
         )
 
     def nudge(self, request: NudgeRequest) -> NudgeReply:
-        """Count one prompt, or start over, and say whether a reminder is due."""
+        """Count one prompt of a session, or start its count over.
+
+        A count that cannot be read or saved stays where it was with no reminder
+        due: otherwise every later prompt would be due one too. A settings file
+        that cannot be read is refused as well, because the vibe mode it holds
+        decides whether the prompt counts.
+        """
         root = Path(request.root)
-        with self._lock:
+        steps: list[NudgeReply] = []
+
+        def count() -> None:
             found = ConfigStore.hook_dir(root)
+            ConfigStore.refuse_unreadable(found)
             source = found or dirs.resolve_config_dir(root)
             held = ConfigStore(source, start=root).read()
-            # A broken file reads as empty: a count written from that would
-            # replace the file with the count alone.
-            refused = Written.attempted(lambda: ConfigStore.refuse_unreadable(found))
-            if refused.error is not None:
-                turns = held.vibe_nudge_turns
-                return NudgeReply(held.vibe_mode, turns, turns, error=refused.error)
-            step = self._cadence.advance(held, reset=request.reset)
-            return self._saved(step, found, root)
+            record = self._sessions.get(request.session)
+            step = self._cadence.advance(held, record.turns, reset=request.reset)
+            steps.append(step)
+            if step.turns != step.before:
+                self._sessions.put(request.session, replace(record, turns=step.turns))
 
-    @staticmethod
-    def _saved(step: NudgeReply, found: Path | None, root: Path) -> NudgeReply:
-        """Write the count *step* reached, and return what then holds.
-
-        *found* is the config directory the repo reads; None when it has none.
-        A count that cannot be saved stays where it was with no reminder due:
-        otherwise every later prompt would be due one too.
-        """
-        if step.turns == step.before:
-            return step
-        written = Written.attempted(
-            lambda: ConfigStore.counter_dir(found, root).write_fields(
-                {"vibe_nudge_turns": str(step.turns)}
-            )
-        )
+        with self._lock:
+            written = Written.attempted(count)
+        step = steps[0] if steps else NudgeReply(mode="", before=0, turns=0)
         if written.error is None:
             return step
         return replace(step, turns=step.before, due=False, error=written.error)

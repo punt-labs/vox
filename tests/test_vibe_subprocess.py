@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 import pytest
@@ -23,10 +24,9 @@ from test_voice_selection_subprocess import espeak_env, running_voxd
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD
+from punt_vox.daemon.session_settings.sessions import SessionStore
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from punt_vox.core.types.vox_config import VoxConfig
 
 pytestmark = pytest.mark.subprocess
@@ -50,8 +50,9 @@ panel.apply_event(PanelTopic.MIC_MODE, {"value": chimes})
 class _Session:
     """One Claude Code session in an enabled repo, driven through the CLI."""
 
-    __slots__ = ("_env", "_repo")
+    __slots__ = ("_env", "_id", "_repo")
     _env: dict[str, str]
+    _id: str
     _repo: Path
 
     def __new__(cls, tmp_path: Path) -> Self:
@@ -59,6 +60,7 @@ class _Session:
         self._env = {**espeak_env(tmp_path)}
         # The settings writer asks git whether vox.local.md is ignored.
         self._env["PATH"] += os.pathsep + os.environ["PATH"]
+        self._id = "s"
         self._repo = tmp_path / "repo"
         self._repo.mkdir()
         subprocess.run([GIT, "init", "-q", str(self._repo)], check=True)
@@ -69,9 +71,18 @@ class _Session:
         """Return a session in a directory of the repo with settings of its own."""
         session = super().__new__(type(self))
         session._env = self._env
+        session._id = self._id
         session._repo = self._repo / name
         session._repo.mkdir()
         session._seed()
+        return session
+
+    def beside(self, session_id: str) -> Self:
+        """Return another session open in the same directory at the same time."""
+        session = super().__new__(type(self))
+        session._env = self._env
+        session._id = session_id
+        session._repo = self._repo
         return session
 
     def _seed(self) -> None:
@@ -103,7 +114,7 @@ class _Session:
 
     def vox(self, *args: str) -> subprocess.CompletedProcess[str]:
         """Run ``vox`` in the repo, with the payload a hook would be given."""
-        payload = json.dumps({"cwd": str(self._repo), "session_id": "s"})
+        payload = json.dumps({"cwd": str(self._repo), "session_id": self._id})
         return subprocess.run(
             [sys.executable, "-m", "punt_vox", *args],
             cwd=self._repo,
@@ -123,6 +134,12 @@ class _Session:
             env=self._env,
             cwd=self._repo,
         )
+
+    @property
+    def turns(self) -> int:
+        """Return the prompts voxd has counted for this session."""
+        path = Path(self._env["HOME"]) / ".punt-labs" / "vox" / "sessions.json"
+        return SessionStore(path).get(self._id).turns
 
     def prompt(self) -> bool:
         """Submit one prompt; return whether the hook emitted the reminder."""
@@ -166,6 +183,28 @@ def test_the_reminder_lands_on_the_nth_prompt_across_a_daemon_restart(
         assert rest == [False] * (DEFAULT_THRESHOLD - 3) + [True]
 
 
+def test_two_sessions_in_one_repo_each_count_their_own_prompts(
+    tmp_path: Path,
+) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        early = [first.prompt() for _ in range(DEFAULT_THRESHOLD - 1)]
+        assert early == [False] * (DEFAULT_THRESHOLD - 1)
+        assert second.prompt() is False
+        assert first.prompt() is True
+
+
+def test_one_session_ending_leaves_the_count_of_another(tmp_path: Path) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        for _ in range(DEFAULT_THRESHOLD - 1):
+            assert first.prompt() is False
+        assert second.vox("hook", "session-end").returncode == 0
+        assert first.prompt() is True
+
+
 def test_prompts_submitted_together_are_each_counted(tmp_path: Path) -> None:
     session = _Session(tmp_path)
     with running_voxd(session.env):
@@ -173,7 +212,7 @@ def test_prompts_submitted_together_are_each_counted(tmp_path: Path) -> None:
         with ThreadPoolExecutor(DEFAULT_THRESHOLD) as pool:
             submitted = [pool.submit(session.prompt) for _ in range(DEFAULT_THRESHOLD)]
         assert sum(prompt.result() for prompt in submitted) == 1
-        assert session.settings().vibe_nudge_turns == 0
+        assert session.turns == 0
 
 
 def test_a_session_below_the_repo_root_uses_the_settings_it_reads(
@@ -187,7 +226,7 @@ def test_a_session_below_the_repo_root_uses_the_settings_it_reads(
         assert nested.settings().vibe == "calm"
         assert nested.vox("vibe", "auto").returncode == 0
         assert nested.prompt() is False
-        assert nested.settings().vibe_nudge_turns == 1
+        assert nested.turns == 1
     assert session.settings() == root_settings
 
 
@@ -205,10 +244,10 @@ def test_a_muted_session_counts_no_prompt(tmp_path: Path) -> None:
     session = _Session(tmp_path)
     with running_voxd(session.env):
         assert session.prompt() is False
-        assert session.settings().vibe_nudge_turns == 1
+        assert session.turns == 1
         assert session.vox("speak", "n").returncode == 0
         assert [session.prompt() for _ in range(DEFAULT_THRESHOLD)].count(True) == 0
-        assert session.settings().vibe_nudge_turns == 1
+        assert session.turns == 1
 
 
 def test_a_settings_file_with_no_closing_fence_is_left_as_it_was(
@@ -228,9 +267,9 @@ def test_the_session_end_hook_starts_the_count_over(tmp_path: Path) -> None:
     with running_voxd(session.env):
         assert session.vox("vibe", "auto").returncode == 0
         session.prompt()
-        assert session.settings().vibe_nudge_turns == 1
+        assert session.turns == 1
         assert session.vox("hook", "session-end").returncode == 0
-        assert session.settings().vibe_nudge_turns == 0
+        assert session.turns == 0
 
 
 def test_the_prompt_hook_without_voxd_is_silent_and_counts_nothing(

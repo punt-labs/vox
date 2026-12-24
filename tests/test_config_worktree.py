@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from _host_tools import GIT
@@ -19,8 +20,11 @@ from _settings_daemon import InProcessSettingsDaemon
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.config import PERSONAL_KEYS, ConfigStore
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.types.vibe_nudge import NudgeRequest
+from punt_vox.daemon.session_settings.sessions import SessionRecord, SessionStore
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -702,9 +706,14 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
         return None
 
     monkeypatch.setattr("punt_vox.core.config.find_config_dir", no_config)
+    client = MagicMock()
+    monkeypatch.setattr(hooks, "_make_client", lambda: client)
     resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
     assert resolved is not None
-    assert resolved[1] == repo
+    resolved[1].reset()
+    client.vibe_nudge.assert_called_once_with(
+        NudgeRequest(repo=str(repo), session="s", reset=True)
+    )
 
 
 def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
@@ -735,7 +744,7 @@ def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
 
 
 @pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
-def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
+def test_a_hook_never_writes_the_count_into_the_user_or_repo_settings(
     command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from punt_vox.plugins.claude_code import hooks
@@ -748,7 +757,7 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
     user = tmp_path / "home" / ".punt-labs" / "vox"
     user.mkdir(parents=True)
     (user / "vox.local.md").write_text(
-        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\n---\n'
     )
     before = (user / "vox.local.md").read_text()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -764,16 +773,14 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
     getattr(hooks, command)()
 
     assert (user / "vox.local.md").read_text() == before
-    assert (
-        "vibe_nudge_turns" in (repo / ".punt-labs" / "vox" / "vox.local.md").read_text()
-    )
+    assert not (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
 
 
 @pytest.mark.parametrize(
     "error", [PermissionError(13, "denied"), OSError(30, "read-only")]
 )
 @pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
-def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
+def test_a_count_that_cannot_be_saved_never_stops_the_hook(
     command: str,
     error: OSError,
     tmp_path: Path,
@@ -790,7 +797,7 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     user = tmp_path / "home" / ".punt-labs" / "vox"
     user.mkdir(parents=True)
     (user / "vox.local.md").write_text(
-        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\n---\n'
     )
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(
@@ -799,10 +806,8 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _no_config_dir)
 
-    def refuse(_cwd: Path | None = None) -> Path:
-        raise error
-
-    monkeypatch.setattr("punt_vox.core.config.writable_config_dir", refuse)
+    SessionStore.installed().put("s", SessionRecord(turns=2))
+    monkeypatch.setattr(AtomicFile, "replace", MagicMock(side_effect=error))
     spoken: list[object] = []
 
     def speak(*args: object, **_kwargs: object) -> None:

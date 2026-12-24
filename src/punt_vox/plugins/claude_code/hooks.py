@@ -391,34 +391,33 @@ class SessionHooks:
         """Announce that a subagent has completed."""
         _SUBAGENT_STOP.announce(self._config)
 
-    def session_end(self, start: Path) -> None:
-        """Speak a farewell and clean up session state.
+    def session_end(self, count: NudgeHook) -> None:
+        """Speak a farewell and start the session's prompt *count* over.
 
         The farewell fires when notify != 'n' (both on-demand and continuous).
-        The count toward the vibe reminder starts over whatever notify is: it
-        was left where it stood when the user turned notifications off, and a
-        skipped reset would leak it into the next session.
+        The count starts over whatever notify is, so a session resumed after
+        this one ends begins from zero.
         """
         if self._config.notify == "n":
             logger.info("SessionEnd hook: farewell skipped (notify=n)")
         else:
             logger.info("SessionEnd hook: farewell")
             _speak_phrase(FAREWELL_PHRASES, self._config, chime_signal="farewell")
-        if self._config.vibe_nudge_turns:
-            NudgeHook(_make_client, start).reset()
+        count.reset()
 
 
 # CLI commands
 
 
-def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
+def _resolve_continuous_config() -> tuple[VoxConfig, NudgeHook] | None:
     """Read stdin, resolve the session's repo config from its cwd.
 
-    Returns ``(config, session directory)`` or None when the session's cwd
+    Returns ``(config, the session's prompt count)`` or None when the session's cwd
     resolves to no ``.punt-labs/vox`` config — the hook stays silent.
     Shared by the continuous-mode commands that carry only a cwd.
     """
-    cwd = _session_dir(HookEnvelope.parse(_read_hook_input()).cwd)
+    envelope = HookEnvelope.parse(_read_hook_input())
+    cwd = _session_dir(envelope.cwd)
     # An enabled repo with no settings files of its own still reads its config.
     config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
@@ -428,7 +427,8 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
         logger.debug("hook: no vox config for cwd; staying silent")
         return None
     config = ConfigStore(config_dir, start=cwd).read()
-    return _with_repo_name(config, cwd), ConfigStore.start_at(cwd)
+    count = NudgeHook(_make_client, ConfigStore.start_at(cwd), envelope.session_id)
+    return _with_repo_name(config, cwd), count
 
 
 @hook_app.command("stop")
@@ -454,9 +454,9 @@ def vibe_nudge_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    _, start = resolved
+    _, count = resolved
     with span("hook", "vibe-nudge"):
-        result = NudgeHook(_make_client, start).run()
+        result = count.run()
         if result is not None:
             _emit(result)
 
@@ -518,9 +518,9 @@ def session_end_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, start = resolved
+    config, count = resolved
     with span("hook", "session-end"):
-        SessionHooks(config).session_end(start)
+        SessionHooks(config).session_end(count)
 
 
 @hook_app.command("_chime", hidden=True)

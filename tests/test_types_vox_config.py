@@ -19,7 +19,6 @@ def test_empty_fields_take_the_documented_defaults() -> None:
         "auto",
         "info",
     )
-    assert cfg.vibe_nudge_turns == 0
 
 
 def test_invalid_vibe_mode_warns_naming_its_source(
@@ -34,9 +33,6 @@ def test_invalid_vibe_mode_warns_naming_its_source(
     assert "/repo/vox.local.md" in caplog.text
 
 
-def test_garbled_counts_and_levels_fall_back_quietly() -> None:
-    cfg = VoxConfig.from_fields(
-        {"vibe_nudge_turns": "-3", "log_level": "LOUD"}, repo_name=None, source="x"
-    )
-    assert cfg.vibe_nudge_turns == 0
+def test_a_garbled_log_level_falls_back_quietly() -> None:
+    cfg = VoxConfig.from_fields({"log_level": "LOUD"}, repo_name=None, source="x")
     assert cfg.log_level == "info"

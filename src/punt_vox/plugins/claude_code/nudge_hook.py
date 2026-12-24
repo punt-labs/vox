@@ -30,28 +30,35 @@ logger = logging.getLogger(__name__)
 
 @final
 class _PromptCount:
-    """The count voxd holds for the settings a session reads."""
+    """The count voxd holds for one session."""
 
-    __slots__ = ("_client", "_start")
+    __slots__ = ("_client", "_session", "_start")
 
     _client: Callable[[], SyncClient]
+    _session: str
     _start: Path
 
-    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
+    def __new__(
+        cls, client: Callable[[], SyncClient], start: Path, session: str
+    ) -> Self:
         self = super().__new__(cls)
         self._client = client
+        self._session = session
         self._start = start
         return self
 
     def ask(self, *, reset: bool = False) -> NudgeReply | None:
         """Send one request, once; ``None`` (and a warning) when voxd did not count.
 
-        Never retried: a request voxd did get would count the prompt twice.
+        Never retried: a request voxd did get would count the prompt twice. A
+        payload that named no session is not counted either.
         """
-        request = NudgeRequest(repo=str(self._start), reset=reset)
         try:
+            request = NudgeRequest(
+                repo=str(self._start), session=self._session, reset=reset
+            )
             reply = self._client().vibe_nudge(request)
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
+        except (ValueError, VoxdConnectionError, VoxdProtocolError) as exc:
             logger.warning("vibe-nudge: prompt not counted: %s", exc)
             return None
         if reply.error is not None:
@@ -81,10 +88,12 @@ class NudgeHook:
 
     _count: _PromptCount
 
-    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
-        """Create a hook counting the prompts of the session working in *start*."""
+    def __new__(
+        cls, client: Callable[[], SyncClient], start: Path, session: str
+    ) -> Self:
+        """Create a hook counting the prompts of *session*, working in *start*."""
         self = super().__new__(cls)
-        self._count = _PromptCount(client, start)
+        self._count = _PromptCount(client, start, session)
         return self
 
     def run(self) -> dict[str, object] | None:
@@ -95,7 +104,7 @@ class NudgeHook:
         return self._envelope(self._count.ask())
 
     def reset(self) -> None:
-        """Start the count over, so it never leaks into the next session."""
+        """Start the count over, so a resumed session begins from zero."""
         self._count.ask(reset=True)
 
     @staticmethod

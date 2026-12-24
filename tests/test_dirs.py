@@ -553,13 +553,13 @@ class TestWritableConfigDir:
         assert " M .punt-labs/vox/vox.local.md" in changed
 
     @pytest.mark.subprocess
-    def test_local_state_a_prompt_count_created_is_ignored_by_the_next_setting_write(
+    def test_a_prompt_count_leaves_the_repo_and_git_alone(
         self, no_config_dir: Path
     ) -> None:
-        """The daemon writes the prompt count without asking git anything.
+        """Counting runs on every prompt, so it pays for no git process.
 
-        It runs on every prompt, so it pays for no git process and adds no
-        rule; the next setting write finds the file unignored and adds one.
+        The first setting write is what creates the repo's local state, and it
+        adds the rule that keeps git from tracking it.
         """
         repo = init_repo(no_config_dir)
         own = _config(repo, vox_md='---\nnotify: "y"\n---\n')
@@ -574,11 +574,11 @@ class TestWritableConfigDir:
             return run(rooted, args)
 
         with patch.object(RootedGit, "_run", counting):
-            reply = SessionSettings().nudge(NudgeRequest(repo=str(repo)))
+            reply = SessionSettings().nudge(NudgeRequest(repo=str(repo), session="s"))
             assert reply.turns == 1
             assert find_config_dir(repo) == own
             assert asked == []
-            assert (own / "vox.local.md").is_file()
+            assert not (own / "vox.local.md").exists()
             assert not (repo / ".gitignore").exists()
 
             ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "calm"})

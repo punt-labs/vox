@@ -35,14 +35,17 @@ class VibeCadence:
         self._threshold = threshold
         return self
 
-    def advance(self, held: VoxConfig, *, reset: bool = False) -> NudgeReply:
-        """Return the count after one more prompt in a session with *held* settings.
+    def advance(
+        self, held: VoxConfig, turns: int, *, reset: bool = False
+    ) -> NudgeReply:
+        """Return the count after one more prompt in a session that stood at *turns*.
 
-        A prompt that does not count leaves the count where it stands. The one
-        that reaches the threshold is due a reminder and starts the count over.
+        *held* is what the session reads. A prompt that does not count leaves
+        the count where it stands. The one that reaches the threshold is due a
+        reminder and starts the count over.
         *reset* starts it over whatever the settings, with no reminder.
         """
-        mode, turns = held.vibe_mode, held.vibe_nudge_turns
+        mode = held.vibe_mode
         if reset:
             return NudgeReply(mode=mode, before=turns, turns=0)
         if not self._counts(held):

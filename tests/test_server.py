@@ -285,12 +285,12 @@ class TestWriteConfigField:
     def test_preserves_other_fields(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text(
-            '---\nvibe: "happy"\nvibe_tags: "[tired]"\nvibe_nudge_turns: "2"\n---\n'
+            '---\nvibe: "happy"\nvibe_tags: "[tired]"\nvibe_mode: "manual"\n---\n'
         )
         ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe: "happy"' in text
-        assert 'vibe_nudge_turns: "2"' in text
+        assert 'vibe_mode: "manual"' in text
         assert 'vibe_tags: "[excited]"' in text
 
     def test_clears_field_with_empty_string(self, _patch_config: Path) -> None:

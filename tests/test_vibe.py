@@ -16,7 +16,6 @@ class TestVibeChangeResolve:
             "vibe": "excited",
             "vibe_tags": "[excited]",
             "vibe_mode": "manual",
-            "vibe_nudge_turns": "0",
         }
 
     def test_mood_without_tags_clears_stale_tags(self) -> None:
@@ -55,7 +54,6 @@ class TestVibeChangeResolve:
             "vibe": "",
             "vibe_tags": "",
             "vibe_mode": "auto",
-            "vibe_nudge_turns": "0",
         }
 
     def test_auto_ignores_supplied_mood(self) -> None:

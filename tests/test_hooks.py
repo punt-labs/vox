@@ -18,6 +18,8 @@ from punt_vox.core.config import ConfigStore
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD
+from punt_vox.daemon.session_settings.sessions import SessionRecord, SessionStore
+from punt_vox.plugins.claude_code import hooks
 from punt_vox.plugins.claude_code.hook_payload import NotificationPayload, StopPayload
 from punt_vox.plugins.claude_code.hooks import (
     SessionHooks,
@@ -66,7 +68,17 @@ def _settings(root: Path) -> ConfigStore:
 def _prompt(root: Path) -> dict[str, object] | None:
     """Submit one prompt in *root*, counted by the daemon's own writer."""
     daemon = cast("SyncClient", InProcessSettingsDaemon())
-    return NudgeHook(lambda: daemon, root).run()
+    return NudgeHook(lambda: daemon, root, "s").run()
+
+
+def _turns() -> int:
+    """Return the prompts the daemon has counted for the session under test."""
+    return SessionStore.installed().get("s").turns
+
+
+def _count(root: Path = Path("/fake")) -> NudgeHook:
+    """Return the prompt count of the session under test, over the patched client."""
+    return NudgeHook(lambda: hooks._make_client(), root, "s")
 
 
 def _make_config(
@@ -75,7 +87,6 @@ def _make_config(
     speak: str = "y",
     vibe_mode: str = "auto",
     vibe: str | None = None,
-    vibe_nudge_turns: int = 0,
     voice: str | None = None,
     repo_name: str | None = None,
 ) -> VoxConfig:
@@ -88,7 +99,6 @@ def _make_config(
         model=None,
         vibe=vibe,
         vibe_tags=None,
-        vibe_nudge_turns=vibe_nudge_turns,
         repo_name=repo_name,
     )
 
@@ -271,10 +281,10 @@ class TestVibeAuthoritativeBoundary:
         self, counted_repo: Path
     ) -> None:
         store = _settings(counted_repo)
-        store.write_fields({"vibe": "", "vibe_tags": "", "vibe_nudge_turns": "0"})
+        store.write_fields({"vibe": "", "vibe_tags": ""})
         _prompt(counted_repo)
         config = store.read()
-        assert config.vibe_nudge_turns == 1
+        assert _turns() == 1
         assert (config.vibe, config.vibe_mode) == (None, "auto")
 
     def test_committed_manual_does_not_resurrect_stale_mood(
@@ -362,10 +372,9 @@ class TestHandleNotification:
 
 class TestHandleVibeNudge:
     def test_reminder_lands_on_nth_auto_prompt(self, counted_repo: Path) -> None:
-        store = _settings(counted_repo)
         for turns in range(1, DEFAULT_THRESHOLD):
             assert _prompt(counted_repo) is None
-            assert store.read().vibe_nudge_turns == turns
+            assert _turns() == turns
 
         result = _prompt(counted_repo)
 
@@ -375,17 +384,17 @@ class TestHandleVibeNudge:
                 "additionalContext": NudgeHook.REMINDER,
             }
         }
-        assert store.read().vibe_nudge_turns == 0
+        assert _turns() == 0
 
     @pytest.mark.parametrize("mode", ["manual", "off"])
     def test_outside_auto_stays_silent_and_leaves_the_count(
         self, counted_repo: Path, mode: str
     ) -> None:
-        store = _settings(counted_repo)
         last = DEFAULT_THRESHOLD - 1
-        store.write_fields({"vibe_mode": mode, "vibe_nudge_turns": str(last)})
+        _settings(counted_repo).write_fields({"vibe_mode": mode})
+        SessionStore.installed().put("s", SessionRecord(turns=last))
         assert _prompt(counted_repo) is None
-        assert store.read().vibe_nudge_turns == last
+        assert _turns() == last
 
 
 # ---------------------------------------------------------------------------
@@ -611,7 +620,7 @@ class TestHandleSessionEnd:
         self, mock_run: MagicMock, mock_enqueue: MagicMock
     ) -> None:
         config = _make_config(notify="n")
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(_count())
         mock_run.assert_not_called()
         mock_enqueue.assert_not_called()
 
@@ -619,13 +628,13 @@ class TestHandleSessionEnd:
     def test_chime_mode(self, mock_enqueue: MagicMock) -> None:
         """Fires for notify=y (not just continuous)."""
         config = _make_config(notify="y", speak="n")
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(_count())
         mock_enqueue.assert_called_once()
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="y", speak="y")
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(_count())
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
         assert text in FAREWELL_PHRASES
@@ -633,7 +642,7 @@ class TestHandleSessionEnd:
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_continuous_mode_speaks(self, mock_speak: MagicMock) -> None:
         config = _make_config(notify="c", speak="y")
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(_count())
         mock_speak.assert_called_once()
 
     @pytest.mark.parametrize("notify", ["y", "n"])
@@ -641,21 +650,12 @@ class TestHandleSessionEnd:
     def test_the_count_starts_over_whatever_notify_is(
         self, mock_speak: MagicMock, counted_repo: Path, notify: str
     ) -> None:
-        """A count left behind would leak into the next session."""
-        store = _settings(counted_repo)
-        store.write_fields({"notify": notify, "vibe_nudge_turns": "3"})
-        config = _make_config(notify=notify, vibe_nudge_turns=3)
-        SessionHooks(config).session_end(counted_repo)
+        """A count left behind would shorten the way to a resumed session's reminder."""
+        _settings(counted_repo).write_fields({"notify": notify})
+        SessionStore.installed().put("s", SessionRecord(turns=3))
+        SessionHooks(_make_config(notify=notify)).session_end(_count(counted_repo))
         assert mock_speak.called is (notify == "y")
-        assert store.read().vibe_nudge_turns == 0
-
-    @patch("punt_vox.plugins.claude_code.hooks._make_client")
-    @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
-    def test_a_count_at_zero_asks_voxd_nothing(
-        self, _mock_speak: MagicMock, mock_client: MagicMock
-    ) -> None:
-        SessionHooks(_make_config(vibe_nudge_turns=0)).session_end(Path("/fake"))
-        mock_client.assert_not_called()
+        assert _turns() == 0
 
     @patch("punt_vox.plugins.claude_code.hooks._make_client")
     @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
@@ -666,7 +666,7 @@ class TestHandleSessionEnd:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         mock_client.return_value.vibe_nudge.side_effect = VoxdConnectionError("down")
-        SessionHooks(_make_config(vibe_nudge_turns=2)).session_end(Path("/fake"))
+        SessionHooks(_make_config()).session_end(_count())
         assert "vibe-nudge: prompt not counted: down" in caplog.text
 
 
@@ -794,7 +794,7 @@ class TestRepoNamePrefix:
     def test_handle_session_end_prepends_repo_name(self, mock_speak: MagicMock) -> None:
         """handle_session_end speaks with repo_name prefix."""
         config = _make_config(notify="y", speak="y", repo_name="lux")
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
+        SessionHooks(config).session_end(_count())
         text = mock_speak.call_args[0][0]
         assert text.startswith("lux. ")
 

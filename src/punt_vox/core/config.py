@@ -22,7 +22,6 @@ from punt_vox.core.dirs import (
     find_repo_name,
     find_repo_root,
     resolve_config_dir,
-    writable_config_dir,
 )
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.frontmatter import Frontmatter
@@ -65,7 +64,6 @@ EPHEMERAL_KEYS: frozenset[str] = frozenset(
         "log_level",
         "vibe",
         "vibe_mode",
-        "vibe_nudge_turns",
         "vibe_tags",
     }
 )
@@ -375,19 +373,6 @@ class ConfigStore:
     def start_at(cwd: Path | None) -> Path:
         """Return *cwd* (default: the process's own) as an absolute path."""
         return Path.cwd() if cwd is None else cwd.absolute()
-
-    @classmethod
-    def counter_dir(cls, found: Path | None, root: Path) -> Self:
-        """Return the store the vibe reminder's count is written to.
-
-        That is *found*, the config a session at *root* reads, because a count
-        is no reason to give the repo a config of its own. When the repo reads
-        none, or only the per-user global one, it is the repo's own: a count
-        written to the global directory would be every such repo's count.
-        """
-        if found is None or found == cls.global_dir():
-            return cls(writable_config_dir(root))
-        return cls(found)
 
     @classmethod
     def global_dir(cls) -> Path:

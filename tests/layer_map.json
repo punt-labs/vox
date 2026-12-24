@@ -499,6 +499,7 @@
   "punt_vox.daemon.session_settings": "daemon_adapters",
   "punt_vox.daemon.session_settings.handler": "daemon_adapters",
   "punt_vox.daemon.session_settings.nudge_handler": "daemon_adapters",
+  "punt_vox.daemon.session_settings.sessions": "daemon_adapters",
   "punt_vox.daemon.session_settings.settings": "daemon_adapters",
   "punt_vox.daemon.sounddevice_import": "daemon_adapters",
   "punt_vox.daemon.speech": "daemon_domain",

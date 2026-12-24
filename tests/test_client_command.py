@@ -12,6 +12,8 @@ from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 
+_NUDGE = NudgeRequest(repo="/work/repo", session="s")
+
 
 def _transport(reply: dict[str, object]) -> AsyncMock:
     transport = AsyncMock(spec=VoxdTransport)
@@ -109,7 +111,7 @@ async def test_nudge_sends_the_repo_once_and_reads_the_count() -> None:
     answer = NudgeReply(mode="auto", before=4, turns=0, due=True)
     transport = _transport(answer.to_wire())
 
-    reply = await CommandChannel(transport).nudge(NudgeRequest(repo="/work/repo"))
+    reply = await CommandChannel(transport).nudge(_NUDGE)
 
     assert reply == answer
     transport.send_and_recv.assert_awaited_once()
@@ -125,4 +127,4 @@ async def test_nudge_sends_the_repo_once_and_reads_the_count() -> None:
 async def test_nudge_rejects_a_malformed_reply() -> None:
     transport = _transport({"type": "vibe_nudge", "mode": "auto"})
     with pytest.raises(VoxdProtocolError):
-        await CommandChannel(transport).nudge(NudgeRequest(repo="/work/repo"))
+        await CommandChannel(transport).nudge(_NUDGE)

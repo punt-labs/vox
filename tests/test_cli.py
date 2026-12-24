@@ -1381,8 +1381,6 @@ class TestVibeCommand:
         local = (tmp_path / "vox.local.md").read_text()
         assert 'vibe_mode: "auto"' in local
         assert 'vibe_tags: ""' in local
-        # A mode change resets the nudge cadence to a clean N-prompt runway.
-        assert 'vibe_nudge_turns: "0"' in local
 
     def test_vibe_off(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         import punt_vox.core.config as cfg
@@ -1401,7 +1399,6 @@ class TestVibeCommand:
         local = (tmp_path / "vox.local.md").read_text()
         assert 'vibe_mode: "off"' in local
         assert 'vibe_tags: ""' in local
-        assert 'vibe_nudge_turns: "0"' in local
 
 
 # ---------------------------------------------------------------------------

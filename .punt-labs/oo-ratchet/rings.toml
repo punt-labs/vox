@@ -593,6 +593,7 @@ adapters = [
     "punt_vox.daemon.session_settings",
     "punt_vox.daemon.session_settings.handler",
     "punt_vox.daemon.session_settings.nudge_handler",
+    "punt_vox.daemon.session_settings.sessions",
     "punt_vox.daemon.session_settings.settings",
     "punt_vox.daemon.sounddevice_import",
     "punt_vox.daemon.speech_reply",

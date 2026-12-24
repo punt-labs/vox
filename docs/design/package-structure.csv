@@ -895,6 +895,7 @@ src/punt_vox/setup/written_paths.py,setup,application,src/punt_vox/setup/written
 src/punt_vox/core/types/session_settings.py,core,domain,src/punt_vox/core/types/session_settings.py
 src/punt_vox/daemon/session_settings/__init__.py,daemon,adapters,src/punt_vox/daemon/session_settings/__init__.py
 src/punt_vox/daemon/session_settings/handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/handler.py
+src/punt_vox/daemon/session_settings/sessions.py,daemon,adapters,src/punt_vox/daemon/session_settings/sessions.py
 src/punt_vox/daemon/session_settings/settings.py,daemon,adapters,src/punt_vox/daemon/session_settings/settings.py
 src/punt_vox/client/settings_exchange.py,client,adapters,src/punt_vox/client/settings_exchange.py
 src/punt_vox/client/settings_delivery.py,client,adapters,src/punt_vox/client/settings_delivery.py
