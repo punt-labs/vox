@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.panel.panel_settings import PanelSettings
-    from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.ports import PanelDaemonClient, SettingsSource
     from punt_vox.panel.selection_pick import PickOutcome
 
 logger = logging.getLogger(__name__)
@@ -63,12 +63,12 @@ class SettingsRefresh:
 
     __slots__ = ("_pick", "_store")
     _pick: SelectionPick
-    _store: SettingsStore
+    _store: SettingsSource
 
     def __new__(
         cls,
         client: PanelDaemonClient,
-        store: SettingsStore,
+        store: SettingsSource,
         repo: str | None,  # None: outside any repo, so the machine default.
     ) -> Self:
         """Bind the config and the daemon's choice for the repo rooted at *repo*."""

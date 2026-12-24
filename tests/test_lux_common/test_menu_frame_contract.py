@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.model.client_identity import ClientIdentity
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.ports import PanelDaemonClient, SettingsSource
 
 
 @final
@@ -97,7 +97,7 @@ async def _registered_music_entry() -> list[RegisterCallbackRequest]:
 def _panel_service() -> VoxPanelService:
     # Nothing is read from the daemon or the store to register the entry.
     return VoxPanelService(
-        cast("PanelDaemonClient", object()), cast("SettingsStore", object())
+        cast("PanelDaemonClient", object()), cast("SettingsSource", object())
     )
 
 

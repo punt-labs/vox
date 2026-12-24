@@ -33,6 +33,7 @@ from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_text import ConfigEncodingError
 from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.tracked_paths import TrackedSpellingError
 from punt_vox.core.types.errors import ConfigValueError
 
 if TYPE_CHECKING:
@@ -103,10 +104,10 @@ class ConfigWriter:
     def write_fields(self, updates: dict[str, str]) -> Written:
         """Persist *updates* in one write and say how it ended."""
         find = self._config_dir_finder
-        return self._written(lambda: ConfigStore(find()).write_fields(updates))
+        return self.attempted(lambda: ConfigStore(find()).write_fields(updates))
 
     @staticmethod
-    def _written(action: Callable[[], None]) -> Written:
+    def attempted(action: Callable[[], None]) -> Written:
         """Run the write *action*, keeping any notice it raised beside its outcome."""
         with SeedNotices.collected() as notices:
             fault = ConfigWriter._fault(action)
@@ -124,7 +125,7 @@ class ConfigWriter:
         """
         try:
             action()
-        except ConfigValueError as exc:
+        except (ConfigValueError, TrackedSpellingError) as exc:
             logger.warning("Config change refused: %s", exc)
             return str(exc)
         except (ConfigEncodingError, ConfigUnreadableError) as exc:

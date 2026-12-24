@@ -13,8 +13,8 @@ from punt_vox.panel.state import PanelState
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.client.settings_exchange import SettingsExchange
     from punt_vox.panel.panel_scene import PanelScene
-    from punt_vox.panel.ports import SettingsStore
     from punt_vox.panel.selection_pick import PickOutcome
 
 __all__ = ["PanelSettings"]
@@ -24,17 +24,17 @@ __all__ = ["PanelSettings"]
 class PanelSettings:
     """Hold a panel's settings and notice with one lock for atomic commits."""
 
-    _store: SettingsStore
+    _exchange: SettingsExchange
     _lock: threading.Lock
     _state: PanelState
     _notice: PanelNotice
     _refresh_notice: PanelNotice
-    __slots__ = ("_lock", "_notice", "_refresh_notice", "_state", "_store")
+    __slots__ = ("_exchange", "_lock", "_notice", "_refresh_notice", "_state")
 
-    def __new__(cls, store: SettingsStore) -> Self:
-        """Create empty settings for a session."""
+    def __new__(cls, exchange: SettingsExchange) -> Self:
+        """Create empty settings for a session; the daemon writes what changes."""
         self = super().__new__(cls)
-        self._store = store
+        self._exchange = exchange
         self._lock = threading.Lock()
         self._state = PanelState.empty()
         self._notice = PanelNotice.silent()
@@ -113,22 +113,22 @@ class PanelSettings:
             return ControlPush.REFRESH
 
     def commit_speak(self, code: str) -> ControlPush:
-        """Persist the mic mode and update the held state as one atomic step."""
+        """Have the daemon persist the mic mode; update the held state with it."""
         with self._lock:
-            self._store.write_fields({"speak": code})
+            # A refusal or an unreachable daemon raises ConfigValueError, which the
+            # runner answers by reverting the control and re-reading.
+            self._exchange.send("speak", code).checked()
             self._state = self._state.with_speak(code)
             self._notice = PanelNotice.silent()
             return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
-        """Persist the notification level, enabling speech for Continuous."""
+        """Have the daemon persist the level; adopt the speech it turned on."""
         with self._lock:
+            reply = self._exchange.send("notify", code).checked()
             state = self._state.with_notify(code)
-            updates = {"notify": code}
-            if code == "c":
-                updates["speak"] = "y"
-                state = state.with_speak("y")
-            self._store.write_fields(updates)
+            if reply.speak is not None:
+                state = state.with_speak(reply.speak)
             self._state = state
             self._notice = PanelNotice.silent()
             return ControlPush.REFRESH

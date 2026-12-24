@@ -308,9 +308,7 @@ def repo_tracking_a_state_variant(
     blob = git(repo, "hash-object", "-w", "--stdin").strip()
     git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{_VARIANT}")
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(
-        "punt_vox.cli.enablement.writable_config_dir", writable_config_dir
-    )
+    monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", writable_config_dir)
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     return own
 

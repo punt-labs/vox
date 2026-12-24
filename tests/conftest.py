@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, cast, final
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _settings_daemon import InProcessSettingsDaemon
 from pydub import AudioSegment
 
 from punt_vox.core.dirs import find_config_dir
@@ -255,6 +256,18 @@ def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
     monkeypatch.setattr("punt_vox.core.dirs._ancestors", _bounded)
     return root
+
+
+@pytest.fixture(autouse=True)
+def hermetic_settings_daemon(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
+    """Answer the CLI's settings requests in this process, never from a real voxd.
+
+    ``vox notify`` and ``vox speak`` ask the daemon to write the settings; the
+    daemon's writer runs here, against the test's redirected config.
+    """
+    monkeypatch.setattr(
+        "punt_vox.client.settings_exchange.VoxClientSync", InProcessSettingsDaemon
+    )
 
 
 @pytest.fixture

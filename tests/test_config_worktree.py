@@ -367,7 +367,7 @@ class TestNotifyInAWorktree:
     def _run(work: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
         monkeypatch.chdir(work)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", writable_config_dir
         )
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         result = CliRunner().invoke(app, ["notify", mode])
@@ -383,22 +383,22 @@ class TestNotifyInAWorktree:
         assert _store(work).read().speak == "n"
         assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
 
-    def test_a_main_set_notify_means_this_is_not_a_first_init(
+    def test_speech_follows_while_no_layer_sets_speak(
         self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         main, work = trees
         _write(work, "vox.md", '---\nvoice: "x"\n---\n')
         _write(main, "vox.local.md", _fields(notify="n"))
         self._run(work, monkeypatch, "normal")
-        assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
+        assert _store(work).read().speak == "y"
 
-    def test_continuous_still_turns_speech_on(
+    def test_continuous_keeps_an_inherited_mute(
         self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         main, work = trees
         _write(main, "vox.local.md", _fields(speak="n"))
         self._run(work, monkeypatch, "continuous")
-        assert _store(work).read().speak == "y"
+        assert _store(work).read().speak == "n"
 
 
 # -- round 7: one reader, one rule --------------------------------------------

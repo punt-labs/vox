@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Protocol, cast, final
 
 import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
@@ -17,6 +17,7 @@ from punt_vox.core.client_errors import (
 )
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.errors import ConfigValueError
+from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
@@ -26,6 +27,7 @@ from punt_vox.core.types.voice_selection import (
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
+from punt_vox.panel.ports import SettingsSource
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.state import PanelState
 from punt_vox.panel.topics import PanelTopic
@@ -42,7 +44,29 @@ if TYPE_CHECKING:
     from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.types.vox_config import VoxConfig
-    from punt_vox.panel.ports import HubListener
+    from punt_vox.panel.ports import HubListener, PanelDaemonClient
+
+
+class _WritableStore(SettingsSource, Protocol):
+    """The in-memory settings a test reads, which its daemon double writes."""
+
+    def write_fields(
+        self,
+        updates: dict[str, str],
+        *,
+        check: Callable[[dict[str, str]], None] | None = None,
+    ) -> None:
+        """Write fields atomically."""
+        ...
+
+
+def _service(
+    client: PanelDaemonClient, store: _WritableStore, repo: str | None = None
+) -> VoxPanelService:
+    """Build the service; a daemon double writes into *store*, as voxd writes files."""
+    if isinstance(client, _FakeDaemonClient):
+        client.store = store
+    return VoxPanelService(client, store, repo)
 
 
 class _FakeDaemonClient:
@@ -67,6 +91,7 @@ class _FakeDaemonClient:
         self.synth_calls: list[tuple[str, SynthesisSpec | None]] = []
         self.roster_reads = 0
         self.roster_reads_by_provider: list[str | None] = []
+        self.store: _WritableStore | None = None
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         if request.is_read and self._nothing_usable:
@@ -74,6 +99,23 @@ class _FakeDaemonClient:
         if request.is_read:
             return VoiceSelection(self.held, SelectionResult.ok, False, "")
         return self._selections.pop(0)
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        """Write the request into the bound store, as voxd writes the files.
+
+        Continuous notify turns speech on in the reply: a canned rule, since the
+        daemon's own is tested with the daemon.
+        """
+        updates: dict[str, str] = {}
+        if request.notify is not None:
+            updates["notify"] = request.notify
+            if request.notify == "c":
+                updates["speak"] = "y"
+        if request.speak is not None:
+            updates["speak"] = request.speak
+        assert self.store is not None, "the test bound no store to this client"
+        self.store.write_fields(updates)
+        return SettingsReply(notify=updates.get("notify"), speak=updates.get("speak"))
 
     def voices(self, provider: VoiceTarget) -> list[str]:
         self.roster_reads += 1
@@ -284,7 +326,7 @@ def _selected(request: RenderRequest, element_id: str) -> object:
 
 class TestPrefetch:
     def test_reads_settings_into_held_state(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         service.prefetch()
         assert service.scene().state.voice == "roger"
 
@@ -301,7 +343,7 @@ class TestPrefetch:
             def synthesize(self, *args: object, **kwargs: object) -> object:
                 raise NotImplementedError
 
-        service = VoxPanelService(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.prefetch()
         assert service.scene().state.voice == PanelState.empty().voice
 
@@ -318,7 +360,7 @@ class TestPrefetch:
             def synthesize(self, *args: object, **kwargs: object) -> object:
                 raise NotImplementedError
 
-        service = VoxPanelService(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.prefetch()
         assert service.scene().notice == PanelNotice.voxd_unavailable()
 
@@ -337,7 +379,7 @@ class TestPrefetch:
             def synthesize(self, *args: object, **kwargs: object) -> object:
                 raise NotImplementedError
 
-        service = VoxPanelService(_MisbehavingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_MisbehavingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         with pytest.raises(VoxdProtocolError):
             service.prefetch()
 
@@ -353,7 +395,7 @@ class TestApplyEvent:
     ) -> None:
         store = ConfigStore(tmp_path)
         store.write_fields({"notify": "y", "speak": "n"})
-        service = VoxPanelService(_FakeDaemonClient(), store)
+        service = _service(_FakeDaemonClient(), store)
         service.prefetch()
 
         changed = service.apply_event(PanelTopic.NOTIFY, {"value": selection})
@@ -365,14 +407,14 @@ class TestApplyEvent:
         assert (scene.state.notify, scene.state.speak) == (notify, speak)
 
     def test_mic_mode_writes_the_code_and_updates_state(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), (store := _FakeStore(_config())))
+        service = _service(_FakeDaemonClient(), (store := _FakeStore(_config())))
         service.apply_event(PanelTopic.MIC_MODE, {"value": 0})
         assert store.written["speak"] == "n"
         assert service.scene().state.speak == "n"
 
     def test_voice_preview_does_not_write_and_reports_no_repush(self) -> None:
         client = _FakeDaemonClient()
-        service = VoxPanelService(client, _FakeStore(_config()))
+        service = _service(client, _FakeStore(_config()))
         service.prefetch()
         changed = service.apply_event(PanelTopic.VOICE_PREVIEW, {})
         assert changed is ControlPush.NONE
@@ -392,7 +434,7 @@ class TestApplyEvent:
         recording that anything happened at all.
         """
         client = _FakeDaemonClient(nothing_usable=True)
-        service = VoxPanelService(client, _FakeStore(_config(voice=None)))
+        service = _service(client, _FakeStore(_config(voice=None)))
         service.prefetch()
         changed = service.apply_event(PanelTopic.VOICE_PREVIEW, {})
         assert client.synth_calls == []
@@ -407,7 +449,7 @@ class TestApplyEvent:
         the evidence in the user's ears.
         """
         client = _FakeDaemonClient()
-        service = VoxPanelService(client, _FakeStore(_config()))
+        service = _service(client, _FakeStore(_config()))
         service.prefetch()
         service.note_rejection("voxd said no")
         assert service.scene().notice.is_present
@@ -424,7 +466,7 @@ class TestApplyEvent:
 
     def test_voice_preview_survives_an_unavailable_voxd(self) -> None:
         client = _FakeDaemonClient(raise_on_synth=True)
-        service = VoxPanelService(client, _FakeStore(_config()))
+        service = _service(client, _FakeStore(_config()))
         service.prefetch()
         # Must not raise -- a preview failure is logged, never propagated.
         changed = service.apply_event(PanelTopic.VOICE_PREVIEW, {})
@@ -436,7 +478,7 @@ class TestApplyEvent:
     ) -> None:
         # The preview is one of the panel's controls; its warning must read
         # under the same logger name as every other control's.
-        service = VoxPanelService(
+        service = _service(
             _FakeDaemonClient(raise_on_synth=True), _FakeStore(_config())
         )
         service.prefetch()
@@ -476,7 +518,7 @@ class TestApplyEvent:
             selections=[picked], held=VoiceTriple("openai", "tts-1", "alloy")
         )
         store = _FakeStore(_config(provider="openai", model="tts-1", voice="alloy"))
-        service = VoxPanelService(client, store)
+        service = _service(client, store)
         service.prefetch()
         client.race = True
         # A voice the roster on screen lacks, so the refresh fetches its roster.
@@ -502,7 +544,7 @@ class TestApplyEvent:
                 msg = "unexpected reply"
                 raise VoxdProtocolError(msg)
 
-        service = VoxPanelService(_MisbehavingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_MisbehavingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.prefetch()
         with pytest.raises(VoxdProtocolError):
             service.apply_event(PanelTopic.VOICE_PREVIEW, {})
@@ -523,7 +565,7 @@ class TestApplyEvent:
                 msg = "disk full"
                 raise OSError(msg)
 
-        service = VoxPanelService(_FakeDaemonClient(), _FailingStore())
+        service = _service(_FakeDaemonClient(), _FailingStore())
         with pytest.raises(OSError, match="disk full"):
             service.apply_event(PanelTopic.NOTIFY, {"value": 2})
 
@@ -548,19 +590,19 @@ class TestApplyEvent:
                 msg = "config values must not contain double-quotes"
                 raise ConfigValueError(msg)
 
-        service = VoxPanelService(_FakeDaemonClient(), _RefusingStore())
+        service = _service(_FakeDaemonClient(), _RefusingStore())
         with pytest.raises(ConfigValueError, match="double-quotes"):
             service.apply_event(PanelTopic.NOTIFY, {"value": 2})
 
     def test_unknown_topic_is_ignored(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         assert service.apply_event("vox.unknown", {}) is ControlPush.NONE
 
     @pytest.mark.parametrize("payload", [{}, {"value": "not-an-int"}, {"value": True}])
     def test_missing_or_wrong_typed_value_raises(
         self, payload: dict[str, object]
     ) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         with pytest.raises(TypeError, match="value"):
             service.apply_event(PanelTopic.NOTIFY, payload)
 
@@ -568,19 +610,19 @@ class TestApplyEvent:
 class TestPushScene:
     async def test_a_push_to_a_closed_panel_puts_nothing_on_the_wire(self) -> None:
         # Only the Vox menu click opens the panel; a background push never does.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.push_scene(cast("LuxClient", rest))
         assert (rest.rendered, rest.patched) == ([], [])
 
     async def test_install_shows_the_held_scene(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
         assert [request.scene_id for request in rest.rendered] == ["vox.panel"]
 
     async def test_luxd_refusal_is_logged_not_raised(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         await service.install_scene(
             cast("LuxClient", _FakeRest(refuse=True))
         )  # must not raise
@@ -588,7 +630,7 @@ class TestPushScene:
     async def test_a_refusal_closes_the_panel(self) -> None:
         # luxd refusing a patch most often means the scene is gone: the panel
         # stays closed through every later change until the user reopens it.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         await service.install_scene(cast("LuxClient", _FakeRest()))
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         await service.push_scene(cast("LuxClient", _FakeRest(refuse=True)))
@@ -605,7 +647,7 @@ class TestPushScene:
         # The outage guard around the caller owns the throttled reporting, so the
         # error has to reach it; the panel steps back to what luxd confirmed and
         # the next push patches against that, never reinstalls.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         await service.install_scene(cast("LuxClient", _FakeRest()))
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         with pytest.raises(HubUnavailableError):
@@ -621,7 +663,7 @@ class TestPushScene:
     ) -> None:
         """PollInactive skips a closed panel until the Vox menu click."""
         store = ConfigStore(tmp_path)
-        service = VoxPanelService(_FakeDaemonClient(), store)
+        service = _service(_FakeDaemonClient(), store)
         rest = cast("LuxClient", _FakeRest())
         await service.install_scene(rest)
 
@@ -637,7 +679,7 @@ class TestPushScene:
     async def test_the_user_closing_the_panel_keeps_it_closed(self) -> None:
         # The x button: lux relays the end, the panel removes its content, and
         # no later change shows it again.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
         await service.end_scene(cast("LuxClient", rest), "vox.panel")
@@ -655,7 +697,7 @@ class TestPushScene:
     async def test_the_menu_reopens_a_closed_panel_with_the_current_state(
         self,
     ) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
         await service.end_scene(cast("LuxClient", rest), "vox.panel")
@@ -670,7 +712,7 @@ class TestRefreshDoesNotReinstall:
     async def test_a_second_push_of_a_changed_scene_patches(self) -> None:
         # Every control change must patch, not re-show: a re-show replaces the
         # whole tree under a radio button the user is still clicking.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
         await service.install_scene(cast("LuxClient", rest))
@@ -681,7 +723,7 @@ class TestRefreshDoesNotReinstall:
         assert [entry["id"] for entry in rest.patched[0]] == ["vox.panel.notify"]
 
     async def test_an_unchanged_scene_puts_nothing_on_the_wire(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
         await service.install_scene(cast("LuxClient", rest))
@@ -697,7 +739,7 @@ class TestRefreshDoesNotReinstall:
         openai = VoiceSelection(
             VoiceTriple("openai", "tts-1", "alloy"), SelectionResult.ok, False, ""
         )
-        service = VoxPanelService(_FakeDaemonClient(selections=[openai]), store)
+        service = _service(_FakeDaemonClient(selections=[openai]), store)
         service.refresh()
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
@@ -723,7 +765,7 @@ class TestRefreshDoesNotReinstall:
 class TestInstallScene:
     async def test_install_shows_even_when_nothing_changed(self) -> None:
         # The Vox menu click's answer is the whole scene, shown in full.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
         await service.install_scene(cast("LuxClient", rest))
@@ -761,7 +803,7 @@ class TestCorrectScene:
                 msg = "disk full"
                 raise OSError(msg)
 
-        service = VoxPanelService(_FakeDaemonClient(), _AlwaysFailsToWrite())
+        service = _service(_FakeDaemonClient(), _AlwaysFailsToWrite())
         service.refresh()
         rest = _FakeRest()
 
@@ -795,7 +837,7 @@ class TestCorrectScene:
         # identical to the last one pushed. A diff-based push would plan a
         # ``NoPush`` and put nothing at all on the wire; a correction must
         # still reinstall, because the widget's own guess is still wrong.
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         service.refresh()
         rest = _FakeRest()
 
@@ -812,7 +854,7 @@ class TestRefreshAndRecover:
         # synthesize fails (sets the notice) but voices() still works, so a
         # later refresh -- e.g. the next click -- can clear it.
         client = _FakeDaemonClient(raise_on_synth=True)
-        service = VoxPanelService(client, _FakeStore(_config()))
+        service = _service(client, _FakeStore(_config()))
         service.prefetch()
         service.apply_event(PanelTopic.VOICE_PREVIEW, {})
         assert service.scene().notice != PanelNotice.silent()
@@ -822,7 +864,7 @@ class TestRefreshAndRecover:
 
     def test_recover_from_write_failure_resyncs_and_flags_the_scene(self) -> None:
         store = _FakeStore(_config(voice="roger"))
-        service = VoxPanelService(_FakeDaemonClient(), store)
+        service = _service(_FakeDaemonClient(), store)
         service.recover_from_write_failure("notify")
         scene = service.scene()
         assert scene.state.voice == "roger"  # re-read from the real source of truth
@@ -847,7 +889,7 @@ class TestRefreshAndRecover:
             def synthesize(self, *args: object, **kwargs: object) -> object:
                 raise NotImplementedError
 
-        service = VoxPanelService(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.recover_from_write_failure("notify")
         notice = service.scene().notice
         assert notice == PanelNotice.write_failed_and_voxd_unavailable("notify")
@@ -872,7 +914,7 @@ class TestRefreshAndRecover:
             def synthesize(self, *args: object, **kwargs: object) -> object:
                 raise NotImplementedError
 
-        service = VoxPanelService(_RejectingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
+        service = _service(_RejectingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
         service.recover_from_write_failure("notify")
         notice = service.scene().notice
         assert notice == PanelNotice.write_failed_and_voxd_rejected("notify", detail)
@@ -882,7 +924,7 @@ class TestRefreshAndRecover:
 
 class TestNoteRejection:
     def test_flags_the_scene_with_the_reason_voxd_gave(self) -> None:
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         service.note_rejection("unknown voice 'nope'")
         notice = service.scene().notice
         assert notice == PanelNotice.voxd_rejected("unknown voice 'nope'")
@@ -892,7 +934,7 @@ class TestNoteRejection:
         """A refusal means voxd answers this session with no -- a confirming
         read would fail the same way, or trade this reason for a generic one."""
         client = _FakeDaemonClient()
-        service = VoxPanelService(client, _FakeStore(_config(voice="roger")))
+        service = _service(client, _FakeStore(_config(voice="roger")))
         service.prefetch()
         reads_before = client.roster_reads
 
@@ -926,7 +968,7 @@ class TestConcurrentApplyEvent:
                     release_first.wait(timeout=2)
                 store.write_fields(updates, check=check)
 
-        service = VoxPanelService(_FakeDaemonClient(), _BlockingStore())
+        service = _service(_FakeDaemonClient(), _BlockingStore())
         service.prefetch()
 
         def apply_notify() -> None:
@@ -964,7 +1006,7 @@ class TestAcknowledgeAndService:
     async def test_acknowledge_pushes_the_held_scene(self) -> None:
         from punt_lux.applets import ClickLatency
 
-        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.acknowledge(cast("LuxClient", rest), ClickLatency("vox-panel"))
         assert len(rest.rendered) == 1
@@ -974,7 +1016,7 @@ class TestAcknowledgeAndService:
 
         store = _FakeStore(_config(voice="aria"))
         held = VoiceTriple("elevenlabs", "", "aria")
-        service = VoxPanelService(_FakeDaemonClient(held=held), store)
+        service = _service(_FakeDaemonClient(held=held), store)
         rest = _FakeRest()
         latency: ClickLatency = ClickLatency("vox-panel")
         await service.acknowledge(cast("LuxClient", rest), latency)

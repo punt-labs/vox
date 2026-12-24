@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 from _git_sandbox import break_head, git_failure, init_repo
 from _program_fakes import FakeProgramGateway
+from _settings_daemon import InProcessSettingsDaemon
 from fastmcp import Client
 from mcp_types import TextContent
 
@@ -35,6 +36,7 @@ from punt_vox.core.dirs import (
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
@@ -145,7 +147,8 @@ class _UnreachableClient:
 
     Models "the daemon is not running" so a synthesis or voice test that forgets
     to install its own mock fails loudly with ``VoxdConnectionError`` -- instead
-    of silently reaching, or mutating, the real daemon (the  class).
+    of silently reaching, or mutating, the real daemon (the  class). The one
+    exception is ``session_settings``, which writes only the test's own files.
     """
 
     __slots__ = ()
@@ -161,6 +164,11 @@ class _UnreachableClient:
 
     def select_voice(self, *_args: object, **_kwargs: object) -> NoReturn:
         raise VoxdConnectionError(_DAEMON_DOWN)
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        # The daemon is the only writer of notify and speak, and a test of those
+        # tools reads the files it wrote: the real writer runs in this process.
+        return InProcessSettingsDaemon().session_settings(request)
 
     def provider_status(self, *_args: object, **_kwargs: object) -> NoReturn:
         # ``mic:status`` reads the daemon's provider readiness through
@@ -970,11 +978,10 @@ class TestNotifyTool:
     """Tests for the notify MCP tool."""
 
     def test_set_mode_y(self) -> None:
-        import punt_vox.mcp.server as srv
 
         result = json.loads(notify(mode="y"))
         assert result["notify"]["notify"] == "y"
-        assert srv._session._notify == "y"
+        assert ConfigStore().read_field("notify") == "y"
 
     def test_nested_repo_write_lands_in_inner_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1002,12 +1009,10 @@ class TestNotifyTool:
 
     def test_speak_unset_c_inits_voice(self) -> None:
         """speak not yet set — mode=c should initialize it to y."""
-        import punt_vox.mcp.server as srv
-
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
         assert result["notify"]["speak"] == "y"
-        assert srv._session._speak == "y"
+        assert ConfigStore().read_field("speak") == "y"
 
     def test_speak_unset_y_inits_voice(self) -> None:
         """speak not yet set — mode=y should also initialize it."""
@@ -1021,27 +1026,20 @@ class TestNotifyTool:
 
     def test_speak_set_preserved_by_c(self) -> None:
         """User explicitly muted — mode=c should not re-enable voice."""
-        import punt_vox.mcp.server as srv
-
-        # Simulate explicit mute.
-        srv._session._speak = "n"
-        srv._session._speak_explicit = True
+        json.loads(speak(mode="n"))
 
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
         assert "speak" not in result["notify"]
-        assert srv._session._speak == "n"
+        assert ConfigStore().read_field("speak") == "n"
 
     def test_speak_set_preserved_by_y(self) -> None:
         """User explicitly muted — mode=y should not re-enable voice."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._speak = "n"
-        srv._session._speak_explicit = True
+        json.loads(speak(mode="n"))
 
         result = json.loads(notify(mode="y"))
         assert "speak" not in result["notify"]
-        assert srv._session._speak == "n"
+        assert ConfigStore().read_field("speak") == "n"
 
 
 class TestNotifySchemaRejectsOff:
@@ -1072,25 +1070,6 @@ class TestNotifySchemaRejectsOff:
         assert "'n'" in str(exc.value)
 
 
-class TestSessionSetNotifyGuard:
-    """SessionConfig.set_notify's ValueError guard survives the schema tightening.
-
-    The MCP boundary now Literal-restricts the mode input, so the tool-side
-    runtime guard is unreachable and was retired. The internal state-transition
-    guard on ``SessionConfig.set_notify`` is the surviving load-bearing check --
-    it protects any non-MCP caller (tests, hooks, future in-process paths). A
-    future regression that silently swallowed an unknown mode would corrupt
-    session state, so the guard is asserted here.
-    """
-
-    def test_set_notify_rejects_unknown_mode(self) -> None:
-        """set_notify raises ValueError naming the offending mode."""
-        import punt_vox.mcp.server as srv
-
-        with pytest.raises(ValueError, match="invalid notify mode: 'x'"):
-            srv._session.set_notify("x")
-
-
 # ---------------------------------------------------------------------------
 # speak tool tests
 # ---------------------------------------------------------------------------
@@ -1099,30 +1078,27 @@ class TestSessionSetNotifyGuard:
 class TestSpeakTool:
     """Tests for the speak MCP tool."""
 
-    def test_set_speak_y(self) -> None:
-        import punt_vox.mcp.server as srv
-
-        result = json.loads(speak(mode="y"))
-        assert result["speak"] == "y"
-        assert srv._session._speak == "y"
-
-    def test_set_speak_n(self) -> None:
-        import punt_vox.mcp.server as srv
-
-        result = json.loads(speak(mode="n"))
-        assert result["speak"] == "n"
-        assert srv._session._speak == "n"
+    @pytest.mark.parametrize("mode", ["y", "n"])
+    def test_set_speak_writes_the_mode(self, mode: str) -> None:
+        result = json.loads(speak(mode=mode))
+        assert result["speak"] == mode
+        assert ConfigStore().read_field("speak") == mode
 
     def test_invalid_mode(self) -> None:
         result = json.loads(speak(mode="x"))
         assert "error" in result
+        assert ConfigStore().read_field("speak") is None
 
-    def test_marks_speak_explicit(self) -> None:
+    def test_the_session_re_reads_the_settings_it_wrote(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         import punt_vox.mcp.server as srv
 
-        assert not srv._session._speak_explicit
+        refresh = MagicMock(return_value=None)
+        monkeypatch.setattr(SessionConfig, "refresh_from_config", refresh)
         speak(mode="n")
-        assert srv._session._speak_explicit
+        refresh.assert_called_once_with()
+        assert srv._session is not None
 
 
 # ---------------------------------------------------------------------------

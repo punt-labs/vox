@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Self, cast, final
 import typer
 
 from punt_vox.cli.output_command import OutputCommand
-from punt_vox.core.config import ConfigStore, SpeakMode
-from punt_vox.core.dirs import writable_config_dir
+from punt_vox.client.settings_exchange import SettingsExchange
+from punt_vox.core.config import SpeakMode
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
-from punt_vox.core.repo_config import RepoConfig
 from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.types.session_settings import SettingsReply
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
@@ -226,30 +226,16 @@ class EnablementCli:
             raise typer.BadParameter("mode must be normal or continuous")
         value = self._NOTIFY_VALUES[mode]
 
-        # Read first: a refused change must not seed the nested repo's config.
-        RepoConfig(strict=True).read_what_a_write_starts_from()
-        store = ConfigStore(writable_config_dir())
-        updates: dict[str, str] = {"notify": value}
-        if self._speech_follows(store, value):
-            updates["speak"] = "y"
-        store.write_fields(updates)
-        self._formatter.emit(updates, f"Notify: {mode}.")
+        reply = self._apply("notify", value)
+        self._formatter.emit(reply.written(), f"Notify: {mode}.", warning=reply.warning)
 
-    @staticmethod
-    def _speech_follows(store: ConfigStore, value: str) -> bool:
-        """Return whether this notify change also turns spoken notifications on.
-
-        Continuous always does.  A first "normal" does only when no layer sets
-        speak, so an inherited or tracked speak "n" is never overridden; only
-        that case reads the settings, and it reads them strictly.
-        """
-        if value == "c":
-            return True
-        return (
-            value == "y"
-            and store.read_field("notify", strict=True) is None
-            and store.read_field("speak", strict=True) is None
-        )
+    def _apply(self, setting: str, value: str) -> SettingsReply:
+        """Ask voxd to write *value* as *setting*; a refusal or no daemon exits 1."""
+        reply = SettingsExchange.local().send(setting, value)
+        if reply.error is not None:
+            self._formatter.error(reply.error, f"Error: {reply.error}")
+            raise typer.Exit(code=1)
+        return reply
 
     def speak(
         self,
@@ -281,9 +267,9 @@ class EnablementCli:
             typer.echo("Error: mode must be y or n.", err=True)
             raise typer.Exit(code=1)
 
-        RepoConfig(strict=True).write_fields({"speak": mode})
+        reply = self._apply("speak", mode)
         label = "Voice on." if mode == "y" else "Muted — chimes only."
-        self._formatter.emit({"speak": mode}, label)
+        self._formatter.emit(reply.written(), label, warning=reply.warning)
 
     @staticmethod
     def _transition(

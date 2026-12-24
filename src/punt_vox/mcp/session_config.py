@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from punt_vox.core.config import ConfigStore, SpeakMode
+from punt_vox.core.config import ConfigStore
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.mcp.config_dir import ConfigDir
@@ -17,8 +17,6 @@ if TYPE_CHECKING:
     from punt_vox.core.vibe import VibeChange
 
 __all__ = ["SessionConfig"]
-
-_VALID_NOTIFY_MODES = frozenset({"y", "n", "c"})
 
 
 @dataclass
@@ -69,38 +67,6 @@ class SessionConfig:
     def speak_explicit(self) -> bool:
         """Return whether the user has explicitly set speak mode."""
         return self._speak_explicit
-
-    # -- Validated setters -------------------------------------------------
-
-    def set_notify(self, mode: str) -> None:
-        """Set notification mode with validation.
-
-        Raises:
-            ValueError: If mode is not y, n, or c.
-        """
-        if mode not in _VALID_NOTIFY_MODES:
-            msg = f"invalid notify mode: {mode!r}"
-            raise ValueError(msg)
-        self._notify = mode
-
-    def set_speak(self, mode: str) -> None:
-        """Set speak mode with validation, as the user's own choice.
-
-        The choice is marked user-initiated so future notify-enable calls
-        preserve it.
-
-        Raises:
-            ValueError: If mode is not y or n.
-        """
-        if not SpeakMode.accepts(mode):
-            msg = f"invalid speak mode: {mode!r}"
-            raise ValueError(msg)
-        self._speak = mode
-        self._speak_explicit = True
-
-    def start_speaking(self) -> None:
-        """Turn speech on as a default, leaving the choice unmarked."""
-        self._speak = "y"
 
     def set_vibe(self, mood: str | None = None, tags: str | None = None) -> None:
         """Set vibe mood and/or tags together."""

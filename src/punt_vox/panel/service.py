@@ -27,6 +27,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.lux_common import MenuEntry
 from punt_vox.panel.control_events import ControlEvents
 from punt_vox.panel.control_push import ControlPush
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
     from punt_lux.applets import ClickLatency
     from punt_lux.client import LuxClient
 
-    from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
+    from punt_vox.panel.ports import PanelDaemonClient, SettingsSource
 
 logger = logging.getLogger(__name__)
 
@@ -66,12 +67,12 @@ class VoxPanelService:
     def __new__(
         cls,
         client: PanelDaemonClient,
-        store: SettingsStore,
+        store: SettingsSource,
         repo: str | None = None,  # None: outside any repo, so the machine default.
     ) -> Self:
         """Create a vox panel service for the repo rooted at *repo*."""
         self = super().__new__(cls)
-        self._settings = PanelSettings(store)
+        self._settings = PanelSettings(SettingsExchange.for_repo(client, repo))
         self._events = ControlEvents(client, repo, logger)
         self._refresh = SettingsRefresh(client, store, repo)
         self._push = PanelPush()

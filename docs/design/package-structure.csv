@@ -891,3 +891,8 @@ src/punt_vox/setup/vendored_inventory.py,setup,adapters,src/punt_vox/setup/vendo
 src/punt_vox/setup/vendored_ports.py,setup,application,src/punt_vox/setup/vendored_ports.py
 src/punt_vox/setup/vendored_subtree.py,setup,adapters,src/punt_vox/setup/vendored_subtree.py
 src/punt_vox/setup/written_paths.py,setup,application,src/punt_vox/setup/written_paths.py
+src/punt_vox/core/types/session_settings.py,core,domain,src/punt_vox/core/types/session_settings.py
+src/punt_vox/daemon/session_settings/__init__.py,daemon,adapters,src/punt_vox/daemon/session_settings/__init__.py
+src/punt_vox/daemon/session_settings/handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/handler.py
+src/punt_vox/daemon/session_settings/settings.py,daemon,adapters,src/punt_vox/daemon/session_settings/settings.py
+src/punt_vox/client/settings_exchange.py,client,adapters,src/punt_vox/client/settings_exchange.py

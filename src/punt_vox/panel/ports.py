@@ -20,6 +20,7 @@ from punt_vox.core.voice_target import RosterClient
 
 if TYPE_CHECKING:
     from punt_vox.client.results import SynthesizeResult
+    from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.types.voice_selection import VoiceSelection
@@ -29,7 +30,6 @@ __all__ = [
     "HubListener",
     "PanelDaemonClient",
     "SettingsSource",
-    "SettingsStore",
 ]
 
 
@@ -56,22 +56,18 @@ class SettingsSource(Protocol):
 
 
 @runtime_checkable
-class SettingsStore(SettingsSource, Protocol):
-    """The config-store read and write the notify and speak controls need."""
-
-    def write_fields(self, updates: dict[str, str]) -> None:
-        """Write fields atomically."""
-        ...
-
-
-@runtime_checkable
 class PanelDaemonClient(RosterClient, Protocol):
     """The daemon calls ``VoxPanelService`` needs.
 
     Extends :class:`RosterClient` (the roster read) with ``select_voice``, the
-    one call a provider, model or voice control makes, and the RPC the ▶ preview
+    one call a provider, model or voice control makes, ``session_settings``, the
+    one call the notify and speak controls make, and the RPC the ▶ preview
     button uses to play a candidate voice back without selecting it.
     """
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        """Ask the daemon to write one notify or speak setting; it says what landed."""
+        ...
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         """Send a partial selection request; the reply is the whole choice."""

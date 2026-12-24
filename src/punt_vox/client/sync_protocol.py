@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.health import HealthStatus
     from punt_vox.core.types.programs import PromptSet
     from punt_vox.core.types.provider_status_view import ProviderStatusView
+    from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.types.voice_selection import VoiceSelection
@@ -78,6 +79,10 @@ class SyncClient(Protocol):
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
         """Change one of the daemon's provider, model or voice; return all three."""
+        ...
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        """Change a repo's notify level or speak mode; return what was written."""
         ...
 
     def health(
