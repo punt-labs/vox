@@ -367,7 +367,7 @@ class TestNotifyInAWorktree:
     def _run(work: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
         monkeypatch.chdir(work)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", writable_config_dir
         )
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         result = CliRunner().invoke(app, ["notify", mode])

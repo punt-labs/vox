@@ -33,6 +33,7 @@ from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
+from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
@@ -74,9 +75,16 @@ def _config(voice: str | None, provider: str | None) -> VoxConfig:
     )
 
 
+class _NoSettingsClient:
+    """A ``PanelDaemonClient`` base whose tests never change notify or speak."""
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        raise AssertionError(f"the panel asked voxd to write {request}")
+
+
 @final
 class _Store:
-    """A ``SettingsStore`` double: records every field a commit writes."""
+    """A ``SettingsSource`` double: serves the held config."""
 
     def __init__(self, cfg: VoxConfig) -> None:
         self._cfg = cfg
@@ -95,7 +103,7 @@ class _Store:
 
 
 @final
-class _RosterFailsAfterPrefetch:
+class _RosterFailsAfterPrefetch(_NoSettingsClient):
     """A ``PanelDaemonClient`` double: one clean roster read, then voxd drops.
 
     The prefetch needs a working roster so the panel starts with real state
@@ -129,7 +137,7 @@ class _RosterFailsAfterPrefetch:
 
 
 @final
-class _SelectFails:
+class _SelectFails(_NoSettingsClient):
     """A ``PanelDaemonClient`` double: the roster reads, select_voice drops."""
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
@@ -147,7 +155,7 @@ class _SelectFails:
 
 
 @final
-class _ProviderRosters:
+class _ProviderRosters(_NoSettingsClient):
     """A ``PanelDaemonClient`` double: a mutable held choice, a roster per provider."""
 
     def __init__(self) -> None:

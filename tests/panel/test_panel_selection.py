@@ -13,6 +13,7 @@ import pytest
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
+from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
@@ -53,8 +54,15 @@ def _reply(
     return VoiceSelection(triple, result, reselected, message)
 
 
+class _NoSettingsClient:
+    """A ``PanelDaemonClient`` base whose tests never change notify or speak."""
+
+    def session_settings(self, request: SettingsRequest) -> SettingsReply:
+        raise AssertionError(f"the panel asked voxd to write {request}")
+
+
 @final
-class _Daemon:
+class _Daemon(_NoSettingsClient):
     """A ``PanelDaemonClient`` double that answers select_voice from a script."""
 
     def __init__(self, *replies: VoiceSelection | Exception) -> None:

@@ -1420,7 +1420,7 @@ class TestVibeCommand:
 def test_config_edit_invalid_utf8_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], filename: str
 ) -> None:
-    monkeypatch.setattr("punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
 
@@ -1448,7 +1448,7 @@ class TestUnreadableSettingsFile:
         for name in ("resolve_config_dir", "find_config_dir", "writable_config_dir"):
             monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(tmp_path))
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", resolver_at(tmp_path)
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
         return tmp_path / "vox.md"
 
@@ -1492,10 +1492,10 @@ class TestUnreadableSettingsFile:
         assert f"Error: {tracked}: not a regular file" in result.stderr
         assert not (tmp_path / "vox.local.md").exists()
 
-    def test_other_os_errors_keep_their_traceback(
+    def test_other_os_errors_are_reported_as_a_daemon_fault(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Only an unreadable settings file is a one-line refusal."""
+        """An OS error beneath the write is voxd's fault, never a settings refusal."""
         self._config_in(tmp_path, monkeypatch)
 
         def denied(*_args: object, **_kwargs: object) -> None:
@@ -1507,8 +1507,8 @@ class TestUnreadableSettingsFile:
 
         result = CliRunner().invoke(app, ["speak", "y"])
 
-        assert isinstance(result.exception, OSError)
-        assert "Error: /run/voxd.sock" not in result.stderr
+        assert result.exit_code == 1
+        assert "Permission denied" in result.stderr
 
     def test_status_stays_lenient_but_names_the_unreadable_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1570,7 +1570,7 @@ class TestUnreadableSettingsFile:
             "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         global_local = hermetic_home / ".punt-labs" / "vox" / "vox.local.md"
         global_local.parent.mkdir(parents=True)
@@ -1661,7 +1661,7 @@ class TestNotifyCommand:
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
         runner = CliRunner()
@@ -1675,7 +1675,7 @@ class TestNotifyCommand:
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
         runner = CliRunner()
@@ -1702,7 +1702,7 @@ class TestNotifyCommand:
         (inner / ".git").mkdir(parents=True)
         monkeypatch.chdir(inner)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
 
@@ -1735,7 +1735,7 @@ class TestNotifyCommand:
         monkeypatch.setattr("punt_vox.core.config.DEFAULT_CONFIG_DIR", relative_config)
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
@@ -1755,7 +1755,7 @@ class TestNotifyCommand:
         monkeypatch.chdir(repo)
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
@@ -1780,7 +1780,7 @@ class TestNotifyCommand:
         vox_md.write_text('---\nspeak: "n"\nnotify: "n"\n---\n')
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
         runner = CliRunner()
@@ -1793,7 +1793,7 @@ class TestNotifyCommand:
 
     def test_notify_invalid(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         monkeypatch.setattr(
-            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
         runner = CliRunner()

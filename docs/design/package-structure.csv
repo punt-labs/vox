@@ -112,6 +112,7 @@ src/punt_vox/core/atomic_file.py,core,adapters,src/punt_vox/core/atomic_file.py
 src/punt_vox/core/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
 src/punt_vox/core/catalog_gateway.py,core,domain,src/punt_vox/core/catalog_gateway.py
 src/punt_vox/core/client_errors.py,core,domain,src/punt_vox/core/client_errors.py
+src/punt_vox/core/client_timeout.py,core,domain,src/punt_vox/core/client_timeout.py
 src/punt_vox/core/config.py,core,adapters,src/punt_vox/core/config.py
 src/punt_vox/core/config_file.py,core,adapters,src/punt_vox/core/config_file.py
 src/punt_vox/core/config_lock.py,core,adapters,src/punt_vox/core/config_lock.py
@@ -892,3 +893,9 @@ src/punt_vox/setup/vendored_inventory.py,setup,adapters,src/punt_vox/setup/vendo
 src/punt_vox/setup/vendored_ports.py,setup,application,src/punt_vox/setup/vendored_ports.py
 src/punt_vox/setup/vendored_subtree.py,setup,adapters,src/punt_vox/setup/vendored_subtree.py
 src/punt_vox/setup/written_paths.py,setup,application,src/punt_vox/setup/written_paths.py
+src/punt_vox/core/types/session_settings.py,core,domain,src/punt_vox/core/types/session_settings.py
+src/punt_vox/daemon/session_settings/__init__.py,daemon,adapters,src/punt_vox/daemon/session_settings/__init__.py
+src/punt_vox/daemon/session_settings/handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/handler.py
+src/punt_vox/daemon/session_settings/settings.py,daemon,adapters,src/punt_vox/daemon/session_settings/settings.py
+src/punt_vox/client/settings_exchange.py,client,adapters,src/punt_vox/client/settings_exchange.py
+src/punt_vox/client/settings_delivery.py,client,adapters,src/punt_vox/client/settings_delivery.py

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from punt_vox.mcp.session_config import SessionConfig
 
 if TYPE_CHECKING:
@@ -56,45 +54,6 @@ class TestFromConfig:
         second = SessionConfig.from_config(config_dir)
 
         assert first.session_id != second.session_id
-
-
-class TestSetSpeak:
-    """``set_speak`` validates the mode and records whether the user chose it."""
-
-    def test_an_implicit_set_leaves_the_choice_unmarked(self) -> None:
-        session = SessionConfig()
-
-        session.start_speaking()
-
-        assert (session.speak, session.speak_explicit) == ("y", False)
-
-    def test_an_unknown_mode_is_refused_and_the_mode_kept(self) -> None:
-        session = SessionConfig(_speak="n")
-
-        with pytest.raises(ValueError, match="invalid speak mode: 'loud'"):
-            session.set_speak("loud")
-
-        assert (session.speak, session.speak_explicit) == ("n", False)
-
-
-class TestSetNotify:
-    """``set_notify`` stores a valid mode."""
-
-    @pytest.mark.parametrize("mode", ["y", "n", "c"])
-    def test_a_valid_mode_is_stored(self, mode: str) -> None:
-        session = SessionConfig()
-
-        session.set_notify(mode)
-
-        assert session.notify == mode
-
-    def test_an_unknown_mode_leaves_notify_unchanged(self) -> None:
-        session = SessionConfig(_notify="c")
-
-        with pytest.raises(ValueError, match="invalid notify mode"):
-            session.set_notify("always")
-
-        assert session.notify == "c"
 
 
 class TestSetVibe:

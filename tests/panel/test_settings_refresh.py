@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
@@ -57,7 +58,7 @@ def test_recovering_a_write_failure_rereads_the_daemons_choice(
     client = MagicMock(spec=VoxClientSync)
     client.select_voice.return_value = _held("openai", "tts-1", "alloy")
     client.voices.return_value = ["alloy"]
-    settings = PanelSettings(store)
+    settings = PanelSettings(SettingsExchange.for_repo(client, "/work/repo"))
     refresh = SettingsRefresh(client, store, None)
     assert refresh.refresh(settings)
     before = settings.snapshot()

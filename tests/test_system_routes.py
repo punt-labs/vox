@@ -61,10 +61,17 @@ def _routes(tmp_path: Path, selector: VoiceSelector | None = None) -> SystemRout
     )
 
 
-def test_handlers_returns_the_five_system_routes(tmp_path: Path) -> None:
+def test_handlers_returns_the_six_system_routes(tmp_path: Path) -> None:
     routes = _routes(tmp_path).handlers()
 
-    assert set(routes) == {"chime", "voices", "select_voice", "health", "mic_probe"}
+    assert set(routes) == {
+        "chime",
+        "voices",
+        "select_voice",
+        "session_settings",
+        "health",
+        "mic_probe",
+    }
     assert isinstance(routes["chime"], ChimeHandler)
     assert isinstance(routes["voices"], VoicesHandler)
     assert isinstance(routes["select_voice"], SelectVoiceHandler)

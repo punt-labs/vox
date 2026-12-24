@@ -139,10 +139,11 @@ _provider_tool = ProviderTool(lambda: _voxd_client(), ConfigDir.repo_root)
 _voice_tool = VoiceTool(lambda: _voxd_client(), ConfigDir.repo_root)
 
 
-# The two mode tools. Like the switch tools they hold call-time providers and
-# write through ``ConfigWriter``, so a fault is an error envelope and a notice
-# the write raised rides the reply; the class lives in mcp/modes.py.
-_mode_tools = ModeTools(lambda: _session, lambda: ConfigDir.writable())
+# The two mode tools. Like the switch tools they are thin clients of the daemon
+# (its ``session_settings`` RPC) holding call-time providers, so a fault is an
+# error envelope and a notice the write raised rides the reply; the class lives
+# in mcp/modes.py.
+_mode_tools = ModeTools(lambda: _voxd_client(), lambda: _session.refresh_from_config())
 notify = _mode_tools.notify
 speak = _mode_tools.speak
 

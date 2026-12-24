@@ -9,6 +9,7 @@ import pytest
 from punt_vox.client.command import CommandChannel
 from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 
 
 def _transport(reply: dict[str, object]) -> AsyncMock:
@@ -63,3 +64,40 @@ def test_guard_turns_a_parse_failure_into_a_protocol_error() -> None:
 def test_guard_lets_other_errors_through() -> None:
     with pytest.raises(KeyError), CommandChannel.guard():
         raise KeyError("x")
+
+
+@pytest.mark.asyncio
+async def test_settings_sends_one_setting_and_reads_what_was_written() -> None:
+    transport = _transport({"type": "session_settings", "notify": "y", "speak": "y"})
+
+    reply = await CommandChannel(transport).settings(
+        SettingsRequest(repo="/work/repo", notify="y")
+    )
+
+    assert reply == SettingsReply(notify="y", speak="y")
+    (msg,) = transport.send_and_recv.await_args.args
+    assert msg["type"] == "session_settings"
+    assert msg["repo"] == "/work/repo"
+    assert msg["notify"] == "y"
+    assert "speak" not in msg
+
+
+@pytest.mark.asyncio
+async def test_settings_returns_a_refusal_as_an_error_reply() -> None:
+    transport = _transport({"type": "session_settings", "error": "vox.md unreadable"})
+
+    reply = await CommandChannel(transport).settings(
+        SettingsRequest(repo="/work/repo", speak="n")
+    )
+
+    assert reply == SettingsReply(error="vox.md unreadable")
+
+
+@pytest.mark.asyncio
+async def test_settings_rejects_a_malformed_reply() -> None:
+    transport = _transport({"type": "session_settings", "notify": 5})
+
+    with pytest.raises(VoxdProtocolError):
+        await CommandChannel(transport).settings(
+            SettingsRequest(repo="/work/repo", notify="y")
+        )

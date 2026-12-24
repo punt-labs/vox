@@ -572,6 +572,7 @@ prefixes = [
     "daemon.repo_spellings",
     "daemon.router",
     "daemon.server",
+    "daemon.session_settings",
     "daemon.sounddevice_import",
     "daemon.speech_reply",
     "daemon.speech_request",

@@ -10,10 +10,11 @@ Z spec mapping:
     NotifyMode:  nOff = "n",  nOn = "y",  nCont = "c"
     SpeakMode:   sUnset = None (field absent),  sChime = "n",  sVoice = "y"
 
-State is the in-memory SessionConfig dataclass; the voice is the daemon's.
-sUnset is represented by speak="n" with speak_explicit=False (fresh session).
-sChime is represented by speak="n" with speak_explicit=True.
-sVoice is represented by speak="y".
+State is the repo's settings files: the daemon is their only writer, and the
+tools are thin clients of it. The voice is the daemon's too.
+sUnset is a speak field no layer of the settings holds (it reads as "n").
+sChime is a speak field holding "n".
+sVoice is a speak field holding "y".
 """
 
 from __future__ import annotations
@@ -22,14 +23,17 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
+from _settings_daemon import InProcessSettingsDaemon
 
+from punt_vox.core import dirs
+from punt_vox.core.config import ConfigStore
 from punt_vox.mcp.server import notify, speak
 from punt_vox.mcp.session_config import SessionConfig
 
 
 @pytest.fixture(autouse=True)
 def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
-    """Reset server session config before every test.
+    """Reset the server session and put the daemon's settings writer behind it.
 
     Stubs refresh_from_config to a no-op; tests set state via _set_state only.
     """
@@ -37,6 +41,7 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
 
     monkeypatch.setattr(srv, "_session", SessionConfig())
     monkeypatch.setattr(SessionConfig, "refresh_from_config", MagicMock())
+    monkeypatch.setattr(srv, "_voxd_client", InProcessSettingsDaemon)
 
 
 def _set_state(
@@ -45,36 +50,36 @@ def _set_state(
     speak_mode: str | None = None,
     speak_explicit: bool = False,
 ) -> None:
-    """Set session pre-state.
+    """Write the pre-state into the repo's settings files.
 
-    When speak_mode is None, speak defaults to "n" and speak_explicit
-    stays False (sUnset). When speak_mode is given, speak_explicit is
-    set to True (the user has made an explicit choice) unless
-    speak_explicit is explicitly passed as False.
+    A field left None stays absent, so a state with no speak mode is sUnset.
+    A speak mode is always a field in the files, so it is the user's choice:
+    *speak_explicit* only documents which pre-states a test means.
     """
-    import punt_vox.mcp.server as srv
-
-    if notify_mode is not None:
-        srv._session._notify = notify_mode
-    if speak_mode is not None:
-        srv._session._speak = speak_mode
-    srv._session._speak_explicit = speak_explicit
+    updates = {
+        name: value
+        for name, value in (("notify", notify_mode), ("speak", speak_mode))
+        if value is not None
+    }
+    assert speak_explicit == ("speak" in updates)
+    if updates:
+        ConfigStore(dirs.resolve_config_dir()).write_fields(updates)
 
 
 def _read_state() -> dict[str, str | bool | None]:
-    """Read the full post-state from session."""
-    import punt_vox.mcp.server as srv
-
+    """Read the full post-state from the settings files."""
+    store = ConfigStore(dirs.resolve_config_dir())
+    config = store.read()
     return {
-        "notify": srv._session.notify,
-        "speak": srv._session.speak,
-        "speak_explicit": srv._session._speak_explicit,
+        "notify": config.notify,
+        "speak": config.speak,
+        "speak_explicit": store.read_field("speak") is not None,
     }
 
 
 # ---------------------------------------------------------------------------
 # VoxOn -- the notify tool called with mode "y"
-# Z spec: notify -> nOn; speak -> sVoice when unset, else unchanged
+# Z spec: notify -> nOn; speak unchanged
 # ---------------------------------------------------------------------------
 
 
@@ -82,21 +87,21 @@ class TestVoxOn:
     """Partitions 1-6: VoxOn operation (/vox y)."""
 
     def test_partition_1_init_sunset_from_noff(self) -> None:
-        """P1: nOff/sUnset/empty -> nOn/sVoice/empty -- first enable inits."""
-        # Fresh session = sUnset (speak="n", speak_explicit=False)
+        """P1: nOff/sUnset/empty -> nOn/sUnset/empty -- speak stays unwritten."""
+        # No settings = sUnset (no speak field)
         result = json.loads(notify(mode="y"))
         assert result["notify"]["notify"] == "y"
-        assert result["notify"]["speak"] == "y"
-        state = _read_state()
-        assert state["notify"] == "y"
-        assert state["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
+        assert _read_state()["notify"] == "y"
 
     def test_partition_2_init_sunset_voice_preserved(self) -> None:
-        """P2: nOff/sUnset/{v1} -> nOn/sVoice/{v1} -- voice preserved through init."""
+        """P2: nOff/sUnset/{v1} -> nOn/sUnset/{v1} -- speak stays unwritten."""
         _set_state(notify_mode="n")
         # speak absent = sUnset (speak_explicit=False)
         result = json.loads(notify(mode="y"))
-        assert result["notify"]["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
     def test_partition_3_preserve_schime(self) -> None:
         """P3: nOff/sChime/empty -> nOn/sChime/empty -- muted user stays muted."""
@@ -157,25 +162,24 @@ class TestNotifyOffState:
         assert state["speak_explicit"] is True
 
     def test_partition_9_off_frame_sunset(self) -> None:
-        """P9: nOff/sUnset is the loaded-config shape -- speak stays at default."""
+        """P9: nOff/sUnset is the loaded-config shape -- speak is the voice default."""
         _set_state(notify_mode="n")
         state = _read_state()
         assert state["notify"] == "n"
-        assert state["speak"] == "n"
+        assert state["speak"] == "y"
         assert state["speak_explicit"] is False
 
     def test_partition_10_off_is_the_fresh_session_default(self) -> None:
-        """P10: a fresh SessionConfig is nOff/sUnset -- no tool call required."""
-        # The _fresh_session autouse fixture installs a fresh SessionConfig.
+        """P10: settings with no notify or speak field are nOff/sUnset."""
         state = _read_state()
         assert state["notify"] == "n"
-        assert state["speak"] == "n"
+        assert state["speak"] == "y"
         assert state["speak_explicit"] is False
 
 
 # ---------------------------------------------------------------------------
 # VoxCont -- the notify tool called with mode "c"
-# Z spec: notify -> nCont; speak -> sVoice when unset, else unchanged
+# Z spec: notify -> nCont; speak unchanged
 # ---------------------------------------------------------------------------
 
 
@@ -183,11 +187,12 @@ class TestVoxCont:
     """Partitions 11-14: VoxCont operation (/vox c)."""
 
     def test_partition_11_init_sunset_from_noff(self) -> None:
-        """P11: nOff/sUnset/empty -> nCont/sVoice/empty -- first enable inits."""
+        """P11: nOff/sUnset/empty -> nCont/sUnset/empty -- speak stays unwritten."""
         _set_state(notify_mode="n")
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
-        assert result["notify"]["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
     def test_partition_12_preserve_schime(self) -> None:
         """P12: nOff/sChime/empty -> nCont/sChime/empty -- muted user stays muted."""
@@ -355,14 +360,14 @@ class TestStopObservations:
 
         Note: sUnset with nOn is unreachable in practice (VoxOn initializes
         speak), but verifies the observation guard logic is correct.
-        In-memory state: speak="n" with speak_explicit=False. The notify
-        function would have initialized speak to "y", but we manually
-        construct this state to test the guard.
+        The settings hold notify and no speak field. The notify tool would
+        have initialized speak to "y", but we manually construct this state to
+        test the guard.
         """
         _set_state(notify_mode="y")
-        # In this unreachable state, speak is "n" but not explicitly set.
-        # The guard in practice would see speak != "n" because VoxOn
-        # always initializes it. We verify the raw field here.
+        # In this unreachable state, no speak field is held. The guard in
+        # practice would see speak != "n" because VoxOn always initializes
+        # it. We verify the raw field here.
         state = _read_state()
         assert state["speak_explicit"] is False
 
