@@ -4630,6 +4630,9 @@ made elsewhere, and all sessions in one repository shared one vibe.
 3. **Clients read on each use.** The MCP server and the hooks ask `voxd` for the
    settings in force each time and keep nothing. With `voxd` down, a hook stays
    silent and logs a warning, and `mic:status` reports the settings as unknown.
+   The panel is the exception: it shows only the repository's notification level
+   and speech, and reads them from the files `voxd` writes, so they stay visible
+   with `voxd` down (DES-082 point 4). It sends its changes to `voxd`.
 4. **A hook names the caller.** An MCP server is not told which session called
    it. A PreToolUse hook (`plugin/hooks/name-caller.sh`) adds the session's id to
    each `mic` tool call as `_caller`, and the server removes it before the tool
