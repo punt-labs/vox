@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from operator import attrgetter
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.models import MODEL_TABLE
@@ -42,7 +43,8 @@ class ProviderCatalogue:
 
     def credentialed(self) -> frozenset[str]:
         """Return the providers whose credentials work now."""
-        return frozenset(r.name for r in self._credentials.report_all() if r.ready)
+        ready = filter(attrgetter("ready"), self._credentials.report_all())
+        return frozenset(map(attrgetter("name"), ready))
 
     def unmet_reason(self, provider: str) -> str:
         """Return what *provider* lacks, as the credential check words it."""
@@ -69,5 +71,14 @@ class ProviderCatalogue:
 
     @staticmethod
     def roster(ref: ModelRef) -> tuple[str, ...]:
-        """Return the voices ``ref.provider`` offers under ``ref.model``."""
-        return tuple(get_provider(ref.provider, model=ref.model or None).list_voices())
+        """Return the voices ``ref.provider`` offers under ``ref.model``.
+
+        The provider's own default voice comes first, because a cascade speaks
+        with a roster's first voice. espeak lists every language alphabetically,
+        so without this a request that names no voice would speak Afrikaans.
+        """
+        provider = get_provider(ref.provider, model=ref.model or None)
+        voices = provider.list_voices()
+        default = provider.default_voice.lower()
+        # sorted is stable: False (the default) sorts first, the rest keep order.
+        return tuple(sorted(voices, key=lambda v: v.lower() != default))
