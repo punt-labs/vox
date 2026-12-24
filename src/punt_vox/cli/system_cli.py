@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Annotated, Final, Self, final
 
 import typer
 
@@ -91,11 +91,21 @@ class SystemCli:
         self._claude_plugin("uninstall")
         self._output.formatter.emit({"uninstalled": True}, "Uninstalled.")
 
-    def mcp(self) -> None:
+    def mcp(
+        self,
+        *,
+        sessionless: Annotated[
+            bool,
+            typer.Option(
+                "--sessionless",
+                help="Serve an app whose calls name no session, as Claude Desktop's.",
+            ),
+        ] = False,
+    ) -> None:
         """Run the MCP server with stdio transport."""
         from punt_vox.mcp.lifecycle import McpLifecycle
 
-        McpLifecycle(self._installers).run()
+        McpLifecycle(self._installers, sessionless=sessionless).run()
 
     def cache_status(self) -> None:
         """Show the daemon cache's entry count, size, and path (honors VOXD_HOST).

@@ -25,9 +25,10 @@ from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.session_settings import SettingsReply
 from punt_vox.core.vibe import VibeChange
+from punt_vox.core.vibe_state import VibeState
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.mcp.session_config import SessionConfig
-from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
+from punt_vox.mcp.caller_settings import CallerSettings
+from punt_vox.mcp.vibe_command import MoodMusic, MusicPreference, VibeCommand
 
 if TYPE_CHECKING:
     from punt_vox.core.program_gateway import ProgramGateway
@@ -37,13 +38,15 @@ def _change(mood: str | None, tags: str | None, mode: str | None) -> VibeChange:
     return VibeChange(mood=mood, tags=tags, mode=mode)
 
 
-def _command(
-    gateway: ProgramGateway, pref: MusicPreference, session: SessionConfig | None = None
-) -> VibeCommand:
+def _settings() -> CallerSettings:
+    """Return the settings the daemon's own reader gives, in-process."""
+    return CallerSettings.for_server(InProcessSettingsDaemon().session_view)
+
+
+def _command(gateway: ProgramGateway, pref: MusicPreference) -> VibeCommand:
     """Return a command whose changes the daemon's own writer applies in-process."""
-    held = session if session is not None else SessionConfig()
-    exchange = SettingsExchange.over(InProcessSettingsDaemon, held.refresh_from_config)
-    return VibeCommand(held, gateway, exchange, pref)
+    exchange = SettingsExchange.over(InProcessSettingsDaemon)
+    return VibeCommand(exchange, _settings().view, MoodMusic(gateway, pref))
 
 
 def _playing() -> ProgramStatus:
@@ -331,8 +334,10 @@ class _Refusing:
         self._reply = reply
         return self
 
-    def send_vibe(self, change: VibeChange) -> SettingsReply:
-        del change
+    def send_vibe(
+        self, change: VibeChange, session: str | None = None
+    ) -> SettingsReply:
+        del change, session
         return self._reply
 
 
@@ -340,7 +345,9 @@ def _answered(reply: SettingsReply, trace: _HeldTrace) -> dict[str, object]:
     """Return the tool reply when the daemon answers a mood change with *reply*."""
     gateway = FakeProgramGateway(status=_playing())
     command = VibeCommand(
-        SessionConfig(), gateway, _Refusing(reply), MusicPreference(trace, "flamenco")
+        _Refusing(reply),
+        _settings().view,
+        MoodMusic(gateway, MusicPreference(trace, "flamenco")),
     )
     result: dict[str, object] = json.loads(command.apply(_change("calm", None, None)))
     return result
@@ -368,20 +375,15 @@ def test_a_change_held_until_voxd_is_back_says_so_and_claims_no_mood() -> None:
     assert trace.lines == []
 
 
-def test_a_write_that_lands_changes_the_session(tmp_path: Path) -> None:
-    session = SessionConfig()
-    command = _command(
-        FakeProgramGateway(), MusicPreference(VibeTraceLog.default()), session
-    )
+def test_a_write_that_lands_is_what_the_session_goes_by() -> None:
+    command = _command(FakeProgramGateway(), MusicPreference(VibeTraceLog.default()))
 
     reply = json.loads(command.apply(_change("wired", "[fast]", "manual")))
 
     assert "error" not in reply
-    assert (session.vibe, session.vibe_tags, session.vibe_mode) == (
-        "wired",
-        "[fast]",
-        "manual",
-    )
+    view = _settings().view()
+    assert view is not None
+    assert view.vibe == VibeState("manual", "wired", "[fast]")
 
 
 class _HeldTrace:

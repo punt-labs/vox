@@ -30,10 +30,8 @@ class _Sender:
         return self._reply
 
 
-def _exchange(sender: _Sender, written: list[str]) -> SettingsExchange:
-    delivery = SettingsDelivery(
-        lambda: sender, lambda: written.append("x"), patient=False
-    )
+def _exchange(sender: _Sender) -> SettingsExchange:
+    delivery = SettingsDelivery(lambda: sender, patient=False)
     return SettingsExchange(lambda: _ROOT, delivery)
 
 
@@ -49,38 +47,32 @@ class TestSend:
         self, setting: str, value: str, request_: SettingsRequest
     ) -> None:
         sender = _Sender(SettingsReply(notify="c"))
-        _exchange(sender, []).send(setting, value)
+        _exchange(sender).send(setting, value)
         assert sender.requests == [request_]
 
-    def test_a_landed_write_returns_the_reply_and_runs_the_callback(self) -> None:
-        written: list[str] = []
-        reply = _exchange(_Sender(SettingsReply(speak="y")), written).send("speak", "y")
+    def test_a_landed_write_returns_the_reply(self) -> None:
+        reply = _exchange(_Sender(SettingsReply(speak="y"))).send("speak", "y")
         assert reply == SettingsReply(speak="y")
-        assert written == ["x"]
 
-    def test_a_refusal_is_returned_and_runs_no_callback(self) -> None:
-        written: list[str] = []
+    def test_a_refusal_is_returned(self) -> None:
         refused = SettingsReply(error="vox.md: no closing ---")
-        reply = _exchange(_Sender(refused), written).send("notify", "y")
+        reply = _exchange(_Sender(refused)).send("notify", "y")
         assert reply == refused
-        assert written == []
 
     @pytest.mark.parametrize(
         "fault",
         [VoxdConnectionError("voxd is not running"), VoxdProtocolError("bad reply")],
     )
     def test_a_daemon_fault_is_an_error_reply(self, fault: Exception) -> None:
-        written: list[str] = []
-        reply = _exchange(_Sender(fault), written).send("speak", "y")
+        reply = _exchange(_Sender(fault)).send("speak", "y")
         assert reply == SettingsReply(error=str(fault))
-        assert written == []
 
     @pytest.mark.parametrize(("setting", "value"), [("notify", "loud"), ("speak", "x")])
     def test_a_value_the_setting_cannot_hold_is_an_error_reply(
         self, setting: str, value: str
     ) -> None:
         sender = _Sender(SettingsReply())
-        reply = _exchange(sender, []).send(setting, value)
+        reply = _exchange(sender).send(setting, value)
         assert reply.error is not None
         assert sender.requests == []
 
@@ -94,6 +86,6 @@ class TestRoots:
         (tmp_path / "pkg").mkdir()
         monkeypatch.chdir(tmp_path / "pkg")
         sender = _Sender(SettingsReply(speak="y"))
-        SettingsExchange.over(lambda: sender, lambda: None).send("speak", "y")
+        SettingsExchange.over(lambda: sender).send("speak", "y")
         here = SettingsRequest(repo=str(Path.cwd()), speak="y")
         assert sender.requests == [here]

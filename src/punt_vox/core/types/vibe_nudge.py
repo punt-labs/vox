@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.hook_session_id import SessionId
 from punt_vox.core.types.repo_root import RepoRoot
 
 if TYPE_CHECKING:
@@ -16,21 +17,24 @@ __all__ = ["NudgeReply", "NudgeRequest"]
 @final
 @dataclass(frozen=True, slots=True)
 class NudgeRequest:
-    """Count one prompt in a repo toward the vibe reminder, or start the count over.
+    """Count one prompt of a session toward its vibe reminder, or start over.
 
     Counting is not idempotent: a request sent twice counts two prompts, so a
     client sends each one once and never retries it. The repo is the absolute
     directory the session works in, at or below the repo's root.
 
     Raises:
-        ValueError: If the repo is not an absolute path.
+        ValueError: If the repo is not an absolute path, or the session id is
+            blank or over-long.
     """
 
     repo: str
+    session: str
     reset: bool = False
 
     def __post_init__(self) -> None:
         RepoRoot(self.repo)
+        SessionId(self.session).require("vibe_nudge")
 
     @property
     def root(self) -> str:
@@ -40,11 +44,15 @@ class NudgeRequest:
     @classmethod
     def from_wire(cls, frame: JsonObject) -> Self:
         """Read a request frame; a missing or mistyped field raises ``ValueError``."""
-        return cls(repo=frame.require_str("repo"), reset=frame.require_bool("reset"))
+        return cls(
+            repo=frame.require_str("repo"),
+            session=frame.require_str("session"),
+            reset=frame.require_bool("reset"),
+        )
 
     def fields(self) -> dict[str, object]:
         """Return the request's fields."""
-        return {"repo": self.root, "reset": self.reset}
+        return {"repo": self.root, "session": self.session, "reset": self.reset}
 
 
 @final

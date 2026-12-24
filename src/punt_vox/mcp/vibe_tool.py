@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
+from punt_vox.mcp.vibe_command import MoodMusic, MusicPreference, VibeCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.mcp.caller_settings import CallerSettings
     from punt_vox.mcp.vibe_ports import VibeSender
 
 __all__ = ["VibeMcpTool"]
@@ -20,7 +20,7 @@ __all__ = ["VibeMcpTool"]
 
 @final
 class VibeMcpTool:
-    """Apply one ``vibe`` call against the live session and program gateway.
+    """Apply one ``vibe`` call for the session making it.
 
     Holds call-time providers, so a test that replaces the server's module
     values is honoured on the next call; each call wires a fresh
@@ -28,30 +28,24 @@ class VibeMcpTool:
     the server, because it holds the changes voxd has not taken yet.
     """
 
-    __slots__ = (
-        "_gateway_provider",
-        "_pref_provider",
-        "_sender",
-        "_session_provider",
-    )
-    _session_provider: Callable[[], SessionConfig]
-    _gateway_provider: Callable[[], ProgramGateway]
+    __slots__ = ("_music", "_sender", "_settings")
+
+    _settings: CallerSettings
     _sender: VibeSender
-    _pref_provider: Callable[[], MusicPreference]
+    _music: Callable[[], MoodMusic]
 
     def __new__(
         cls,
-        session_provider: Callable[[], SessionConfig],
-        gateway_provider: Callable[[], ProgramGateway],
+        settings: CallerSettings,
         sender: VibeSender,
-        pref_provider: Callable[[], MusicPreference],
+        gateway: Callable[[], ProgramGateway],
+        pref: Callable[[], MusicPreference],
     ) -> Self:
-        """Create the vibe tool over its call-time providers."""
+        """Create the vibe tool over the server's providers."""
         self = super().__new__(cls)
-        self._session_provider = session_provider
-        self._gateway_provider = gateway_provider
+        self._settings = settings
         self._sender = sender
-        self._pref_provider = pref_provider
+        self._music = lambda: MoodMusic(gateway(), pref())
         return self
 
     @staticmethod
@@ -67,8 +61,9 @@ class VibeMcpTool:
     ) -> str:
         """Set session mood and expressive tags.
 
-        Controls how TTS voices sound during the session. Mood is a
-        human-readable description; tags are ElevenLabs performance cues.
+        Controls how TTS voices sound during this session; other sessions keep
+        their own vibe. Mood is a human-readable description; tags are
+        ElevenLabs performance cues.
 
         Args:
             mood: Human-readable mood (e.g. "3am debugging", "excited").
@@ -87,10 +82,7 @@ class VibeMcpTool:
             finished (see the ``/vibe`` skill). A ``warning`` says when voxd is down
             and the change is held for retry; an ``error`` says why it was refused.
         """
-        command = VibeCommand(
-            self._session_provider(),
-            self._gateway_provider(),
-            self._sender,
-            self._pref_provider(),
-        )
-        return command.apply(VibeChange(mood=mood, tags=tags, mode=mode))
+        change = VibeChange(mood=mood, tags=tags, mode=mode)
+        session = self._settings.caller.require()
+        command = VibeCommand(self._sender, self._settings.view, self._music())
+        return command.apply(change, session)

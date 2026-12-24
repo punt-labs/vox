@@ -28,7 +28,6 @@ class VibeChange:
     - A manual mood clears stale tags unless tags are supplied alongside it:
       a mood alone resets ``vibe_tags`` to empty; a mood with tags records
       them.  Tags without a mood update ``vibe_tags`` alone.
-    - Any mode change resets the nudge cadence counter.
     """
 
     mood: str | None = None  # None: the change does not name a mood.
@@ -96,5 +95,4 @@ class VibeChange:
             updates["vibe_tags"] = self.tags
         if self.mode is not None:
             updates["vibe_mode"] = self.mode
-            updates["vibe_nudge_turns"] = "0"
         return updates

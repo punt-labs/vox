@@ -26,13 +26,13 @@ class VibeNudgeHandler:
 
     Request::
 
-        {"type": "vibe_nudge", "id": "<hex>", "repo": "<repo root>",
-         "reset": true | false}
+        {"type": "vibe_nudge", "id": "<hex>", "repo": "<directory>",
+         "session": "<session id>", "reset": true | false}
 
     Reply: a ``vibe_nudge`` frame carrying the vibe ``mode``, the count
     ``before`` and after (``turns``), whether a reminder is ``due``, and
-    ``error`` when the count could not be saved. A missing or mistyped field or
-    a repo that is not absolute is rejected with an error frame.
+    ``error`` when the count could not be saved. A missing or mistyped field, a
+    repo that is not absolute or an unusable session id is rejected with an error frame.
     """
 
     __slots__ = ("_settings",)

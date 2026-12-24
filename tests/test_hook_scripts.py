@@ -9,6 +9,10 @@ legacy config.md references are gone.
 from __future__ import annotations
 
 import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -79,3 +83,88 @@ class TestVibeNudgeHook:
         ]
         assert len(entries) == 1
         assert "async" not in entries[0]
+
+
+class TestNameCallerHook:
+    """The hook that says which session a mic call comes from."""
+
+    @staticmethod
+    def _entry() -> dict[str, object]:
+        config = json.loads((_HOOKS_DIR / "hooks.json").read_text(encoding="utf-8"))
+        [group] = [
+            group
+            for group in config["hooks"]["PreToolUse"]
+            if group["hooks"][0]["command"].endswith("name-caller.sh")
+        ]
+        return {"matcher": group["matcher"], **group["hooks"][0]}
+
+    def test_registered_synchronously(self) -> None:
+        # An async hook's updatedInput is dropped.
+        assert "async" not in self._entry()
+
+    @pytest.mark.parametrize(
+        ("tool", "stamped"),
+        [
+            ("mcp__plugin_vox_mic__vibe", True),
+            ("mcp__plugin_vox-dev_mic__unmute", True),
+            ("mcp__mic__status", True),
+            ("mcp__plugin_lux_lux__status", False),
+            ("mcp__plugin_other_mic__vibe", False),
+            ("Bash", False),
+        ],
+    )
+    def test_it_matches_its_own_server_and_no_other(
+        self, tool: str, stamped: bool
+    ) -> None:
+        matcher = str(self._entry()["matcher"])
+        assert (re.fullmatch(matcher, tool) is not None) is stamped
+
+    @staticmethod
+    def _run(tmp_path: Path, path: str, payload: str) -> dict[str, object]:
+        env = {"PATH": path, "HOME": str(tmp_path), "CLAUDE_PID": str(os.getpid())}
+        done = subprocess.run(
+            ["/bin/bash", str(_HOOKS_DIR / "name-caller.sh")],
+            input=payload,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=True,
+        )
+        output: dict[str, object] = json.loads(done.stdout)["hookSpecificOutput"]
+        return output
+
+    @pytest.mark.subprocess
+    def test_the_script_stamps_the_session_and_this_ancestor(
+        self, tmp_path: Path
+    ) -> None:
+        path = f"{Path(sys.executable).parent}{os.pathsep}/usr/bin{os.pathsep}/bin"
+        payload = json.dumps({"session_id": "s1", "tool_input": {"mood": "calm"}})
+        output = self._run(tmp_path, path, payload)
+        assert output["updatedInput"] == {
+            "mood": "calm",
+            "_caller": {"session_id": "s1", "agent_id": str(os.getpid())},
+        }
+
+    @pytest.mark.subprocess
+    @pytest.mark.parametrize("payload", ["", "{not json", "[]"])
+    def test_the_script_denies_what_it_cannot_read(
+        self, tmp_path: Path, payload: str
+    ) -> None:
+        path = f"{Path(sys.executable).parent}{os.pathsep}/usr/bin{os.pathsep}/bin"
+        assert self._run(tmp_path, path, payload)["permissionDecision"] == "deny"
+
+    @pytest.mark.subprocess
+    @pytest.mark.parametrize(
+        "vox", ["exit 2", "exit 0", None], ids=["older", "mute", "absent"]
+    )
+    def test_a_vox_that_cannot_answer_denies_the_call_and_says_why(
+        self, tmp_path: Path, vox: str | None
+    ) -> None:
+        if vox is not None:
+            stub = tmp_path / "vox"
+            stub.write_text(f"#!/bin/sh\n{vox}\n")
+            stub.chmod(0o755)
+        output = self._run(tmp_path, str(tmp_path), "{}")
+        assert output["permissionDecision"] == "deny"
+        assert "vox doctor" in str(output["permissionDecisionReason"])

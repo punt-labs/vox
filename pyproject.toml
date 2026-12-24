@@ -854,12 +854,15 @@ imports = [
 
 [tool.oo-ratchet.layers.plugins_claude_code_adapters]
 prefixes = [
+    "plugins.claude_code.caller_stamp",
     "plugins.claude_code.claude_md",
+    "plugins.claude_code.claude_process",
     "plugins.claude_code.hook_context_admission",
     "plugins.claude_code.hook_context_client",
     "plugins.claude_code.hook_context_stage",
     "plugins.claude_code.hook_delivery_retry",
     "plugins.claude_code.hook_sequence",
+    "plugins.claude_code.hook_session",
     "plugins.claude_code.hook_speech",
     "plugins.claude_code.host_link",
     "plugins.claude_code.installer",
@@ -1093,7 +1096,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 84
+allow = 83
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"

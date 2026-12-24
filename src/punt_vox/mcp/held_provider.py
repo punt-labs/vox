@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
 
+from punt_vox.core import dirs
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.provider import ProviderReadiness
 from punt_vox.core.types.voice_request import SelectionRequest
-from punt_vox.mcp.config_dir import ConfigDir
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -77,7 +77,7 @@ class HeldProvider:
     def _held(self) -> VoiceSelection | str:
         """Return the choice voxd holds for this repo, or the fault's text."""
         try:
-            root = ConfigDir.repo_root()
+            root = dirs.find_repo_root()
             return self._client().select_voice(
                 SelectionRequest(repo=None if root is None else str(root))
             )

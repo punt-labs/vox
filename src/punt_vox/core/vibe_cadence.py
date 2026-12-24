@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.types.vibe_nudge import NudgeReply
 
 if TYPE_CHECKING:
-    from punt_vox.core.types.vox_config import VoxConfig
+    from punt_vox.core.types.session_view import SessionView
 
 __all__ = ["DEFAULT_THRESHOLD", "VibeCadence"]
 
@@ -35,14 +35,17 @@ class VibeCadence:
         self._threshold = threshold
         return self
 
-    def advance(self, held: VoxConfig, *, reset: bool = False) -> NudgeReply:
-        """Return the count after one more prompt in a session with *held* settings.
+    def advance(
+        self, held: SessionView, turns: int, *, reset: bool = False
+    ) -> NudgeReply:
+        """Return the count after one more prompt in a session that stood at *turns*.
 
-        A prompt that does not count leaves the count where it stands. The one
-        that reaches the threshold is due a reminder and starts the count over.
+        *held* is what the session goes by. A prompt that does not count leaves
+        the count where it stands. The one that reaches the threshold is due a
+        reminder and starts the count over.
         *reset* starts it over whatever the settings, with no reminder.
         """
-        mode, turns = held.vibe_mode, held.vibe_nudge_turns
+        mode = held.vibe.mode
         if reset:
             return NudgeReply(mode=mode, before=turns, turns=0)
         if not self._counts(held):
@@ -53,11 +56,12 @@ class VibeCadence:
         )
 
     @staticmethod
-    def _counts(held: VoxConfig) -> bool:
+    def _counts(held: SessionView) -> bool:
         """Return whether a reminder could matter to a session with *held* settings.
 
         The user owns the vibe in ``manual`` and there is none in ``off``. The
         mood only colours synthesized speech, so with notifications or speech
-        off nobody would hear it.
+        off nobody would hear it. A directory with no vox settings is silent.
         """
-        return held.vibe_mode == "auto" and "n" not in (held.notify, held.speak)
+        audible = held.configured and "n" not in (held.notify, held.speak)
+        return audible and held.vibe.mode == "auto"

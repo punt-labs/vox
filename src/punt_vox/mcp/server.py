@@ -1,9 +1,9 @@
 """FastMCP server for punt-vox -- mic API.
 
-Thin client of the voxd audio daemon. Session state lives in an
-in-memory dataclass; audio requests go to voxd over WebSocket
-via VoxClient. This module builds the FastMCP app, wires each tool to the
-live session and daemon seams, and registers it.
+Thin client of the voxd audio daemon, which holds every setting: nothing a
+session chose is kept here. Requests go to voxd over WebSocket via VoxClient.
+This module builds the FastMCP app, wires each tool to the calling session and
+the daemon, and registers it.
 """
 
 from __future__ import annotations
@@ -18,17 +18,17 @@ from punt_vox.client.catalog_gateway import ClientCatalogGateway
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.audio_tools import RecArgs, RecTool
 from punt_vox.mcp.call_gate import MicCallGate
-from punt_vox.mcp.config_dir import ConfigDir
+from punt_vox.mcp.caller_settings import CallerSettings
 from punt_vox.mcp.enablement import EnablementTool
 from punt_vox.mcp.flat_tool import FlatTool
 from punt_vox.mcp.modes import ModeTools
 from punt_vox.mcp.music_args import MusicArgs
 from punt_vox.mcp.music_tool import MusicTool
-from punt_vox.mcp.session_config import SessionConfig
 from punt_vox.mcp.status import StatusTool
 from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.mcp.unmute_tool import UnmuteArgs, UnmuteTool
@@ -43,6 +43,12 @@ if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS
 
 logger = logging.getLogger(__name__)
 
+
+# The calling session's settings, read from voxd on every call. Its caller is the
+# first middleware, so the call gate and the tools never see that argument.
+_caller_settings = CallerSettings.for_server(
+    lambda request: _voxd_client().session_view(request)
+)
 
 mcp = FastMCP(
     "mic",
@@ -61,16 +67,12 @@ mcp = FastMCP(
         "pop --index, with vox sessions stopped first."
     ),
     version=__version__,
-    middleware=[MicCallGate()],
+    middleware=[_caller_settings.caller, MicCallGate()],
 )
-
-# Module-level singleton; initialized in run_server().
-_session: SessionConfig = SessionConfig()
 
 # The genre playing now. The music tools keep it current on every playback
 # change (play, stop) so the vibe hint never names a stale style (the daemon
-# status deliberately omits subject data). Session-scoped, held apart from the
-# vibe cluster so SessionConfig stays cohesive.
+# status deliberately omits subject data).
 _music_pref = VibeMcpTool.preference()
 
 # The daemon client factory; tests replace it with one returning a mock.
@@ -90,26 +92,23 @@ _program_tools: ProgramGateway = ClientProgramGateway.to_daemon()
 
 # Every tool reads the module values above through call-time closures, so a test
 # that replaces one is honoured on the next call.
-_unmute_tool = UnmuteTool(lambda: _session, lambda: _voxd_client())
+_unmute_tool = UnmuteTool(_caller_settings, lambda: _voxd_client())
 
 # The single `rec` tool: one subcommand-dispatched verb (new/list/play/get/
 # remove). The daemon still owns containment and audit -- the tool is a thin
-# caller. rec new fills its synthesis defaults from a closure yielding the live
-# session, refreshed on each call; the classes live in mcp/audio_tools.py. The
-# `MicCallGate` middleware names each call.
-_rec_tool = RecTool(lambda: _voxd_client(), lambda: _session)
+# caller; the classes live in mcp/audio_tools.py. The `MicCallGate` middleware
+# names each call.
+_rec_tool = RecTool(lambda: _voxd_client(), _caller_settings)
 
 # The one way settings changes reach the daemon, shared by the mode and vibe
 # tools: it holds the changes voxd has not taken yet, in the order they were
-# made. The session re-reads the files after each change that lands.
-_settings = SettingsExchange.over(
-    lambda: _voxd_client(), lambda: _session.refresh_from_config()
-)
+# made.
+_settings = SettingsExchange.over(lambda: _voxd_client())
 
 _vibe_tool = VibeMcpTool(
-    lambda: _session,
-    lambda: _program_tools,
+    _caller_settings,
     _settings,
+    lambda: _program_tools,
     lambda: _music_pref,
 )
 
@@ -141,9 +140,9 @@ _enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 # thin client of the daemon's ``select_voice`` RPC and holds call-time providers
 # so a test patching the server's module globals is honoured on the next call.
 # ``mic:voice`` lists voices when called without an argument.
-_model_tool = ModelTool(lambda: _voxd_client(), ConfigDir.repo_root)
-_provider_tool = ProviderTool(lambda: _voxd_client(), ConfigDir.repo_root)
-_voice_tool = VoiceTool(lambda: _voxd_client(), ConfigDir.repo_root)
+_model_tool = ModelTool(lambda: _voxd_client(), find_repo_root)
+_provider_tool = ProviderTool(lambda: _voxd_client(), find_repo_root)
+_voice_tool = VoiceTool(lambda: _voxd_client(), find_repo_root)
 
 
 # The two mode tools. Like the switch tools they are thin clients of the daemon
@@ -155,11 +154,11 @@ notify = _mode_tools.notify
 speak = _mode_tools.speak
 
 
-# The status tool reads the session, the program gateway and the daemon client
-# through call-time providers, so a replaced module value is honoured on the next
-# call; the class lives in mcp/status.py.
+# The status tool reads the program gateway and the daemon client through
+# call-time providers, so a replaced module value is honoured on the next call;
+# the class lives in mcp/status.py.
 _status_tool = StatusTool(
-    lambda: _session,
+    _caller_settings,
     lambda: _program_tools,
     lambda: _voxd_client(),
     lambda: _music_pref,
@@ -219,21 +218,18 @@ for _tool, _fn in _TOOLS:
 # ---------------------------------------------------------------------------
 
 
-def run_server(installers: InstallerRegistry) -> None:
+def run_server(installers: InstallerRegistry, *, sessionless: bool) -> None:
     """Run the MCP server with stdio transport.
 
     *installers* is the registry ``vox`` filled; ``mic:enablement`` looks the
-    AI tool's installer up in it.
+    AI tool's installer up in it. *sessionless* is for an app, such as Claude
+    Desktop, whose calls name no session.
     """
-    global _session, _installers
+    global _installers
 
     _installers = installers
     configure_client_logging(role="mcp")
     logger.info("Starting vox MCP server (mic)")
 
-    # Seed session config from per-repo config if it exists.
-    _session = SessionConfig.from_config(ConfigDir.resolve())
-
-    logger.info("%s", _session.summary_sentence())
-
+    _caller_settings.caller.serve(sessionless=sessionless)
     mcp.run(transport="stdio")

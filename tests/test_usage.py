@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import typer
+from _settings_daemon import InProcessSettingsDaemon
 from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp_types import CallToolRequestParams, TextContent
@@ -194,6 +195,13 @@ def _enabled_repo_payload(tmp_path: Path) -> str:
     return json.dumps({"cwd": str(repo)})
 
 
+@pytest.fixture
+def settings_daemon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer a hook's settings requests in this process."""
+    monkeypatch.setattr(hooks, "_make_client", InProcessSettingsDaemon)
+
+
+@pytest.mark.usefixtures("settings_daemon")
 def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
     with patch.object(hooks.SessionHooks, "stop", return_value=None):
         result = CliRunner().invoke(
@@ -208,6 +216,7 @@ def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.usefixtures("settings_daemon")
 def test_hook_error_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
     error = RuntimeError("private hook failure")
     with patch.object(hooks.SessionHooks, "stop", side_effect=error):

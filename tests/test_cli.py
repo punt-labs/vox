@@ -1294,6 +1294,8 @@ class TestVibeCommand:
         ConfigStore(config_dir).write_fields(
             {"provider": "elevenlabs", "model": "eleven_v3"}
         )
+        for name in ("find_config_dir", "writable_config_dir"):
+            monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(config_dir))
 
         runner = CliRunner()
         result = runner.invoke(app, ["vibe", mood])
@@ -1346,7 +1348,7 @@ class TestVibeCommand:
 
         assert result.exit_code == 1
         assert result.stdout == ""
-        assert result.stderr == f"Error: {local} is not valid UTF-8\n"
+        assert result.stderr.endswith(f"Error: {local} is not valid UTF-8\n")
         assert local.read_bytes() == b"\xff"
 
     def test_vibe_sets_mood(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
@@ -1381,8 +1383,6 @@ class TestVibeCommand:
         local = (tmp_path / "vox.local.md").read_text()
         assert 'vibe_mode: "auto"' in local
         assert 'vibe_tags: ""' in local
-        # A mode change resets the nudge cadence to a clean N-prompt runway.
-        assert 'vibe_nudge_turns: "0"' in local
 
     def test_vibe_off(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         import punt_vox.core.config as cfg
@@ -1401,7 +1401,6 @@ class TestVibeCommand:
         local = (tmp_path / "vox.local.md").read_text()
         assert 'vibe_mode: "off"' in local
         assert 'vibe_tags: ""' in local
-        assert 'vibe_nudge_turns: "0"' in local
 
 
 # ---------------------------------------------------------------------------
@@ -1510,6 +1509,7 @@ class TestUnreadableSettingsFile:
         assert result.exit_code == 1
         assert "Permission denied" in result.stderr
 
+    @pytest.mark.usefixtures("running_daemon")
     def test_status_stays_lenient_but_names_the_unreadable_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1523,6 +1523,7 @@ class TestUnreadableSettingsFile:
             result.output
         )
 
+    @pytest.mark.usefixtures("running_daemon")
     def test_status_json_names_the_unreadable_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1586,6 +1587,7 @@ class TestUnreadableSettingsFile:
         assert result.exit_code == 0, result.output
         assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
 
+    @pytest.mark.usefixtures("running_daemon")
     def test_status_does_not_take_the_writer_lock(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1622,6 +1624,7 @@ class TestUnreadableSettingsFile:
         assert not (tmp_path / "vox.local.md").exists()
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+    @pytest.mark.usefixtures("running_daemon")
     def test_status_stays_lenient_for_a_file_that_will_not_open(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -3074,6 +3077,7 @@ class TestDesktopInstallCommand:
             "punt-vox",
             "vox",
             "mcp",
+            "--sessionless",
         ]
         assert server["env"] == {
             "VOX_OUTPUT_DIR": str(audio_dir),
@@ -3417,7 +3421,7 @@ class TestGlobalFlags:
             assert "Log level: debug" in result.stdout
 
     @pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_CLI_DAEMON}.VoxClientSync")
     def test_status_reports_non_utf8_desktop_config(
         self,
         mock_client_cls: MagicMock,

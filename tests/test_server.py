@@ -32,17 +32,20 @@ from punt_vox.core.config_text import ConfigText
 from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     find_repo_root,
+    resolve_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+from punt_vox.core.types.session_view import SessionView, ViewRequest
 from punt_vox.core.types.voice_selection import (
     SelectionResult,
     VoiceSelection,
     VoiceTriple,
 )
+from punt_vox.core.vibe_state import VibeState
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.mcp.audio_tools import RecArgs
 from punt_vox.mcp.input_error import CallerInputError
@@ -60,7 +63,6 @@ from punt_vox.mcp.server import (
     speak,
     status,
 )
-from punt_vox.mcp.session_config import SessionConfig
 from punt_vox.mcp.unmute_tool import UnmuteArgs
 
 
@@ -133,6 +135,11 @@ def music_next() -> str:
     return srv._music_tool.dispatch(MusicArgs("next"))
 
 
+def _in_force() -> VibeState:
+    """Return the vibe the test's directory goes by, as the daemon reads it."""
+    return InProcessSettingsDaemon().session_view(ViewRequest(str(Path.cwd()))).vibe
+
+
 def _playing(name: str) -> ProgramStatus:
     """Return the status of the daemon playing track 1 of 1 of ``name``."""
     return ProgramStatus.radio(ProgramName(name), NowPlaying(1, 1))
@@ -148,7 +155,7 @@ class _UnreachableClient:
     Models "the daemon is not running" so a synthesis or voice test that forgets
     to install its own mock fails loudly with ``VoxdConnectionError`` -- instead
     of silently reaching, or mutating, the real daemon (the  class). The one
-    exception is ``session_settings``, which writes only the test's own files.
+    exception is the settings, which are only the test's own files.
     """
 
     __slots__ = ()
@@ -169,6 +176,9 @@ class _UnreachableClient:
         # The daemon is the only writer of notify and speak, and a test of those
         # tools reads the files it wrote: the real writer runs in this process.
         return InProcessSettingsDaemon().session_settings(request)
+
+    def session_view(self, request: ViewRequest) -> SessionView:
+        return InProcessSettingsDaemon().session_view(request)
 
     def provider_status(self, *_args: object, **_kwargs: object) -> NoReturn:
         # ``mic:status`` reads the daemon's provider readiness through
@@ -199,26 +209,19 @@ def _patch_config(  # pyright: ignore[reportUnusedFunction]
     return tmp_path
 
 
-_REAL_REFRESH = SessionConfig.refresh_from_config
-
-
 @pytest.fixture(autouse=True)
 def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
-    """Reset server session config before every test.
+    """Give each test a server whose calls act for its directory's own settings.
 
-    Also makes ``refresh_from_config`` a no-op by default, so a test's session
-    values are not overwritten by config defaults; tests that need refresh
-    behavior use the ``_refresh_config`` fixture, which restores the real one.
+    A test calls the tools directly, past the gate that reads who is calling, so
+    the server is the one an app with no sessions gets.
     """
     import punt_vox.mcp.server as srv
     from punt_vox.core.vibe_trace import VibeTraceLog
     from punt_vox.mcp.vibe_command import MusicPreference
 
-    monkeypatch.setattr(srv, "_session", SessionConfig())
+    monkeypatch.setattr(srv._caller_settings.caller, "_sessionless", True)
     monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
-    monkeypatch.setattr(
-        SessionConfig, "refresh_from_config", MagicMock(return_value=None)
-    )
 
 
 @pytest.fixture(autouse=True)
@@ -285,12 +288,12 @@ class TestWriteConfigField:
     def test_preserves_other_fields(self, _patch_config: Path) -> None:
         local_md = _patch_config / "vox.local.md"
         local_md.write_text(
-            '---\nvibe: "happy"\nvibe_tags: "[tired]"\nvibe_nudge_turns: "2"\n---\n'
+            '---\nvibe: "happy"\nvibe_tags: "[tired]"\nvibe_mode: "manual"\n---\n'
         )
         ConfigStore().write_fields({"vibe_tags": "[excited]"})
         text = local_md.read_text()
         assert 'vibe: "happy"' in text
-        assert 'vibe_nudge_turns: "2"' in text
+        assert 'vibe_mode: "manual"' in text
         assert 'vibe_tags: "[excited]"' in text
 
     def test_clears_field_with_empty_string(self, _patch_config: Path) -> None:
@@ -566,18 +569,18 @@ class TestUnmute:
         result = json.loads(unmute())
         assert "error" in result
 
-    def test_vibe_tags_updates_session_state(
+    def test_vibe_tags_apply_to_the_call_and_change_no_setting(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.mcp.server as srv
-
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req789")
         monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(text="Done.", vibe_tags="[warm] [satisfied]")
 
-        assert srv._session._vibe_tags == "[warm] [satisfied]"
+        spec = mock_client.synthesize.call_args.args[1]
+        assert spec.vibe_tags == "[warm] [satisfied]"
+        assert _in_force().tags is None
 
     def test_voxd_connection_error_returns_error(
         self, monkeypatch: pytest.MonkeyPatch
@@ -716,7 +719,7 @@ class TestMcpSegmentValidation:
         client_factory = MagicMock(return_value=client)
         monkeypatch.setattr(punt_vox.mcp.server, "_voxd_client", client_factory)
         monkeypatch.setattr(
-            punt_vox.mcp.server._rec_tool, "_client_factory", client_factory
+            punt_vox.mcp.server._rec_tool._store, "_client_factory", client_factory
         )
         if tool == "rec":
             arguments = {**arguments, "subcommand": "new"}
@@ -735,31 +738,20 @@ class TestMcpSegmentValidation:
 class TestVibeTool:
     """Tests for the vibe MCP tool."""
 
-    @pytest.fixture(autouse=True)
-    def _rereads(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Let the session re-read the files the daemon wrote, as it does live."""
-        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
-
     def test_set_mood(self) -> None:
-        import punt_vox.mcp.server as srv
-
         result = json.loads(vibe(mood="excited"))
         assert result["vibe"]["vibe"] == "excited"
-        assert srv._session._vibe == "excited"
+        assert _in_force().mood == "excited"
 
     def test_set_tags(self) -> None:
-        import punt_vox.mcp.server as srv
-
         result = json.loads(vibe(tags="[warm] [calm]"))
         assert result["vibe"]["vibe_tags"] == "[warm] [calm]"
-        assert srv._session._vibe_tags == "[warm] [calm]"
+        assert _in_force().tags == "[warm] [calm]"
 
     def test_set_mode(self) -> None:
-        import punt_vox.mcp.server as srv
-
         result = json.loads(vibe(mode="manual"))
         assert result["vibe"]["vibe_mode"] == "manual"
-        assert srv._session._vibe_mode == "manual"
+        assert _in_force().mode == "manual"
 
     def test_invalid_mode(self) -> None:
         result = json.loads(vibe(mode="invalid"))
@@ -778,35 +770,27 @@ class TestVibeTool:
 
     def test_auto_clears_stale_mood(self) -> None:
         """/vibe auto is authoritative: it wipes a lingering mood and tags."""
-        import punt_vox.mcp.server as srv
-
         vibe(mood="sad", tags="[melancholy]", mode="manual")
         updates = json.loads(vibe(tags="", mode="auto"))["vibe"]
         assert updates["vibe"] == ""
         assert updates["vibe_tags"] == ""
         assert updates["vibe_mode"] == "auto"
-        assert srv._session._vibe is None
-        assert srv._session._vibe_tags is None
-        assert srv._session._vibe_mode == "auto"
+        assert _in_force().mood is None
+        assert _in_force().tags is None
+        assert _in_force().mode == "auto"
 
     def test_off_clears_stale_mood(self) -> None:
         """/vibe off also resets mood and tags, not just the mode."""
-        import punt_vox.mcp.server as srv
-
         vibe(mood="sad", tags="[melancholy]", mode="manual")
         updates = json.loads(vibe(tags="", mode="off"))["vibe"]
         assert updates["vibe"] == ""
         assert updates["vibe_mode"] == "off"
-        assert srv._session._vibe is None
-        assert srv._session._vibe_mode == "off"
+        assert _in_force().mood is None
+        assert _in_force().mode == "off"
 
 
 class TestVibeToolMusicHint:
     """The vibe tool enriches its reply with a vibe hint only while playing."""
-
-    @pytest.fixture(autouse=True)
-    def _rereads(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
 
     def test_hint_present_when_program_playing(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1079,17 +1063,6 @@ class TestSpeakTool:
         assert "error" in result
         assert ConfigStore().read_field("speak") is None
 
-    def test_the_session_re_reads_the_settings_it_wrote(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import punt_vox.mcp.server as srv
-
-        refresh = MagicMock(return_value=None)
-        monkeypatch.setattr(SessionConfig, "refresh_from_config", refresh)
-        speak(mode="n")
-        refresh.assert_called_once_with()
-        assert srv._session is not None
-
 
 # ---------------------------------------------------------------------------
 # status tool tests
@@ -1100,12 +1073,14 @@ class TestStatusTool:
     """Tests for the status MCP tool."""
 
     def test_returns_state_fields(self) -> None:
-        import punt_vox.mcp.server as srv
-
-        srv._session._notify = "c"
-        srv._session._speak = "y"
-        srv._session._vibe_mode = "auto"
-        srv._session._vibe_tags = "[excited]"
+        ConfigStore(resolve_config_dir()).write_fields(
+            {
+                "notify": "c",
+                "speak": "y",
+                "vibe_mode": "auto",
+                "vibe_tags": "[excited]",
+            }
+        )
 
         result = json.loads(status())
         assert result["notify"] == "c"
@@ -1171,28 +1146,19 @@ class TestStatusTool:
         result = json.loads(status())
         assert result["style"] == "flamenco"
 
-    def test_defaults_when_no_state_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_defaults_when_no_state_set(self) -> None:
         """A bare ``status`` reads the hermetic idle default, never the live daemon.
-
-        Overrides ``_fresh_session``'s provider seed with a pristine
-        :class:`SessionConfig` (no provider set) because this test's whole
-        point is what status reports when nothing has been configured -- the
-        seed introduced for the F1 refusal path is not the state under test
-        here.
 
         ``music_mode`` is "off" because the autouse ``_hermetic_daemon`` fixture
         installs an idle ``FakeProgramGateway`` -- not because ``voxd`` happens to
         be unreachable. Without that fixture this test read the real daemon and
         failed whenever music was actually playing.
         """
-        import punt_vox.mcp.server as srv
-
-        monkeypatch.setattr(srv, "_session", SessionConfig())
         result = json.loads(status())
         assert result["voice"] is None
         assert result["provider"] is None
         assert result["notify"] == "n"
-        assert result["speak"] == "n"
+        assert result["speak"] == "y"
         assert result["music_mode"] == "off"
 
     def test_music_mode_derived_on_from_program_mode(
@@ -1297,31 +1263,6 @@ class _ReplacedClientReachedError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# SessionConfig tests
-# ---------------------------------------------------------------------------
-
-
-class TestSessionConfig:
-    """Tests for SessionConfig updates and its startup sentence."""
-
-    def test_set_vibe_mood_keeps_tags(self) -> None:
-        state = SessionConfig(_vibe_tags="[calm]")
-        state.set_vibe(mood="focused")
-        assert (state.vibe, state.vibe_tags) == ("focused", "[calm]")
-
-    def test_summary_sentence_notifications_off(self) -> None:
-        state = SessionConfig(_notify="n")
-        assert "notifications off" in state.summary_sentence()
-
-    @pytest.mark.parametrize(
-        ("speak", "delivery"), [("n", "chimes only"), ("y", "spoken")]
-    )
-    def test_summary_sentence_delivery(self, speak: str, delivery: str) -> None:
-        state = SessionConfig(_notify="c", _speak=speak, _vibe_mode="auto")
-        assert state.summary_sentence() == f"ready -- {delivery}, auto vibe"
-
-
-# ---------------------------------------------------------------------------
 # music / program tool tests (routed through the ProgramGateway seam)
 # ---------------------------------------------------------------------------
 
@@ -1359,9 +1300,8 @@ class TestMusicTool:
     def test_on_starts_via_gateway_and_reports_applied(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.mcp.server as srv
 
-        srv._session._vibe = "focused"
+        vibe(mood="focused")
         fake = FakeProgramGateway()
         _install_fake(monkeypatch, fake)
 
@@ -2054,92 +1994,20 @@ class TestStatusProviderStatus:
         )
 
 
-# ---------------------------------------------------------------------------
-# SessionConfig.refresh_from_config tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture()
-def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  # pyright: ignore[reportUnusedFunction]
-    """Patch ConfigDir.resolve and DEFAULT_CONFIG_DIR for refresh tests."""
-    import punt_vox.core.config as cfg
-
-    monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
-    monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
-    return tmp_path
-
-
-class TestRefreshFromConfig:
-    """Tests for SessionConfig.refresh_from_config reading external changes."""
-
-    def test_ephemeral_fields_always_updated(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Vibe/tags written externally are picked up on refresh."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._vibe = "old-mood"
-        srv._session._vibe_tags = "[old]"
-
-        (_refresh_config / "vox.local.md").write_text(
-            '---\nvibe: "happy"\nvibe_tags: "[warm]"\n---\n'
-        )
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._vibe == "happy"
-        assert srv._session._vibe_tags == "[warm]"
-
-    def test_ephemeral_cleared_when_config_empty(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """When config has no vibe fields, in-memory vibe is cleared."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._vibe = "stale-mood"
-        srv._session._vibe_tags = "[stale]"
-
-        # Config exists but has no vibe fields
-        (_refresh_config / "vox.local.md").write_text("---\n---\n")
-        (_refresh_config / "vox.md").write_text("---\n---\n")
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._vibe is None
-        assert srv._session._vibe_tags is None  # type: ignore[unreachable]
-
-    def test_durable_fields_updated_from_config(
-        self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """notify, speak take the durable value; vibe_mode the ephemeral one."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._notify = "n"
-        srv._session._speak = "n"
-        srv._session._vibe_mode = "off"
-
-        (_refresh_config / "vox.md").write_text('---\nnotify: "c"\nspeak: "y"\n---\n')
-        (_refresh_config / "vox.local.md").write_text('---\nvibe_mode: "auto"\n---\n')
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._notify == "c"
-        assert srv._session._speak == "y"
-        assert srv._session._vibe_mode == "auto"
+def _refresh_config() -> Path:  # pyright: ignore[reportUnusedFunction]
+    """Return the settings directory another client writes to."""
+    return resolve_config_dir()
 
 
 class TestRefreshIntegrationWithTools:
-    """Verify tool calls pick up external config writes via refresh."""
+    """Verify tool calls pick up external config writes ."""
 
     def test_status_reflects_external_vibe_change(
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """CLI writes vibe to config; status tool reads the new value."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._vibe = "sad"
-        srv._session._vibe_tags = "[gloomy]"
+        vibe(mood="sad", tags="[gloomy]")
 
         # Simulate CLI writing new vibe to config
         ConfigStore(_refresh_config).write_fields(
@@ -2155,10 +2023,6 @@ class TestRefreshIntegrationWithTools:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """External notify write is reflected in status."""
-        import punt_vox.mcp.server as srv
-
-        srv._session._notify = "n"
-
         ConfigStore(_refresh_config).write_fields({"notify": "c"})
 
         result = json.loads(status())
@@ -2175,8 +2039,7 @@ class TestRefreshIntegrationWithTools:
         """
         import punt_vox.mcp.server as srv
 
-        srv._session._vibe = "old-mood"
-        srv._session._vibe_tags = "[old]"
+        vibe(mood="old-mood", tags="[old]")
 
         # External write clears vibe (e.g. `vox vibe auto`).
         ConfigStore(_refresh_config).write_fields({"vibe": "", "vibe_tags": ""})
@@ -2245,12 +2108,8 @@ class TestUnreadableSettingsOverMcp:
 
     @staticmethod
     def _bad_vox_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        monkeypatch.setattr(
-            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path
-        )
         for name in ("find_config_dir", "writable_config_dir"):
             monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(tmp_path))
-        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         tracked = tmp_path / "vox.md"
         tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
         return tracked

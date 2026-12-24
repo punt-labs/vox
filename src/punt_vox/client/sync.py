@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import IO
 
     from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+    from punt_vox.core.types.session_view import SessionView, ViewRequest
     from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
     from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.voice_target import VoiceTarget
@@ -201,6 +202,17 @@ class VoxClientSync:
                 validation, or the response deadline expires.
         """
         return self._driver.drive(lambda c: c.commands.settings(request))
+
+    def session_view(self, request: ViewRequest) -> SessionView:
+        """Return the notify level, speak mode and vibe in force for *request*.
+
+        Raises:
+            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
+            VoxdRejectionError: If the daemon rejects the request.
+            VoxdProtocolError: If the reply is not a JSON object, fields fail
+                validation, or the response deadline expires.
+        """
+        return self._driver.drive(lambda c: c.commands.view(request))
 
     def vibe_nudge(self, request: NudgeRequest) -> NudgeReply:
         """Count one prompt toward the vibe reminder; return where the count stands.

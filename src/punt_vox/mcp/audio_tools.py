@@ -3,67 +3,32 @@
 ``vox <group> <subcommand>`` maps to the MCP tool ``<group>`` with its first
 argument ``<subcommand>``; ``rec`` folds to the same shape as ``music``. One
 :class:`RecTool` collapses the five recordings verbs behind a ``subcommand``
-argument, routed through an explicit method table -- polymorphism over an
-``if``-ladder (PY-OO-6). Every verb formats a JSON reply and calls exactly one
+argument. Every verb formats a JSON reply and calls exactly one
 :class:`~punt_vox.client.sync.VoxClientSync` op -- the same op the ``vox rec``
-CLI hits, so both surfaces share one code path and no logic is reimplemented
-here.
-
-Held apart from server.py so that module stays under the module-size and
-class-count thresholds, mirroring ``music_tool.py``: a tool module owns
-both its verbs and its own daemon-error envelope.
+CLI hits, so both share one code path and no logic is reimplemented here.
 """
 
 from __future__ import annotations
 
-import base64
-import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self, final
-
-from websockets.exceptions import WebSocketException
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
 
 from punt_vox.core import usage
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.rec_store import RecStore
 from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync_protocol import SyncClient
+    from punt_vox.mcp.caller_settings import CallerSettings
 
-__all__ = ["RecArgs", "RecSubcommand", "RecTool", "SessionDefaults"]
+__all__ = ["RecArgs", "RecSubcommand", "RecTool"]
 
 RecSubcommand = Literal["new", "list", "play", "get", "remove"]
-
-# The daemon-transport faults every subcommand funnels to a JSON _error; named
-# once so the whole tool shares one contract, mirroring the same tuple in
-# server.py and vibe_command.py (each tool module owns its boundary handling).
-_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
-
-
-def _error(message: str) -> str:
-    """Return a JSON error string."""
-    return json.dumps({"error": message})
-
-
-class SessionDefaults(Protocol):
-    """The session ``rec new`` stamps its spec with: repo and vibe tags.
-
-    A structural view of :class:`~punt_vox.mcp.session_config.SessionConfig`; server.py
-    hands in a closure yielding the live session so this module never imports
-    it, keeping the dependency arrow pointing one way.
-    """
-
-    def stamped(self, spec: SynthesisSpec) -> SynthesisSpec:
-        """Return *spec* with the session's repo and unset vibe tags."""
-        ...
-
-    def refresh_from_config(self) -> str | None:
-        """Re-read the config files so the stamped defaults are current."""
 
 
 @final
@@ -164,53 +129,47 @@ class RecTool:
 
     Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli.rec.RecCli`): every verb
     formats a JSON reply and calls exactly one :class:`SyncClient` op -- the
-    same op the CLI hits. The client factory is a seam a test replaces with an
-    in-memory stand-in, and the session provider yields the live synthesis
-    defaults. An MCP caller is an agent, not a shell, so ``get`` returns the
-    recording's bytes (base64) rather than writing a host file. The subcommand
-    selects a handler through :data:`_HANDLERS`, an explicit method map -- never
-    ``getattr``-by-name (PY-TS-11).
+    same op the CLI hits. ``new`` speaks in the calling session's vibe, which
+    *settings* give; the other verbs act on the store alone.
     """
 
-    __slots__ = ("_client_factory", "_session_provider")
-    _client_factory: Callable[[], SyncClient]
-    _session_provider: Callable[[], SessionDefaults]
+    __slots__ = ("_settings", "_store")
+
+    _store: RecStore
+    _settings: CallerSettings
 
     def __new__(
         cls,
         client_factory: Callable[[], SyncClient],
-        session_provider: Callable[[], SessionDefaults],
+        settings: CallerSettings,
     ) -> Self:
         """Create a rec tool."""
         self = super().__new__(cls)
-        self._client_factory = client_factory
-        self._session_provider = session_provider
+        self._store = RecStore(client_factory)
+        self._settings = settings
         return self
 
     def dispatch(self, args: RecArgs) -> str:
         """Run one ``rec`` call; ``RecArgs.TOOL_DESCRIPTION`` is its contract."""
-        self._session_provider().refresh_from_config()
-        handler = self._HANDLERS.get(args.subcommand)
-        if handler is None:
-            return _error(f"unknown rec subcommand: {args.subcommand!r}")
-        return handler(self, args)
+        if args.subcommand == "new":
+            return self._new(args)
+        return self._store.run(args.subcommand, args.ref)
 
     def _new(self, args: RecArgs) -> str:
         """Synthesize speech into the store; return a bare id per segment."""
-        session = self._session_provider()
         try:
             spec, source = RecTool._checked_input(args)
         except ValueError as exc:
-            return _error(str(exc))
+            return RecStore.error(str(exc))
         with CallerInputError.raised_for(usage.McpTool.rec.value):
             segments = RecTool._segments(source)
             batch = SegmentBatch(segments)
         if RecTool._names_many(args.name, segments):
-            return _error("name only supported for single-segment calls")
+            return RecStore.error("name only supported for single-segment calls")
 
         # Provider, model and voice stay as given: voxd fills what is unset.
-        defaults = session.stamped(spec)
-        client = self._client_factory()
+        defaults = self._settings.stamped(spec)
+        client = self._store.client()
 
         def _handler(seg_text: str, seg_spec: SynthesisSpec) -> dict[str, object]:
             # The daemon validates explicit names, including "".
@@ -245,66 +204,3 @@ class RecTool:
     ) -> bool:
         """Return whether a name was given for more than one segment."""
         return name is not None and len(segments) > 1
-
-    def _list(self, _args: RecArgs) -> str:
-        """List the store's recordings as ``{"recordings": [{"id", "bytes"}]}``."""
-        try:
-            entries = self._client_factory().rec_list()
-        except _DAEMON_ERRORS as exc:
-            return _error(str(exc))
-        rows = [{"id": e.name, "bytes": e.byte_count} for e in entries]
-        return json.dumps({"recordings": rows})
-
-    def _play(self, args: RecArgs) -> str:
-        """Play recording *ref* on the daemon host; return ``{"played": ref}``.
-
-        A recording a live voice call dropped reports ``{"played": false, ...}``.
-        """
-        if args.ref is None:
-            return _error("rec play requires ref")
-        try:
-            result = self._client_factory().play(args.ref)
-        except (ValueError, *_DAEMON_ERRORS) as exc:
-            return _error(str(exc))
-        return json.dumps(result.played_fields(args.ref))
-
-    def _get(self, args: RecArgs) -> str:
-        """Return recording *ref*'s bytes, base64-encoded, for the agent.
-
-        The CLI ``rec get`` writes ``./<ref>`` to the caller's directory; an MCP
-        caller is an agent with no such directory, so the bytes come back inline
-        (base64) rather than landing on the daemon host's filesystem.
-        """
-        if args.ref is None:
-            return _error("rec get requires ref")
-        try:
-            data = self._client_factory().fetch(args.ref)
-        except (ValueError, *_DAEMON_ERRORS) as exc:
-            return _error(str(exc))
-        return json.dumps(
-            {
-                "id": args.ref,
-                "bytes": len(data),
-                "base64": base64.b64encode(data).decode(),
-            }
-        )
-
-    def _remove(self, args: RecArgs) -> str:
-        """Delete recording *ref* from the store; return ``{"removed": ref}``."""
-        if args.ref is None:
-            return _error("rec remove requires ref")
-        try:
-            self._client_factory().rec_remove(args.ref)
-        except (ValueError, *_DAEMON_ERRORS) as exc:
-            return _error(str(exc))
-        return json.dumps({"removed": args.ref})
-
-    # The subcommand -> handler map: an explicit literal of the class's own
-    # methods, never getattr-by-name (PY-TS-11 forbids introspective dispatch).
-    _HANDLERS: ClassVar[dict[str, Callable[[RecTool, RecArgs], str]]] = {
-        "new": _new,
-        "list": _list,
-        "play": _play,
-        "get": _get,
-        "remove": _remove,
-    }

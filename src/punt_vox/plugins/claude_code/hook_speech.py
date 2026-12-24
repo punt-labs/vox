@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from logging import Logger
 
     from punt_vox.client.sync_protocol import SyncClient
-    from punt_vox.core.types.vox_config import VoxConfig
+    from punt_vox.core.types.session_view import SessionView
 
 
 class HookSpeech:
@@ -31,7 +31,7 @@ class HookSpeech:
         self._logger = logger
         return self
 
-    def speak(self, text: str, config: VoxConfig) -> None:
+    def speak(self, text: str, config: SessionView) -> None:
         """Synthesize and play a phrase via voxd.
 
         The request names no provider, model or voice: voxd fills them from the
@@ -40,7 +40,7 @@ class HookSpeech:
         no audio plays. A missing daemon never crashes a hook either. Speech a
         live voice call dropped is a WARNING too, since the hook went quiet.
         """
-        spec = SessionSpec.for_cwd(config.vibe_tags).fill(SynthesisSpec(rate=90))
+        spec = SessionSpec.for_cwd(config.vibe.tags).fill(SynthesisSpec(rate=90))
         try:
             result = self._client().synthesize(text, spec)
         except (VoxdConnectionError, VoxdProtocolError) as exc:

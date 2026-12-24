@@ -26,6 +26,13 @@ class TraceLog(Protocol):
 class VibeSender(Protocol):
     """The way to the daemon, the only writer of the vibe."""
 
-    def send_vibe(self, change: VibeChange) -> SettingsReply:
-        """Ask the daemon to apply *change*; report a failure in the reply."""
+    def send_vibe(
+        self,
+        change: VibeChange,
+        session: str | None = None,  # None: an app with no sessions.
+    ) -> SettingsReply:
+        """Ask the daemon to apply *change* for *session*, or the repo's default.
+
+        A failure is in the reply.
+        """
         ...

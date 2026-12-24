@@ -29,7 +29,7 @@ def test_the_trace_log_appends_one_line_per_event(tmp_path: Path) -> None:
 
 
 def test_the_settings_exchange_lands_a_vibe_change(hermetic_config: Path) -> None:
-    sender: VibeSender = SettingsExchange.over(InProcessSettingsDaemon, lambda: None)
+    sender: VibeSender = SettingsExchange.over(InProcessSettingsDaemon)
     reply = sender.send_vibe(VibeChange(mood="calm"))
     assert reply.written() == {"vibe": "calm", "vibe_tags": ""}
     assert ConfigStore(hermetic_config).read_field("vibe") == "calm"

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync_protocol import SyncClient
-    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.mcp.caller_settings import CallerSettings
 
 __all__ = ["UnmuteArgs", "UnmuteTool"]
 
@@ -59,7 +59,7 @@ class UnmuteArgs:
         style: ElevenLabs voice style/expressiveness (0.0-1.0).
         speaker_boost: ElevenLabs speaker boost toggle.
         vibe_tags: ElevenLabs expressive tags (e.g. "[warm] [satisfied]").
-            When provided, writes tags to config.
+            They apply to this call only; mic:vibe sets the session's.
 
     Returns:
         JSON string with synthesis results.
@@ -102,49 +102,38 @@ class UnmuteArgs:
 class UnmuteTool:
     """Synthesize and play one ``unmute`` call through the daemon.
 
-    Holds the session and the daemon client factory as call-time providers, so
-    a test that replaces the server's module values is honoured on the next
-    call.
+    The daemon client is made per call, so a test that replaces the server's
+    client factory is honoured on the next call.
     """
 
-    __slots__ = ("_client_factory", "_session_provider")
-    _session_provider: Callable[[], SessionConfig]
+    __slots__ = ("_client_factory", "_settings")
+    _settings: CallerSettings
     _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
-        session_provider: Callable[[], SessionConfig],
+        settings: CallerSettings,
         client_factory: Callable[[], SyncClient],
     ) -> Self:
-        """Create an unmute tool."""
+        """Create an unmute tool speaking with the vibe *settings* give the caller."""
         self = super().__new__(cls)
-        self._session_provider = session_provider
+        self._settings = settings
         self._client_factory = client_factory
         return self
 
     def dispatch(self, args: UnmuteArgs) -> str:
         """Run one ``unmute`` call; ``UnmuteArgs.TOOL_DESCRIPTION`` is its contract."""
-        session = self._session_provider()
-        session.refresh_from_config()
-
-        # One per-call spec: validated before any side effect, filled from state below.
+        # One per-call spec: validated before voxd is asked anything.
         spec = args.spec()
 
-        # Validate BEFORE the vibe write so an error path (missing text/segments)
-        # does not leave the session holding new vibe tags the caller never got
-        # to synthesize under.
         with CallerInputError.raised_for(McpTool.unmute.value):
             spec.validate()
             if args.segments is None and args.text is None:
                 return UnmuteTool._error("Provide text or segments.")
             batch = SegmentBatch(UnmuteTool._segments(args))
 
-        # Stamp the spec BEFORE mutating session vibe, so a refused call leaves
-        # the session untouched. Provider, model and voice stay unset: voxd fills them.
-        defaults = session.stamped(spec)
-
-        session.set_vibe(tags=args.vibe_tags)
-
+        # Provider, model and voice stay unset: voxd fills them.
+        defaults = self._settings.stamped(spec)
         client = self._client_factory()
 
         def _synth_handler(seg_text: str, seg_spec: SynthesisSpec) -> dict[str, object]:

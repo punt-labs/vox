@@ -1,8 +1,8 @@
 %
 % vibe-settings.tex
 %
-% Z specification of the vibe cluster voxd owns: detection mode, mood,
-% expressive tags, and the nudge cadence counter that goes with them.
+% Z specification of the vibe voxd holds: one for each session that chose
+% its own, one for the repository, and each session's reminder count.
 %
 
 \documentclass[a4paper,10pt,fleqn]{article}
@@ -11,187 +11,304 @@
 
 \begin{document}
 
-\section{The vibe cluster}
+\section{The vibe and who holds it}
 
-Four settings move together. The detection mode says who sets the
-mood: the agent from the conversation (auto), the user (manual), or
-nobody (off). The mood and its expressive tags are text; an empty text
-is no mood. The counter counts auto-mode prompts since the last
-reminder. voxd applies every change: the ones the user or the agent
-makes, and the count of each prompt the hook reports.
+A vibe is a detection mode, a mood and the mood's expressive tags. The
+mode says who sets the mood: the agent from the conversation (auto), the
+user (manual), or nobody (off). The mood and the tags are text; an empty
+text is no mood.
 
 \begin{zed}
+  [SID] \\
   Mode ::= auto | manual | off \\
   Text == \nat \\
   noText == 0 \\
   threshold == 5
 \end{zed}
 
-\begin{schema}{Vibe}
+Several sessions work in one repository at once. The repository has one
+vibe, its default. A session that chose a vibe of its own holds that one;
+every other session follows the default. Each session has a count of the
+prompts since its last reminder; a session with no count stands at zero.
+
+\begin{schema}{Vibes}
   mode : Mode \\
   mood, tags : Text \\
-  turns : \nat
+  own : \power SID \\
+  ownMode : SID \pfun Mode \\
+  ownMood, ownTags : SID \pfun Text \\
+  turns : SID \pfun \nat
 \where
-  turns < threshold
+  \dom ownMode = own \\
+  \dom ownMood = own \\
+  \dom ownTags = own \\
+  \ran turns \subseteq 1 \upto (threshold - 1)
 \end{schema}
 
-The counter stays under the threshold because reaching it fires the
-reminder and resets it.
+A count stays under the threshold because reaching it fires the reminder
+and starts the count over. Zero is not stored.
 
 \begin{schema}{Init}
-  Vibe'
+  Vibes'
 \where
   mode' = auto \\
   mood' = noText \\
   tags' = noText \\
-  turns' = 0
+  own' = \emptyset \\
+  ownMode' = \emptyset \\
+  ownMood' = \emptyset \\
+  ownTags' = \emptyset \\
+  turns' = \emptyset
 \end{schema}
 
-\section{Changes}
+What one session sees is its own vibe when it has one, and the default
+when it has none.
 
-Choosing auto or off clears the mood and the tags and resets the
-counter, so nothing stale survives into a mode where nobody owns it.
+\begin{schema}{Seen}
+  Vibes \\
+  s? : SID \\
+  seenMode : Mode \\
+  seenMood, seenTags : Text
+\where
+  s? \in own \implies seenMode = ownMode~s? \land
+    seenMood = ownMood~s? \land seenTags = ownTags~s? \\
+  s? \notin own \implies seenMode = mode \land
+    seenMood = mood \land seenTags = tags
+\end{schema}
+
+\section{What a change makes of a vibe}
+
+A change names a mode, a mood or tags, and turns the vibe before it into
+the vibe after it. The rules are the same whoever holds the vibe.
+
+\begin{schema}{Step}
+  fromMode, toMode : Mode \\
+  fromMood, toMood, fromTags, toTags : Text
+\end{schema}
+
+Choosing auto or off clears the mood and the tags, so nothing stale
+survives into a mode where nobody owns it.
 
 \begin{schema}{ChooseAutoOrOff}
-  \Delta Vibe \\
-  m? : Mode
+  Step
 \where
-  m? \in \{auto, off\} \\
-  mode' = m? \\
-  mood' = noText \\
-  tags' = noText \\
-  turns' = 0
+  toMode \in \{auto, off\} \\
+  toMood = noText \\
+  toTags = noText
 \end{schema}
 
-Choosing manual with no mood keeps the mood and the tags and resets
-the counter.
+Choosing manual with no mood keeps the mood and the tags. With a mood it
+sets the mood and replaces the tags with the ones given, or with none.
 
 \begin{schema}{ChooseManual}
-  \Delta Vibe
+  Step
 \where
-  mode' = manual \\
-  mood' = mood \\
-  tags' = tags \\
-  turns' = 0
+  toMode = manual \\
+  toMood = fromMood \\
+  toTags = fromTags
 \end{schema}
 
-Choosing manual with a mood sets the mood, and replaces the tags with
-the ones given, or with none: a mood alone resets the tags.
-
 \begin{schema}{ChooseManualMood}
-  \Delta Vibe \\
+  Step \\
   mood?, tags? : Text
 \where
   mood? \neq noText \\
-  mode' = manual \\
-  mood' = mood? \\
-  tags' = tags? \\
-  turns' = 0
+  toMode = manual \\
+  toMood = mood? \\
+  toTags = tags?
 \end{schema}
 
 The agent sets a mood without naming a mode, in auto mode as in manual.
-The mode and the counter stay as they are; the tags are replaced by the
-ones given, or cleared.
+The mode stays; the tags are replaced by the ones given, or cleared.
+Tags alone leave the mode and the mood as they are.
 
 \begin{schema}{SetMood}
-  \Delta Vibe \\
+  Step \\
   mood?, tags? : Text
 \where
   mood? \neq noText \\
-  mode' = mode \\
-  mood' = mood? \\
-  tags' = tags? \\
+  toMode = fromMode \\
+  toMood = mood? \\
+  toTags = tags?
+\end{schema}
+
+\begin{schema}{SetTags}
+  Step \\
+  tags? : Text
+\where
+  toMode = fromMode \\
+  toMood = fromMood \\
+  toTags = tags?
+\end{schema}
+
+\begin{zed}
+  NamesMode \defs ChooseAutoOrOff \lor ChooseManual \lor ChooseManualMood \\
+  KeepsMode \defs SetMood \lor SetTags \\
+  AnyChange \defs NamesMode \lor KeepsMode
+\end{zed}
+
+\section{Who a change reaches}
+
+A change made in a session starts from the vibe that session sees and
+becomes the session's own. The default and every other session stay as
+they are. Naming a mode starts that session's count over.
+
+\begin{schema}{SessionHolds}
+  \Delta Vibes \\
+  Seen \\
+  Step
+\where
+  fromMode = seenMode \land fromMood = seenMood \land fromTags = seenTags \\
+  own' = own \cup \{s?\} \\
+  ownMode' = ownMode \oplus \{s? \mapsto toMode\} \\
+  ownMood' = ownMood \oplus \{s? \mapsto toMood\} \\
+  ownTags' = ownTags \oplus \{s? \mapsto toTags\} \\
+  mode' = mode \land mood' = mood \land tags' = tags
+\end{schema}
+
+\begin{schema}{ChooseInSession}
+  SessionHolds \\
+  NamesMode
+\where
+  turns' = \{s?\} \ndres turns
+\end{schema}
+
+\begin{schema}{SetInSession}
+  SessionHolds \\
+  KeepsMode
+\where
   turns' = turns
 \end{schema}
 
-Tags alone leave the mood, the mode and the counter as they are.
+A change made outside any session, from a plain shell, is the new
+default. It reaches the sessions that follow the default and no session
+that chose its own.
 
-\begin{schema}{SetTags}
-  \Delta Vibe \\
-  tags? : Text
+\begin{schema}{ChangeDefault}
+  \Delta Vibes \\
+  AnyChange
 \where
-  mode' = mode \\
-  mood' = mood \\
-  tags' = tags? \\
+  fromMode = mode \land fromMood = mood \land fromTags = tags \\
+  mode' = toMode \land mood' = toMood \land tags' = toTags \\
+  own' = own \\
+  ownMode' = ownMode \\
+  ownMood' = ownMood \\
+  ownTags' = ownTags \\
   turns' = turns
 \end{schema}
 
 \section{The nudge}
 
-Each prompt in auto mode advances the counter. At the threshold the
-reminder fires and the counter resets. Outside auto the counter and the
-mood are untouched. With notifications or speech off nobody would hear
-the mood, so a prompt changes nothing in any mode (NudgeMuted). At the
-end of a session the counter starts over in any mode, muted or not.
+Each prompt in a session whose vibe is auto advances that session's
+count. At the threshold the reminder fires and the count starts over.
+Outside auto the count is untouched. With notifications or speech off
+nobody would hear the mood, so a prompt changes nothing in any mode
+(NudgeMuted).
+
+\begin{schema}{Nudge}
+  \Delta Vibes \\
+  Seen
+\where
+  mode' = mode \land mood' = mood \land tags' = tags \\
+  own' = own \\
+  ownMode' = ownMode \\
+  ownMood' = ownMood \\
+  ownTags' = ownTags
+\end{schema}
+
+\begin{schema}{NudgeFirst}
+  Nudge
+\where
+  seenMode = auto \\
+  s? \notin \dom turns \\
+  turns' = turns \cup \{s? \mapsto 1\}
+\end{schema}
 
 \begin{schema}{NudgeQuiet}
-  \Delta Vibe
+  Nudge
 \where
-  mode = auto \\
-  turns + 1 < threshold \\
-  mode' = mode \\
-  mood' = mood \\
-  tags' = tags \\
-  turns' = turns + 1
+  seenMode = auto \\
+  s? \in \dom turns \\
+  turns~s? + 1 < threshold \\
+  turns' = turns \oplus \{s? \mapsto turns~s? + 1\}
 \end{schema}
 
 \begin{schema}{NudgeFires}
-  \Delta Vibe
+  Nudge
 \where
-  mode = auto \\
-  turns + 1 = threshold \\
-  mode' = mode \\
-  mood' = mood \\
-  tags' = tags \\
-  turns' = 0
+  seenMode = auto \\
+  s? \in \dom turns \\
+  turns~s? + 1 = threshold \\
+  turns' = \{s?\} \ndres turns
 \end{schema}
 
 \begin{schema}{NudgeSilent}
-  \Xi Vibe
+  Nudge
 \where
-  mode \neq auto
+  seenMode \neq auto \\
+  turns' = turns
 \end{schema}
 
 \begin{schema}{NudgeMuted}
-  \Xi Vibe
+  \Xi Vibes
 \end{schema}
 
-\begin{schema}{NudgeReset}
-  \Delta Vibe
+When a session ends its count starts over, muted or not. Its vibe is
+kept: the user may resume the session, and what they chose still holds.
+
+\begin{schema}{SessionEnds}
+  Nudge
 \where
-  mode' = mode \\
-  mood' = mood \\
-  tags' = tags \\
-  turns' = 0
+  turns' = \{s?\} \ndres turns
+\end{schema}
+
+A session nobody has used for the retention period is forgotten.
+
+\begin{schema}{Forget}
+  \Delta Vibes \\
+  s? : SID
+\where
+  mode' = mode \land mood' = mood \land tags' = tags \\
+  own' = own \setminus \{s?\} \\
+  ownMode' = \{s?\} \ndres ownMode \\
+  ownMood' = \{s?\} \ndres ownMood \\
+  ownTags' = \{s?\} \ndres ownTags \\
+  turns' = \{s?\} \ndres turns
 \end{schema}
 
 \section{Properties the implementation and its tests satisfy}
 
 \begin{itemize}
-  \item \textbf{auto and off clear the cluster}: after ChooseAutoOrOff the
-    mood and the tags are empty and the counter is zero.
+  \item \textbf{sessions never touch each other}: a change, a prompt or an
+    end in one session leaves every other session's vibe and count, and the
+    default, as they were.
+  \item \textbf{a session's choice outranks the default}: after a change in
+    a session, later changes to the default do not alter what it sees.
+  \item \textbf{a session that chose nothing follows the default}, including
+    changes made to the default while the session runs.
+  \item \textbf{a choice survives}: a restart of voxd and the end of the
+    session both keep the session's vibe; only Forget drops it.
+  \item \textbf{auto and off clear the vibe}: after ChooseAutoOrOff the
+    mood and the tags are empty.
   \item \textbf{a mood alone resets the tags}: ChooseManualMood and
     SetMood with empty tags leave the tags empty.
-  \item \textbf{any mode change resets the counter}; a mood set without a
-    mode does not.
-  \item \textbf{the counter never reaches the threshold}: NudgeFires
-    resets it; NudgeQuiet stays below it.
+  \item \textbf{naming a mode starts the session's count over}; a mood set
+    without a mode does not.
+  \item \textbf{a count never reaches the threshold}: NudgeFires starts it
+    over; NudgeQuiet stays below it.
   \item \textbf{operations never overlap}: voxd takes one lock for every
     change and every count, so two prompts arriving together count twice
     and a count never undoes the zero a mode change wrote.
   \item \textbf{a prompt is counted at most once}: the hook sends each
     count once and never retries it.
   \item \textbf{a reminder is due only once its reset is saved}: when the
-    counter cannot be written, the operation leaves every field as it was.
+    count cannot be written, the operation leaves everything as it was.
   \item \textbf{changes made during an outage land in order}: a held
-    change is dropped only when a later one writes every field it
-    writes, so auto followed by a mood ends in auto with that mood.
+    change is dropped only when a later one from the same session writes
+    every field it writes, so auto followed by a mood ends in auto with
+    that mood.
   \item \textbf{a refused change writes nothing}: a mode that is not auto,
-    manual or off, or an unreadable settings file, leaves every field as
-    it was. A prompt or a reset does the same when the file is unreadable.
-  \item \textbf{one session, one set of settings}: voxd looks for the
-    settings from the directory the session works in, as a read does, so a
-    change and a count land in the files that session reads.
+    manual or off, or an unreadable file, leaves everything as it was.
 \end{itemize}
 
 \end{document}

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from punt_vox.client.settings_exchange import SettingsSender
+    from punt_vox.core.types.session_view import SessionView, ViewRequest
     from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 
 __all__ = ["InProcessSettingsDaemon", "exchange_at", "holding"]
@@ -23,7 +24,7 @@ __all__ = ["InProcessSettingsDaemon", "exchange_at", "holding"]
 
 @final
 class InProcessSettingsDaemon:
-    """Answer ``session_settings`` and ``vibe_nudge`` as voxd does, without a socket.
+    """Answer the settings operations as voxd does, without a socket.
 
     The daemon is the only writer of notify, speak and the vibe, so a test that drives
     ``mic:notify`` or ``mic:speak`` and then reads the settings files needs the
@@ -38,6 +39,11 @@ class InProcessSettingsDaemon:
         """Apply *request* to the settings files and say what landed."""
         with _quiet():
             return SessionSettings().apply(request)
+
+    def session_view(self, request: ViewRequest) -> SessionView:
+        """Read the settings in force from the files, as the daemon does."""
+        with _quiet():
+            return SessionSettings().view(request)
 
     def vibe_nudge(self, request: NudgeRequest) -> NudgeReply:
         """Count the prompt in the settings files and say where the count stands."""
@@ -58,7 +64,7 @@ def _quiet() -> Generator[None]:
 
 def exchange_at(client: SettingsSender, start: str) -> SettingsExchange:
     """Return the exchange of a long-lived process working in *start*."""
-    delivery = SettingsDelivery(lambda: client, lambda: None, patient=True)
+    delivery = SettingsDelivery(lambda: client, patient=True)
     return SettingsExchange(lambda: Path(start), delivery)
 
 

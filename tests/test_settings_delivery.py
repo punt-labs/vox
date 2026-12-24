@@ -64,19 +64,15 @@ class _Pauses:
 
 
 def _exchange(
-    sender: _FlakySender, pauses: _Pauses, landed: list[str]
+    sender: _FlakySender, pauses: _Pauses
 ) -> tuple[SettingsExchange, SettingsDelivery]:
-    def on_written() -> None:
-        landed.append("x")
-
-    retry = SettingsDelivery(lambda: sender, on_written, patient=True, pause=pauses)
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=pauses)
     return SettingsExchange(lambda: _ROOT, retry), retry
 
 
 def test_a_change_made_while_voxd_is_down_is_kept_and_lands_later() -> None:
     sender, pauses = _FlakySender(down=3), _Pauses()
-    landed: list[str] = []
-    exchange, retry = _exchange(sender, pauses, landed)
+    exchange, retry = _exchange(sender, pauses)
 
     reply = exchange.send("notify", "c")
     retry.settle()
@@ -86,12 +82,11 @@ def test_a_change_made_while_voxd_is_down_is_kept_and_lands_later() -> None:
     assert "retr" in reply.warning
     assert sender.requests[-1] == SettingsRequest(repo=str(_ROOT), notify="c")
     assert len(sender.requests) == 4
-    assert landed == ["x"]
 
 
 def test_the_wait_between_attempts_doubles_and_is_capped_never_the_attempts() -> None:
     sender, pauses = _FlakySender(down=12), _Pauses()
-    exchange, retry = _exchange(sender, pauses, [])
+    exchange, retry = _exchange(sender, pauses)
 
     exchange.send("speak", "n")
     retry.settle()
@@ -103,9 +98,7 @@ def test_the_wait_between_attempts_doubles_and_is_capped_never_the_attempts() ->
 
 def test_a_newer_choice_for_the_same_setting_replaces_the_pending_one() -> None:
     sender = _GatedSender()
-    retry = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send("notify", "y")
@@ -118,9 +111,7 @@ def test_a_newer_choice_for_the_same_setting_replaces_the_pending_one() -> None:
 
 def test_a_choice_the_daemon_takes_directly_cancels_an_older_held_one() -> None:
     sender = _GatedSender()
-    retry = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send("speak", "y")
@@ -133,9 +124,7 @@ def test_a_choice_the_daemon_takes_directly_cancels_an_older_held_one() -> None:
 
 def test_both_settings_pending_at_once_both_land() -> None:
     sender = _GatedSender()
-    retry = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send("notify", "c")
@@ -149,7 +138,7 @@ def test_both_settings_pending_at_once_both_land() -> None:
 
 def test_a_refusal_from_the_files_stops_the_retry() -> None:
     sender, pauses = _FlakySender(down=1, refuse="vox.md unreadable"), _Pauses()
-    exchange, retry = _exchange(sender, pauses, [])
+    exchange, retry = _exchange(sender, pauses)
 
     exchange.send("speak", "y")
     retry.settle()
@@ -170,9 +159,7 @@ def test_a_protocol_fault_on_retry_stops_the_retry() -> None:
             raise VoxdProtocolError("bad reply")
 
     sender = _Garbled()
-    retry = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send("notify", "y")
@@ -183,7 +170,7 @@ def test_a_protocol_fault_on_retry_stops_the_retry() -> None:
 
 def test_an_exchange_without_retry_reports_the_failure_as_an_error() -> None:
     sender = _FlakySender(down=1)
-    delivery = SettingsDelivery(lambda: sender, lambda: None, patient=False)
+    delivery = SettingsDelivery(lambda: sender, patient=False)
     exchange = SettingsExchange(lambda: _ROOT, delivery)
 
     reply = exchange.send("notify", "y")
@@ -205,9 +192,7 @@ def test_a_request_voxd_never_answers_is_kept_and_retried() -> None:
             return SettingsReply(notify=request.notify)
 
     sender = _Silent()
-    delivery = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    delivery = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
 
     reply = SettingsExchange(lambda: _ROOT, delivery).send("notify", "y")
     delivery.settle()
@@ -232,9 +217,7 @@ def test_a_change_refused_on_retry_is_told_to_the_user_on_the_next_reply() -> No
             return SettingsReply(speak=request.speak)
 
     sender = _FlipsToRefusal()
-    delivery = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    delivery = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, delivery)
 
     exchange.send("notify", "c")
@@ -250,9 +233,7 @@ def test_a_change_refused_on_retry_is_told_to_the_user_on_the_next_reply() -> No
 
 def test_a_vibe_chosen_in_parts_during_an_outage_lands_in_order() -> None:
     sender = _GatedSender()
-    retry = SettingsDelivery(
-        lambda: sender, lambda: None, patient=True, pause=_Pauses()
-    )
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Pauses())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send_vibe(VibeChange(mode="auto"))
@@ -278,7 +259,7 @@ def test_a_change_sent_after_the_outage_lands_behind_the_held_ones() -> None:
 
     released = threading.Event()
     sender = _GatedSender()
-    retry = SettingsDelivery(lambda: sender, lambda: None, patient=True, pause=_Never())
+    retry = SettingsDelivery(lambda: sender, patient=True, pause=_Never())
     exchange = SettingsExchange(lambda: _ROOT, retry)
 
     exchange.send_vibe(VibeChange(mode="auto"))

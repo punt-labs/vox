@@ -548,12 +548,12 @@ imports fails without the flag.
 | Symbol | Finding | Split in PR 9 |
 |--------|---------|----------------|
 | `server.py:unmute` | 12 parameters > 5 | `mcp/unmute_tool.py`: an `UnmuteTool` with `dispatch(args: UnmuteArgs)`, `UnmuteArgs` a frozen dataclass |
-| `server_audio_tools.py:RecTool.dispatch` | 12 parameters > 5 | `mcp/audio_tools.py`: `RecTool.dispatch(args: RecArgs)`; `RecTool` and the `SessionDefaults` protocol stay in that module |
+| `server_audio_tools.py:RecTool.dispatch` | 12 parameters > 5 | `mcp/audio_tools.py`: `RecTool.dispatch(args: RecArgs)`; `RecTool` stays in that module, and the verbs on stored recordings are `RecStore` in `mcp/rec_store.py` |
 | `server_music_tool.py:MusicTool.dispatch` | 9 parameters > 5 | `mcp/music_tool.py`: `dispatch(args: MusicArgs)`; `MusicSubcommand` lives with `MusicArgs` in `mcp/music_args.py` |
 
-`server.py` (658 lines) also splits by what it holds: `mcp/session_config.py`
-(`SessionConfig`), `mcp/config_dir.py` (`ConfigDir`, finding the writable
-config directory), `mcp/unmute_tool.py`, `mcp/vibe_tool.py`,
+`server.py` (658 lines) also splits by what it holds: `mcp/current_caller.py`
+(`CurrentCaller`, the session making a call), `mcp/caller_settings.py`
+(`CallerSettings`, what voxd holds for it), `mcp/unmute_tool.py`, `mcp/vibe_tool.py`,
 `mcp/flat_tool.py` and `mcp/server.py` (the FastMCP app, tool registration,
 `run_server`).
 

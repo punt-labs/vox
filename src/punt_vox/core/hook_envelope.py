@@ -1,4 +1,4 @@
-"""The common hook-stdin envelope: the session ``cwd`` shared by every event.
+"""The common hook-stdin envelope: the session's id and ``cwd``.
 
 The cwd stays text here; the code that touches the file system makes it a path.
 """
@@ -25,21 +25,26 @@ _LOGGABLE_MAX_LENGTH = _LOG_FIELD_LIMIT * 10 + len(_TRUNCATED)
 class HookEnvelope:
     """The fields every Claude Code hook payload shares on stdin.
 
-    Today that is just ``cwd`` — the session's working directory.
+    Those are ``cwd``, the session's working directory, and ``session_id``.
     Continuous-mode events (PreCompact, UserPromptSubmit,
     SubagentStart/Stop, SessionEnd) carry no event-specific fields the
-    hooks use, so they parse straight into an envelope to obtain the
-    cwd that resolves the session's repo config.
+    hooks use, so they parse straight into an envelope to learn which
+    session fired and where it works.
     """
 
     LOGGABLE_MAX_LENGTH: ClassVar[int] = _LOGGABLE_MAX_LENGTH
 
     cwd: str | None  # PY-TS-14: absent for pre-field / malformed payloads
+    session_id: str = ""  # empty when the payload names no session
 
     @classmethod
     def parse(cls, data: dict[str, object]) -> HookEnvelope:
         """Return the common envelope extracted from raw hook data."""
-        return cls(cwd=cls.cwd_of(data))
+        session = data.get("session_id")
+        return cls(
+            cwd=cls.cwd_of(data),
+            session_id=session if isinstance(session, str) else "",
+        )
 
     @staticmethod
     def cwd_of(data: dict[str, object]) -> str | None:

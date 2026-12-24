@@ -12,13 +12,11 @@ from __future__ import annotations
 
 import importlib
 import logging
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from punt_vox.core.logging_config import configure_client_logging
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.setup.installer_registry import InstallerRegistry
 
 __all__ = ["McpLifecycle"]
@@ -26,18 +24,31 @@ __all__ = ["McpLifecycle"]
 logger = logging.getLogger(__name__)
 
 
+class _ServerEntry(Protocol):
+    """The server module's ``run_server``."""
+
+    def __call__(self, installers: InstallerRegistry, *, sessionless: bool) -> None:
+        """Serve until the client closes the connection."""
+        ...
+
+
 @final
 class McpLifecycle:
     """Run the MCP server between a durable start and a durable stop record."""
 
-    __slots__ = ("_installers",)
+    __slots__ = ("_installers", "_sessionless")
 
     _installers: InstallerRegistry
+    _sessionless: bool
 
-    def __new__(cls, installers: InstallerRegistry) -> Self:
-        """Create the lifecycle for a server handed *installers* at start-up."""
+    def __new__(cls, installers: InstallerRegistry, *, sessionless: bool) -> Self:
+        """Create the lifecycle for a server handed *installers* at start-up.
+
+        *sessionless* is for an app whose calls name no session.
+        """
         self = super().__new__(cls)
         self._installers = installers
+        self._sessionless = sessionless
         return self
 
     def run(self) -> None:
@@ -45,7 +56,7 @@ class McpLifecycle:
         configure_client_logging(role="mcp")
         run_server = McpLifecycle._server_entry()
         try:
-            run_server(self._installers)
+            run_server(self._installers, sessionless=self._sessionless)
         except KeyboardInterrupt:
             logger.info("vox MCP server stopped: outcome=interrupted")
             raise
@@ -58,7 +69,7 @@ class McpLifecycle:
         logger.info("vox MCP server stopped: outcome=completed")
 
     @staticmethod
-    def _server_entry() -> Callable[[InstallerRegistry], None]:
+    def _server_entry() -> _ServerEntry:
         """Import the server module and return its entry; record a failed import."""
         try:
             server = importlib.import_module("punt_vox.mcp.server")
@@ -71,7 +82,7 @@ class McpLifecycle:
                 McpLifecycle._start_failure(exc),
             )
             raise
-        run_server: Callable[[InstallerRegistry], None] = server.run_server
+        run_server: _ServerEntry = server.run_server
         return run_server
 
     @staticmethod

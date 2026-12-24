@@ -91,6 +91,8 @@ in the session middleware. All 47 tests pass."
 Vibe: banging my head against the wall → [frustrated] [sighs] [manual]
 ```
 
+A vibe set in a Claude Code session belongs to that session; other sessions keep theirs. `vox vibe` in a plain shell sets the repository's default, which a session uses until it sets its own.
+
 In auto mode (the default) the agent sets the mood from the conversation, prompted by a periodic reminder. A run of failures moves the voice toward `[frustrated]` and then `[weary]`; once work goes well again it returns to `[happy]`, through a `[relieved]` step. Expressive tags work only with ElevenLabs.
 
 ### Switch to Chime-Only
@@ -249,9 +251,9 @@ failure cases and a script that reads partial results.
 | `vox log debug` | Set the daemon's log level (`info` or `debug`) |
 | `vox cache status` | Show the synthesis cache's entry count, size, and path |
 | `vox cache clear` | Delete all cached MP3 files |
-| `vox desktop install` | Register the MCP server with Claude Desktop |
+| `vox desktop install` | Register the MCP server with Claude Desktop, as `vox mcp --sessionless` |
 | `vox desktop uninstall` | Remove the Claude Desktop registration |
-| `vox mcp` | Run the MCP server over stdio |
+| `vox mcp` | Run the MCP server over stdio. `--sessionless` is for a client with no Claude Code sessions: a vibe it sets is the directory's default |
 | `voxd` | Run the audio daemon in the foreground |
 
 ## API
@@ -666,15 +668,15 @@ Shell        ──► vox say "hi"  ── WebSocket ──►    │
                                                    speakers
 ```
 
-**`voxd`** is the audio daemon. It synthesizes text through the TTS providers and plays audio through the speakers. It plays one sound at a time, drops a request identical to one received in the last 5 seconds, and caches synthesis results. It has no knowledge of MCP, hooks, projects, or Claude Code.
+**`voxd`** is the audio daemon. It synthesizes text through the TTS providers and plays audio through the speakers. It plays one sound at a time, drops a request identical to one received in the last 5 seconds, and caches synthesis results. It also holds the settings: the notification level, speech and voice selection of each repository, and the vibe of each Claude Code session. They survive a daemon restart. It has no knowledge of MCP or hooks.
 
-**`vox mcp`** is the MCP server, one per Claude Code session. It keeps the session's voice, provider, vibe, and notification mode in memory, and sends synthesis requests to `voxd`. The daemon keeps no session state and never reads the repository's vox files. It finds the repository's `.punt-labs/vox/` directory by searching upward from Claude Code's working directory.
+**`vox mcp`** is the MCP server. It keeps no settings: it reads them from `voxd` on each tool call and sends changes and synthesis requests there. A Claude Code hook adds the calling session's id to each `mic` tool call, so a vibe belongs to the session that set it. It finds the repository's `.punt-labs/vox/` directory by searching upward from Claude Code's working directory.
 
 **`vox hook <event>`** runs on Claude Code events and asks `voxd` to play chimes and speech.
 
 **`vox say`** and the other CLI commands each open a short connection to `voxd`.
 
-The connection between Claude Code and `vox mcp` does not depend on the daemon, and `vox mcp` reconnects to `voxd` on its own, so restarting the daemon does not lose session settings.
+The connection between Claude Code and `vox mcp` does not depend on the daemon, and `vox mcp` reconnects to `voxd` on its own, so restarting the daemon does not lose settings.
 
 ## Related Approaches
 

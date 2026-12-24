@@ -86,6 +86,7 @@ class DesktopConfig:
                 "punt-vox",
                 "vox",
                 "mcp",
+                "--sessionless",
             ],
             "env": {**env},
         }

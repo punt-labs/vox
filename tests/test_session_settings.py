@@ -9,7 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.config import ConfigStore
+from punt_vox.core.paths import user_state_dir
 from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.core.types.session_settings import (
@@ -22,6 +24,8 @@ from punt_vox.core.vibe import VibeChange
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD, VibeCadence
 from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
 from punt_vox.daemon.session_settings.nudge_handler import VibeNudgeHandler
+from punt_vox.daemon.session_settings.session_record import SessionRecord
+from punt_vox.daemon.session_settings.sessions import SessionStore
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
 if TYPE_CHECKING:
@@ -145,23 +149,21 @@ class TestApplyVibe:
         self, hermetic_config: Path, mode: str
     ) -> None:
         store = ConfigStore(hermetic_config)
-        store.write_fields({"vibe_nudge_turns": "3"})
         self._change(VibeChange(mood="sad", tags="[low]", mode="manual"))
         reply = self._change(VibeChange(mode=mode))
         config = store.read()
         assert reply.written()["vibe_mode"] == mode
         assert (config.vibe_mode, config.vibe, config.vibe_tags) == (mode, None, None)
-        assert config.vibe_nudge_turns == 0
 
-    def test_a_mood_alone_resets_the_tags_and_keeps_mode_and_counter(
+    def test_a_mood_alone_resets_the_tags_and_keeps_the_mode(
         self, hermetic_config: Path
     ) -> None:
         store = ConfigStore(hermetic_config)
-        store.write_fields({"vibe_nudge_turns": "3", "vibe_tags": "[low]"})
+        store.write_fields({"vibe_tags": "[low]"})
         self._change(VibeChange(mood="calm"))
         config = store.read()
         assert (config.vibe, config.vibe_tags) == ("calm", None)
-        assert (config.vibe_mode, config.vibe_nudge_turns) == ("auto", 3)
+        assert config.vibe_mode == "auto"
 
     def test_a_refused_change_writes_nothing(self, hermetic_config: Path) -> None:
         reply = self._change(VibeChange(mood="two\nlines"))
@@ -188,61 +190,93 @@ class TestNudge:
         store.write_fields({"vibe_mode": "auto", "notify": "y", **fields})
         return tmp_path, store
 
+    @staticmethod
+    def _stand_at(turns: int) -> None:
+        """Leave the session's stored count at *turns*."""
+        SessionStore.installed().put("s", SessionRecord(turns=turns))
+
+    @staticmethod
+    def _turns(session: str = "s") -> int:
+        """Return the count stored for *session*."""
+        return SessionStore.installed().get(session).turns
+
     def test_prompts_climb_to_the_reminder_and_start_over(self, tmp_path: Path) -> None:
-        root, store = self._repo(tmp_path)
-        request = NudgeRequest(repo=str(root))
+        root, _ = self._repo(tmp_path)
+        request = NudgeRequest(repo=str(root), session="s")
         settings = SessionSettings()
         replies = [settings.nudge(request) for _ in range(DEFAULT_THRESHOLD)]
         assert [r.due for r in replies] == [False] * (DEFAULT_THRESHOLD - 1) + [True]
         assert [r.turns for r in replies] == [*range(1, DEFAULT_THRESHOLD), 0]
-        assert store.read().vibe_nudge_turns == 0
+        assert self._turns() == 0
 
     def test_prompts_arriving_together_are_each_counted(self, tmp_path: Path) -> None:
-        root, store = self._repo(tmp_path)
-        request = NudgeRequest(repo=str(root))
+        root, _ = self._repo(tmp_path)
+        request = NudgeRequest(repo=str(root), session="s")
         settings = SessionSettings(VibeCadence(threshold=1000))
         with ThreadPoolExecutor(8) as pool:
             list(pool.map(settings.nudge, [request] * 40))
-        assert store.read().vibe_nudge_turns == 40
+        assert self._turns() == 40
 
     @pytest.mark.parametrize("mode", ["manual", "off"])
     def test_outside_auto_nothing_is_written(self, tmp_path: Path, mode: str) -> None:
-        root, store = self._repo(tmp_path, vibe_mode=mode, vibe_nudge_turns="4")
-        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        root, _ = self._repo(tmp_path, vibe_mode=mode)
+        self._stand_at(4)
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), session="s"))
         assert reply == NudgeReply(mode=mode, before=4, turns=4)
-        assert store.read().vibe_nudge_turns == 4
+        assert self._turns() == 4
 
     @pytest.mark.parametrize("mode", ["auto", "manual"])
     def test_reset_starts_over_in_any_mode(self, tmp_path: Path, mode: str) -> None:
-        root, store = self._repo(tmp_path, vibe_mode=mode, vibe_nudge_turns="3")
-        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), reset=True))
-        assert reply == NudgeReply(mode=mode, before=3, turns=0)
-        assert store.read().vibe_nudge_turns == 0
-
-    def test_a_count_touches_no_other_field(self, tmp_path: Path) -> None:
-        root, store = self._repo(tmp_path, vibe="calm", vibe_tags="[calm]")
-        SessionSettings().nudge(NudgeRequest(repo=str(root)))
-        config = store.read()
-        assert (config.vibe, config.vibe_tags, config.vibe_mode) == (
-            "calm",
-            "[calm]",
-            "auto",
+        root, _ = self._repo(tmp_path, vibe_mode=mode)
+        self._stand_at(3)
+        reply = SessionSettings().nudge(
+            NudgeRequest(repo=str(root), session="s", reset=True)
         )
+        assert reply == NudgeReply(mode=mode, before=3, turns=0)
+        assert self._turns() == 0
+
+    def test_a_count_writes_nothing_in_the_repo(self, tmp_path: Path) -> None:
+        root, _ = self._repo(tmp_path)
+        before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        assert SessionSettings().nudge(NudgeRequest(repo=str(root), session="s")).turns
+        assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+
+    def test_each_session_has_its_own_count(self, tmp_path: Path) -> None:
+        root, _ = self._repo(tmp_path)
+        settings = SessionSettings()
+        for _ in range(3):
+            settings.nudge(NudgeRequest(repo=str(root), session="s"))
+        settings.nudge(NudgeRequest(repo=str(root), session="t"))
+        settings.nudge(NudgeRequest(repo=str(root), session="t", reset=True))
+        assert (self._turns("s"), self._turns("t")) == (3, 0)
+
+    def test_an_unreadable_session_file_is_an_error_and_is_kept(
+        self, tmp_path: Path
+    ) -> None:
+        """Replacing it would drop what every other session holds."""
+        root, _ = self._repo(tmp_path)
+        path = user_state_dir() / "sessions.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{", encoding="utf-8")
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), session="s"))
+        assert "sessions.json" in str(reply.error)
+        assert (reply.turns, reply.due) == (0, False)
+        assert path.read_text(encoding="utf-8") == "{"
 
     def test_a_due_reminder_waits_for_a_count_that_can_be_saved(
         self, tmp_path: Path
     ) -> None:
         """Without this, every prompt after the threshold would be due one."""
-        last = str(DEFAULT_THRESHOLD - 1)
-        root, store = self._repo(tmp_path, vibe_nudge_turns=last)
-        with patch.object(ConfigStore, "write_fields", side_effect=OSError("full")):
-            reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        root, _ = self._repo(tmp_path)
+        self._stand_at(DEFAULT_THRESHOLD - 1)
+        with patch.object(AtomicFile, "replace", side_effect=OSError("full")):
+            reply = SessionSettings().nudge(NudgeRequest(repo=str(root), session="s"))
         assert (reply.due, reply.turns, reply.error) == (
             False,
             DEFAULT_THRESHOLD - 1,
             "full",
         )
-        assert store.read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
+        assert self._turns() == DEFAULT_THRESHOLD - 1
 
     def test_an_unreadable_settings_file_is_left_as_it_was(
         self, tmp_path: Path
@@ -251,7 +285,7 @@ class TestNudge:
         path = root / ".punt-labs" / "vox" / "vox.local.md"
         original = b'---\nvibe_mode: "off"\n---\n\xff\n'
         path.write_bytes(original)
-        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), session="s"))
         assert reply.error is not None
         assert path.read_bytes() == original
 
@@ -266,30 +300,35 @@ class TestNudge:
         (config / "vox.local.md").write_text(original)
         settings = SessionSettings()
         for reset in (False, True):
-            reply = settings.nudge(NudgeRequest(repo=str(root), reset=reset))
+            reply = settings.nudge(
+                NudgeRequest(repo=str(root), session="s", reset=reset)
+            )
             assert "no closing ---" in str(reply.error)
             assert (config / "vox.local.md").read_text() == original
 
     @pytest.mark.parametrize("field", ["notify", "speak"])
     def test_a_muted_session_counts_nothing(self, tmp_path: Path, field: str) -> None:
-        root, store = self._repo(tmp_path, vibe_nudge_turns="4", **{field: "n"})
-        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        root, _ = self._repo(tmp_path, **{field: "n"})
+        self._stand_at(4)
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), session="s"))
         assert reply == NudgeReply(mode="auto", before=4, turns=4)
-        assert store.read().vibe_nudge_turns == 4
+        assert self._turns() == 4
 
     def test_an_enabled_repo_reading_its_workspace_settings_is_not_muted(
         self, tmp_path: Path
     ) -> None:
         """Enablement is the session's repo's, not the daemon's own directory's."""
-        store = ConfigStore(tmp_path / ".punt-labs" / "vox")
-        store.write_fields({"vibe_mode": "auto"})
+        ConfigStore(tmp_path / ".punt-labs" / "vox").write_fields({"vibe_mode": "auto"})
         repo = tmp_path / "child"
         (repo / ".git").mkdir(parents=True)
         marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
         marker.parent.mkdir(parents=True)
         marker.touch()
-        assert SessionSettings().nudge(NudgeRequest(repo=str(repo))).turns == 1
-        assert store.read().vibe_nudge_turns == 1
+        assert (
+            SessionSettings().nudge(NudgeRequest(repo=str(repo), session="s")).turns
+            == 1
+        )
+        assert self._turns() == 1
 
     def test_the_handler_counts_and_replies(
         self,
@@ -298,7 +337,12 @@ class TestNudge:
     ) -> None:
         websocket, sent = recording_socket
         root, _ = self._repo(tmp_path)
-        msg: dict[str, object] = {"id": "n1", "repo": str(root), "reset": False}
+        msg: dict[str, object] = {
+            "id": "n1",
+            "repo": str(root),
+            "session": "s",
+            "reset": False,
+        }
         asyncio.run(VibeNudgeHandler(SessionSettings())(msg, websocket))
         assert sent == [
             {
@@ -312,7 +356,15 @@ class TestNudge:
         ]
 
     @pytest.mark.parametrize(
-        "fields", [{}, {"repo": "work"}, {"repo": "/work"}, {"repo": "/w", "reset": 1}]
+        "fields",
+        [
+            {},
+            {"repo": "work"},
+            {"repo": "/work"},
+            {"repo": "/w", "reset": 1},
+            {"repo": "/w", "session": " "},
+            {"repo": "/w", "session": None},
+        ],
     )
     def test_the_handler_rejects_a_request_built_wrongly(
         self,
@@ -320,7 +372,7 @@ class TestNudge:
         fields: dict[str, object],
     ) -> None:
         websocket, sent = recording_socket
-        msg: dict[str, object] = {"id": "n2", "reset": False, **fields}
+        msg: dict[str, object] = {"id": "n2", "session": "s", "reset": False, **fields}
         if fields == {"repo": "/work"}:
             del msg["reset"]
         asyncio.run(VibeNudgeHandler(SessionSettings())(msg, websocket))

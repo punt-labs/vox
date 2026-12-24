@@ -27,22 +27,21 @@ import secrets
 import select
 import subprocess
 import sys
-from pathlib import Path
 from typing import Self, cast, final
 
 import typer
 
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.core.config import ConfigStore
 from punt_vox.core.hook_envelope import HookEnvelope
 from punt_vox.core.hook_log_context import HookLogContext
-from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.types.session_view import SessionView
 from punt_vox.core.usage import register, span
 from punt_vox.plugins.claude_code.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.plugins.claude_code.hook_payload import (
     NotificationPayload,
     StopPayload,
 )
+from punt_vox.plugins.claude_code.hook_session import HookSession
 from punt_vox.plugins.claude_code.hook_speech import HookSpeech
 from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 from punt_vox.plugins.claude_code.quips import (
@@ -140,22 +139,6 @@ def _emit(output: dict[str, object]) -> None:
     typer.echo(json.dumps(output))
 
 
-# Repo name resolution from session cwd
-
-
-def _session_dir(cwd: str | None) -> Path | None:
-    """Return the hook payload's cwd text as a path; no cwd stays None."""
-    return None if cwd is None else Path(cwd)
-
-
-def _with_repo_name(config: VoxConfig, cwd: Path | None) -> VoxConfig:
-    """Override config.repo_name from session cwd when config was inherited."""
-    repo_name = ConfigStore.repo_name_at(cwd)
-    if repo_name and repo_name != config.repo_name:
-        return dataclasses.replace(config, repo_name=repo_name)
-    return config
-
-
 # Voxd client helpers
 
 
@@ -230,7 +213,7 @@ def _pick_notification_phrase(
 
 def _speak_phrase(
     phrases: tuple[str, ...] | list[str],
-    config: VoxConfig,
+    config: SessionView,
     *,
     chime_signal: str = "done",
 ) -> None:
@@ -266,7 +249,7 @@ class _ContinuousAnnouncement:
     chime_signal: str
     event: str
 
-    def announce(self, config: VoxConfig) -> None:
+    def announce(self, config: SessionView) -> None:
         """Speak the announcement in continuous mode; a no-op otherwise."""
         if config.notify != "c":
             logger.info(
@@ -302,9 +285,9 @@ class SessionHooks:
 
     __slots__ = ("_config",)
 
-    _config: VoxConfig
+    _config: SessionView
 
-    def __new__(cls, config: VoxConfig) -> Self:
+    def __new__(cls, config: SessionView) -> Self:
         """Hold the resolved config every event of this session reads."""
         self = super().__new__(cls)
         self._config = config
@@ -391,59 +374,38 @@ class SessionHooks:
         """Announce that a subagent has completed."""
         _SUBAGENT_STOP.announce(self._config)
 
-    def session_end(self, start: Path) -> None:
-        """Speak a farewell and clean up session state.
+    def session_end(self, count: NudgeHook) -> None:
+        """Speak a farewell and start the session's prompt *count* over.
 
         The farewell fires when notify != 'n' (both on-demand and continuous).
-        The count toward the vibe reminder starts over whatever notify is: it
-        was left where it stood when the user turned notifications off, and a
-        skipped reset would leak it into the next session.
+        The count starts over whatever notify is, so a session resumed after
+        this one ends begins from zero.
         """
         if self._config.notify == "n":
             logger.info("SessionEnd hook: farewell skipped (notify=n)")
         else:
             logger.info("SessionEnd hook: farewell")
             _speak_phrase(FAREWELL_PHRASES, self._config, chime_signal="farewell")
-        if self._config.vibe_nudge_turns:
-            NudgeHook(_make_client, start).reset()
+        count.reset()
 
 
 # CLI commands
 
 
-def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
-    """Read stdin, resolve the session's repo config from its cwd.
-
-    Returns ``(config, session directory)`` or None when the session's cwd
-    resolves to no ``.punt-labs/vox`` config — the hook stays silent.
-    Shared by the continuous-mode commands that carry only a cwd.
-    """
-    cwd = _session_dir(HookEnvelope.parse(_read_hook_input()).cwd)
-    # An enabled repo with no settings files of its own still reads its config.
-    config_dir = ConfigStore.hook_dir(cwd)
-    if config_dir is None:
-        # DEBUG, not INFO: hooks are globally installed, so this fires on every
-        # event in every non-vox repo -- noise at the default level, visible only
-        # when the operator raises log_level to debug for wiring diagnosis.
-        logger.debug("hook: no vox config for cwd; staying silent")
-        return None
-    config = ConfigStore(config_dir, start=cwd).read()
-    return _with_repo_name(config, cwd), ConfigStore.start_at(cwd)
+def _session(payload: dict[str, object]) -> HookSession:
+    """Return the session *payload* names, asking voxd through a hook's client."""
+    return HookSession(lambda: _make_client(), HookEnvelope.parse(payload))
 
 
 @hook_app.command("stop")
 def stop_cmd() -> None:
     """Stop hook: task-completion notification."""
-    payload = StopPayload.parse(_read_hook_input())
-    cwd = _session_dir(payload.cwd)
-    config_dir = ConfigStore.hook_dir(cwd)
-    if config_dir is None:
-        logger.debug("hook stop: no vox config for cwd; staying silent")
+    raw = _read_hook_input()
+    config = _session(raw).view()
+    if config is None:
         return
     with span("hook", "stop"):
-        stored = ConfigStore(config_dir, start=cwd).read()
-        config = _with_repo_name(stored, cwd)
-        result = SessionHooks(config).stop(payload)
+        result = SessionHooks(config).stop(StopPayload.parse(raw))
         if result is not None:
             _emit(result)
 
@@ -451,12 +413,9 @@ def stop_cmd() -> None:
 @hook_app.command("vibe-nudge")
 def vibe_nudge_cmd() -> None:
     """UserPromptSubmit hook: cadence-gated auto-vibe reminder."""
-    resolved = _resolve_continuous_config()
-    if resolved is None:
-        return
-    _, start = resolved
+    count = _session(_read_hook_input()).count()
     with span("hook", "vibe-nudge"):
-        result = NudgeHook(_make_client, start).run()
+        result = count.run()
         if result is not None:
             _emit(result)
 
@@ -464,63 +423,57 @@ def vibe_nudge_cmd() -> None:
 @hook_app.command("notification")
 def notification_cmd() -> None:
     """Notification hook: permission/idle prompt audio alerts."""
-    payload = NotificationPayload.parse(_read_hook_input())
-    cwd = _session_dir(payload.cwd)
-    config_dir = ConfigStore.hook_dir(cwd)
-    if config_dir is None:
-        logger.debug("hook notification: no vox config for cwd; staying silent")
-        return
-    with span("hook", "notification"):
-        stored = ConfigStore(config_dir, start=cwd).read()
-        config = _with_repo_name(stored, cwd)
-        SessionHooks(config).notification(payload)
+    raw = _read_hook_input()
+    config = _session(raw).view()
+    if config is not None:
+        with span("hook", "notification"):
+            SessionHooks(config).notification(NotificationPayload.parse(raw))
 
 
 @hook_app.command("pre-compact")
 def pre_compact_cmd() -> None:
     """PreCompact hook: playful 'be right back' message."""
-    resolved = _resolve_continuous_config()
-    if resolved is not None:
+    config = _session(_read_hook_input()).view()
+    if config is not None:
         with span("hook", "pre-compact"):
-            SessionHooks(resolved[0]).pre_compact()
+            SessionHooks(config).pre_compact()
 
 
 @hook_app.command("user-prompt-submit")
 def user_prompt_submit_cmd() -> None:
     """UserPromptSubmit hook: acknowledgment in continuous mode."""
-    resolved = _resolve_continuous_config()
-    if resolved is not None:
+    config = _session(_read_hook_input()).view()
+    if config is not None:
         with span("hook", "user-prompt-submit"):
-            SessionHooks(resolved[0]).user_prompt_submit()
+            SessionHooks(config).user_prompt_submit()
 
 
 @hook_app.command("subagent-start")
 def subagent_start_cmd() -> None:
     """SubagentStart hook: announce subagent spawn."""
-    resolved = _resolve_continuous_config()
-    if resolved is not None:
+    config = _session(_read_hook_input()).view()
+    if config is not None:
         with span("hook", "subagent-start"):
-            SessionHooks(resolved[0]).subagent_start()
+            SessionHooks(config).subagent_start()
 
 
 @hook_app.command("subagent-stop")
 def subagent_stop_cmd() -> None:
     """SubagentStop hook: announce subagent completion."""
-    resolved = _resolve_continuous_config()
-    if resolved is not None:
+    config = _session(_read_hook_input()).view()
+    if config is not None:
         with span("hook", "subagent-stop"):
-            SessionHooks(resolved[0]).subagent_stop()
+            SessionHooks(config).subagent_stop()
 
 
 @hook_app.command("session-end")
 def session_end_cmd() -> None:
     """SessionEnd hook: farewell speech."""
-    resolved = _resolve_continuous_config()
-    if resolved is None:
-        return
-    config, start = resolved
-    with span("hook", "session-end"):
-        SessionHooks(config).session_end(start)
+    session = _session(_read_hook_input())
+    config = session.view()
+    if config is not None:
+        with span("hook", "session-end"):
+            SessionHooks(config).session_end(session.count())
 
 
 @hook_app.command("_chime", hidden=True)

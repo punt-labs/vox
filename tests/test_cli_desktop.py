@@ -112,6 +112,7 @@ class TestInstallPlatformDispatch:
             "punt-vox",
             "vox",
             "mcp",
+            "--sessionless",
         ]
         assert entry["env"] == {"VOX_OUTPUT_DIR": str(tmp_path / "audio")}
         assert 'provider tool with name="say"' in result.output
@@ -607,6 +608,7 @@ class TestConfigWriteIsAtomicAndPrivate:
             "punt-vox",
             "vox",
             "mcp",
+            "--sessionless",
         ]
         assert "other" in installed["mcpServers"]
         assert sorted(p.name for p in real.parent.iterdir()) == [real.name]

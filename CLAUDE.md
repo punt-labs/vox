@@ -108,7 +108,7 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `client/` | The client component: WebSocket client for `voxd`. `VoxClient` (async, `client/vox_client.py`), `VoxClientSync` (sync, `client/sync.py`), `daemon_control.py`. Lightweight — stdlib + websockets only. |
 | `core/config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
 | `plugins/claude_code/hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
-| `mcp/` | MCP server (package). `mcp/server.py` is the FastMCP app (key: `mic`), a thin client of `voxd`; one module per tool (`unmute_tool.py`, `audio_tools.py`, `music_tool.py`, `vibe_tool.py`, ...), each dispatching one frozen args object. Session state in memory (`mcp/session_config.py`, `SessionConfig`). |
+| `mcp/` | MCP server (package). `mcp/server.py` is the FastMCP app (key: `mic`), a thin client of `voxd`; one module per tool (`unmute_tool.py`, `audio_tools.py`, `music_tool.py`, `vibe_tool.py`, ...), each dispatching one frozen args object. It holds no session state: `mcp/current_caller.py` reads which session made the call and `mcp/caller_settings.py` reads that session's settings from `voxd`. |
 | `daemon/providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
 | `daemon/quip_cache.py` | MP3 cache for quip phrases. Content-addressed by (text, voice, provider) via MD5. Runs inside `voxd`. |
 | `setup/` | The setup component: per-repo enablement, `vox doctor`, desktop install and vendored deposits. |
@@ -129,8 +129,9 @@ Two rules follow, and both are load-bearing:
 | Path | Responsibility |
 |------|---------------|
 | `plugin/.claude-plugin/plugin.json` | Manifest. `mcpServers.mic` runs `vox mcp`, the binary on `PATH`, so no Python ships with the plugin. `"name": "vox-dev"` in the working tree; `scripts/release-plugin.sh` swaps it to `vox` for the tag. |
-| `plugin/hooks/hooks.json` | Hook registration: SessionStart, PostToolUse (mic tools), Stop, PreCompact, Notification, UserPromptSubmit, SubagentStart/Stop, SessionEnd |
+| `plugin/hooks/hooks.json` | Hook registration: SessionStart, PreToolUse and PostToolUse (mic tools), Stop, PreCompact, Notification, UserPromptSubmit, SubagentStart/Stop, SessionEnd |
 | `plugin/hooks/session-start.sh` | SessionStart: deploys commands, cleans retired commands, auto-allows MCP tools and skills, launches the session's Lux control panel. Reads dev-vs-prod from the manifest as three states — an unreadable or absent `plugin.json` is `unknown`, which reports the reason and skips every mode-dependent branch rather than guessing prod |
+| `plugin/hooks/name-caller.sh` | PreToolUse (mic tools) → `vox hook name-caller`: adds the calling session's id to the tool call as `_caller`; refuses the call when the command fails |
 | `plugin/hooks/suppress-output.sh` | PostToolUse (mic tools): formats MCP tool output for the UI panel |
 | `plugin/hooks/notify.sh` | Stop → `vox hook stop` |
 | `plugin/hooks/notify-permission.sh` | Notification (`permission_prompt`, `idle_prompt`) → `vox hook notification` |
@@ -209,18 +210,18 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 15,350 |
-| `subprocess` | Real local shell, Node, and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 318 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 15,977 |
+| `subprocess` | Real local shell, Node, and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 779 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | Installed-wheel CLI and MCP packaging smoke, not live audio | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 11 |
 | `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 2 |
 | `live_call` | An installed `voxd` places a scripted call to the real ElevenLabs agent with the real research tools, judged on the transcript and tool results | `make verify-call` | No: run by the leader before every real-call demo | 6 expectations |
-| `roundtrip` | Real TTS → Whisper/Scribe WER; live cases also `integration` | `make test-roundtrip` / `make test-roundtrip-live` | Offline PR/push; live nightly/manual | 40 |
+| `roundtrip` | Real TTS → Whisper/Scribe WER; live cases also `integration` | `make test-roundtrip` / `make test-roundtrip-live` | Offline PR/push; live nightly/manual | 41 |
 | `integration` | Credentialed TTS × STT matrix (also `roundtrip`) | `make test-roundtrip-live` | Nightly/manual | 37 |
 | `sdk` | Real paid Claude Agent SDK session; reserved/empty | `uv run pytest -m sdk` | No | 0 |
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
-Counts are collected test cases as of this revision: 15,350 default / 16,184
+Counts are collected test cases as of this revision: 15,977 default / 16,874
 collected across all markers. `slow` is cross-cutting, not a separate
 numbered layer.
 

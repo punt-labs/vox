@@ -35,7 +35,9 @@ CLAUDE_CODE_PLUGIN = frozenset(
         f"{CLAUDE_CODE_PACKAGE}.{name}"
         for name in [
             "installer",
+            "caller_stamp",
             "claude_md",
+            "claude_process",
             "hook_cli",
             "hook_context_admission",
             "hook_context_client",
@@ -44,6 +46,7 @@ CLAUDE_CODE_PLUGIN = frozenset(
             "hook_delivery_retry",
             "hook_payload",
             "hook_sequence",
+            "hook_session",
             "hook_speech",
             "hooks",
             "host_link",

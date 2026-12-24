@@ -311,6 +311,7 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
         "punt-vox",
         "vox",
         "mcp",
+        "--sessionless",
     ]
     env.update(cast("dict[str, str]", entry["env"]))
     daemon = subprocess.Popen(
@@ -339,6 +340,9 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 choice = selected.content[0]
                 assert choice.type == "text"
                 assert json.loads(choice.text)["provider"] == "espeak"
+                # Desktop has no sessions, so the vibe is set with no caller named.
+                chosen = await client.call_tool("vibe", {"mood": "calm"})
+                assert not chosen.is_error
 
             assert home_config.read_text(encoding="utf-8") == ancestor_state
             home_config.unlink()
@@ -370,6 +374,12 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 audio = speech.content[0]
                 assert audio.type == "text"
                 assert json.loads(audio.text)[0]["provider"] == "espeak"
+                status = await client.call_tool("status")
+                shown = status.content[0]
+                assert shown.type == "text"
+                reading = json.loads(shown.text)
+                assert reading["vibe"] == "calm"
+                assert "session_unidentified" not in reading
         assert not (home / DEFAULT_CONFIG_DIR / "vox.local.md").exists()
         assert not (first / DEFAULT_CONFIG_DIR / "vox.local.md").exists()
     finally:

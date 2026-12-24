@@ -19,7 +19,6 @@ from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.mcp.modes import ModeTools
-from punt_vox.mcp.session_config import SessionConfig
 
 
 @final
@@ -37,24 +36,8 @@ class _Daemon:
         return self.reply
 
 
-@final
-class _Session(SessionConfig):
-    """A session that counts how often it re-reads the settings."""
-
-    refreshed: int = 0
-
-    def refresh_from_config(self) -> str | None:
-        self.refreshed += 1
-        return None
-
-
-def _tools(daemon: _Daemon, session: SessionConfig | None = None) -> ModeTools:
-    held = session or SessionConfig()
-
-    def reread() -> None:
-        held.refresh_from_config()
-
-    return ModeTools(SettingsExchange.over(lambda: daemon, reread))
+def _tools(daemon: _Daemon) -> ModeTools:
+    return ModeTools(SettingsExchange.over(lambda: daemon))
 
 
 def test_notify_sends_the_level_with_its_directory() -> None:
@@ -84,22 +67,10 @@ def test_speak_rejects_an_unknown_mode_without_asking_the_daemon() -> None:
 
 
 @pytest.mark.parametrize("tool", ["notify", "speak"])
-def test_the_session_re_reads_the_settings_after_a_write(tool: str) -> None:
-    session = _Session()
-    tools = _tools(_Daemon(SettingsReply(notify="y", speak="y")), session)
-    tools.notify("y") if tool == "notify" else tools.speak("y")
-    assert session.refreshed == 1
-
-
-@pytest.mark.parametrize("tool", ["notify", "speak"])
-def test_a_refusal_is_an_error_envelope_and_the_session_is_left_alone(
-    tool: str,
-) -> None:
-    session = _Session()
-    tools = _tools(_Daemon(SettingsReply(error="/r/vox.md: no closing ---")), session)
+def test_a_refusal_is_an_error_envelope(tool: str) -> None:
+    tools = _tools(_Daemon(SettingsReply(error="/r/vox.md: no closing ---")))
     reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
     assert reply == {"error": "/r/vox.md: no closing ---"}
-    assert session.refreshed == 0
 
 
 @pytest.mark.parametrize("tool", ["notify", "speak"])

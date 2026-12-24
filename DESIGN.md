@@ -112,11 +112,10 @@ speak: "y"
 vibe: ""
 vibe_mode: "auto"
 vibe_tags: ""
-vibe_nudge_turns: "0"
 ---
 ```
 
-Durable keys (voice, provider, model, notify, speak) route to `vox.md`. Ephemeral keys (vibe, vibe_mode, vibe_tags, vibe_nudge_turns) route to `vox.local.md`. All hooks and commands read these files for current state. See DES-012 for why this is per-project, not global, and DES-036 for the two-file split.
+Durable keys (voice, provider, model, notify, speak) route to `vox.md`. Ephemeral keys (vibe, vibe_mode, vibe_tags) route to `vox.local.md`. All hooks and commands read these files for current state. See DES-012 for why this is per-project, not global, and DES-036 for the two-file split.
 
 ---
 
@@ -1986,7 +1985,7 @@ This is distinct from the prfaq's *"Won't Do: agent personality voices"* boundar
 
 ### Decision
 
-Auto-vibe sets the TTS mood from the **conversation, judged by the main agent**, not from any deterministic per-command signal. A non-blocking `UserPromptSubmit` hook (`plugin/hooks/vibe-nudge.sh` → `vox hook vibe-nudge`) injects a soft `additionalContext` reminder every Nth user prompt (N=5), **only when `vibe_mode == auto`**, nudging the agent to glance at the session and set the vibe via the `vibe` tool if the mood has shifted — `[happy]` when flowing, `[focused]`/`[frustrated]`/`[weary]` when stuck, `[relieved]` after a fix. The cadence counter (`vibe_nudge_turns`) lives in the ephemeral `vox.local.md`; `voxd` counts each prompt the hook reports (`vibe_nudge`), under the same lock as a vibe change. A `/vibe` mode change and session end reset it.
+Auto-vibe sets the TTS mood from the **conversation, judged by the main agent**, not from any deterministic per-command signal. A non-blocking `UserPromptSubmit` hook (`plugin/hooks/vibe-nudge.sh` → `vox hook vibe-nudge`) injects a soft `additionalContext` reminder every Nth user prompt (N=5), **only when `vibe_mode == auto`**, nudging the agent to glance at the session and set the vibe via the `vibe` tool if the mood has shifted — `[happy]` when flowing, `[focused]`/`[frustrated]`/`[weary]` when stuck, `[relieved]` after a fix. `voxd` counts the prompts of each Claude Code session separately, keyed by the hook payload's `session_id`, in its own `sessions.json` (`vibe_nudge`). One session's prompts or end never move another's count. Session end starts the count over.
 
 Design of record: `docs/vibe-agent-driven.md`. **No formal model:** the state that justified the interim Z model (an exit-code window/mood accumulator) is deleted; the replacement is a stateless nudge plus a bounded mod-N counter, below the formal-modeling trigger.
 
@@ -1996,7 +1995,7 @@ Two prior deterministic mechanisms failed. (1) The output-pattern classifier gre
 
 ### Consequences
 
-- The exit-code accumulator (`vibe_window`, `vibe_mood`), the `PostToolUse` Bash hook and `BashPayload`, the `vibe_signals` config field, and the interim design doc + Z model (`docs/vibe-exit-code*`) are deleted (forward integration, no shims). `vibe_signals` is replaced by the `vibe_nudge_turns` cadence counter.
+- The exit-code accumulator (`vibe_window`, `vibe_mood`), the `PostToolUse` Bash hook and `BashPayload`, the `vibe_signals` config field, and the interim design doc + Z model (`docs/vibe-exit-code*`) are deleted (forward integration, no shims). `vibe_signals` is replaced by a per-session prompt count held by `voxd`.
 - The transcript watcher and the dead mood-pitch chime machinery stay deleted; notification chimes are two flat tones. The mood colors the **spoken voice** (ElevenLabs `vibe_tags`), not chimes.
 - The nudge fires only every Nth prompt, so a mood shift inside a short window registers on the next nudge, not instantly — acceptable for ambient TTS mood, and the agent may set the vibe at any time regardless.
 
@@ -4606,3 +4605,58 @@ including provider loss, restart, restoration and one-request overrides.
 project changes and opt-out. The panel tests cover both mic modes, offline
 reads, registration recovery and shutdown. The retry rule applies to long-lived
 listeners. Synthesis and recording remain bounded individual requests.
+
+## DES-083: Settings Live in the Daemon; a Vibe Belongs to One Claude Code Session
+
+**Date:** 2026-12-24
+**Status:** SETTLED
+**Topic:** Where session settings are held, and how `voxd` knows which session is asking
+
+### Decision
+
+The engine holds state and the clients do not (architecture.md invariant 4).
+The MCP server held its own copy of the notification, speech and vibe settings,
+and the hooks read the repository's files. Two copies disagreed after a change
+made elsewhere, and all sessions in one repository shared one vibe.
+
+1. **`voxd` holds the settings.** The notification level and speech are per
+   repository. Each session's record holds the vibe it chose and its reminder
+   count. A session with no vibe of its own uses the repository's default.
+   A change made in a session starts from the vibe that session sees and becomes
+   its own. A change made with no session writes the repository's default.
+2. **A session's vibe outlasts the session.** SessionEnd restarts the reminder
+   count and keeps the vibe, so a resumed session sounds the same. A record
+   unused for 30 days is forgotten.
+3. **Clients read on each use.** The MCP server and the hooks ask `voxd` for the
+   settings in force each time and keep nothing. With `voxd` down, a hook stays
+   silent and logs a warning, and `mic:status` reports the settings as unknown.
+   The panel is the exception: it shows only the repository's notification level
+   and speech, and reads them from the files `voxd` writes, so they stay visible
+   with `voxd` down (DES-082 point 4). It sends its changes to `voxd`.
+4. **A hook names the caller.** An MCP server is not told which session called
+   it. A PreToolUse hook (`plugin/hooks/name-caller.sh`) adds the session's id to
+   each `mic` tool call as `_caller`, and the server removes it before the tool
+   runs. When the session cannot be established, the call goes on naming no one
+   and point 5 applies. When the hook command itself fails, or the call cannot
+   be read, the hook refuses the call and says why.
+   CLI commands read `CLAUDE_CODE_SESSION_ID`; a plain shell has no session.
+5. **Only `mic:vibe` refuses a call that names no session.** Writing it to the
+   repository's default would change every other session's voice. `mic:unmute`
+   and `mic:rec new` still speak, in the default vibe. This departs from the
+   caller-identity standard (section 3.2), which refuses every per-session tool:
+   losing speech is worse than speaking in the default mood. Tools whose settings
+   are per repository or per machine need no caller. `mic:status` reports
+   `session_unidentified` with the reason.
+6. **Claude Desktop says it has no sessions.** It runs no hooks, so it could
+   never name one. `vox desktop install` registers `vox mcp --sessionless`, and
+   that server acts for its directory's own settings.
+7. **`vibe_tags` on `mic:unmute` apply to that call.** Speaking once in another
+   mood is not a request to change the session's vibe.
+
+### Evidence
+
+The [settings model](docs/z-spec/vibe-settings.tex) describes the transitions.
+`tests/test_vibe_subprocess.py` runs a real `voxd` and `vox mcp` with the real
+hook, and checks that two sessions' tool calls keep their own vibes.
+`tests/test_hook_scripts.py` runs `name-caller.sh`, including the refusal when
+`vox` is missing.

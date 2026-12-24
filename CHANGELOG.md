@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A vibe belongs to the Claude Code session that set it. Before, all sessions in a repository shared one vibe, so setting it in one changed the voice of the others. `vox vibe` in a plain shell sets the repository's default, which a session uses until it sets its own. Ending a session keeps its vibe for when it resumes; `voxd` forgets a session unused for 30 days. The reminder count is per session too.
+- The MCP server and the hooks keep no settings and read none from the repository's files: they ask `voxd` on each call. A change made in the CLI or the panel takes effect in a running session at once. With `voxd` down, hooks stay silent and log a warning, and `mic:status` reports the settings as unknown.
+- A new plugin hook adds the calling session's id to each `mic` tool call. `mic:vibe` refuses a call that names no session and says why; speech still works, in the repository's default vibe. The plugin and the `vox` command must be updated together.
+- Claude Desktop has no sessions, so `vox desktop install` registers the server as `vox mcp --sessionless`. Run `vox desktop install` again to set a vibe from Claude Desktop.
+- `mic:unmute` with `vibe_tags` applies them to that call only. Before, they replaced the session's vibe tags.
 - `voxd` writes the session vibe. `vox vibe` and `mic:vibe` send the change to the daemon, as `notify` and `speak` do. `mic:vibe` keeps a change made while `voxd` is down and retries until it lands; changes made in parts (`auto`, then a mood) land in the order they were made. `vox vibe` needs a running `voxd` and exits 1 without one.
 - `voxd` counts the prompts toward the automatic vibe reminder. The prompt hook asks the daemon to count, so two prompts arriving together are both counted. With `voxd` down the hook stays silent and logs a warning.
 - Changes to the notification level, speech and vibe land in the settings the session reads. A session in a subdirectory with its own `.punt-labs/vox` reads that directory's settings; a change made there, from the CLI, the MCP tools or the panel, is written there, not at the repo root.

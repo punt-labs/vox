@@ -29,7 +29,6 @@ class VoxConfig:
     vibe: str | None
     vibe_tags: str | None
     log_level: str = "info"  # "info" | "debug" -- the quiet default is info
-    vibe_nudge_turns: int = 0
     repo_name: str | None = None
 
     @classmethod
@@ -73,16 +72,5 @@ class VoxConfig:
             vibe=fields.get("vibe"),
             vibe_tags=fields.get("vibe_tags"),
             log_level=log_level,
-            vibe_nudge_turns=cls._parse_int(fields.get("vibe_nudge_turns")),
             repo_name=repo_name,
         )
-
-    @staticmethod
-    def _parse_int(raw: str | None) -> int:
-        """Return *raw* as a non-negative int, defaulting to 0 on absence or garbage."""
-        if raw is None:
-            return 0
-        try:
-            return max(0, int(raw))
-        except ValueError:
-            return 0

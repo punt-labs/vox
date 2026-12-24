@@ -20,8 +20,10 @@ import pytest
 from _settings_daemon import InProcessSettingsDaemon
 from pydub import AudioSegment
 
+from punt_vox.core import dirs
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.hook_log_context import HookLogContext
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.daemon.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.daemon.providers.openai import OpenAIProvider
@@ -201,15 +203,14 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     * ``ConfigStore(None)`` and the module-level ``read_config`` /
       ``read_field`` / ``write_field`` / ``write_fields`` wrappers, which fall
       back to ``config.DEFAULT_CONFIG_DIR``;
-    * ``ConfigDir.resolve()`` and ``ConfigDir.writable()``,
-      which re-import ``find_config_dir`` / ``writable_config_dir`` from
+    * callers that look ``find_config_dir`` / ``writable_config_dir`` up in
       ``dirs`` at call time;
     * the ``/vibe`` / ``notify`` / ``voice`` CLI commands, which read
       ``__main__.find_config_dir`` / ``__main__.writable_config_dir``.
 
-    ``ConfigStore.hook_dir`` is *not* redirected: hooks always pass an explicit
-    ``cwd``, so they resolve relative to isolated payload directories and never
-    touch the real config.  Tests that exercise config-resolution walking
+    ``ConfigStore.hook_dir`` is redirected only for the checkout the suite runs
+    from: a hook passes the ``cwd`` of its isolated payload directory, which
+    resolves by the real walk.  Tests that exercise config-resolution walking
     (``test_dirs``, ``test_config``) call ``find_config_dir`` through their own
     module-level import, a binding captured before this patch, so their explicit
     ``start=`` behaviour is preserved.
@@ -233,6 +234,14 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
         """Stand-in for ``find_config_dir`` that never escapes the tmp dir."""
         return config_dir
 
+    walk = find_config_dir
+
+    def _from(start: Path | None = None) -> Path | None:
+        """Resolve hermetically from the checkout, by the real walk elsewhere."""
+        here = (start or Path.cwd()).resolve()
+        return dirs.find_config_dir(start) if here == _CHECKOUT else walk(start)
+
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", _from)
     monkeypatch.setattr("punt_vox.core.config.DEFAULT_CONFIG_DIR", config_dir)
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _resolve)
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", _resolve)
@@ -262,12 +271,20 @@ def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def hermetic_settings_daemon(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     """Answer the CLI's settings requests in this process, never from a real voxd.
 
-    ``vox notify`` and ``vox speak`` ask the daemon to write the settings; the
-    daemon's writer runs here, against the test's redirected config.
+    ``vox notify`` and ``vox speak`` ask the daemon to write the settings, and
+    ``vox say`` and ``vox status`` to read them; the daemon's own code runs here,
+    against the test's redirected config.
     """
-    monkeypatch.setattr(
-        "punt_vox.client.settings_exchange.VoxClientSync", InProcessSettingsDaemon
-    )
+    for module in ("client.settings_exchange", "cli.shell_settings"):
+        monkeypatch.setattr(f"punt_vox.{module}.VoxClientSync", InProcessSettingsDaemon)
+
+
+@pytest.fixture
+def running_daemon() -> Iterator[None]:
+    """Answer ``vox status``'s health check, so it goes on to ask for the settings."""
+    with patch("punt_vox.cli.daemon.VoxClientSync") as client:
+        client.return_value.health.return_value = HealthStatus.from_wire({})
+        yield
 
 
 @pytest.fixture
@@ -323,6 +340,9 @@ def hermetic_client_log(  # pyright: ignore[reportUnusedFunction]
 
 # The machine's temp root, not ``TMPDIR``: on a dev box ``TMPDIR`` sits inside
 # the checkout, whose ancestors are writable, which Lux refuses for a home.
+# The directory the suite runs from, which holds this repo's real settings.
+_CHECKOUT = Path(__file__).resolve().parent.parent
+
 _SYSTEM_TEMP_ROOT = Path(os.sep) / "tmp"
 
 
