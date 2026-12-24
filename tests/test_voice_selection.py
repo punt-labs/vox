@@ -402,6 +402,54 @@ def test_credentials_lost_reply_carries_reselected_flag(rig: _Rig) -> None:
     assert rig.ask().reselected is False
 
 
+def test_automatic_empty_roster_reports_voice_problem_not_missing_key(
+    tmp_path: Path,
+) -> None:
+    rig = _Rig(tmp_path, creds={"elevenlabs"})
+    assert rig.held() == ELEVEN_V3_MATILDA
+    rig.catalogue.empty_roster("elevenlabs", "v3")
+    reply = rig.restarted().held_for(None)
+    assert reply.result is SelectionResult.nothing_usable
+    assert "elevenlabs: its first model has no voices" in reply.message
+    assert "ELEVENLABS_KEY" not in reply.message
+
+
+def test_automatic_retired_voice_reselects_within_working_provider(rig: _Rig) -> None:
+    gone = VoiceTriple("elevenlabs", "v3", "withdrawn")
+    rig.path.write_text(
+        json.dumps({"default": gone.to_record(), "automatic": True, "repos": []})
+    )
+    reply = rig.ask()
+    assert reply.result is SelectionResult.reselected
+    assert reply.triple == ELEVEN_V3_MATILDA
+
+
+def test_automatic_roster_auth_refusal_preserves_http_reason(tmp_path: Path) -> None:
+    rig = _Rig(tmp_path, creds={"elevenlabs"})
+    assert rig.held() == ELEVEN_V3_MATILDA
+    rig.catalogue.fail_roster(
+        "elevenlabs", "v3", ProviderAuthError.rejected("elevenlabs", 401)
+    )
+    selector = rig.restarted()
+    reply = selector.held_for(None)
+    assert reply.result is SelectionResult.nothing_usable
+    assert "HTTP 401" in reply.message
+    assert "ELEVENLABS_KEY" not in reply.message
+    assert "Your choice is saved" not in reply.message
+    assert "HTTP 401" in selector.held_for(None).message
+    rig.catalogue.heal_rosters()
+    assert selector.held_for(None).triple == ELEVEN_V3_MATILDA
+
+
+def test_automatic_selection_skips_rejected_gate_without_losing_other_candidates(
+    rig: _Rig,
+) -> None:
+    rig.catalogue.fail_roster(
+        "elevenlabs", "v3", ProviderAuthError.rejected("elevenlabs", 401)
+    )
+    assert rig.held() == VoiceTriple("polly", "", "joanna")
+
+
 def test_explicit_switch_while_offline_supersedes_saved_choice(rig: _Rig) -> None:
     rig.ask(provider="elevenlabs")
     rig.catalogue.set_credentials({"polly", "say"})
@@ -562,6 +610,43 @@ def test_unbacked_choice_never_authorizes_another_voice(rig: _Rig) -> None:
     reply = rig.ask()
     assert reply.triple == gone
     assert reply.result is SelectionResult.empty_roster
+    assert rig.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("saved", "spec", "expected"),
+    [
+        (
+            VoiceTriple("elevenlabs", "v3", "gone"),
+            SynthesisSpec(voice="roger"),
+            VoiceTriple("elevenlabs", "v3", "roger"),
+        ),
+        (
+            VoiceTriple("elevenlabs", "gone", "sarah"),
+            SynthesisSpec(model="turbo"),
+            VoiceTriple("elevenlabs", "turbo", "sarah"),
+        ),
+        (
+            VoiceTriple("elevenlabs", "gone", "gone"),
+            SynthesisSpec(model="turbo", voice="george"),
+            VoiceTriple("elevenlabs", "turbo", "george"),
+        ),
+    ],
+)
+async def test_one_shot_replacement_uses_effective_triple_without_saving(
+    rig: _Rig, saved: VoiceTriple, spec: SynthesisSpec, expected: VoiceTriple
+) -> None:
+    _store_file(rig.path, saved, "/work/a", ELEVEN_V3_MATILDA)
+    before = rig.path.read_bytes()
+    defaults = SpeechDefaults(rig.selector)
+    assert (await defaults.fill(spec)).spoken_with() == expected.to_record()
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec())
+    with pytest.raises(NoVoiceAvailableError):
+        await defaults.fill(SynthesisSpec(voice="still-gone"))
+    rig.catalogue.set_credentials({"polly"})
+    with pytest.raises(NoVoiceAvailableError, match="ELEVENLABS_KEY"):
+        await defaults.fill(spec)
     assert rig.path.read_bytes() == before
 
 

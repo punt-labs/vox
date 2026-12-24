@@ -65,11 +65,16 @@ class VoiceSelector:
         with self._lock:
             return self._answer(request, self._live.loaded())
 
+    def check_replacement(self, choice: VoiceTriple) -> None:
+        """Check a one-request choice without applying a selection transition."""
+        with self._lock:
+            self._cascade.check_replacement(choice)
+
     def _answer(self, request: VoiceRequest, book: SelectionBook) -> VoiceSelection:
         creds = self._live.credentials()
         current = book.effective(request.repo)
         if current is None:
-            return self._default(request, creds, reselected=False)
+            return self._default(request, creds)
         if not request.switches_from(current):
             return self._checked(request, current, creds)
         return self._apply(request, current, creds, reselected=False)
@@ -82,16 +87,21 @@ class VoiceSelector:
             return self._apply(request, current, creds, reselected=False)
         if not self._live.loaded().may_reselect(request.repo):
             return refusal
-        return self._default(request, creds - {current.provider}, reselected=True)
+        return self._default(request, creds, refusal)
 
     def _default(
-        self, request: VoiceRequest, creds: frozenset[str], *, reselected: bool
+        self,
+        request: VoiceRequest,
+        creds: frozenset[str],
+        refusal: VoiceSelection | None = None,
     ) -> VoiceSelection:
-        current = self._cascade.default(creds)
-        self._live.commit(self._live.loaded().computed(current))
-        if current is None:
-            return self._cascade.nothing_usable(creds)
-        return self._apply(request, current, creds, reselected=reselected)
+        default = self._cascade.default(creds, refusal)
+        self._live.commit(self._live.loaded().computed(default.triple))
+        if default.triple is None:
+            return default
+        return self._apply(
+            request, default.triple, creds, reselected=refusal is not None
+        )
 
     def _apply(
         self,

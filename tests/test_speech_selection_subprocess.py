@@ -54,6 +54,25 @@ def _spoken(log: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
+def test_one_shot_voice_can_replace_a_withdrawn_voice_for_one_request(
+    tmp_path: Path,
+) -> None:
+    env, log = _recording_env(tmp_path)
+    store = Path(env["HOME"]) / ".punt-labs/vox/voice-selection.json"
+    store.parent.mkdir(parents=True)
+    saved = VoiceTriple("espeak", "", "withdrawn")
+    store.write_text(json.dumps({"default": saved.to_record(), "repos": []}))
+    before = store.read_bytes()
+    with running_voxd(env) as vox:
+        result = vox.synthesize("one shot", SynthesisSpec(voice="de"))
+        assert (result.provider, result.voice) == ("espeak", "de")
+        with pytest.raises(VoxdRejectionError, match="withdrawn"):
+            vox.synthesize("still unavailable")
+        assert vox.select_voice(SelectionRequest()).triple == saved
+    assert _spoken(log) == ["de"]
+    assert store.read_bytes() == before
+
+
 def test_daemon_recovers_exact_voice_only_on_new_speech(tmp_path: Path) -> None:
     """Use the real readiness check with a removable, silent local provider."""
     env, log = _recording_env(tmp_path)

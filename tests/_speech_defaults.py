@@ -59,6 +59,9 @@ class FixedChoice:
             )
         return VoiceSelection(self._triple, SelectionResult.ok, False, "")
 
+    def check_replacement(self, choice: VoiceTriple) -> None:
+        raise AssertionError(f"a fixed choice never needs replacement: {choice}")
+
 
 def held_defaults(triple: VoiceTriple | None = HELD) -> SpeechDefaults:
     """Return speech defaults that read *triple* (``None``: nothing is usable)."""

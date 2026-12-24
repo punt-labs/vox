@@ -87,13 +87,14 @@ class SettingsRefresh:
         """Read and compare-and-replace a snapshot using the caller's notices."""
         before = settings.snapshot()
         fresh, notice, failure = self._read(before, notices)
-        changed = settings.replace_if_current(
-            before,
-            fresh,
-            notice,
-            refresh_notice=external
-            or (notice.is_present and not notices.success.is_present),
-        )
+        if notices.success.is_present:
+            # A write failure survives subsequent successful background reads.
+            changed = settings.replace_if_current(before, fresh, notice)
+        else:
+            control = None if external else PanelNotice.silent()
+            changed = settings.replace_if_current(
+                before, fresh, control, refresh_notice=notice
+            )
         if changed and failure is not None:
             logger.warning(
                 "vox-panel: resync failed: %s", notice.message, exc_info=failure

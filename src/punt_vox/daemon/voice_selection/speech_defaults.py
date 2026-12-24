@@ -28,6 +28,10 @@ class HeldChoices(Protocol):
         """Return the whole choice in force for *repo* (``None``: the machine)."""
         ...
 
+    def check_replacement(self, choice: VoiceTriple) -> None:
+        """Check a temporary replacement without changing the saved choice."""
+        ...
+
 
 @final
 class SpeechDefaults:
@@ -92,14 +96,21 @@ class SpeechDefaults:
             raise NoVoiceAvailableError(reply.message)
         if spec.provider and spec.provider.lower() != held.provider.lower():
             return spec
-        self._require_ready(reply)
-        return SpeechDefaults._filled(spec, held)
-
-    @staticmethod
-    def _require_ready(reply: VoiceSelection) -> None:
-        """Reject an unavailable saved destination before sending any speech."""
-        if reply.result not in (SelectionResult.ok, SelectionResult.reselected):
+        filled = self._filled(spec, held)
+        if reply.result is SelectionResult.empty_roster:
+            await self._check_replacement(filled, held, reply.message)
+        elif reply.result not in (SelectionResult.ok, SelectionResult.reselected):
             raise NoVoiceAvailableError(reply.message)
+        return filled
+
+    async def _check_replacement(
+        self, filled: SynthesisSpec, held: VoiceTriple, refusal: str
+    ) -> None:
+        """Validate the effective choice if this call replaces a retired field."""
+        replacement = replace(held, model=filled.model or "", voice=filled.voice or "")
+        if replacement == held:
+            raise NoVoiceAvailableError(refusal)
+        await asyncio.to_thread(self._selector.check_replacement, replacement)
 
     @staticmethod
     def _filled(spec: SynthesisSpec, held: VoiceTriple) -> SynthesisSpec:

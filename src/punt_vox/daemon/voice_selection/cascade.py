@@ -5,14 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.core.types.provider_errors import UnknownProviderError
+from punt_vox.core.types.no_voice_error import NoVoiceAvailableError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+    UnknownProviderError,
+)
 from punt_vox.core.types.voice_selection import (
     ModelRef,
     SelectionResult,
     VoiceSelection,
     VoiceTriple,
 )
-from punt_vox.core.voice_choice import VoiceChoice
+from punt_vox.core.voice_choice import UnbackedChoiceError, VoiceChoice
 
 if TYPE_CHECKING:
     from punt_vox.core.voice_catalogue import VoiceCatalogue
@@ -75,17 +80,53 @@ class VoiceCascade:
         self._catalogue = catalogue
         return self
 
-    def default(self, creds: frozenset[str]) -> VoiceTriple | None:
-        """Return the first usable provider's first model and voice.
+    def check_replacement(self, choice: VoiceTriple) -> None:
+        """Require the provider to support the effective model and voice."""
+        try:
+            VoiceChoice.from_triple(self._catalogue, choice)
+        except UnbackedChoiceError as exc:
+            raise NoVoiceAvailableError(str(exc)) from exc
 
-        A provider is usable when its credentials work and the roster of its
-        first model is not empty. ``None`` means no provider is usable: the
-        choice is then absent, which the caller reports as ``nothingUsable``.
+    def default(
+        self, creds: frozenset[str], refusal: VoiceSelection | None
+    ) -> VoiceSelection:
+        """Choose the first usable default, preserving each reason for failure.
+
+        A withdrawn voice leaves the provider eligible for a fresh default.
+        A credential gate refusal can follow a successful readiness probe;
+        keep that refusal and skip a second call to the same gate.
         """
+        reasons = self._blocked_providers(refusal)
         for provider in self._catalogue.providers():
-            if provider in creds and (choice := self._cascaded(provider)) is not None:
-                return choice
-        return None
+            if provider in reasons:
+                continue
+            candidate = self._candidate(provider, creds)
+            if isinstance(candidate, VoiceTriple):
+                return self.read(candidate).reply(reselected=False)
+            reasons[provider] = candidate
+        return self._nothing_usable(reasons)
+
+    @staticmethod
+    def _blocked_providers(refusal: VoiceSelection | None) -> dict[str, str]:
+        """Carry forward only an actual credential failure from the current read."""
+        match refusal:
+            case VoiceSelection(
+                result=SelectionResult.no_credentials,
+                triple=VoiceTriple(provider=blocked),
+                message=reason,
+            ):
+                return {blocked: reason}
+            case _:
+                return {}
+
+    def _candidate(self, provider: str, creds: frozenset[str]) -> VoiceTriple | str:
+        """Return the provider's default or the reason it cannot speak."""
+        if provider not in creds:
+            return self._catalogue.unmet_reason(provider)
+        try:
+            return self._cascaded(provider) or "its first model has no voices"
+        except (ProviderUnavailableError, ProviderAuthError) as exc:
+            return str(exc)
 
     @staticmethod
     def keep(current: VoiceTriple) -> Transition:
@@ -157,17 +198,17 @@ class VoiceCascade:
         ).triple()
         return Transition(choice, SelectionResult.ok, "")
 
-    def nothing_usable(self, creds: frozenset[str]) -> VoiceSelection:
+    def _nothing_usable(self, reasons: dict[str, str]) -> VoiceSelection:
         """Return the reply when no provider can speak: why, one reason per provider."""
-        reasons = ", ".join(
-            f"{provider}: {self._unusable_reason(provider, creds)}"
+        detail = ", ".join(
+            f"{provider}: {reasons[provider]}"
             for provider in self._catalogue.providers()
         )
         return VoiceSelection(
             triple=None,
             result=SelectionResult.nothing_usable,
             reselected=False,
-            message=f"no voice available: set a provider's credentials ({reasons})",
+            message=f"no voice available ({detail})",
         )
 
     def _cascaded(self, provider: str) -> VoiceTriple | None:
@@ -177,11 +218,6 @@ class VoiceCascade:
         if not roster:
             return None
         return VoiceChoice(self._catalogue, provider, model, roster[0]).triple()
-
-    def _unusable_reason(self, provider: str, creds: frozenset[str]) -> str:
-        if provider not in creds:
-            return self._catalogue.unmet_reason(provider)
-        return "its first model has no voices"
 
     @staticmethod
     def _listed(names: tuple[str, ...]) -> str:

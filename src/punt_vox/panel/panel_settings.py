@@ -62,27 +62,26 @@ class PanelSettings:
         self,
         before: PanelState,
         state: PanelState,
-        notice: PanelNotice,
+        control: PanelNotice | None,
         *,
-        refresh_notice: bool = False,
+        refresh_notice: PanelNotice | None = None,
     ) -> bool:
-        """Install changed settings or notice if *before* is still current."""
+        """Install settings and notices together if *before* is still current.
+
+        A foreground refresh retires the last control notice even on refusal.
+        Polls pass ``control=None`` to preserve it. Keep readiness warnings separate so
+        the next successful poll can clear them without another click.
+        """
         with self._lock:
             if self._state is not before:
                 return False
-            changed = self._state != state
-            if changed:
+            previous = self._state, self._notice, self._refresh_notice
+            if self._state != state:
                 self._state = state
-            if refresh_notice:
-                changed = self._refresh_notice != notice or changed
-                self._refresh_notice = notice
-                return changed
-            changed = (
-                self._notice != notice or self._refresh_notice.is_present or changed
-            )
-            self._notice = notice
-            self._refresh_notice = PanelNotice.silent()
-            return changed
+            if control is not None:
+                self._notice = control
+            self._refresh_notice = refresh_notice or PanelNotice.silent()
+            return previous != (self._state, self._notice, self._refresh_notice)
 
     def note(self, notice: PanelNotice) -> None:
         """Set the notice without changing the confirmed settings."""

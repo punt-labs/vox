@@ -75,7 +75,7 @@ class StoredChoices:
             missing = ProviderUnavailableError.missing(
                 choice.provider, UnmetCredentials(self._catalogue)
             )
-            return self._unavailable(choice, missing)
+            return self._unavailable(choice, missing, request)
         if choice in self._checked:
             return None
         return self._validate(choice, request)
@@ -87,7 +87,7 @@ class StoredChoices:
         try:
             VoiceChoice.from_triple(self._catalogue, choice)
         except (ProviderUnavailableError, ProviderAuthError) as exc:
-            return self._unavailable(choice, exc)
+            return self._unavailable(choice, exc, request)
         except UnbackedChoiceError as exc:
             # A replacement goes through the normal cascade validation.
             # The retired choice itself never enters the readiness cache.
@@ -102,16 +102,24 @@ class StoredChoices:
         self._checked.add(choice)
         return None
 
-    @staticmethod
     def _unavailable(
-        choice: VoiceTriple, reason: ProviderUnavailableError | ProviderAuthError
+        self,
+        choice: VoiceTriple,
+        reason: ProviderUnavailableError | ProviderAuthError,
+        request: VoiceRequest,
     ) -> VoiceSelection:
+        message = str(reason)
+        if not self.loaded().may_reselect(request.repo):
+            message = (
+                f"Saved provider {choice.provider!r} unavailable: {reason}. "
+                "Restore its credentials or select another provider. "
+                "Your choice is saved."
+            )
         return VoiceSelection(
             choice,
             SelectionResult.no_credentials,
             reselected=False,
-            message=f"Saved provider {choice.provider!r} unavailable: {reason}. "
-            "Restore its credentials or select another provider. Your choice is saved.",
+            message=message,
         )
 
 
