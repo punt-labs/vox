@@ -145,6 +145,7 @@
   "punt_vox.core.logging_role": "core_domain",
   "punt_vox.core.lux_common": "core_adapters",
   "punt_vox.core.lux_common.hub_outage_log": "core_adapters",
+  "punt_vox.core.lux_common.hub_retry": "core_adapters",
   "punt_vox.core.lux_common.live_scene": "core_adapters",
   "punt_vox.core.lux_common.menu_entry": "core_adapters",
   "punt_vox.core.lux_common.notice": "core_adapters",
