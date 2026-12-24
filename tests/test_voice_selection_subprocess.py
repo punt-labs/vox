@@ -155,7 +155,7 @@ def test_select_voice_choices_are_per_repo_and_survive_a_daemon_restart(
 def test_stored_choices_whose_providers_lost_credentials_do_not_fault_a_restart(
     tmp_path: Path,
 ) -> None:
-    """A store naming providers with no key loads; the daemon speaks with espeak.
+    """A store naming providers with no key loads; speech stays pinned.
 
     The file holds a default and one repo's choice, both for providers this
     daemon has no credentials for, as after a key was removed between runs.
@@ -170,6 +170,10 @@ def test_stored_choices_whose_providers_lost_credentials_do_not_fault_a_restart(
     )
     with running_voxd(env) as vox:
         reply = vox.select_voice(SelectionRequest(repo="/work/a"))
-        assert reply.result is SelectionResult.reselected
-        assert reply.triple == VoiceTriple("espeak", "", "en")
-        assert reply.reselected is True
+        assert reply.result is SelectionResult.no_credentials
+        assert reply.triple == VoiceTriple("polly", "", "Joanna")
+        assert not reply.reselected
+        assert "Restore" in reply.message
+        assert vox.select_voice(SelectionRequest()).triple == VoiceTriple(
+            "elevenlabs", "eleven_v3", "matilda"
+        )

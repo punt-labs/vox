@@ -14,12 +14,12 @@ from punt_vox.daemon._parse import WireMessage
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.core.voice_choice import VoiceChoice
+    from punt_vox.core.types.voice_selection import VoiceTriple
     from punt_vox.daemon.voice_selection.cascade import Transition, VoiceCascade
 
 __all__ = ["VoiceRequest"]
 
-type _Move = Callable[[VoiceCascade, VoiceChoice, str, frozenset[str]], Transition]
+type _Move = Callable[[VoiceCascade, VoiceTriple, str, frozenset[str]], Transition]
 
 # One move of the cascade for each field a request can name.
 _MOVES: Final[dict[VoiceField, _Move]] = {
@@ -78,8 +78,13 @@ class VoiceRequest:
         """Return the repo root the request comes from, if it names one."""
         return self._request.root
 
+    def switches_from(self, current: VoiceTriple) -> bool:
+        """Return whether the user explicitly chose a different destination."""
+        provider = self._request.provider
+        return provider is not None and provider.lower() != current.provider
+
     def transition(
-        self, cascade: VoiceCascade, current: VoiceChoice, creds: frozenset[str]
+        self, cascade: VoiceCascade, current: VoiceTriple, creds: frozenset[str]
     ) -> Transition:
         """Apply the one named field to *current* under *creds*."""
         move = _MOVES[self._request.field]

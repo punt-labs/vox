@@ -1,0 +1,51 @@
+% The authority for credential changes and routing. A successful field set
+% uses the coherent triple computed by the voice-selection cascade, including
+% when the requested value happens to equal the inherited value.
+\begin{zed}
+  Scope ::= machine | repoA | repoB \\
+  Provider ::= providerA | providerB \\
+  [MODEL, VOICE]
+\end{zed}
+\begin{schema}{Choice}
+  provider : Provider \\ model : MODEL \\ voice : VOICE
+\end{schema}
+\begin{schema}{Routing}
+  saved : Scope \pfun Choice \\
+  ready : \power Provider \\
+  pinned : \power Scope
+\where
+  pinned \subseteq \dom saved \\
+  (\dom saved) \setminus pinned \subseteq \{machine\}
+\end{schema}
+\begin{schema}{Select}
+  \Delta Routing \\ scope? : Scope \\ accepted? : Choice
+\where
+  accepted?.provider \in ready \\
+  saved' = saved \oplus \{scope? \mapsto accepted?\} \\
+  pinned' = pinned \cup \{scope?\} \\ ready' = ready
+\end{schema}
+\begin{schema}{Credentials}
+  \Delta Routing \\ available? : \power Provider
+\where
+  ready' = available? \\ pinned' = pinned \\ saved' = saved
+\end{schema}
+\begin{schema}{Automatic}
+  \Delta Routing \\ candidate? : Choice
+\where
+  machine \notin pinned \\ candidate?.provider \in ready \\
+  saved' = saved \oplus \{machine \mapsto candidate?\} \\
+  pinned' = pinned \\ ready' = ready
+\end{schema}
+\begin{schema}{Speech}
+  \Xi Routing \\ repo? : Scope \\ source! : Scope \\
+  desired! : Choice \\ destinations! : \power Provider
+\where
+  source! = \IF repo? \in pinned \THEN repo? \ELSE machine \\
+  source! \in \dom saved \\ desired! = saved~source! \\
+  destinations! = ready \cap \{desired!.provider\}
+\end{schema}
+\begin{schema}{OneRequestOverride}
+  \Xi Routing \\ named? : Provider \\ destinations! : \power Provider
+\where
+  destinations! = ready \cap \{named?\}
+\end{schema}

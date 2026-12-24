@@ -7,6 +7,7 @@ invocation's voice to a file, so the test reads which voice the daemon chose.
 
 from __future__ import annotations
 
+import json
 import shutil
 import stat
 import sys
@@ -15,6 +16,7 @@ from pathlib import Path
 import pytest
 from test_voice_selection_subprocess import espeak_env, running_voxd
 
+from punt_vox.core.client_errors import VoxdRejectionError
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_request import SelectionRequest
 from punt_vox.core.types.voice_selection import VoiceTriple
@@ -50,6 +52,24 @@ def _recording_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
 
 def _spoken(log: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
+
+
+def test_missing_credentials_do_not_route_text_to_the_available_provider(
+    tmp_path: Path,
+) -> None:
+    env, log = _recording_env(tmp_path)
+    store = Path(env["HOME"]) / ".punt-labs/vox/voice-selection.json"
+    store.parent.mkdir(parents=True)
+    saved = VoiceTriple("elevenlabs", "eleven_v3", "matilda").to_record()
+    store.write_text(json.dumps({"default": saved, "repos": []}))
+    before = store.read_bytes()
+    with running_voxd(env) as vox:
+        with pytest.raises(VoxdRejectionError, match="elevenlabs"):
+            vox.synthesize("private sentence", SynthesisSpec(repo="/work/a"))
+        assert _spoken(log) == []
+        vox.synthesize("authorized sentence", SynthesisSpec(provider="espeak"))
+        assert _spoken(log) == ["en"]
+        assert store.read_bytes() == before
 
 
 def test_speech_with_no_voice_uses_the_voice_held_for_its_repo(tmp_path: Path) -> None:

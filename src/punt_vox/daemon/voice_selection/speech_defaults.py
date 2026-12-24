@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 from punt_vox.core.types.no_voice_error import NoVoiceAvailableError
+from punt_vox.core.types.voice_selection import SelectionResult
 
 if TYPE_CHECKING:
     from punt_vox.core.types.synthesis import SynthesisSpec
@@ -60,17 +61,25 @@ class SpeechDefaults:
         held = reply.triple
         if held is None:
             raise NoVoiceAvailableError(reply.message)
+        if spec.provider and spec.provider.lower() != held.provider.lower():
+            return spec
+        self._require_ready(reply)
         return SpeechDefaults._filled(spec, held)
+
+    @staticmethod
+    def _require_ready(reply: VoiceSelection) -> None:
+        """Reject an unavailable saved destination before sending any speech."""
+        if reply.result not in (SelectionResult.ok, SelectionResult.reselected):
+            raise NoVoiceAvailableError(reply.message)
 
     @staticmethod
     def _filled(spec: SynthesisSpec, held: VoiceTriple) -> SynthesisSpec:
         """Return *spec* with each unset field taken from *held*."""
         provider = spec.provider or held.provider
-        inherits = provider.lower() == held.provider.lower()
         model = spec.model
-        if model is None and inherits:
+        if model is None:
             model = held.model or None
         voice = spec.voice
-        if voice is None and inherits:
+        if voice is None:
             voice = held.voice
         return replace(spec, provider=provider, model=model, voice=voice)

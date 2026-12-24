@@ -10,6 +10,7 @@ from punt_vox.core.types.voice_selection import (
     ModelRef,
     SelectionResult,
     VoiceSelection,
+    VoiceTriple,
 )
 from punt_vox.core.voice_choice import VoiceChoice
 
@@ -27,28 +28,28 @@ _SHOWN: Final = 10  # voices or models named in a refusal before "... N total".
 class Transition:
     """The choice after a request, how it went, and the sentence to show."""
 
-    choice: VoiceChoice
+    choice: VoiceTriple
     result: SelectionResult
     message: str
     is_read: bool = False
 
     def applied_to(self, book: SelectionBook, repo: str | None) -> SelectionBook:
-        """Return *book* with this choice held for *repo*, or *book* if unchanged."""
-        if self.choice == book.effective(repo):
+        """Pin every successful set, including an explicit vote for the default."""
+        if self.is_read or self.result is not SelectionResult.ok:
             return book
         return book.with_choice(repo, self.choice)
 
     def reply(self, *, reselected: bool) -> VoiceSelection:
         """Return the reply: the whole choice, how it went, and the sentence.
 
-        A read that found its provider's credentials lost answers ``reselected``;
+        A read that replaced a computed default answers ``reselected``;
         any other request answers its own result and carries the flag.
         """
         result = (
             SelectionResult.reselected if self.is_read and reselected else self.result
         )
         return VoiceSelection(
-            triple=self.choice.triple(),
+            triple=self.choice,
             result=result,
             reselected=reselected,
             message=self.message,
@@ -74,7 +75,7 @@ class VoiceCascade:
         self._catalogue = catalogue
         return self
 
-    def default(self, creds: frozenset[str]) -> VoiceChoice | None:
+    def default(self, creds: frozenset[str]) -> VoiceTriple | None:
         """Return the first usable provider's first model and voice.
 
         A provider is usable when its credentials work and the roster of its
@@ -87,17 +88,17 @@ class VoiceCascade:
         return None
 
     @staticmethod
-    def keep(current: VoiceChoice) -> Transition:
+    def keep(current: VoiceTriple) -> Transition:
         """Return *current* unchanged."""
         return Transition(current, SelectionResult.ok, "")
 
     @staticmethod
-    def read(current: VoiceChoice) -> Transition:
+    def read(current: VoiceTriple) -> Transition:
         """Return *current* unchanged, for a request that only reads it."""
         return Transition(current, SelectionResult.ok, "", is_read=True)
 
     def set_provider(
-        self, current: VoiceChoice, name: str, creds: frozenset[str]
+        self, current: VoiceTriple, name: str, creds: frozenset[str]
     ) -> Transition:
         """Move to *name*'s first model and voice, or refuse and keep *current*.
 
@@ -118,7 +119,7 @@ class VoiceCascade:
             return Transition(current, SelectionResult.empty_roster, msg)
         return Transition(choice, SelectionResult.ok, "")
 
-    def set_model(self, current: VoiceChoice, name: str) -> Transition:
+    def set_model(self, current: VoiceTriple, name: str) -> Transition:
         """Move to model *name* of the current provider and its first voice."""
         provider = current.provider
         if name == current.model:
@@ -138,10 +139,10 @@ class VoiceCascade:
         if not roster:
             msg = f"model {model!r} of provider {provider!r} has no voices"
             return Transition(current, SelectionResult.empty_roster, msg)
-        choice = VoiceChoice(self._catalogue, provider, model, roster[0])
+        choice = VoiceChoice(self._catalogue, provider, model, roster[0]).triple()
         return Transition(choice, SelectionResult.ok, "")
 
-    def set_voice(self, current: VoiceChoice, name: str) -> Transition:
+    def set_voice(self, current: VoiceTriple, name: str) -> Transition:
         """Move to voice *name* of the current provider and model."""
         roster = self._catalogue.roster(ModelRef(current.provider, current.model))
         voice = next((v for v in roster if v.lower() == name.lower()), None)
@@ -151,7 +152,9 @@ class VoiceCascade:
                 f"available: {self._listed(roster)}"
             )
             return Transition(current, SelectionResult.unknown_voice, msg)
-        choice = VoiceChoice(self._catalogue, current.provider, current.model, voice)
+        choice = VoiceChoice(
+            self._catalogue, current.provider, current.model, voice
+        ).triple()
         return Transition(choice, SelectionResult.ok, "")
 
     def nothing_usable(self, creds: frozenset[str]) -> VoiceSelection:
@@ -167,13 +170,13 @@ class VoiceCascade:
             message=f"no voice available: set a provider's credentials ({reasons})",
         )
 
-    def _cascaded(self, provider: str) -> VoiceChoice | None:
+    def _cascaded(self, provider: str) -> VoiceTriple | None:
         """Return *provider*'s first model and first voice; ``None`` if it has none."""
         model = self._catalogue.first_model(provider)
         roster = self._catalogue.roster(ModelRef(provider, model))
         if not roster:
             return None
-        return VoiceChoice(self._catalogue, provider, model, roster[0])
+        return VoiceChoice(self._catalogue, provider, model, roster[0]).triple()
 
     def _unusable_reason(self, provider: str, creds: frozenset[str]) -> str:
         if provider not in creds:
