@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.settings_exchange import SettingsExchange
+    from punt_vox.core.types.session_settings import SettingsReply
     from punt_vox.panel.panel_scene import PanelScene
     from punt_vox.panel.selection_pick import PickOutcome
 
@@ -117,9 +118,9 @@ class PanelSettings:
         with self._lock:
             # A refusal or an unreachable daemon raises ConfigValueError, which the
             # runner answers by reverting the control and re-reading.
-            self._exchange.send("speak", code).checked()
+            reply = self._exchange.send("speak", code).checked()
             self._state = self._state.with_speak(code)
-            self._notice = PanelNotice.silent()
+            self._notice = self._notice_for(reply)
             return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
@@ -130,8 +131,15 @@ class PanelSettings:
             if reply.speak is not None:
                 state = state.with_speak(reply.speak)
             self._state = state
-            self._notice = PanelNotice.silent()
+            self._notice = self._notice_for(reply)
             return ControlPush.REFRESH
+
+    @staticmethod
+    def _notice_for(reply: SettingsReply) -> PanelNotice:
+        """Say what the daemon told us -- a change held for retry is not yet saved."""
+        if reply.warning is None:
+            return PanelNotice.silent()
+        return PanelNotice.warning(f"⚠ {reply.warning}")
 
     def install_pick(self, outcome: PickOutcome) -> ControlPush:
         """Show the daemon's reply; answer the push the control needs.

@@ -7,7 +7,11 @@ import threading
 import time
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import (
+    VoxdConnectionError,
+    VoxdProtocolError,
+)
+from punt_vox.core.client_timeout import VoxdTimeoutError
 from punt_vox.core.types.session_settings import SettingsReply
 
 if TYPE_CHECKING:
@@ -37,10 +41,16 @@ class SettingsDelivery:
     change, or answering something unreadable, ends that change: retrying cannot
     make the files accept it. Every send, first or repeated, takes the same
     lock, so a held change never reaches the daemon after a newer choice.
+
+    A request the daemon never answered may have been applied, but each request
+    sets an absolute value, so sending it again is safe. A change the daemon
+    refuses after it was held cannot be told to the caller that made it; the
+    next reply carries it as a warning instead.
     """
 
     __slots__ = (
         "_client_factory",
+        "_failures",
         "_lock",
         "_on_written",
         "_patient",
@@ -57,6 +67,7 @@ class SettingsDelivery:
     _lock: threading.Lock  # guards _pending and _worker.
     _wire: threading.Lock  # one request on the wire at a time.
     _pending: dict[str, SettingsRequest]
+    _failures: list[str]  # held changes the daemon later refused, not yet told.
     _worker: threading.Thread | None  # None: nothing is waiting to be sent.
 
     def __new__(
@@ -79,6 +90,7 @@ class SettingsDelivery:
         self._lock = threading.Lock()
         self._wire = threading.Lock()
         self._pending = {}
+        self._failures = []
         self._worker = None
         return self
 
@@ -101,7 +113,7 @@ class SettingsDelivery:
         with self._wire:
             try:
                 reply = self._client_factory().session_settings(request)
-            except VoxdConnectionError as exc:
+            except (VoxdConnectionError, VoxdTimeoutError) as exc:
                 return self._unreachable(request, str(exc))
             except VoxdProtocolError as exc:
                 return SettingsReply(error=str(exc))
@@ -110,7 +122,19 @@ class SettingsDelivery:
                     self._pending.pop(self._key(request), None)
         if reply.error is None:
             self._on_written()
-        return reply
+        return self._with_failures(reply)
+
+    def _with_failures(self, reply: SettingsReply) -> SettingsReply:
+        """Return *reply* carrying the refusals of changes held earlier, once."""
+        with self._lock:
+            failures, self._failures = self._failures, []
+        if not failures:
+            return reply
+        told = "; ".join(failures)
+        warning = told if reply.warning is None else f"{reply.warning}; {told}"
+        return SettingsReply(
+            notify=reply.notify, speak=reply.speak, error=reply.error, warning=warning
+        )
 
     def _unreachable(self, request: SettingsRequest, why: str) -> SettingsReply:
         """Hold *request* for retry and say so; an impatient delivery reports *why*."""
@@ -156,10 +180,11 @@ class SettingsDelivery:
                     continue
                 try:
                     reply = self._client_factory().session_settings(request)
-                except VoxdConnectionError:
+                except (VoxdConnectionError, VoxdTimeoutError):
                     return False
                 except VoxdProtocolError as exc:
                     logger.warning("settings change %s not applied: %s", key, exc)
+                    self._fail(key, str(exc))
                     reply = None
                 self._release(key, request)
             self._report(key, reply)
@@ -171,8 +196,14 @@ class SettingsDelivery:
             return
         if reply.error is not None:
             logger.warning("settings change %s refused: %s", key, reply.error)
+            self._fail(key, reply.error)
         else:
             self._on_written()
+
+    def _fail(self, key: str, why: str) -> None:
+        """Remember that the held change to *key* was refused, to tell the user."""
+        with self._lock:
+            self._failures.append(f"{key} change not applied: {why}")
 
     def _is_current(self, key: str, request: SettingsRequest) -> bool:
         """Return whether *request* is still the held choice for *key*."""

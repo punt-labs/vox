@@ -9,6 +9,7 @@ domain = [
     "punt_vox.core.bare_name",
     "punt_vox.core.catalog_gateway",
     "punt_vox.core.client_errors",
+    "punt_vox.core.client_timeout",
     "punt_vox.core.enablement_status",
     "punt_vox.core.folded_name",
     "punt_vox.core.frontmatter_block",

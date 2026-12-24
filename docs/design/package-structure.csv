@@ -112,6 +112,7 @@ src/punt_vox/core/atomic_file.py,core,adapters,src/punt_vox/core/atomic_file.py
 src/punt_vox/core/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
 src/punt_vox/core/catalog_gateway.py,core,domain,src/punt_vox/core/catalog_gateway.py
 src/punt_vox/core/client_errors.py,core,domain,src/punt_vox/core/client_errors.py
+src/punt_vox/core/client_timeout.py,core,domain,src/punt_vox/core/client_timeout.py
 src/punt_vox/core/config.py,core,adapters,src/punt_vox/core/config.py
 src/punt_vox/core/config_file.py,core,adapters,src/punt_vox/core/config_file.py
 src/punt_vox/core/config_lock.py,core,adapters,src/punt_vox/core/config_lock.py

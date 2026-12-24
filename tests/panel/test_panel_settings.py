@@ -153,3 +153,15 @@ class TestCommits:
 
         assert held == [SettingsRequest(repo="/work/repo", speak="n")]
         assert settings.snapshot().speak == "n"
+
+    def test_a_choice_held_for_retry_is_not_shown_as_saved(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(SettingsDelivery, "keep", holding([]))
+        settings, _ = self._settings(VoxdConnectionError("voxd is not running"))
+
+        settings.commit_notify("c")
+
+        notice = settings.scene().notice
+        assert notice.is_present
+        assert "retried" in notice.message

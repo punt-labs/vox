@@ -7,7 +7,11 @@ from typing import final
 
 from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.settings_exchange import SettingsExchange
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import (
+    VoxdConnectionError,
+    VoxdProtocolError,
+)
+from punt_vox.core.client_timeout import VoxdTimeoutError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 
 _ROOT = Path("/work/repo")
@@ -184,3 +188,59 @@ def test_an_exchange_without_retry_reports_the_failure_as_an_error() -> None:
 
     assert reply.error == "voxd is not running"
     assert len(sender.requests) == 1
+
+
+def test_a_request_voxd_never_answers_is_kept_and_retried() -> None:
+    @final
+    class _Silent:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def session_settings(self, request: SettingsRequest) -> SettingsReply:
+            self.calls += 1
+            if self.calls == 1:
+                raise VoxdTimeoutError("Timeout waiting for response")
+            return SettingsReply(notify=request.notify)
+
+    sender = _Silent()
+    delivery = SettingsDelivery(
+        lambda: sender, lambda: None, patient=True, pause=_Pauses()
+    )
+
+    reply = SettingsExchange(lambda: _ROOT, delivery).send("notify", "y")
+    delivery.settle()
+
+    assert reply.error is None
+    assert reply.warning is not None
+    assert sender.calls == 2
+
+
+def test_a_change_refused_on_retry_is_told_to_the_user_on_the_next_reply() -> None:
+    @final
+    class _FlipsToRefusal:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def session_settings(self, request: SettingsRequest) -> SettingsReply:
+            self.calls += 1
+            if self.calls == 1:
+                raise VoxdConnectionError("voxd is not running")
+            if request.notify is not None:
+                return SettingsReply(error="vox.local.md unreadable")
+            return SettingsReply(speak=request.speak)
+
+    sender = _FlipsToRefusal()
+    delivery = SettingsDelivery(
+        lambda: sender, lambda: None, patient=True, pause=_Pauses()
+    )
+    exchange = SettingsExchange(lambda: _ROOT, delivery)
+
+    exchange.send("notify", "c")
+    delivery.settle()
+    later = exchange.send("speak", "n")
+
+    assert later.error is None
+    assert later.warning is not None
+    assert "notify" in later.warning
+    assert "vox.local.md unreadable" in later.warning
+    assert exchange.send("speak", "y").warning is None

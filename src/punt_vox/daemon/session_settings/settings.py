@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
-from typing import final
+from typing import ClassVar, final
 
 from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore
@@ -29,17 +30,23 @@ class SessionSettings:
 
     __slots__ = ()
 
+    # One change at a time: the speech rule reads the files and then writes, so
+    # two requests interleaving could overwrite a mute with the speech a notify
+    # change derived from the unmuted state it read first.
+    _WRITE_LOCK: ClassVar[threading.Lock] = threading.Lock()
+
     def apply(self, request: SettingsRequest) -> SettingsReply:
         """Write the one setting *request* names, and say what landed."""
         root = Path(request.root)
         updates: dict[str, str] = {}
 
         def write() -> None:
-            # Read first: a refused change must not seed the repo's config.
-            ConfigStore.refuse_unreadable(dirs.find_config_dir(root))
-            store = ConfigStore(dirs.writable_config_dir(root), start=root)
-            updates.update(SessionSettings._changes(request, store))
-            store.write_fields(updates)
+            with SessionSettings._WRITE_LOCK:
+                # Read first: a refused change must not seed the repo's config.
+                ConfigStore.refuse_unreadable(dirs.find_config_dir(root))
+                store = ConfigStore(dirs.writable_config_dir(root), start=root)
+                updates.update(SessionSettings._changes(request, store))
+                store.write_fields(updates)
 
         written = ConfigWriter.attempted(write)
         warning = "; ".join(written.notices) or None

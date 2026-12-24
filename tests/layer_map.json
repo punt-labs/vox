@@ -112,6 +112,7 @@
   "punt_vox.core.bare_name": "core_domain",
   "punt_vox.core.catalog_gateway": "core_domain",
   "punt_vox.core.client_errors": "core_domain",
+  "punt_vox.core.client_timeout": "core_domain",
   "punt_vox.core.config": "core_adapters",
   "punt_vox.core.config_file": "core_adapters",
   "punt_vox.core.config_lock": "core_adapters",

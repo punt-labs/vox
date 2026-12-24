@@ -21,6 +21,7 @@ from punt_vox.core.client_errors import (
     VoxdProtocolError,
     VoxdRejectionError,
 )
+from punt_vox.core.client_timeout import VoxdTimeoutError
 from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 
 _VOICES: dict[str, object] = {"type": "voices", "provider": "polly"}
@@ -135,6 +136,18 @@ def test_a_silent_daemon_times_out_naming_the_op() -> None:
 
     ws.recv.side_effect = never_answer
     with pytest.raises(VoxdProtocolError, match="response to 'voices'"):
+        asyncio.run(exchange.reply(timeout=0.01))
+
+
+def test_a_reply_that_never_comes_is_a_timeout_error() -> None:
+    exchange, ws = _exchange()
+
+    async def never_answer() -> str:
+        await asyncio.sleep(1)
+        return ""
+
+    ws.recv.side_effect = never_answer
+    with pytest.raises(VoxdTimeoutError):
         asyncio.run(exchange.reply(timeout=0.01))
 
 

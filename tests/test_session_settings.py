@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -120,6 +121,35 @@ class TestApply:
         monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", held)
         reply = _apply(speak="y")
         assert reply.error == "another vox/punt process is writing; retry"
+
+
+class TestConcurrentChanges:
+    def test_a_mute_landing_mid_notify_is_not_overwritten(
+        self, hermetic_config: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """notify reads "speak unset", a mute lands, notify must not write speak y."""
+        computed, release = threading.Event(), threading.Event()
+        real = SessionSettings._changes  # pyright: ignore[reportPrivateUsage]
+
+        def slow(request: SettingsRequest, store: ConfigStore) -> dict[str, str]:
+            changes = real(request, store)
+            if request.notify is not None:
+                computed.set()
+                release.wait(timeout=2)
+            return changes
+
+        monkeypatch.setattr(SessionSettings, "_changes", staticmethod(slow))
+        first = threading.Thread(target=_apply, kwargs={"notify": "y"})
+        first.start()
+        assert computed.wait(timeout=2)
+        second = threading.Thread(target=_apply, kwargs={"speak": "n"})
+        second.start()
+        second.join(timeout=0.3)
+        release.set()
+        first.join(timeout=5)
+        second.join(timeout=5)
+
+        assert ConfigStore(hermetic_config).read_field("speak") == "n"
 
 
 class TestHandler:

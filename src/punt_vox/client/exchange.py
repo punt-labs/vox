@@ -25,6 +25,7 @@ from punt_vox.core.client_errors import (
     VoxdProtocolError,
     VoxdRejectionError,
 )
+from punt_vox.core.client_timeout import VoxdTimeoutError
 from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 
 if TYPE_CHECKING:
@@ -100,7 +101,7 @@ class VoxdExchange:
         timeout_msg = f"Timeout waiting for '{expected}' in '{self.op}'"
         remaining = deadline - asyncio.get_running_loop().time()
         if remaining <= 0:
-            raise VoxdProtocolError(timeout_msg)
+            raise VoxdTimeoutError(timeout_msg)
         return await self._recv_within(remaining, timeout_msg)
 
     async def receive_fetch(self, deadline: float, sink: IO[bytes]) -> int:
@@ -138,7 +139,7 @@ class VoxdExchange:
         try:
             raw = await asyncio.wait_for(self._ws.recv(), timeout=timeout)
         except TimeoutError as exc:
-            raise VoxdProtocolError(timeout_msg) from exc
+            raise VoxdTimeoutError(timeout_msg) from exc
         except (websockets.exceptions.WebSocketException, OSError) as exc:
             raise VoxdConnectionError(self._failure(exc)) from exc
         return self.decode(raw)
