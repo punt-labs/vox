@@ -120,8 +120,9 @@ Tags alone leave the mood, the mode and the counter as they are.
 
 Each prompt in auto mode advances the counter. At the threshold the
 reminder fires and the counter resets. Outside auto the counter and the
-mood are untouched. At the end of a session the counter starts over in
-any mode.
+mood are untouched. With notifications or speech off nobody would hear
+the mood, so a prompt changes nothing in any mode (NudgeMuted). At the
+end of a session the counter starts over in any mode, muted or not.
 
 \begin{schema}{NudgeQuiet}
   \Delta Vibe
@@ -149,6 +150,10 @@ any mode.
   \Xi Vibe
 \where
   mode \neq auto
+\end{schema}
+
+\begin{schema}{NudgeMuted}
+  \Xi Vibe
 \end{schema}
 
 \begin{schema}{NudgeReset}
@@ -183,7 +188,10 @@ any mode.
     writes, so auto followed by a mood ends in auto with that mood.
   \item \textbf{a refused change writes nothing}: a mode that is not auto,
     manual or off, or an unreadable settings file, leaves every field as
-    it was.
+    it was. A prompt or a reset does the same when the file is unreadable.
+  \item \textbf{one session, one set of settings}: voxd looks for the
+    settings from the directory the session works in, as a read does, so a
+    change and a count land in the files that session reads.
 \end{itemize}
 
 \end{document}

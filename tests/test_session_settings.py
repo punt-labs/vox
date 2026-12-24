@@ -185,7 +185,7 @@ class TestNudge:
         """Return a repo with its own settings, and the store that reads them."""
         (tmp_path / ".git").mkdir()
         store = ConfigStore(tmp_path / ".punt-labs" / "vox")
-        store.write_fields({"vibe_mode": "auto", **fields})
+        store.write_fields({"vibe_mode": "auto", "notify": "y", **fields})
         return tmp_path, store
 
     def test_prompts_climb_to_the_reminder_and_start_over(self, tmp_path: Path) -> None:
@@ -254,6 +254,42 @@ class TestNudge:
         reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
         assert reply.error is not None
         assert path.read_bytes() == original
+
+    def test_a_file_with_no_closing_fence_is_left_as_it_was(
+        self, tmp_path: Path
+    ) -> None:
+        """A lenient read sees no fields, so a write would replace the file."""
+        root, _ = self._repo(tmp_path)
+        config = root / ".punt-labs" / "vox"
+        (config / "vox.md").write_text('---\nvibe_mode: "auto"\n---\n')
+        original = '---\nvibe_mode: "auto"\nvoice: "roger"\n'
+        (config / "vox.local.md").write_text(original)
+        settings = SessionSettings()
+        for reset in (False, True):
+            reply = settings.nudge(NudgeRequest(repo=str(root), reset=reset))
+            assert "no closing ---" in str(reply.error)
+            assert (config / "vox.local.md").read_text() == original
+
+    @pytest.mark.parametrize("field", ["notify", "speak"])
+    def test_a_muted_session_counts_nothing(self, tmp_path: Path, field: str) -> None:
+        root, store = self._repo(tmp_path, vibe_nudge_turns="4", **{field: "n"})
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        assert reply == NudgeReply(mode="auto", before=4, turns=4)
+        assert store.read().vibe_nudge_turns == 4
+
+    def test_an_enabled_repo_reading_its_workspace_settings_is_not_muted(
+        self, tmp_path: Path
+    ) -> None:
+        """Enablement is the session's repo's, not the daemon's own directory's."""
+        store = ConfigStore(tmp_path / ".punt-labs" / "vox")
+        store.write_fields({"vibe_mode": "auto"})
+        repo = tmp_path / "child"
+        (repo / ".git").mkdir(parents=True)
+        marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        assert SessionSettings().nudge(NudgeRequest(repo=str(repo))).turns == 1
+        assert store.read().vibe_nudge_turns == 1
 
     def test_the_handler_counts_and_replies(
         self,

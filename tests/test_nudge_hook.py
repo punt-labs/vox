@@ -9,7 +9,6 @@ import pytest
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
-from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 
 if TYPE_CHECKING:
@@ -44,19 +43,13 @@ class _Counter:
         return self._answer
 
 
-def _config(notify: str = "y", speak: str = "y") -> VoxConfig:
-    return VoxConfig.from_fields(
-        {"notify": notify, "speak": speak}, repo_name=None, source="test"
-    )
-
-
 def _hook(counter: _Counter) -> NudgeHook:
     # The hook makes one call of the client; the stand-in has just that one.
     return NudgeHook(lambda: cast("SyncClient", counter), _ROOT)
 
 
-def _run(counter: _Counter, config: VoxConfig | None = None) -> object:
-    return _hook(counter).run(config or _config())
+def _run(counter: _Counter) -> object:
+    return _hook(counter).run()
 
 
 def test_a_due_reminder_is_emitted_and_traced(hermetic_vibe_trace: Path) -> None:
@@ -75,14 +68,6 @@ def test_a_due_reminder_is_emitted_and_traced(hermetic_vibe_trace: Path) -> None
 def test_a_prompt_that_is_not_due_is_silent(hermetic_vibe_trace: Path) -> None:
     assert _run(_Counter(NudgeReply(mode="auto", before=0, turns=1))) is None
     assert not (hermetic_vibe_trace / "vibe-trace.log").exists()
-
-
-@pytest.mark.parametrize(("notify", "speak"), [("n", "y"), ("y", "n"), ("n", "n")])
-def test_a_muted_session_counts_nothing(notify: str, speak: str) -> None:
-    """The mood only colours speech, so a muted session asks voxd nothing."""
-    counter = _Counter(_DUE)
-    assert _run(counter, _config(notify, speak)) is None
-    assert counter.asked == []
 
 
 @pytest.mark.parametrize(

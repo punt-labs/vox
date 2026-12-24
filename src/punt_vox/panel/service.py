@@ -72,7 +72,11 @@ class VoxPanelService:
     ) -> Self:
         """Create a vox panel service for the repo rooted at *repo*."""
         self = super().__new__(cls)
-        self._settings = PanelSettings(SettingsExchange.for_repo(client, repo))
+        # Settings follow the working directory, where *store* reads them; only the
+        # voice selection is keyed by the repo's root.
+        self._settings = PanelSettings(
+            SettingsExchange.over(lambda: client, lambda: None)
+        )
         self._events = ControlEvents(client, repo, logger)
         self._refresh = SettingsRefresh(client, store, repo)
         self._push = PanelPush()

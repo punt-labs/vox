@@ -562,7 +562,7 @@ class TestWritableConfigDir:
         rule; the next setting write finds the file unignored and adds one.
         """
         repo = init_repo(no_config_dir)
-        own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
+        own = _config(repo, vox_md='---\nnotify: "y"\n---\n')
         asked: list[tuple[str, ...]] = []
         run = RootedGit._run
 

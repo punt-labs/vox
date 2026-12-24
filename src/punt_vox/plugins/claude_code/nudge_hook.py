@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 
     from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.types.vibe_nudge import NudgeReply
-    from punt_vox.core.types.vox_config import VoxConfig
 
 __all__ = ["NudgeHook"]
 
@@ -31,17 +30,17 @@ logger = logging.getLogger(__name__)
 
 @final
 class _PromptCount:
-    """The count voxd holds for one repo."""
+    """The count voxd holds for the settings a session reads."""
 
-    __slots__ = ("_client", "_root")
+    __slots__ = ("_client", "_start")
 
     _client: Callable[[], SyncClient]
-    _root: Path
+    _start: Path
 
-    def __new__(cls, client: Callable[[], SyncClient], root: Path) -> Self:
+    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
         self = super().__new__(cls)
         self._client = client
-        self._root = root
+        self._start = start
         return self
 
     def ask(self, *, reset: bool = False) -> NudgeReply | None:
@@ -49,7 +48,7 @@ class _PromptCount:
 
         Never retried: a request voxd did get would count the prompt twice.
         """
-        request = NudgeRequest(repo=str(self._root), reset=reset)
+        request = NudgeRequest(repo=str(self._start), reset=reset)
         try:
             reply = self._client().vibe_nudge(request)
         except (VoxdConnectionError, VoxdProtocolError) as exc:
@@ -57,7 +56,7 @@ class _PromptCount:
             return None
         if reply.error is not None:
             logger.warning(
-                "vibe-nudge: count not saved for %s: %s", self._root, reply.error
+                "vibe-nudge: count not saved for %s: %s", self._start, reply.error
             )
             return None
         return reply
@@ -82,21 +81,17 @@ class NudgeHook:
 
     _count: _PromptCount
 
-    def __new__(cls, client: Callable[[], SyncClient], root: Path) -> Self:
-        """Create a nudge hook counting prompts for the repo at *root*."""
+    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
+        """Create a hook counting the prompts of the session working in *start*."""
         self = super().__new__(cls)
-        self._count = _PromptCount(client, root)
+        self._count = _PromptCount(client, start)
         return self
 
-    def run(self, config: VoxConfig) -> dict[str, object] | None:
+    def run(self) -> dict[str, object] | None:
         """Return the reminder envelope, or ``None`` when none is due.
 
-        The mood only colours synthesized speech, so with notifications or
-        speech off the reminder has no audible effect: stay silent and leave the
-        count untouched. A prompt voxd could not count is silent too.
+        voxd decides which prompts count. One it could not count is silent.
         """
-        if "n" in (config.notify, config.speak):
-            return None
         return self._envelope(self._count.ask())
 
     def reset(self) -> None:

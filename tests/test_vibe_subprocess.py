@@ -48,9 +48,21 @@ class _Session:
         self._repo = tmp_path / "repo"
         self._repo.mkdir()
         subprocess.run([GIT, "init", "-q", str(self._repo)], check=True)
+        self._seed()
+        return self
+
+    def nested(self, name: str) -> Self:
+        """Return a session in a directory of the repo with settings of its own."""
+        session = super().__new__(type(self))
+        session._env = self._env
+        session._repo = self._repo / name
+        session._repo.mkdir()
+        session._seed()
+        return session
+
+    def _seed(self) -> None:
         store = ConfigStore(self._repo / ".punt-labs" / "vox")
         store.write_fields({"notify": "y", "speak": "y"})
-        return self
 
     @property
     def env(self) -> dict[str, str]:
@@ -133,6 +145,21 @@ def test_prompts_submitted_together_are_each_counted(tmp_path: Path) -> None:
             submitted = [pool.submit(session.prompt) for _ in range(DEFAULT_THRESHOLD)]
         assert sum(prompt.result() for prompt in submitted) == 1
         assert session.settings().vibe_nudge_turns == 0
+
+
+def test_a_session_below_the_repo_root_uses_the_settings_it_reads(
+    tmp_path: Path,
+) -> None:
+    session = _Session(tmp_path)
+    root_settings = session.settings()
+    nested = session.nested("pkg")
+    with running_voxd(session.env):
+        assert nested.vox("vibe", "calm").returncode == 0
+        assert nested.settings().vibe == "calm"
+        assert nested.vox("vibe", "auto").returncode == 0
+        assert nested.prompt() is False
+        assert nested.settings().vibe_nudge_turns == 1
+    assert session.settings() == root_settings
 
 
 def test_the_session_end_hook_starts_the_count_over(tmp_path: Path) -> None:

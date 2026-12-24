@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, final
 
+from punt_vox.client.settings_delivery import SettingsDelivery
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from pathlib import Path
 
-    from punt_vox.client.settings_delivery import SettingsDelivery
+    from punt_vox.client.settings_exchange import SettingsSender
     from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 
-__all__ = ["InProcessSettingsDaemon", "holding", "repo_root_at"]
+__all__ = ["InProcessSettingsDaemon", "exchange_at", "holding"]
 
 
 @final
@@ -54,14 +56,10 @@ def _quiet() -> Generator[None]:
         logging.disable(previous)
 
 
-def repo_root_at(root: Path | None) -> Callable[[Path | None], Path | None]:
-    """Return a stand-in for ``dirs.find_repo_root`` that always answers *root*."""
-
-    def find(start: Path | None = None) -> Path | None:
-        del start
-        return root
-
-    return find
+def exchange_at(client: SettingsSender, start: str) -> SettingsExchange:
+    """Return the exchange of a long-lived process working in *start*."""
+    delivery = SettingsDelivery(lambda: client, lambda: None, patient=True)
+    return SettingsExchange(lambda: Path(start), delivery)
 
 
 def holding(

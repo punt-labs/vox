@@ -82,9 +82,13 @@ class SessionSettings:
             found = ConfigStore.hook_dir(root)
             source = found or dirs.resolve_config_dir(root)
             held = ConfigStore(source, start=root).read()
-            step = self._cadence.advance(
-                held.vibe_mode, held.vibe_nudge_turns, reset=request.reset
-            )
+            # A broken file reads as empty: a count written from that would
+            # replace the file with the count alone.
+            refused = Written.attempted(lambda: ConfigStore.refuse_unreadable(found))
+            if refused.error is not None:
+                turns = held.vibe_nudge_turns
+                return NudgeReply(held.vibe_mode, turns, turns, error=refused.error)
+            step = self._cadence.advance(held, reset=request.reset)
             return self._saved(step, found, root)
 
     @staticmethod

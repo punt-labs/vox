@@ -31,8 +31,9 @@ class SettingsRequest:
     (continuous, which also announces real-time signals); off is not a level,
     it is the enablement marker's. Speak is ``y`` (voice) or ``n`` (chimes
     only). A vibe change is a mood, tags and a detection mode, any of which it
-    may leave out. A request names exactly one of the three. The repo is the
-    absolute root of the repo whose ``vox.local.md`` the daemon writes.
+    may leave out. A request names exactly one of the three. The repo is
+    the absolute directory the change was made from, at or below the repo's
+    root: the daemon writes the ``vox.local.md`` a session there reads.
 
     Raises:
         InvalidSettingsRequestError: If the request does not name exactly one
@@ -68,7 +69,7 @@ class SettingsRequest:
 
     @property
     def root(self) -> str:
-        """Return the repo's normalized root: no trailing slash, no ``.`` segments."""
+        """Return the directory with no trailing slash and no ``.`` segments."""
         return RepoRoot(self.repo).normalized
 
     @classmethod

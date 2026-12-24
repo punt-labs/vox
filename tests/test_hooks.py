@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -38,6 +39,9 @@ from punt_vox.plugins.claude_code.quips import (
     SUBAGENT_STOP_PHRASES,
 )
 
+if TYPE_CHECKING:
+    from punt_vox.client.sync_protocol import SyncClient
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -57,6 +61,12 @@ def counted_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _settings(root: Path) -> ConfigStore:
     """Return the settings of the repo at *root*."""
     return ConfigStore(root / ".punt-labs" / "vox")
+
+
+def _prompt(root: Path) -> dict[str, object] | None:
+    """Submit one prompt in *root*, counted by the daemon's own writer."""
+    daemon = cast("SyncClient", InProcessSettingsDaemon())
+    return NudgeHook(lambda: daemon, root).run()
 
 
 def _make_config(
@@ -262,7 +272,7 @@ class TestVibeAuthoritativeBoundary:
     ) -> None:
         store = _settings(counted_repo)
         store.write_fields({"vibe": "", "vibe_tags": "", "vibe_nudge_turns": "0"})
-        SessionHooks(store.read()).vibe_nudge(counted_repo)
+        _prompt(counted_repo)
         config = store.read()
         assert config.vibe_nudge_turns == 1
         assert (config.vibe, config.vibe_mode) == (None, "auto")
@@ -354,10 +364,10 @@ class TestHandleVibeNudge:
     def test_reminder_lands_on_nth_auto_prompt(self, counted_repo: Path) -> None:
         store = _settings(counted_repo)
         for turns in range(1, DEFAULT_THRESHOLD):
-            assert SessionHooks(store.read()).vibe_nudge(counted_repo) is None
+            assert _prompt(counted_repo) is None
             assert store.read().vibe_nudge_turns == turns
 
-        result = SessionHooks(store.read()).vibe_nudge(counted_repo)
+        result = _prompt(counted_repo)
 
         assert result == {
             "hookSpecificOutput": {
@@ -374,7 +384,7 @@ class TestHandleVibeNudge:
         store = _settings(counted_repo)
         last = DEFAULT_THRESHOLD - 1
         store.write_fields({"vibe_mode": mode, "vibe_nudge_turns": str(last)})
-        assert SessionHooks(store.read()).vibe_nudge(counted_repo) is None
+        assert _prompt(counted_repo) is None
         assert store.read().vibe_nudge_turns == last
 
 

@@ -19,7 +19,8 @@ class NudgeRequest:
     """Count one prompt in a repo toward the vibe reminder, or start the count over.
 
     Counting is not idempotent: a request sent twice counts two prompts, so a
-    client sends each one once and never retries it.
+    client sends each one once and never retries it. The repo is the absolute
+    directory the session works in, at or below the repo's root.
 
     Raises:
         ValueError: If the repo is not an absolute path.
@@ -33,7 +34,7 @@ class NudgeRequest:
 
     @property
     def root(self) -> str:
-        """Return the repo's normalized root."""
+        """Return the directory with no trailing slash and no ``.`` segments."""
         return RepoRoot(self.repo).normalized
 
     @classmethod

@@ -127,9 +127,9 @@ class ConfigStore:
     ) -> Self:
         """Create a config store.
 
-        *start* is the directory a hook fired from.  A store that fell back to
-        the global dir uses it, not the process working directory, to find the
-        main checkout and the repo's enablement.
+        *start* is the directory a hook fired from, or a client asked from.
+        The store uses it, not the process working directory, to find the repo's
+        enablement and, when it fell back to the global dir, the main checkout.
         """
         self = super().__new__(cls)
         self._start = start
@@ -304,8 +304,9 @@ class ConfigStore:
             owner = self._dir.parent.parent
             if EnablementState.resolve(owner).on:
                 return True
-            if Path.cwd().resolve().is_relative_to(owner.resolve()):
-                state = EnablementState.resolve_cwd()
+            start = self._start or Path.cwd()
+            if start.resolve().is_relative_to(owner.resolve()):
+                state = EnablementState.resolve_cwd(start)
                 return state is not None and state.on
             return False
         if self._dir == _global_config_dir():
@@ -371,19 +372,15 @@ class ConfigStore:
             return None
 
     @staticmethod
-    def repo_root_at(cwd: Path | None) -> Path:
-        """Return the root of the repo holding *cwd* (default: the process's own).
-
-        A directory in no repo is its own root.
-        """
-        start = Path.cwd() if cwd is None else cwd.absolute()
-        return find_repo_root(start) or start
+    def start_at(cwd: Path | None) -> Path:
+        """Return *cwd* (default: the process's own) as an absolute path."""
+        return Path.cwd() if cwd is None else cwd.absolute()
 
     @classmethod
     def counter_dir(cls, found: Path | None, root: Path) -> Self:
         """Return the store the vibe reminder's count is written to.
 
-        That is *found*, the config the repo at *root* reads, because a count
+        That is *found*, the config a session at *root* reads, because a count
         is no reason to give the repo a config of its own. When the repo reads
         none, or only the per-user global one, it is the repo's own: a count
         written to the global directory would be every such repo's count.
