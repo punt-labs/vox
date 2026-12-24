@@ -12,7 +12,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-__all__ = ["InProcessSettingsDaemon", "repo_root_at"]
+    from punt_vox.client.settings_delivery import SettingsDelivery
+
+__all__ = ["InProcessSettingsDaemon", "holding", "repo_root_at"]
 
 
 @final
@@ -46,3 +48,15 @@ def repo_root_at(root: Path | None) -> Callable[[Path | None], Path | None]:
         return root
 
     return find
+
+
+def holding(
+    held: list[SettingsRequest],
+) -> Callable[[SettingsDelivery, SettingsRequest], None]:
+    """Return a ``SettingsDelivery.keep`` stand-in that records what it is given."""
+
+    def keep(delivery: SettingsDelivery, request: SettingsRequest) -> None:
+        del delivery
+        held.append(request)
+
+    return keep

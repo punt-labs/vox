@@ -896,3 +896,4 @@ src/punt_vox/daemon/session_settings/__init__.py,daemon,adapters,src/punt_vox/da
 src/punt_vox/daemon/session_settings/handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/handler.py
 src/punt_vox/daemon/session_settings/settings.py,daemon,adapters,src/punt_vox/daemon/session_settings/settings.py
 src/punt_vox/client/settings_exchange.py,client,adapters,src/punt_vox/client/settings_exchange.py
+src/punt_vox/client/settings_delivery.py,client,adapters,src/punt_vox/client/settings_delivery.py

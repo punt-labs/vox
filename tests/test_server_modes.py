@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import cast, final
 
 import pytest
-from _settings_daemon import repo_root_at
+from _settings_daemon import holding, repo_root_at
 
+from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.sync_protocol import SyncClient
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
@@ -122,8 +123,15 @@ def test_a_notice_rides_the_reply_whether_or_not_the_write_landed(tool: str) -> 
 
 
 @pytest.mark.parametrize("tool", ["notify", "speak"])
-def test_an_unreachable_daemon_is_an_error_envelope(tool: str) -> None:
+def test_an_unreachable_daemon_keeps_the_change_and_says_so(
+    tool: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held: list[SettingsRequest] = []
+    monkeypatch.setattr(SettingsDelivery, "keep", holding(held))
     daemon = _Daemon(VoxdConnectionError("voxd is not running"))
     tools = _tools(daemon)
     reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
-    assert reply == {"error": "voxd is not running"}
+    assert "error" not in reply
+    assert "kept and retried" in reply["warning"]
+    assert len(held) == 1
+    assert held[0] == daemon.requests[0]

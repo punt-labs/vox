@@ -1828,3 +1828,6 @@
 {"ts":"2026-12-24T16:04:59Z","commit":"31389425","source":null,"files_scored":893,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-24T16:05:17Z","commit":"31389425","source":null,"files_scored":893,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-24T16:11:53Z","commit":"31389425","source":null,"files_scored":893,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-24T16:32:49Z","commit":"499a62e6","source":null,"files_scored":894,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{},"backfilled":["src/punt_vox/client/settings_retry.py"]}
+{"ts":"2026-12-24T16:35:30Z","commit":"499a62e6","source":null,"files_scored":894,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"removed":["src/punt_vox/client/settings_retry.py"],"backfilled":["src/punt_vox/client/settings_delivery.py"]}
+{"ts":"2026-12-24T16:40:56Z","commit":"499a62e6","source":null,"files_scored":894,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

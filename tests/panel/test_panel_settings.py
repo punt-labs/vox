@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
+from _settings_daemon import holding
 
+from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError
@@ -140,11 +142,14 @@ class TestCommits:
 
         assert settings.snapshot() is before
 
-    def test_an_unreachable_daemon_is_a_refusal(self) -> None:
+    def test_an_unreachable_daemon_keeps_the_choice_for_retry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held: list[SettingsRequest] = []
+        monkeypatch.setattr(SettingsDelivery, "keep", holding(held))
         settings, _ = self._settings(VoxdConnectionError("voxd is not running"))
-        before = settings.snapshot()
 
-        with pytest.raises(ConfigValueError, match="voxd is not running"):
-            settings.commit_speak("y")
+        settings.commit_speak("n")
 
-        assert settings.snapshot() is before
+        assert held == [SettingsRequest(repo="/work/repo", speak="n")]
+        assert settings.snapshot().speak == "n"

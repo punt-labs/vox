@@ -8,6 +8,7 @@ from typing import final
 import pytest
 from _settings_daemon import repo_root_at
 
+from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
@@ -31,7 +32,10 @@ class _Sender:
 
 
 def _exchange(sender: _Sender, written: list[str]) -> SettingsExchange:
-    return SettingsExchange(lambda: sender, lambda: _ROOT, lambda: written.append("x"))
+    delivery = SettingsDelivery(
+        lambda: sender, lambda: written.append("x"), patient=False
+    )
+    return SettingsExchange(lambda: _ROOT, delivery)
 
 
 class TestSend:

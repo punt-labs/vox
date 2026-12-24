@@ -101,6 +101,7 @@
   "punt_vox.client.programs": "client_adapters",
   "punt_vox.client.recordings": "client_adapters",
   "punt_vox.client.results": "client_adapters",
+  "punt_vox.client.settings_delivery": "client_adapters",
   "punt_vox.client.settings_exchange": "client_adapters",
   "punt_vox.client.sync": "client_adapters",
   "punt_vox.client.sync_protocol": "client_adapters",

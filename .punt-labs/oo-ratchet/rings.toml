@@ -382,6 +382,7 @@ adapters = [
     "punt_vox.client.programs",
     "punt_vox.client.recordings",
     "punt_vox.client.results",
+    "punt_vox.client.settings_delivery",
     "punt_vox.client.settings_exchange",
     "punt_vox.client.sync",
     "punt_vox.client.sync_protocol",
