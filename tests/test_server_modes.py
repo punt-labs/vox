@@ -9,19 +9,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast, final
+from typing import final
 
 import pytest
-from _settings_daemon import holding, repo_root_at
+from _settings_daemon import holding
 
 from punt_vox.client.settings_delivery import SettingsDelivery
-from punt_vox.client.sync_protocol import SyncClient
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.mcp.modes import ModeTools
 from punt_vox.mcp.session_config import SessionConfig
-
-_ROOT = Path("/work/repo")
 
 
 @final
@@ -45,7 +43,7 @@ class _Session(SessionConfig):
 
     refreshed: int = 0
 
-    def refresh_from_config(self, *, strict: bool = False) -> str | None:
+    def refresh_from_config(self) -> str | None:
         self.refreshed += 1
         return None
 
@@ -56,19 +54,13 @@ def _tools(daemon: _Daemon, session: SessionConfig | None = None) -> ModeTools:
     def reread() -> None:
         held.refresh_from_config()
 
-    return ModeTools(lambda: cast("SyncClient", daemon), reread)
+    return ModeTools(SettingsExchange.over(lambda: daemon, reread))
 
 
-@pytest.fixture(autouse=True)
-def _repo_root(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the cwd's repo the fixed root every request is expected to carry."""
-    monkeypatch.setattr("punt_vox.core.dirs.find_repo_root", repo_root_at(_ROOT))
-
-
-def test_notify_sends_the_level_with_the_repo_root() -> None:
+def test_notify_sends_the_level_with_its_directory() -> None:
     daemon = _Daemon(SettingsReply(notify="c", speak="y"))
     reply = json.loads(_tools(daemon).notify("c"))
-    assert daemon.requests == [SettingsRequest(repo=str(_ROOT), notify="c")]
+    assert daemon.requests == [SettingsRequest(repo=str(Path.cwd()), notify="c")]
     assert reply == {"notify": {"notify": "c", "speak": "y"}}
 
 
@@ -77,10 +69,10 @@ def test_notify_that_leaves_speech_alone_reports_only_the_level() -> None:
     assert reply == {"notify": {"notify": "y"}}
 
 
-def test_speak_sends_the_mode_with_the_repo_root() -> None:
+def test_speak_sends_the_mode_with_its_directory() -> None:
     daemon = _Daemon(SettingsReply(speak="y"))
     reply = json.loads(_tools(daemon).speak("y"))
-    assert daemon.requests == [SettingsRequest(repo=str(_ROOT), speak="y")]
+    assert daemon.requests == [SettingsRequest(repo=str(Path.cwd()), speak="y")]
     assert reply == {"speak": "y"}
 
 

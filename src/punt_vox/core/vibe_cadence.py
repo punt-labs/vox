@@ -1,0 +1,63 @@
+"""How often the agent is reminded to look at the session's mood."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.types.vibe_nudge import NudgeReply
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.vox_config import VoxConfig
+
+__all__ = ["DEFAULT_THRESHOLD", "VibeCadence"]
+
+DEFAULT_THRESHOLD = 5
+
+
+@final
+class VibeCadence:
+    """Call for a reminder on every ``threshold``-th prompt while the vibe is auto."""
+
+    __slots__ = ("_threshold",)
+
+    _threshold: int
+
+    def __new__(cls, threshold: int = DEFAULT_THRESHOLD) -> Self:
+        """Create a cadence.
+
+        Raises:
+            ValueError: If threshold is less than one.
+        """
+        if threshold < 1:
+            msg = f"threshold must be at least 1, got {threshold}"
+            raise ValueError(msg)
+        self = super().__new__(cls)
+        self._threshold = threshold
+        return self
+
+    def advance(self, held: VoxConfig, *, reset: bool = False) -> NudgeReply:
+        """Return the count after one more prompt in a session with *held* settings.
+
+        A prompt that does not count leaves the count where it stands. The one
+        that reaches the threshold is due a reminder and starts the count over.
+        *reset* starts it over whatever the settings, with no reminder.
+        """
+        mode, turns = held.vibe_mode, held.vibe_nudge_turns
+        if reset:
+            return NudgeReply(mode=mode, before=turns, turns=0)
+        if not self._counts(held):
+            return NudgeReply(mode=mode, before=turns, turns=turns)
+        due = turns + 1 >= self._threshold
+        return NudgeReply(
+            mode=mode, before=turns, turns=0 if due else turns + 1, due=due
+        )
+
+    @staticmethod
+    def _counts(held: VoxConfig) -> bool:
+        """Return whether a reminder could matter to a session with *held* settings.
+
+        The user owns the vibe in ``manual`` and there is none in ``off``. The
+        mood only colours synthesized speech, so with notifications or speech
+        off nobody would hear it.
+        """
+        return held.vibe_mode == "auto" and "n" not in (held.notify, held.speak)

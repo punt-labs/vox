@@ -55,7 +55,6 @@ CLAUDE_CODE_PLUGIN = frozenset(
             "settings_document",
             "settings_json",
             "settings_registration",
-            "vibe_nudge",
             "vox_owned",
         ]
     ]

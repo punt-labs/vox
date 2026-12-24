@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.mcp.vibe import VibeTool
+from punt_vox.core.vibe import VibeChange
+from punt_vox.core.vibe_trace import VibeTraceLog
+from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.mcp.session_config import SessionConfig
-    from punt_vox.mcp.vibe_command import MusicPreference
+    from punt_vox.mcp.vibe_ports import VibeSender
 
 __all__ = ["VibeMcpTool"]
 
@@ -23,34 +24,40 @@ class VibeMcpTool:
 
     Holds call-time providers, so a test that replaces the server's module
     values is honoured on the next call; each call wires a fresh
-    :class:`VibeTool` over them.
+    :class:`VibeCommand` over them. The *sender* is one object for the life of
+    the server, because it holds the changes voxd has not taken yet.
     """
 
     __slots__ = (
-        "_config_dir_finder",
         "_gateway_provider",
         "_pref_provider",
+        "_sender",
         "_session_provider",
     )
     _session_provider: Callable[[], SessionConfig]
     _gateway_provider: Callable[[], ProgramGateway]
-    _config_dir_finder: Callable[[], Path]
+    _sender: VibeSender
     _pref_provider: Callable[[], MusicPreference]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
         gateway_provider: Callable[[], ProgramGateway],
-        config_dir_finder: Callable[[], Path],
+        sender: VibeSender,
         pref_provider: Callable[[], MusicPreference],
     ) -> Self:
         """Create the vibe tool over its call-time providers."""
         self = super().__new__(cls)
         self._session_provider = session_provider
         self._gateway_provider = gateway_provider
-        self._config_dir_finder = config_dir_finder
+        self._sender = sender
         self._pref_provider = pref_provider
         return self
+
+    @staticmethod
+    def preference() -> MusicPreference:
+        """Return a fresh music preference tracing to the user's vibe-trace file."""
+        return MusicPreference(VibeTraceLog.default())
 
     def vibe(
         self,
@@ -77,12 +84,13 @@ class VibeMcpTool:
             JSON string with the updated vibe state. When music is playing, the
             reply also carries the music state and a ``music_hint`` directive telling
             you to make an album in the new mood and play it once a track is
-            finished (see the ``/vibe`` skill).
+            finished (see the ``/vibe`` skill). A ``warning`` says when voxd is down
+            and the change is held for retry; an ``error`` says why it was refused.
         """
-        tool = VibeTool(
+        command = VibeCommand(
             self._session_provider(),
             self._gateway_provider(),
-            self._config_dir_finder,
+            self._sender,
             self._pref_provider(),
         )
-        return tool.apply(mood, tags, mode)
+        return command.apply(VibeChange(mood=mood, tags=tags, mode=mode))

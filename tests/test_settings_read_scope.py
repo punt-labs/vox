@@ -14,7 +14,6 @@ from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
-from punt_vox.core.repo_config import RepoConfig
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -64,21 +63,6 @@ class TestAGlobalFileTheCommandNeitherReadsNorCopies:
 
         assert result.exit_code == 0, result.output
         assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
-
-
-class TestThePanelStore:
-    def test_an_unreadable_tracked_file_does_not_block_a_personal_toggle(
-        self, hermetic_config: Path
-    ) -> None:
-        (hermetic_config / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
-        tracked = hermetic_config / "vox.md"
-        tracked.chmod(0)
-        try:
-            RepoConfig(durable_only=True).write_fields({"notify": "c"})
-        finally:
-            tracked.chmod(0o600)
-
-        assert 'notify: "c"' in (hermetic_config / "vox.local.md").read_text()
 
 
 class TestARepoWhoseOnlyFileIsAnUnenterableSymlink:

@@ -13,6 +13,7 @@ from punt_vox.cli.commands import CommandResult, Ctx
 from punt_vox.cli.options import ProviderOpt
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.cli.status import StatusCli
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.repo_config import RepoConfig
@@ -112,15 +113,20 @@ class SettingsCli:
         See also: vox status (current mood), mic:vibe (MCP peer).
         """
         try:
-            updates = VibeChange.from_cli(mood).resolve()
-            RepoConfig(strict=True).write_fields(updates)
+            change = VibeChange.from_cli(mood)
         except ConfigValueError as exc:
             raise typer.BadParameter(str(exc), param_hint="mood") from exc
         formatter = self._output.formatter
-        if updates["vibe_mode"] == "manual":
-            formatter.emit({"vibe": mood, "vibe_mode": "manual"}, f"Vibe: {mood}")
-        else:
-            formatter.emit({"vibe_mode": mood}, f"Vibe mode: {mood}")
+        reply = SettingsExchange.local().send_vibe(change)
+        if reply.error is not None:
+            formatter.error(reply.error, f"Error: {reply.error}")
+            raise typer.Exit(code=1)
+        data, text = (
+            ({"vibe": mood, "vibe_mode": "manual"}, f"Vibe: {mood}")
+            if change.mode == "manual"
+            else ({"vibe_mode": mood}, f"Vibe mode: {mood}")
+        )
+        formatter.emit(data, text, warning=reply.warning)
 
     def model(self, name: _ModelName = None) -> None:
         """List or set the TTS model for the current provider.

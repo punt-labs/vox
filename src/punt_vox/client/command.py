@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Self, final
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.programs import JsonObject
 from punt_vox.core.types.session_settings import SettingsReply
+from punt_vox.core.types.vibe_nudge import NudgeReply
 from punt_vox.core.types.voice_selection import VoiceSelection
 
 if TYPE_CHECKING:
@@ -23,11 +24,14 @@ if TYPE_CHECKING:
 
     from punt_vox.client.transport import VoxdTransport
     from punt_vox.core.types.session_settings import SettingsRequest
+    from punt_vox.core.types.vibe_nudge import NudgeRequest
 
 __all__ = ["CommandChannel"]
 
 # Every command is a short request/response exchange.
 _TIMEOUT_COMMAND = 5.0
+# The user waits on the hook that counts a prompt, so it gives up sooner.
+_TIMEOUT_NUDGE = 2.0
 
 
 @final
@@ -72,7 +76,7 @@ class CommandChannel:
             return VoiceSelection.from_wire(JsonObject.coerce(reply, "select_voice"))
 
     async def settings(self, request: SettingsRequest) -> SettingsReply:
-        """Change a repo's notify level or speak mode; return what was written.
+        """Change a repo's notify level, speak mode or vibe; return what was written.
 
         The daemon is the only writer of these settings. A change the files
         refuse is a reply carrying the ``error`` and nothing written.
@@ -89,6 +93,22 @@ class CommandChannel:
         )
         with CommandChannel.guard():
             return SettingsReply.from_wire(JsonObject.coerce(reply, "session_settings"))
+
+    async def nudge(self, request: NudgeRequest) -> NudgeReply:
+        """Count one prompt toward the vibe reminder; return where the count stands.
+
+        Raises:
+            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
+            VoxdRejectionError: If the daemon rejects the request.
+            VoxdProtocolError: If the reply is not a JSON object, its fields fail
+                validation, or the response deadline expires.
+        """
+        msg = {"type": "vibe_nudge", "id": uuid.uuid4().hex[:12]}
+        reply = await self._transport.send_and_recv(
+            {**msg, **request.fields()}, timeout=_TIMEOUT_NUDGE
+        )
+        with CommandChannel.guard():
+            return NudgeReply.from_wire(JsonObject.coerce(reply, "vibe_nudge"))
 
     @staticmethod
     @contextlib.contextmanager

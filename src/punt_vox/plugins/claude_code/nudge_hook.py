@@ -1,22 +1,27 @@
-"""The UserPromptSubmit auto-vibe reminder: advance the cadence, persist, trace.
+"""The vibe reminder: ask voxd to count a prompt, and speak up when one is due.
 
-The hook layer is a thin adapter over :class:`NudgeHook`. The hook owns the
-cadence read/write and the reminder envelope so the pure :class:`VibeNudge`
-decision stays I/O-free, and it records the stable ``[vibe-trace]`` nudge event
-to :class:`VibeTraceLog` -- the durable per-user file a human greps to prove the
-auto-vibe link fired (the hook process's stderr is discarded by Claude Code).
+The daemon holds the count, so two prompts arriving together are counted one
+after the other. This module owns what the agent then reads, and records the
+stable ``[vibe-trace]`` nudge event to :class:`VibeTraceLog` -- the durable
+per-user file a human greps to prove the auto-vibe link fired (the hook
+process's stderr is discarded by Claude Code).
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.core.config import ConfigStore
-from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.vibe_nudge import NudgeRequest
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.plugins.claude_code.vibe_nudge import NudgeDecision, VibeNudge
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from punt_vox.client.sync_protocol import SyncClient
+    from punt_vox.core.types.vibe_nudge import NudgeReply
 
 __all__ = ["NudgeHook"]
 
@@ -24,71 +29,86 @@ logger = logging.getLogger(__name__)
 
 
 @final
-class NudgeHook:
-    """Advance the auto-vibe cadence for one prompt and emit the reminder + trace."""
+class _PromptCount:
+    """The count voxd holds for the settings a session reads."""
 
-    __slots__ = ("_config_dir", "_nudge")
+    __slots__ = ("_client", "_start")
 
-    # ``None``: the checkout's config dir could not be prepared, so the counter is
-    # never written (persist reports failure) but the hook still runs.
-    _config_dir: Path | None
-    _nudge: VibeNudge
+    _client: Callable[[], SyncClient]
+    _start: Path
 
-    def __new__(cls, config_dir: Path | None, nudge: VibeNudge | None = None) -> Self:
-        """Create a nudge hook."""
+    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
         self = super().__new__(cls)
-        self._config_dir = config_dir
-        self._nudge = nudge if nudge is not None else VibeNudge()
+        self._client = client
+        self._start = start
         return self
 
-    def run(self, config: VoxConfig) -> dict[str, object] | None:
-        """Return the reminder envelope, or ``None`` to stay silent.
+    def ask(self, *, reset: bool = False) -> NudgeReply | None:
+        """Send one request, once; ``None`` (and a warning) when voxd did not count.
 
-        In ``auto`` the cadence advances and persists; the reminder fires (and the
-        ``[vibe-trace]`` nudge event is recorded) every Nth prompt. The reminder is
-        coupled to the reset -- a failed persist stays silent so it never re-fires
-        on every later prompt. ``None`` is the documented "no nudge" contract
-        (PY-TS-14), not a failure to produce a value.
-
-        The mood only colours synthesized speech, so with notifications or
-        speech off the reminder has no audible effect: stay silent and leave the
-        counter (and the config file that holds it) untouched.
+        Never retried: a request voxd did get would count the prompt twice.
         """
-        if not self._audible(config):
+        request = NudgeRequest(repo=str(self._start), reset=reset)
+        try:
+            reply = self._client().vibe_nudge(request)
+        except (VoxdConnectionError, VoxdProtocolError) as exc:
+            logger.warning("vibe-nudge: prompt not counted: %s", exc)
             return None
-        decision = self._nudge.advance(config)
-        if config.vibe_mode == "auto" and not self.persist(decision.next_turns):
+        if reply.error is not None:
+            logger.warning(
+                "vibe-nudge: count not saved for %s: %s", self._start, reply.error
+            )
             return None
-        return NudgeHook._fire(config, decision)
+        return reply
+
+
+@final
+class NudgeHook:
+    """Count one prompt toward the auto-vibe reminder and emit it when due."""
+
+    # Silent context injected as UserPromptSubmit additionalContext (never
+    # spoken): the main agent, which sees the whole conversation, reads this and
+    # sets the session vibe. A fixed string, not a random pool: the user never
+    # hears it.
+    REMINDER: ClassVar[str] = (
+        "Vibe check: glance at how this session is going. If the mood has clearly "
+        "shifted — smooth sailing, deep focus, grinding through failures, relief "
+        "after a hard-won fix — call the vibe tool with a matching mood and tags. "
+        "If nothing has changed, ignore this and carry on."
+    )
+
+    __slots__ = ("_count",)
+
+    _count: _PromptCount
+
+    def __new__(cls, client: Callable[[], SyncClient], start: Path) -> Self:
+        """Create a hook counting the prompts of the session working in *start*."""
+        self = super().__new__(cls)
+        self._count = _PromptCount(client, start)
+        return self
+
+    def run(self) -> dict[str, object] | None:
+        """Return the reminder envelope, or ``None`` when none is due.
+
+        voxd decides which prompts count. One it could not count is silent.
+        """
+        return self._envelope(self._count.ask())
+
+    def reset(self) -> None:
+        """Start the count over, so it never leaks into the next session."""
+        self._count.ask(reset=True)
 
     @staticmethod
-    def _audible(config: VoxConfig) -> bool:
-        """Report whether speech can play, so a mood tag can be heard."""
-        return config.notify != "n" and config.speak != "n"
-
-    @staticmethod
-    def _fire(config: VoxConfig, decision: NudgeDecision) -> dict[str, object] | None:
-        """Record the nudge event and wrap its reminder; ``None`` when none is due."""
-        output = decision.hook_output()
-        if output is None:
+    def _envelope(reply: NudgeReply | None) -> dict[str, object] | None:
+        """Trace and return the reminder *reply* calls for; ``None`` when not due."""
+        if reply is None or not reply.due:
             return None
         VibeTraceLog.default().record(
-            f"nudge fired counter={config.vibe_nudge_turns + 1}->"
-            f"{decision.next_turns} mode={config.vibe_mode}"
+            f"nudge fired counter={reply.before + 1}->{reply.turns} mode={reply.mode}"
         )
-        return output
-
-    def persist(self, next_turns: int) -> bool:
-        """Persist the cadence counter; return ``False`` (and warn) on write failure."""
-        if self._config_dir is None:
-            return False
-        try:
-            ConfigStore(self._config_dir).write_fields(
-                {"vibe_nudge_turns": str(next_turns)}
-            )
-        except (OSError, UnicodeDecodeError) as exc:
-            logger.warning(
-                "vibe-nudge: cannot persist cadence in %s: %s", self._config_dir, exc
-            )
-            return False
-        return True
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": NudgeHook.REMINDER,
+            }
+        }

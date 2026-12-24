@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import final
 
 import pytest
-from _settings_daemon import repo_root_at
 
 from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.settings_exchange import SettingsExchange
@@ -87,22 +86,14 @@ class TestSend:
 
 
 class TestRoots:
-    def test_for_repo_uses_the_named_repo(self) -> None:
-        sender = _Sender(SettingsReply(speak="y"))
-        SettingsExchange.for_repo(sender, "/named/repo").send("speak", "y")
-        assert sender.requests == [SettingsRequest(repo="/named/repo", speak="y")]
-
-    def test_a_process_outside_any_repo_uses_the_cwd(
+    def test_a_process_uses_the_directory_it_works_in(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_repo_root", repo_root_at(None))
-        monkeypatch.chdir(tmp_path)
+        """Not the repo root: settings nearer the process are read first."""
+        (tmp_path / ".git").mkdir()
+        (tmp_path / "pkg").mkdir()
+        monkeypatch.chdir(tmp_path / "pkg")
         sender = _Sender(SettingsReply(speak="y"))
-        SettingsExchange.for_repo(sender, None).send("speak", "y")
-        assert sender.requests == [SettingsRequest(repo=str(Path.cwd()), speak="y")]
-
-    def test_over_uses_the_cwds_repo(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("punt_vox.core.dirs.find_repo_root", repo_root_at(_ROOT))
-        sender = _Sender(SettingsReply(notify="y"))
-        SettingsExchange.over(lambda: sender, lambda: None).send("notify", "y")
-        assert sender.requests == [SettingsRequest(repo=str(_ROOT), notify="y")]
+        SettingsExchange.over(lambda: sender, lambda: None).send("speak", "y")
+        here = SettingsRequest(repo=str(Path.cwd()), speak="y")
+        assert sender.requests == [here]

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
 
 import pytest
 from _program_fakes import FakeProgramGateway
+from _settings_daemon import InProcessSettingsDaemon
 
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.core.config_writer import ConfigWriter
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
@@ -21,9 +23,27 @@ from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.types.session_settings import SettingsReply
+from punt_vox.core.vibe import VibeChange
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.mcp.session_config import SessionConfig
 from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
+
+if TYPE_CHECKING:
+    from punt_vox.core.program_gateway import ProgramGateway
+
+
+def _change(mood: str | None, tags: str | None, mode: str | None) -> VibeChange:
+    return VibeChange(mood=mood, tags=tags, mode=mode)
+
+
+def _command(
+    gateway: ProgramGateway, pref: MusicPreference, session: SessionConfig | None = None
+) -> VibeCommand:
+    """Return a command whose changes the daemon's own writer applies in-process."""
+    held = session if session is not None else SessionConfig()
+    exchange = SettingsExchange.over(InProcessSettingsDaemon, held.refresh_from_config)
+    return VibeCommand(held, gateway, exchange, pref)
 
 
 def _playing() -> ProgramStatus:
@@ -133,10 +153,8 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference(VibeTraceLog.default(), "flamenco")
 
-        command = VibeCommand(
-            SessionConfig(), gateway, ConfigWriter(lambda: tmp_path), pref
-        )
-        result = json.loads(command.apply("relaxing", "[calm]", "manual"))
+        command = _command(gateway, pref)
+        result = json.loads(command.apply(_change("relaxing", "[calm]", "manual")))
 
         assert result["music_hint"].startswith('Music is playing (style="flamenco")')
         assert result["music"] == {"playing": True, "style": "flamenco"}
@@ -151,26 +169,16 @@ class TestVibeCommand:
         stopped = ProgramStatus.radio(ProgramName("radio"), None, fault)
         gateway = FakeProgramGateway(status=stopped)
 
-        command = VibeCommand(
-            SessionConfig(),
-            gateway,
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default(), "flamenco"),
-        )
-        result = json.loads(command.apply("relaxing", None, "manual"))
+        command = _command(gateway, MusicPreference(VibeTraceLog.default(), "flamenco"))
+        result = json.loads(command.apply(_change("relaxing", None, "manual")))
 
         assert "music_hint" not in result
 
     def test_no_hint_when_music_off(self, tmp_path: Path) -> None:
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        command = VibeCommand(
-            SessionConfig(),
-            gateway,
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default()),
-        )
-        result = json.loads(command.apply("relaxing", None, None))
+        command = _command(gateway, MusicPreference(VibeTraceLog.default()))
+        result = json.loads(command.apply(_change("relaxing", None, None)))
 
         assert "music_hint" not in result
         assert "music" not in result
@@ -180,9 +188,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
 
         pref = MusicPreference(VibeTraceLog.default(), "techno")
-        VibeCommand(
-            SessionConfig(), gateway, ConfigWriter(lambda: tmp_path), pref
-        ).apply("wired", None, None)
+        _command(gateway, pref).apply(_change("wired", None, None))
 
         assert gateway.verbs() == ["status"]
 
@@ -193,9 +199,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference(VibeTraceLog.default(), "flamenco")
 
-        VibeCommand(
-            SessionConfig(), gateway, ConfigWriter(lambda: tmp_path), pref
-        ).apply("relaxing", None, "manual")
+        _command(gateway, pref).apply(_change("relaxing", None, "manual"))
 
         assert any(
             line.startswith("[vibe-trace] vibe set")
@@ -217,9 +221,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference(VibeTraceLog.default())  # no known style
 
-        VibeCommand(
-            SessionConfig(), gateway, ConfigWriter(lambda: tmp_path), pref
-        ).apply("relaxing", None, "manual")
+        _command(gateway, pref).apply(_change("relaxing", None, "manual"))
 
         assert any(
             "vibe set" in line
@@ -235,12 +237,9 @@ class TestVibeCommand:
         log = _redirect_trace(monkeypatch, tmp_path)
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        VibeCommand(
-            SessionConfig(),
-            gateway,
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default()),
-        ).apply("relaxing", None, "manual")
+        _command(gateway, MusicPreference(VibeTraceLog.default())).apply(
+            _change("relaxing", None, "manual")
+        )
 
         assert any(
             "vibe set" in line
@@ -261,12 +260,9 @@ class TestVibeCommand:
         gateway = MagicMock()
         gateway.status.side_effect = VoxdConnectionError("not running")
 
-        VibeCommand(
-            SessionConfig(),
-            gateway,
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default(), "flamenco"),
-        ).apply("relaxing", None, "manual")
+        _command(gateway, MusicPreference(VibeTraceLog.default(), "flamenco")).apply(
+            _change("relaxing", None, "manual")
+        )
 
         assert any(
             "vibe set" in line
@@ -282,9 +278,7 @@ class TestVibeCommand:
         pref = MusicPreference(VibeTraceLog.default(), "flamenco")
 
         result = json.loads(
-            VibeCommand(
-                SessionConfig(), gateway, ConfigWriter(lambda: tmp_path), pref
-            ).apply("calm", None, "manual")
+            _command(gateway, pref).apply(_change("calm", None, "manual"))
         )
 
         assert result["vibe"]["vibe"] == "calm"
@@ -303,12 +297,9 @@ class TestVibeCommand:
         gateway = MagicMock()
         gateway.status.side_effect = VoxdConnectionError("connection refused")
 
-        VibeCommand(
-            SessionConfig(),
-            gateway,
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default(), "flamenco"),
-        ).apply("calm", None, "manual")
+        _command(gateway, MusicPreference(VibeTraceLog.default(), "flamenco")).apply(
+            _change("calm", None, "manual")
+        )
 
         assert any(
             "status unavailable" in line and "connection refused" in line
@@ -316,75 +307,74 @@ class TestVibeCommand:
         )
 
     def test_invalid_mode_reports_error(self, tmp_path: Path) -> None:
-        command = VibeCommand(
-            SessionConfig(),
-            FakeProgramGateway(),
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default()),
+        command = _command(
+            FakeProgramGateway(), MusicPreference(VibeTraceLog.default())
         )
-        assert "error" in json.loads(command.apply(None, None, "sideways"))
+        assert "error" in json.loads(command.apply(_change(None, None, "sideways")))
 
     def test_empty_change_reports_error(self, tmp_path: Path) -> None:
-        command = VibeCommand(
-            SessionConfig(),
-            FakeProgramGateway(),
-            ConfigWriter(lambda: tmp_path),
-            MusicPreference(VibeTraceLog.default()),
+        command = _command(
+            FakeProgramGateway(), MusicPreference(VibeTraceLog.default())
         )
-        assert "error" in json.loads(command.apply(None, None, None))
+        assert "error" in json.loads(command.apply(_change(None, None, None)))
 
 
-def test_a_notice_rides_the_reply_when_the_mood_is_rejected(tmp_path: Path) -> None:
+@final
+class _Refusing:
+    """A way to the daemon that answers every change with one fixed reply."""
+
+    __slots__ = ("_reply",)
+    _reply: SettingsReply
+
+    def __new__(cls, reply: SettingsReply) -> Self:
+        self = super().__new__(cls)
+        self._reply = reply
+        return self
+
+    def send_vibe(self, change: VibeChange) -> SettingsReply:
+        del change
+        return self._reply
+
+
+def _answered(reply: SettingsReply, trace: _HeldTrace) -> dict[str, object]:
+    """Return the tool reply when the daemon answers a mood change with *reply*."""
+    gateway = FakeProgramGateway(status=_playing())
+    command = VibeCommand(
+        SessionConfig(), gateway, _Refusing(reply), MusicPreference(trace, "flamenco")
+    )
+    result: dict[str, object] = json.loads(command.apply(_change("calm", None, None)))
+    return result
+
+
+def test_a_refusal_carries_its_warning_and_claims_no_mood() -> None:
     """A warning collected before the write was refused is not dropped."""
+    trace = _HeldTrace()
+    refused = SettingsReply(error="vox.md: no closing ---", warning="left trackable")
 
-    def noticing() -> Path:
-        SeedNotices.report("vox.local.md left trackable: git said why")
-        return tmp_path
-
-    command = VibeCommand(
-        SessionConfig(),
-        FakeProgramGateway(),
-        ConfigWriter(noticing),
-        MusicPreference(VibeTraceLog.default()),
-    )
-    reply = json.loads(command.apply("two\nlines", None, None))
-
-    assert set(reply) == {"error", "warning"}
-    assert reply["warning"] == "vox.local.md left trackable: git said why"
+    assert _answered(refused, trace) == {
+        "error": "vox.md: no closing ---",
+        "warning": "left trackable",
+    }
+    assert trace.lines == []
 
 
-def test_a_failed_write_leaves_the_session_as_it_was() -> None:
-    """The session and the files never disagree after an error reply."""
+def test_a_change_held_until_voxd_is_back_says_so_and_claims_no_mood() -> None:
+    trace = _HeldTrace()
+    held = SettingsReply(warning="voxd is not running. Your change is kept and retried")
 
-    def held() -> Path:
-        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+    reply = _answered(held, trace)
 
-    session = SessionConfig()
-    session.refresh_from_config()  # what the command itself reads before it acts
-    before = (session.vibe, session.vibe_tags, session.vibe_mode)
-    command = VibeCommand(
-        session,
-        FakeProgramGateway(),
-        ConfigWriter(held),
-        MusicPreference(VibeTraceLog.default()),
-    )
-
-    reply = json.loads(command.apply("wired", "[fast]", "manual"))
-
-    assert reply == {"error": "another vox/punt process is writing .gitignore; retry"}
-    assert (session.vibe, session.vibe_tags, session.vibe_mode) == before
+    assert reply == {"vibe": {}, "warning": held.warning}
+    assert trace.lines == []
 
 
 def test_a_write_that_lands_changes_the_session(tmp_path: Path) -> None:
     session = SessionConfig()
-    command = VibeCommand(
-        session,
-        FakeProgramGateway(),
-        ConfigWriter(lambda: tmp_path),
-        MusicPreference(VibeTraceLog.default()),
+    command = _command(
+        FakeProgramGateway(), MusicPreference(VibeTraceLog.default()), session
     )
 
-    reply = json.loads(command.apply("wired", "[fast]", "manual"))
+    reply = json.loads(command.apply(_change("wired", "[fast]", "manual")))
 
     assert "error" not in reply
     assert (session.vibe, session.vibe_tags, session.vibe_mode) == (
@@ -417,14 +407,22 @@ class _HeldTrace:
 def test_the_vibe_set_line_goes_to_the_injected_trace(tmp_path: Path) -> None:
     """The command opens no trace file: the one its preference holds gets the line."""
     trace = _HeldTrace()
-    command = VibeCommand(
-        SessionConfig(),
-        FakeProgramGateway(),
-        ConfigWriter(lambda: tmp_path),
-        MusicPreference(trace, "flamenco"),
-    )
-    reply = json.loads(command.apply("calm", None, None))
+    command = _command(FakeProgramGateway(), MusicPreference(trace, "flamenco"))
+    reply = json.loads(command.apply(_change("calm", None, None)))
     assert reply["vibe"]["vibe"] == "calm"
     assert len(trace.lines) == 1
     assert trace.lines[0].startswith("vibe set mood=calm ")
     assert trace.lines[0].endswith(" style=flamenco")
+
+
+def test_the_preference_traces_to_the_users_vibe_trace_file(
+    hermetic_vibe_trace: Path,
+) -> None:
+    MusicPreference(VibeTraceLog.default()).confirm_stopped(CommandOutcome.ok(""))
+    assert _lines(hermetic_vibe_trace / "vibe-trace.log") == ["[vibe-trace] music off"]
+
+
+def test_a_vibe_lands_in_the_settings_file(hermetic_config: Path) -> None:
+    command = _command(FakeProgramGateway(), MusicPreference(_HeldTrace()))
+    command.apply(_change("calm", None, None))
+    assert ConfigStore(hermetic_config).read_field("vibe") == "calm"

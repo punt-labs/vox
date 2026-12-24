@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import final
 
@@ -13,6 +14,7 @@ from punt_vox.core.client_errors import (
 )
 from punt_vox.core.client_timeout import VoxdTimeoutError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+from punt_vox.core.vibe import VibeChange
 
 _ROOT = Path("/work/repo")
 
@@ -244,3 +246,47 @@ def test_a_change_refused_on_retry_is_told_to_the_user_on_the_next_reply() -> No
     assert "notify" in later.warning
     assert "vox.local.md unreadable" in later.warning
     assert exchange.send("speak", "y").warning is None
+
+
+def test_a_vibe_chosen_in_parts_during_an_outage_lands_in_order() -> None:
+    sender = _GatedSender()
+    retry = SettingsDelivery(
+        lambda: sender, lambda: None, patient=True, pause=_Pauses()
+    )
+    exchange = SettingsExchange(lambda: _ROOT, retry)
+
+    exchange.send_vibe(VibeChange(mode="auto"))
+    exchange.send_vibe(VibeChange(mood="calm"))
+    sender.up = True
+    retry.settle()
+
+    assert [r.vibe for r in sender.landed] == [
+        VibeChange(mode="auto"),
+        VibeChange(mood="calm"),
+    ]
+
+
+def test_a_change_sent_after_the_outage_lands_behind_the_held_ones() -> None:
+    """A held "auto" clears the mood, so it must not land after a newer mood."""
+
+    class _Never:
+        """A worker's pause that never returns while the test runs."""
+
+        def __call__(self, seconds: float) -> None:
+            del seconds
+            released.wait(timeout=10)
+
+    released = threading.Event()
+    sender = _GatedSender()
+    retry = SettingsDelivery(lambda: sender, lambda: None, patient=True, pause=_Never())
+    exchange = SettingsExchange(lambda: _ROOT, retry)
+
+    exchange.send_vibe(VibeChange(mode="auto"))
+    sender.up = True
+    reply = exchange.send_vibe(VibeChange(mood="calm"))
+    released.set()
+    retry.settle()
+
+    assert reply == SettingsReply()
+    assert [r.vibe for r in sender.landed][-1] == VibeChange(mood="calm")
+    assert VibeChange(mode="auto") in [r.vibe for r in sender.landed]

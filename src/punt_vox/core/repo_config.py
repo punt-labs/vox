@@ -8,9 +8,6 @@ from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
-
     from punt_vox.core.types.vox_config import VoxConfig
 
 __all__ = ["RepoConfig"]
@@ -18,70 +15,32 @@ __all__ = ["RepoConfig"]
 
 @final
 class RepoConfig:
-    """Read config where reads resolve; write it where writes land.
+    """Read config where reads from the working directory resolve.
 
     Reads follow :func:`~punt_vox.core.dirs.resolve_config_dir`, so a nested repo with
     no config of its own sees its workspace's, and outside any repo the global
-    one.  Writes follow
-    :func:`~punt_vox.core.dirs.writable_config_dir`, which gives that repo its own
-    seeded copy only when a write actually happens.  Resolving on every call
-    means a holder that outlives a write (the panel) reads the new copy next.
+    one. Resolving on every call means a long-lived holder (the panel) reads the
+    repo's own copy as soon as a write creates one.
     """
 
-    __slots__ = ("_durable_only", "_strict")
+    __slots__ = ("_durable_only",)
 
     _durable_only: bool
-    _strict: bool
 
-    def __new__(cls, *, durable_only: bool = False, strict: bool = False) -> Self:
-        """Resolve from the working directory at each access.
-
-        A *strict* reader raises for a ``vox.md`` or this tree's ``vox.local.md``
-        that exists and cannot be read, where the default one reads it as
-        empty; a command that acts on what it reads must not mistake an
-        unreadable file for the defaults.  A strict writer reads first, so no
-        write lands beside an unreadable file.
-        """
+    def __new__(cls, *, durable_only: bool = False) -> Self:
+        """Resolve from the working directory at each access."""
         self = super().__new__(cls)
         self._durable_only = durable_only
-        self._strict = strict
         return self
 
     def read(self) -> VoxConfig:
         """Return the config this directory reads."""
-        return self._store(dirs.resolve_config_dir()).read(strict=self._strict)
-
-    def read_what_a_write_starts_from(self) -> None:
-        """Raise, when *strict*, if the settings a write here starts from are unread.
-
-        That is the config found at or above this directory, which a first
-        write copies into the repo.  With none, there is nothing to read: the
-        per-user global directory is never copied, so its files cannot block.
-        Every write runs this first, so a strict writer reads only what its
-        write starts from.
-        """
-        ConfigStore.refuse_unreadable(dirs.find_config_dir(), strict=self._strict)
+        return ConfigStore(
+            dirs.resolve_config_dir(), durable_only=self._durable_only
+        ).read()
 
     def read_reporting(self) -> tuple[VoxConfig, str | None]:
         """Return the config and the file and cause of a settings file read as empty."""
         return ConfigStore.read_reporting(
-            dirs.resolve_config_dir(),
-            strict=self._strict,
-            durable_only=self._durable_only,
+            dirs.resolve_config_dir(), durable_only=self._durable_only
         )
-
-    def write_fields(
-        self,
-        updates: dict[str, str],
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write *updates* in one write where a write from this directory lands."""
-        self.read_what_a_write_starts_from()
-        self._writable().write_fields(updates, check=check)
-
-    def _writable(self) -> ConfigStore:
-        return self._store(dirs.writable_config_dir())
-
-    def _store(self, config_dir: Path) -> ConfigStore:
-        return ConfigStore(config_dir, durable_only=self._durable_only)

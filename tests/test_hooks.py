@@ -7,14 +7,17 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _settings_daemon import InProcessSettingsDaemon
 
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD
 from punt_vox.plugins.claude_code.hook_payload import NotificationPayload, StopPayload
 from punt_vox.plugins.claude_code.hooks import (
     SessionHooks,
@@ -26,6 +29,7 @@ from punt_vox.plugins.claude_code.hooks import (
     notification_cmd,
     stop_cmd,
 )
+from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 from punt_vox.plugins.claude_code.quips import (
     ACKNOWLEDGE_PHRASES,
     FAREWELL_PHRASES,
@@ -34,14 +38,35 @@ from punt_vox.plugins.claude_code.quips import (
     SUBAGENT_START_PHRASES,
     SUBAGENT_STOP_PHRASES,
 )
-from punt_vox.plugins.claude_code.vibe_nudge import (
-    DEFAULT_THRESHOLD,
-    VIBE_NUDGE_REMINDER,
-)
+
+if TYPE_CHECKING:
+    from punt_vox.client.sync_protocol import SyncClient
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def counted_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return a repo whose prompts the daemon's own writer counts, in-process."""
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hooks._make_client", InProcessSettingsDaemon
+    )
+    (tmp_path / ".git").mkdir()
+    _settings(tmp_path).write_fields({"notify": "y", "vibe_mode": "auto"})
+    return tmp_path
+
+
+def _settings(root: Path) -> ConfigStore:
+    """Return the settings of the repo at *root*."""
+    return ConfigStore(root / ".punt-labs" / "vox")
+
+
+def _prompt(root: Path) -> dict[str, object] | None:
+    """Submit one prompt in *root*, counted by the daemon's own writer."""
+    daemon = cast("SyncClient", InProcessSettingsDaemon())
+    return NudgeHook(lambda: daemon, root).run()
 
 
 def _make_config(
@@ -242,29 +267,15 @@ class TestVibeAuthoritativeBoundary:
     cleared mood or flip the mode away from auto.
     """
 
-    @staticmethod
-    def _set_vibe_auto(config_dir: Path) -> None:
-        """Persist an authoritative ``/vibe auto`` to disk (notify on)."""
-        ConfigStore(config_dir).write_fields(
-            {
-                "notify": "y",
-                "vibe": "",
-                "vibe_tags": "",
-                "vibe_nudge_turns": "0",
-                "vibe_mode": "auto",
-            }
-        )
-
-    def test_cleared_mood_stays_cleared_after_nudge_write(self, tmp_path: Path) -> None:
-        self._set_vibe_auto(tmp_path)
-        # A nudge write-back advances the cadence counter; nothing else.
-        SessionHooks(ConfigStore(tmp_path).read()).vibe_nudge(tmp_path)
-        assert ConfigStore(tmp_path).read().vibe is None
-
-    def test_auto_mode_survives_nudge_write(self, tmp_path: Path) -> None:
-        self._set_vibe_auto(tmp_path)
-        SessionHooks(ConfigStore(tmp_path).read()).vibe_nudge(tmp_path)
-        assert ConfigStore(tmp_path).read().vibe_mode == "auto"
+    def test_a_counted_prompt_leaves_the_cleared_mood_and_the_mode(
+        self, counted_repo: Path
+    ) -> None:
+        store = _settings(counted_repo)
+        store.write_fields({"vibe": "", "vibe_tags": "", "vibe_nudge_turns": "0"})
+        _prompt(counted_repo)
+        config = store.read()
+        assert config.vibe_nudge_turns == 1
+        assert (config.vibe, config.vibe_mode) == (None, "auto")
 
     def test_committed_manual_does_not_resurrect_stale_mood(
         self, tmp_path: Path
@@ -350,95 +361,31 @@ class TestHandleNotification:
 
 
 class TestHandleVibeNudge:
-    def _seed(self, config_dir: Path, *, mode: str, turns: int) -> VoxConfig:
-        """Write a vox.local.md with the given vibe mode and cadence, return config."""
-        (config_dir / "vox.md").write_text('---\nnotify: "y"\n---\n')
-        (config_dir / "vox.local.md").write_text(
-            f'---\nvibe_mode: "{mode}"\nvibe_nudge_turns: "{turns}"\n---\n'
-        )
-        return ConfigStore(config_dir).read()
+    def test_reminder_lands_on_nth_auto_prompt(self, counted_repo: Path) -> None:
+        store = _settings(counted_repo)
+        for turns in range(1, DEFAULT_THRESHOLD):
+            assert _prompt(counted_repo) is None
+            assert store.read().vibe_nudge_turns == turns
 
-    def test_reminder_lands_on_nth_auto_prompt(self, tmp_path: Path) -> None:
-        # Below the threshold every prompt stays silent and the counter climbs.
-        for turns in range(DEFAULT_THRESHOLD - 1):
-            config = self._seed(tmp_path, mode="auto", turns=turns)
-            assert SessionHooks(config).vibe_nudge(tmp_path) is None
-            assert ConfigStore(tmp_path).read().vibe_nudge_turns == turns + 1
+        result = _prompt(counted_repo)
 
-        # The Nth prompt fires the reminder and resets the counter.
-        config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        result = SessionHooks(config).vibe_nudge(tmp_path)
-        assert result is not None
-        envelope = result["hookSpecificOutput"]
-        assert isinstance(envelope, dict)
-        assert envelope["hookEventName"] == "UserPromptSubmit"
-        assert envelope["additionalContext"] == VIBE_NUDGE_REMINDER
-        assert ConfigStore(tmp_path).read().vibe_nudge_turns == 0
+        assert result == {
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": NudgeHook.REMINDER,
+            }
+        }
+        assert store.read().vibe_nudge_turns == 0
 
-    def test_never_emits_a_decision(self, tmp_path: Path) -> None:
-        config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        result = SessionHooks(config).vibe_nudge(tmp_path)
-        assert result is not None
-        assert "decision" not in result
-
-    def test_manual_mode_stays_silent_and_leaves_counter(self, tmp_path: Path) -> None:
-        config = self._seed(tmp_path, mode="manual", turns=DEFAULT_THRESHOLD - 1)
-        assert SessionHooks(config).vibe_nudge(tmp_path) is None
-        # Manual mode does not advance the cadence.
-        assert ConfigStore(tmp_path).read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
-
-    def test_off_mode_stays_silent(self, tmp_path: Path) -> None:
-        config = self._seed(tmp_path, mode="off", turns=DEFAULT_THRESHOLD - 1)
-        assert SessionHooks(config).vibe_nudge(tmp_path) is None
-
-    def test_firing_prompt_emits_vibe_trace(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("mode", ["manual", "off"])
+    def test_outside_auto_stays_silent_and_leaves_the_count(
+        self, counted_repo: Path, mode: str
     ) -> None:
-        # The nudge fire is greppable: the default sink writes [vibe-trace] to
-        # <state>/logs/vibe-trace.log, which proves the auto-vibe link fired.
-        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: tmp_path)
-        config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        SessionHooks(config).vibe_nudge(tmp_path)
-        lines = (tmp_path / "vibe-trace.log").read_text(encoding="utf-8").splitlines()
-        assert any(line.startswith("[vibe-trace] nudge fired") for line in lines)
-
-    def test_persist_failure_still_stays_silent(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        # An unwritable vox.local.md must not crash the nudge hook.
-        config = self._seed(tmp_path, mode="auto", turns=0)
-        with (
-            patch.object(
-                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
-            ),
-            caplog.at_level(
-                logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
-            ),
-        ):
-            assert SessionHooks(config).vibe_nudge(tmp_path) is None  # must not raise
-        assert any("vibe-nudge" in r.getMessage() for r in caplog.records)
-
-    def test_firing_prompt_stays_silent_when_reset_cannot_persist(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        # At the threshold with an unwritable counter, the reminder must NOT
-        # fire: emitting it without resetting would re-hit the threshold and
-        # nudge on every later prompt (reminder spam). Silent is the safe mode.
-        config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        with (
-            patch.object(
-                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
-            ),
-            caplog.at_level(
-                logging.WARNING, logger="punt_vox.plugins.claude_code.hooks"
-            ),
-        ):
-            # Every prompt in the failing-write regime stays silent — no spam.
-            for _ in range(3):
-                assert SessionHooks(config).vibe_nudge(tmp_path) is None
-        assert any("vibe-nudge" in r.getMessage() for r in caplog.records)
-        # The reset never landed, so the on-disk counter keeps its pre-fire value.
-        assert ConfigStore(tmp_path).read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
+        store = _settings(counted_repo)
+        last = DEFAULT_THRESHOLD - 1
+        store.write_fields({"vibe_mode": mode, "vibe_nudge_turns": str(last)})
+        assert _prompt(counted_repo) is None
+        assert store.read().vibe_nudge_turns == last
 
 
 # ---------------------------------------------------------------------------
@@ -689,82 +636,38 @@ class TestHandleSessionEnd:
         SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
         mock_speak.assert_called_once()
 
-    @patch("punt_vox.plugins.claude_code.nudge_hook.ConfigStore")
-    @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
-    def test_resets_nudge_cadence(
-        self, _mock_run: MagicMock, mock_cs: MagicMock
+    @pytest.mark.parametrize("notify", ["y", "n"])
+    @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
+    def test_the_count_starts_over_whatever_notify_is(
+        self, mock_speak: MagicMock, counted_repo: Path, notify: str
     ) -> None:
-        """SessionEnd resets the nudge cadence so it never leaks to the next session."""
-        config = _make_config(notify="y", speak="y", vibe_nudge_turns=3)
-        config_dir = Path("/fake/.punt-labs/vox")
-        SessionHooks(config).session_end(config_dir)
-        mock_cs.assert_called_once_with(config_dir)
-        mock_cs.return_value.write_fields.assert_called_once_with(
-            {"vibe_nudge_turns": "0"}
-        )
-
-    @patch("punt_vox.plugins.claude_code.hooks._chime_via_voxd")
-    @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
-    def test_resets_nudge_cadence_when_notify_n(
-        self, mock_speak: MagicMock, mock_chime: MagicMock, tmp_path: Path
-    ) -> None:
-        """notify=n skips the farewell but still resets the cadence.
-
-        The vibe-nudge hook advances the counter whatever notify is, so a
-        skipped reset would leak the count into the next session.
-        """
-        store = ConfigStore(tmp_path)
-        store.write_fields(
-            {"notify": "n", "vibe_mode": "auto", "vibe_nudge_turns": "3"}
-        )
-        SessionHooks(store.read()).session_end(tmp_path)
-        mock_speak.assert_not_called()
-        mock_chime.assert_not_called()
+        """A count left behind would leak into the next session."""
+        store = _settings(counted_repo)
+        store.write_fields({"notify": notify, "vibe_nudge_turns": "3"})
+        config = _make_config(notify=notify, vibe_nudge_turns=3)
+        SessionHooks(config).session_end(counted_repo)
+        assert mock_speak.called is (notify == "y")
         assert store.read().vibe_nudge_turns == 0
 
-    @patch("punt_vox.plugins.claude_code.nudge_hook.ConfigStore")
-    @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
-    def test_no_write_when_cadence_at_zero(
-        self, _mock_run: MagicMock, mock_cs: MagicMock
-    ) -> None:
-        """Does not write config if the cadence counter is already zero."""
-        config = _make_config(notify="y", speak="y", vibe_nudge_turns=0)
-        SessionHooks(config).session_end(Path("/fake/.punt-labs/vox"))
-        mock_cs.return_value.write_fields.assert_not_called()
-
-    @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
-    def test_reset_failure_warns_and_returns(
-        self, _mock_speak: MagicMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        # An unwritable vox.local.md must not crash the SessionEnd hook.
-        config = _make_config(notify="y", speak="y", vibe_nudge_turns=2)
-        with (
-            patch.object(
-                ConfigStore, "write_fields", side_effect=OSError("read-only fs")
-            ),
-            caplog.at_level(
-                logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"
-            ),
-        ):
-            SessionHooks(config).session_end(
-                Path("/fake/.punt-labs/vox")
-            )  # must not raise
-        assert any("cannot persist cadence" in r.getMessage() for r in caplog.records)
-
+    @patch("punt_vox.plugins.claude_code.hooks._make_client")
     @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
-    def test_session_end_config_becomes_non_utf8(
-        self, _mock_speak: MagicMock, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    def test_a_count_at_zero_asks_voxd_nothing(
+        self, _mock_speak: MagicMock, mock_client: MagicMock
     ) -> None:
-        store = ConfigStore(tmp_path)
-        store.write_fields({"notify": "y", "vibe_nudge_turns": "2"})
-        config = store.read()
-        path = tmp_path / "vox.local.md"
-        path.write_bytes(b"\xff")
+        SessionHooks(_make_config(vibe_nudge_turns=0)).session_end(Path("/fake"))
+        mock_client.assert_not_called()
 
-        SessionHooks(config).session_end(tmp_path)
-
-        assert "vibe-nudge: cannot persist cadence" in caplog.text
-        assert path.read_bytes() == b"\xff"
+    @patch("punt_vox.plugins.claude_code.hooks._make_client")
+    @patch("punt_vox.plugins.claude_code.hooks._speak_phrase")
+    def test_a_missing_daemon_warns_and_returns(
+        self,
+        _mock_speak: MagicMock,
+        mock_client: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        mock_client.return_value.vibe_nudge.side_effect = VoxdConnectionError("down")
+        SessionHooks(_make_config(vibe_nudge_turns=2)).session_end(Path("/fake"))
+        assert "vibe-nudge: prompt not counted: down" in caplog.text
 
 
 # ---------------------------------------------------------------------------

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import posixpath
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import final
+
+from punt_vox.core.types.repo_root import RepoRoot
 
 __all__ = ["InvalidSelectionRequestError", "SelectionRequest", "VoiceField"]
 
@@ -56,8 +57,7 @@ class SelectionRequest:
         """Return the repo's normalized root: the key its choice is held under."""
         if self.repo is None:
             return None
-        # normpath keeps a leading "//" as is, so the slashes are collapsed first.
-        return posixpath.normpath(f"/{self.repo.lstrip('/')}")
+        return RepoRoot(self.repo).normalized
 
     @property
     def field(self) -> VoiceField:
@@ -83,9 +83,12 @@ class SelectionRequest:
         return body
 
     def _require_absolute_repo(self) -> None:
-        if self.repo is not None and not self.repo.startswith("/"):
-            msg = f"repo must be an absolute path: {self.repo!r}"
-            raise InvalidSelectionRequestError(msg)
+        if self.repo is None:
+            return
+        try:
+            RepoRoot(self.repo)
+        except ValueError as exc:
+            raise InvalidSelectionRequestError(str(exc)) from exc
 
     def _choice(self) -> tuple[VoiceField, str]:
         return next(iter(self._named()), (VoiceField.read, ""))

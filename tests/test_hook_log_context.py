@@ -16,7 +16,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -122,11 +122,10 @@ def test_every_record_names_repo_and_session(
     event: str, tmp_path: Path, hook_log: pytest.LogCaptureFixture
 ) -> None:
     repo = _plain_repo(tmp_path / "vox")
-    # vibe-nudge logs only when it cannot persist its cadence, so force that.
-    with patch(
-        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_fields",
-        side_effect=OSError("disk"),
-    ):
+    # vibe-nudge logs only when voxd could not count the prompt, so force that.
+    down = MagicMock()
+    down.vibe_nudge.side_effect = VoxdConnectionError("down")
+    with patch("punt_vox.plugins.claude_code.hooks._make_client", return_value=down):
         _run(event, repo, _PAYLOADS[event])
     messages = [
         r.getMessage() for r in hook_log.records if r.name.startswith("punt_vox")

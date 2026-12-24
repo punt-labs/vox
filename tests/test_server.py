@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast, final
 from unittest.mock import MagicMock
 
 import pytest
+from _config_resolvers import resolver_at
 from _git_sandbox import break_head, git_failure, init_repo
 from _program_fakes import FakeProgramGateway
 from _settings_daemon import InProcessSettingsDaemon
@@ -42,7 +43,6 @@ from punt_vox.core.types.voice_selection import (
     VoiceSelection,
     VoiceTriple,
 )
-from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.mcp.audio_tools import RecArgs
 from punt_vox.mcp.input_error import CallerInputError
@@ -736,15 +736,9 @@ class TestVibeTool:
     """Tests for the vibe MCP tool."""
 
     @pytest.fixture(autouse=True)
-    def _isolated(self, _patch_config: Path) -> Path:
-        """Pin the vibe tool's config writes to an isolated tmp dir.
-
-        The autouse ``hermetic_config`` fixture already redirects the default
-        path, but ``vibe`` writes through ``ConfigDir.resolve()`` -> the config
-        default; requesting ``_patch_config`` states that dependency explicitly
-        rather than leaning on ambient redirect state.
-        """
-        return _patch_config
+    def _rereads(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Let the session re-read the files the daemon wrote, as it does live."""
+        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
 
     def test_set_mood(self) -> None:
         import punt_vox.mcp.server as srv
@@ -811,8 +805,8 @@ class TestVibeToolMusicHint:
     """The vibe tool enriches its reply with a vibe hint only while playing."""
 
     @pytest.fixture(autouse=True)
-    def _isolated(self, _patch_config: Path) -> Path:
-        return _patch_config
+    def _rereads(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
 
     def test_hint_present_when_program_playing(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1308,27 +1302,7 @@ class _ReplacedClientReachedError(Exception):
 
 
 class TestSessionConfig:
-    """Tests for SessionConfig defaults and session_id generation."""
-
-    def test_session_id_is_uuid_hex(self) -> None:
-        state = SessionConfig()
-        assert len(state.session_id) == 32
-        int(state.session_id, 16)  # valid hex
-
-    def test_each_instance_gets_unique_id(self) -> None:
-        a = SessionConfig()
-        b = SessionConfig()
-        assert a.session_id != b.session_id
-
-    def test_change_vibe_mode_only_keeps_omitted_fields(self) -> None:
-        state = SessionConfig(_vibe="", _vibe_tags="")
-        state.change_vibe(VibeChange(mood=None, tags=None, mode="manual"))
-        assert (state.vibe, state.vibe_tags, state.vibe_mode) == ("", "", "manual")
-
-    def test_change_vibe_clears_resolved_fields_to_none(self) -> None:
-        state = SessionConfig(_vibe="calm", _vibe_tags="[calm]")
-        state.change_vibe(VibeChange(mood=None, tags=None, mode="off"))
-        assert (state.vibe, state.vibe_tags, state.vibe_mode) == (None, None, "off")
+    """Tests for SessionConfig updates and its startup sentence."""
 
     def test_set_vibe_mood_keeps_tags(self) -> None:
         state = SessionConfig(_vibe_tags="[calm]")
@@ -2117,29 +2091,6 @@ class TestRefreshFromConfig:
         assert srv._session._vibe == "happy"
         assert srv._session._vibe_tags == "[warm]"
 
-    def test_refresh_resolves_the_settings_dir_once(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A dir that changes between lookups cannot split value and explicitness."""
-
-        first = tmp_path / "first"
-        second = tmp_path / "second"
-        for d in (first, second):
-            d.mkdir()
-        (first / "vox.md").write_text("---\nprovider: elevenlabs\n---\n")
-        (second / "vox.md").write_text('---\nspeak: "n"\n---\n')
-        dirs = iter([first, second, second, second])
-        monkeypatch.setattr(
-            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: next(dirs)
-        )
-        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
-        session = SessionConfig()
-
-        session.refresh_from_config()
-
-        assert session.speak == "y"
-        assert session.speak_explicit is False
-
     def test_ephemeral_cleared_when_config_empty(
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -2297,9 +2248,8 @@ class TestUnreadableSettingsOverMcp:
         monkeypatch.setattr(
             "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path
         )
-        monkeypatch.setattr(
-            "punt_vox.mcp.config_dir.ConfigDir.writable", lambda: tmp_path
-        )
+        for name in ("find_config_dir", "writable_config_dir"):
+            monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(tmp_path))
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         tracked = tmp_path / "vox.md"
         tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")

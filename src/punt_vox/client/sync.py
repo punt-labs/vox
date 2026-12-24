@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import IO
 
     from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+    from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
     from punt_vox.core.types.voice_request import SelectionRequest
     from punt_vox.core.voice_target import VoiceTarget
 
@@ -189,7 +190,7 @@ class VoxClientSync:
         return self._driver.drive(lambda c: c.select_voice(request))
 
     def session_settings(self, request: SettingsRequest) -> SettingsReply:
-        """Change a repo's notify level or speak mode; return what was written.
+        """Change a repo's notify level, speak mode or vibe; return what was written.
 
         Sent through the client's command channel.
 
@@ -200,6 +201,17 @@ class VoxClientSync:
                 validation, or the response deadline expires.
         """
         return self._driver.drive(lambda c: c.commands.settings(request))
+
+    def vibe_nudge(self, request: NudgeRequest) -> NudgeReply:
+        """Count one prompt toward the vibe reminder; return where the count stands.
+
+        Raises:
+            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
+            VoxdRejectionError: If the daemon rejects the request.
+            VoxdProtocolError: If the reply is not a JSON object, fields fail
+                validation, or the response deadline expires.
+        """
+        return self._driver.drive(lambda c: c.commands.nudge(request))
 
     def health(
         self, *, timeout: float | None = None, output_dirs: bool = False

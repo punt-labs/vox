@@ -127,9 +127,9 @@ class ConfigStore:
     ) -> Self:
         """Create a config store.
 
-        *start* is the directory a hook fired from.  A store that fell back to
-        the global dir uses it, not the process working directory, to find the
-        main checkout and the repo's enablement.
+        *start* is the directory a hook fired from, or a client asked from.
+        The store uses it, not the process working directory, to find the repo's
+        enablement and, when it fell back to the global dir, the main checkout.
         """
         self = super().__new__(cls)
         self._start = start
@@ -304,8 +304,9 @@ class ConfigStore:
             owner = self._dir.parent.parent
             if EnablementState.resolve(owner).on:
                 return True
-            if Path.cwd().resolve().is_relative_to(owner.resolve()):
-                state = EnablementState.resolve_cwd()
+            start = self._start or Path.cwd()
+            if start.resolve().is_relative_to(owner.resolve()):
+                state = EnablementState.resolve_cwd(start)
                 return state is not None and state.on
             return False
         if self._dir == _global_config_dir():
@@ -370,23 +371,23 @@ class ConfigStore:
             logger.debug("repo name unavailable: %s", type(exc).__name__)
             return None
 
-    @classmethod
-    def nudge_write_dir(cls, config_dir: Path, cwd: Path | None) -> Path | None:
-        """Return where the cadence counter is written: never the shared global dir.
+    @staticmethod
+    def start_at(cwd: Path | None) -> Path:
+        """Return *cwd* (default: the process's own) as an absolute path."""
+        return Path.cwd() if cwd is None else cwd.absolute()
 
-        Reads may fall back to the per-user global config, but a write there would
-        change the counter for every repo that falls back to it.  ``None`` when the
-        checkout's own dir cannot be prepared: the counter is skipped and the rest
-        of the hook still runs, because a hook must never crash on a config path
-        error.
+    @classmethod
+    def counter_dir(cls, found: Path | None, root: Path) -> Self:
+        """Return the store the vibe reminder's count is written to.
+
+        That is *found*, the config a session at *root* reads, because a count
+        is no reason to give the repo a config of its own. When the repo reads
+        none, or only the per-user global one, it is the repo's own: a count
+        written to the global directory would be every such repo's count.
         """
-        if config_dir != cls.global_dir():
-            return config_dir
-        try:
-            return writable_config_dir(cwd)
-        except (OSError, UnicodeDecodeError) as exc:
-            logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
-            return None
+        if found is None or found == cls.global_dir():
+            return cls(writable_config_dir(root))
+        return cls(found)
 
     @classmethod
     def global_dir(cls) -> Path:
