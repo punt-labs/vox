@@ -21,6 +21,15 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "mcp__(plugin_vox(-dev)?_)?mic__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/name-caller.sh"
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",

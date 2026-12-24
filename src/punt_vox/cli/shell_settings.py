@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, final
+from typing import Self, final
 
 from websockets.exceptions import WebSocketException
 
 from punt_vox.cli.commands.shell_session import ShellSession
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.types.session_view import ViewRequest
-
-if TYPE_CHECKING:
-    from punt_vox.core.types.session_view import SessionView
+from punt_vox.core.types.session_view import SessionView, ViewRequest
 
 __all__ = ["ShellSettings"]
 
@@ -61,3 +58,10 @@ class ShellSettings:
         except self.FAULTS as exc:
             logger.warning("settings unavailable: %s", exc)
             return None
+
+    @staticmethod
+    def shown(
+        view: SessionView | None,  # None: voxd could not be asked.
+    ) -> dict[str, object]:
+        """Return *view* as a status reading shows it, unknown without voxd."""
+        return SessionView.unknown_fields() if view is None else view.fields()

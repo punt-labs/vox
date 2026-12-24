@@ -3077,6 +3077,7 @@ class TestDesktopInstallCommand:
             "punt-vox",
             "vox",
             "mcp",
+            "--sessionless",
         ]
         assert server["env"] == {
             "VOX_OUTPUT_DIR": str(audio_dir),

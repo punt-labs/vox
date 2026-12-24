@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.mcp.caller_settings import CallerSettings
     from punt_vox.mcp.vibe_command import MusicPreference
 
 __all__ = ["StatusTool"]
@@ -35,27 +35,27 @@ class StatusTool:
     """Answer ``mic:status`` from the session and a fresh read of ``voxd``.
 
     Every collaborator is reached through a call-time provider, so a server
-    that replaces its session, program gateway or daemon client (as the tests
+    that replaces its program gateway or daemon client (as the tests
     do) is honoured on the very next call.
     """
 
-    __slots__ = ("_client", "_music_pref", "_program", "_session")
+    __slots__ = ("_client", "_music_pref", "_program", "_settings")
 
-    _session: Callable[[], SessionConfig]
+    _settings: CallerSettings
     _program: Callable[[], ProgramGateway]
     _client: Callable[[], SyncClient]
     _music_pref: Callable[[], MusicPreference]
 
     def __new__(
         cls,
-        session: Callable[[], SessionConfig],
+        settings: CallerSettings,
         program: Callable[[], ProgramGateway],
         client: Callable[[], SyncClient],
         music_pref: Callable[[], MusicPreference],
     ) -> Self:
         """Create the tool over call-time providers of its collaborators."""
         self = super().__new__(cls)
-        self._session = session
+        self._settings = settings
         self._program = program
         self._client = client
         self._music_pref = music_pref
@@ -83,15 +83,9 @@ class StatusTool:
             daemon-authoritative ``provider_status`` for the state-declared
             provider.
         """
-        session = self._session()
-        unreadable = session.refresh_from_config()
         payload: dict[str, object] = {
             **HeldProvider(self._client).report(),
-            "notify": session.notify,
-            "speak": session.speak,
-            "vibe_mode": session.vibe_mode,
-            "vibe": session.vibe,
-            "vibe_tags": session.vibe_tags,
+            **self._settings.fields(),
             "style": self._music_pref().style,
             "vibe_trace": VibeTraceLog.default().health(),
             "log": log_health(),
@@ -101,6 +95,4 @@ class StatusTool:
             view = MusicStateView.of(self._program().status())
         except _DAEMON_ERRORS as exc:
             view = MusicStateView.unavailable(str(exc))
-        if unreadable is not None:
-            payload["settings_unreadable"] = unreadable
         return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())

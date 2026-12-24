@@ -63,11 +63,14 @@ def run(args, stdin=None):
     return result
 """
 
-# An enabled vox repo at the working directory, written through the config API.
+# An enabled vox repo at the working directory, written through the config API,
+# and a voxd that answers with its settings.
 _ENABLED_REPO = """
 import json, os
 from pathlib import Path
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.session_view import SessionView
 
 repo = Path(os.getcwd())
 (repo / ".git").mkdir()
@@ -77,6 +80,7 @@ ConfigStore(repo / ".punt-labs" / "vox").write_fields(
 payload = json.dumps(
     {{"hook_event_name": "Stop", "session_id": "probe", "cwd": str(repo)}}
 )
+VoxClientSync.session_view = lambda *_: SessionView(notify="y", speak="{speak}")
 """
 
 RUNTIME_PROBES = {

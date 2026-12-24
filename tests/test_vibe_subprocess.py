@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
+# The script the plugin runs before each mic tool call.
+_NAME_CALLER = Path(__file__).resolve().parents[1] / "plugin/hooks/name-caller.sh"
+
 # The applet's own service and client, without the Lux window: argv is the repo root.
 _CLICK_CHIMES_ONLY = """
 import sys
@@ -148,6 +151,26 @@ class _Session:
             env=self._env,
             cwd=self._repo,
         )
+
+    def stamped(self, **arguments: str) -> dict[str, object]:
+        """Return *arguments* as the plugin's hook sends them on for this session."""
+        payload = {"session_id": self._id, "tool_input": arguments}
+        done = subprocess.run(
+            ["/bin/bash", str(_NAME_CALLER)],
+            input=json.dumps(payload),
+            env={
+                **self._env,
+                "PATH": f"{Path(sys.executable).parent}{os.pathsep}{self._env['PATH']}",
+                "CLAUDE_PID": str(os.getpid()),
+            },
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=True,
+        )
+        answer = json.loads(done.stdout)["hookSpecificOutput"]
+        updated: dict[str, object] = answer["updatedInput"]
+        return updated
 
     @property
     def turns(self) -> int:
@@ -349,11 +372,39 @@ async def test_vibe_tool_changes_made_without_voxd_land_when_it_returns(
         ClientSession(rx, tx) as client,
     ):
         await client.initialize()
-        await client.call_tool("vibe", {"mode": "auto"})
-        await client.call_tool("vibe", {"mood": "calm", "tags": "[calm]"})
-        assert session.settings().vibe is None
+        await client.call_tool("vibe", session.stamped(mode="auto"))
+        await client.call_tool("vibe", session.stamped(mood="calm", tags="[calm]"))
         with running_voxd(session.env):
-            while session.settings().vibe != "calm":
+            while session.vibe() != ("auto", "calm", "[calm]"):
                 await asyncio.sleep(0.2)
-    settings = session.settings()
-    assert (settings.vibe_mode, settings.vibe_tags) == ("auto", "[calm]")
+            assert session.beside("t").vibe() == ("auto", None, None)
+
+
+async def _shown(client: ClientSession, arguments: dict[str, object]) -> object:
+    """Return the mood ``mic:status`` shows the caller in *arguments*."""
+    reply = await client.call_tool("status", arguments)
+    block = reply.content[0]
+    assert block.type == "text"
+    return json.loads(block.text)["vibe"]
+
+
+async def test_two_sessions_tool_calls_keep_their_own_vibes(tmp_path: Path) -> None:
+    """Both go through one server, so only the stamped caller tells them apart."""
+    session = _Session(tmp_path)
+    other = session.beside("t")
+    assert session.vox("enable").returncode == 0
+    with running_voxd(session.env):
+        async with (
+            asyncio.timeout(120),
+            stdio_client(session.server()) as (rx, tx),
+            ClientSession(rx, tx) as client,
+        ):
+            await client.initialize()
+            await client.call_tool("vibe", session.stamped(mood="calm"))
+            await client.call_tool("vibe", other.stamped(mood="wired"))
+            refused = await client.call_tool("vibe", {"mood": "forged"})
+            assert refused.is_error
+            assert await _shown(client, session.stamped()) == "calm"
+            assert await _shown(client, other.stamped()) == "wired"
+            assert await _shown(client, {}) is None
+        assert (session.vibe()[1], other.vibe()[1]) == ("calm", "wired")

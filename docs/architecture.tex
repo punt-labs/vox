@@ -66,7 +66,8 @@ single codebase: Python CLI, MCP server, and Claude Code plugin.  It
 supports five synthesis backends (ElevenLabs, OpenAI, AWS Polly, macOS
 \texttt{say}, Linux \texttt{espeak-ng}) behind a provider-agnostic
 orchestration layer.  Audio playback is serialized via file locking.
-Session state lives in a YAML frontmatter config file.
+The \texttt{voxd} daemon holds the settings of each repository and
+the vibe of each Claude Code session.
 
 The system does \emph{not} stream audio.  Every synthesis call produces
 a complete MP3 file before playback begins.  There is no audio mixing and
@@ -95,17 +96,14 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
     hooks produce sound, no chimes play, and no synthesis calls fire
     until the user explicitly enables notifications via \cmd{unmute}
     or \cmd{vox}.
-  \item \textbf{Session-scoped state.}  Mutable state (voice,
-    provider, mood) lives in the MCP server's memory, one instance
-    per Claude Code session.  Initial state is seeded from the
-    per-repo split config (\texttt{.punt-labs/vox/vox.md} for durable
-    preferences, \texttt{.punt-labs/vox/vox.local.md} for ephemeral
-    session state) at startup; hook handlers read these files, and
-    \texttt{voxd} writes the notify, speak and vibe settings and the
-    vibe-nudge count.  The \texttt{voxd} daemon
-    is stateless with respect to \emph{speech} sessions---it synthesizes
-    and plays whatever clients send it.  Background music is the one
-    piece of daemon-owned state: the persisted album catalog, its
+  \item \textbf{Settings live in the daemon.}  \texttt{voxd} holds
+    the voice selection, notify and speak of each repository, and a
+    record for each Claude Code session with the vibe it chose and
+    its vibe-nudge count.  A session with no vibe of its own uses the
+    repository's default (DES-083).  The MCP server and the hook
+    handlers keep no copy: they ask \texttt{voxd} on each call, naming
+    the session.  Background music belongs to no session: the daemon
+    holds the persisted album catalog, its
     running creations, and one ownership-free playback that any session
     drives and no session owns (\S\ref{sec:music}, DES-041).
   \item \textbf{Fail fast.}  Invalid input raises exceptions.
@@ -516,20 +514,18 @@ asynchronously.  The agent never blocks on synthesis or playback.
     PreCompact, etc.).
   \item Shell script dispatcher (e.g., \texttt{plugin/hooks/notify.sh})
     invokes \texttt{vox hook stop} with JSON on stdin.
-  \item Python hook handler reads session config, checks
-    \field{notify} and \field{speak} fields.
+  \item Python hook handler asks \texttt{voxd} for the session's
+    settings, checks \field{notify} and \field{speak} fields.
   \item If \field{notify} is \texttt{"n"}: no-op, immediate return.
-  \item If \field{speak} is \texttt{"n"} (chime mode): resolves
-    mood-aware chime file, enqueues playback.
-  \item If \field{speak} is \texttt{"y"} (voice mode) and
-    \field{vibe\_signals} is non-empty: selects a random phrase
-    from the relevant quip pool, calls \texttt{vox unmute} to
-    synthesize and play.  If \field{vibe\_signals} is empty
-    (no bash commands have run yet), the Stop hook is a no-op
-    even with voice enabled.
-  \item For Stop hooks: returns
-    \texttt{\{"decision": "block", "reason": phrase\}} to halt
-    Claude's output while audio plays.
+  \item If \field{speak} is \texttt{"n"} (chime mode): asks
+    \texttt{voxd} to play the event's chime.
+  \item If \field{speak} is \texttt{"y"} (voice mode): selects a random
+    phrase from the event's quip pool and asks \texttt{voxd} to
+    synthesize and play it.
+  \item The Stop hook in voice mode instead asks the agent to speak a
+    summary: it returns
+    \texttt{\{"decision": "block", "reason": phrase\}} and
+    plays nothing itself.
 \end{enumerate}
 
 \subsection{Session Lifecycle}
@@ -543,7 +539,7 @@ asynchronously.  The agent never blocks on synthesis or playback.
     is the first moment audio becomes possible.
   \item \textbf{Vibe nudge.}  In \field{vibe\_mode}=auto, the
     \hook{UserPromptSubmit} hook \texttt{vibe-nudge.sh} asks
-    \texttt{voxd} to count each prompt in \field{vibe\_nudge\_turns}
+    \texttt{voxd} to count each prompt of the session
     and, every $N$th prompt, injects an \texttt{additionalContext} reminder asking the agent
     to set the vibe from the conversation.
   \item \textbf{Mood set by the agent.}  Prompted by the nudge, the
@@ -551,7 +547,8 @@ asynchronously.  The agent never blocks on synthesis or playback.
     \texttt{[relieved]}); the tags color subsequent synthesized
     speech.  No deterministic classification, no in-hook LLM call.
   \item \textbf{Session end.}  \hook{SessionEnd} hook speaks a
-    farewell phrase and resets \field{vibe\_nudge\_turns}.
+    farewell phrase and restarts the session's prompt count.  The
+    session keeps its vibe.
 \end{enumerate}
 
 
@@ -751,8 +748,8 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   Synthesize and play audio.  \field{segments} is a list of
   \texttt{\{text, voice?, language?, vibe\_tags?\}} dicts for
   multi-voice sequential playback.  Returns immediately; synthesis
-  and playback happen in a background daemon thread.  Persists
-  provider, model, and vibe\_tags to session config. \\
+  and playback happen in a background daemon thread.
+  \field{vibe\_tags} apply to this call only. \\
 \tool{record} & \texttt{(text?, voice?, language?, segments?,
   rate=90, pause\_ms=500, output\_path?, output\_dir?,
   stability?, similarity?, style?, speaker\_boost?)} --- Like
@@ -760,7 +757,8 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   \texttt{\~{}/Music/vox/}), no playback. \\
 \tool{vibe}   & \texttt{(mood?, tags?, mode?)} --- Set session
   mood, expressive tags, or vibe mode
-  (\texttt{auto}/\texttt{manual}/\texttt{off}). \\
+  (\texttt{auto}/\texttt{manual}/\texttt{off}).  Applies to the
+  calling session only. \\
 \tool{who}    & \texttt{(language?)} --- List available voices:
   6 random featured voices with personality blurbs, plus full
   roster.  Filters by language if provided. \\
@@ -772,7 +770,8 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   \texttt{y} (voiced) or \texttt{n} (chimes only). \\
 \tool{status} & \texttt{()} --- Returns full session state:
   provider, voice, notify, speak, vibe\_mode, vibe, vibe\_tags,
-  vibe\_signals, music\_mode. \\
+  music\_mode.  Settings read as unknown when \texttt{voxd} is
+  unreachable. \\
 \tool{music} & \texttt{(subcommand, style?, name?, base\_prompt?,
   variations?, album\_id?)} --- One tool, one subcommand per action.
   \texttt{"on"} binds (or mints) a named, persisted album and starts a
@@ -1055,9 +1054,11 @@ Global flags: \texttt{-{}-json} (JSON output), \texttt{-{}-verbose}
 
 \subsection{Config File Format}
 
-Session state is a \emph{split} pair of YAML-frontmatter files under
+A repository's settings are a \emph{split} pair of YAML-frontmatter files under
 \texttt{.punt-labs/vox/} in the repo root (DES-036).  Durable
-preferences are tracked in git; ephemeral session state is gitignored.
+preferences are tracked in git; personal settings are gitignored.  The
+vibe fields here are the repository's default: a session's own vibe is
+in \texttt{voxd}'s \texttt{sessions.json}, not in these files.
 Which file a field lives in is decided by the \texttt{DURABLE\_KEYS} /
 \texttt{EPHEMERAL\_KEYS} frozensets in \modpath{config.py}.
 
@@ -1100,8 +1101,6 @@ vibe_tags: "[calm] [focused]"
   Human-readable mood \\
 \field{vibe\_tags}   & \texttt{vox.local.md} & string or null &
   ElevenLabs expressive tags \\
-\field{vibe\_nudge\_turns} & \texttt{vox.local.md} & \texttt{integer} &
-  Prompts since the last vibe nudge \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1361,6 +1360,9 @@ Vox integrates with Claude Code through a plugin manifest
   tools.  No audio. \\
 \hook{PostToolUse} (MCP)  & \texttt{suppress-output.sh} &
   Format MCP tool output as compact UI panel text. \\
+\hook{PreToolUse} (MCP)   & \texttt{name-caller.sh} &
+  Add the calling session's id to the tool call; refuse the call
+  when the command fails. \\
 \hook{UserPromptSubmit} (vibe) & \texttt{vibe-nudge.sh} &
   Remind the agent to set the session vibe from the conversation,
   every $N$th prompt in \field{vibe\_mode}=auto (synchronous,
@@ -1380,7 +1382,7 @@ Vox integrates with Claude Code through a plugin manifest
   Announce subagent spawn/completion (continuous mode only,
   async). \\
 \hook{SessionEnd}         & \texttt{farewell.sh} &
-  Speak farewell, reset \field{vibe\_nudge\_turns} (async). \\
+  Speak farewell, restart the session's prompt count (async). \\
 \bottomrule
 \end{longtable}
 \end{center}
@@ -1431,8 +1433,8 @@ shifted, call the \tool{vibe} tool with expressive tags --- e.g.\
 conversation, holds the success/failure context no per-command hook
 could.
 
-Cadence state is one bounded integer, \field{vibe\_nudge\_turns}, in
-the ephemeral \texttt{vox.local.md}: incremented each auto-mode prompt,
+Cadence state is one bounded integer per session, in the daemon's
+\texttt{sessions.json}: incremented each auto-mode prompt,
 reset to $0$ on fire, on any \tool{vibe} mode change, and at session
 end.  \texttt{voxd} holds the count: the hook sends one
 \texttt{vibe\_nudge} request per prompt, the daemon reads, advances and
@@ -1496,17 +1498,6 @@ agent has no mechanism to detect or recover from synthesis
 failures after the tool call returns.  The session watcher's
 autonomous speech also fails silently (bare
 \texttt{except Exception} with logging).
-
-\subsection{Concurrent Config Writes}
-
-\texttt{write\_fields()} in \texttt{config.py} performs a
-read-then-write with no file-level lock.  The MCP server's
-background synthesis thread and \hook{PostToolUse} hook handlers
-can write \field{vibe\_signals} concurrently.  Both paths do
-unguarded read-modify-write on the same file.  The race window
-is narrow but real in continuous mode with fast bash commands.
-The playback lock (\texttt{playback.lock}) governs audio
-playback, not config writes.
 
 \subsection{NFS File Locking}
 

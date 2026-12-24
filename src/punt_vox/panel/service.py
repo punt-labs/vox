@@ -74,9 +74,7 @@ class VoxPanelService:
         self = super().__new__(cls)
         # Settings follow the working directory, where *store* reads them; only the
         # voice selection is keyed by the repo's root.
-        self._settings = PanelSettings(
-            SettingsExchange.over(lambda: client, lambda: None)
-        )
+        self._settings = PanelSettings(SettingsExchange.over(lambda: client))
         self._events = ControlEvents(client, repo, logger)
         self._refresh = SettingsRefresh(client, store, repo)
         self._push = PanelPush()

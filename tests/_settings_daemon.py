@@ -64,7 +64,7 @@ def _quiet() -> Generator[None]:
 
 def exchange_at(client: SettingsSender, start: str) -> SettingsExchange:
     """Return the exchange of a long-lived process working in *start*."""
-    delivery = SettingsDelivery(lambda: client, lambda: None, patient=True)
+    delivery = SettingsDelivery(lambda: client, patient=True)
     return SettingsExchange(lambda: Path(start), delivery)
 
 

@@ -108,7 +108,7 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `client/` | The client component: WebSocket client for `voxd`. `VoxClient` (async, `client/vox_client.py`), `VoxClientSync` (sync, `client/sync.py`), `daemon_control.py`. Lightweight — stdlib + websockets only. |
 | `core/config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
 | `plugins/claude_code/hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
-| `mcp/` | MCP server (package). `mcp/server.py` is the FastMCP app (key: `mic`), a thin client of `voxd`; one module per tool (`unmute_tool.py`, `audio_tools.py`, `music_tool.py`, `vibe_tool.py`, ...), each dispatching one frozen args object. Session state in memory (`mcp/session_config.py`, `SessionConfig`). |
+| `mcp/` | MCP server (package). `mcp/server.py` is the FastMCP app (key: `mic`), a thin client of `voxd`; one module per tool (`unmute_tool.py`, `audio_tools.py`, `music_tool.py`, `vibe_tool.py`, ...), each dispatching one frozen args object. It holds no session state: `mcp/current_caller.py` reads which session made the call and `mcp/caller_settings.py` reads that session's settings from `voxd`. |
 | `daemon/providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
 | `daemon/quip_cache.py` | MP3 cache for quip phrases. Content-addressed by (text, voice, provider) via MD5. Runs inside `voxd`. |
 | `setup/` | The setup component: per-repo enablement, `vox doctor`, desktop install and vendored deposits. |
@@ -129,8 +129,9 @@ Two rules follow, and both are load-bearing:
 | Path | Responsibility |
 |------|---------------|
 | `plugin/.claude-plugin/plugin.json` | Manifest. `mcpServers.mic` runs `vox mcp`, the binary on `PATH`, so no Python ships with the plugin. `"name": "vox-dev"` in the working tree; `scripts/release-plugin.sh` swaps it to `vox` for the tag. |
-| `plugin/hooks/hooks.json` | Hook registration: SessionStart, PostToolUse (mic tools), Stop, PreCompact, Notification, UserPromptSubmit, SubagentStart/Stop, SessionEnd |
+| `plugin/hooks/hooks.json` | Hook registration: SessionStart, PreToolUse and PostToolUse (mic tools), Stop, PreCompact, Notification, UserPromptSubmit, SubagentStart/Stop, SessionEnd |
 | `plugin/hooks/session-start.sh` | SessionStart: deploys commands, cleans retired commands, auto-allows MCP tools and skills, launches the session's Lux control panel. Reads dev-vs-prod from the manifest as three states — an unreadable or absent `plugin.json` is `unknown`, which reports the reason and skips every mode-dependent branch rather than guessing prod |
+| `plugin/hooks/name-caller.sh` | PreToolUse (mic tools) → `vox hook name-caller`: adds the calling session's id to the tool call as `_caller`; refuses the call when the command fails |
 | `plugin/hooks/suppress-output.sh` | PostToolUse (mic tools): formats MCP tool output for the UI panel |
 | `plugin/hooks/notify.sh` | Stop → `vox hook stop` |
 | `plugin/hooks/notify-permission.sh` | Notification (`permission_prompt`, `idle_prompt`) → `vox hook notification` |

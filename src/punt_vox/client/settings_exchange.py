@@ -59,18 +59,12 @@ class SettingsExchange:
     @classmethod
     def local(cls) -> Self:
         """Return the exchange of a command run in a shell, for its cwd."""
-        return cls(
-            Path.cwd, SettingsDelivery(VoxClientSync, lambda: None, patient=False)
-        )
+        return cls(Path.cwd, SettingsDelivery(VoxClientSync, patient=False))
 
     @classmethod
-    def over(
-        cls,
-        client_factory: Callable[[], SettingsSender],
-        on_written: Callable[[], object],
-    ) -> Self:
+    def over(cls, client_factory: Callable[[], SettingsSender]) -> Self:
         """Return the exchange of a long-lived process, for its cwd."""
-        return cls(Path.cwd, SettingsDelivery(client_factory, on_written, patient=True))
+        return cls(Path.cwd, SettingsDelivery(client_factory, patient=True))
 
     def send(self, setting: str, value: str) -> SettingsReply:
         """Ask the daemon to write *value* as the repo's *setting*.

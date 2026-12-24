@@ -20,7 +20,6 @@ sVoice is a speak field holding "y".
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock
 
 import pytest
 from _settings_daemon import InProcessSettingsDaemon
@@ -28,19 +27,13 @@ from _settings_daemon import InProcessSettingsDaemon
 from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore
 from punt_vox.mcp.server import notify, speak
-from punt_vox.mcp.session_config import SessionConfig
 
 
 @pytest.fixture(autouse=True)
-def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
-    """Reset the server session and put the daemon's settings writer behind it.
-
-    Stubs refresh_from_config to a no-op; tests set state via _set_state only.
-    """
+def _settings_writer(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
+    """Put the daemon's settings writer behind the server."""
     import punt_vox.mcp.server as srv
 
-    monkeypatch.setattr(srv, "_session", SessionConfig())
-    monkeypatch.setattr(SessionConfig, "refresh_from_config", MagicMock())
     monkeypatch.setattr(srv, "_voxd_client", InProcessSettingsDaemon)
 
 

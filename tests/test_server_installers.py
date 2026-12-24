@@ -24,13 +24,11 @@ def test_the_registry_from_start_up_enables_the_repository(
         "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
     )
     with (
-        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
         patch.object(server.mcp, "run"),
-        patch.object(server, "_session"),
         patch.object(server, "_installers"),
         patch.object(server, "configure_client_logging"),
     ):
-        server.run_server(INSTALLERS)
+        server.run_server(INSTALLERS, sessionless=False)
         reply = json.loads(server._enablement_tool.dispatch("enable", "project"))
 
     assert reply["enabled"] is True

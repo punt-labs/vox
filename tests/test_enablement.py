@@ -208,11 +208,13 @@ def test_enable_leaves_repo_audible(tmp_path: Path) -> None:
     assert _config_store(tmp_path).read().notify == "y"
 
 
-def test_enable_makes_handle_stop_fire_in_enabled_repo(tmp_path: Path) -> None:
+def test_enable_makes_handle_stop_fire_in_enabled_repo(no_config_dir: Path) -> None:
     # End-to-end: after enable, the stop hook returns a decision-block (speak),
     # not None. This is the audible outcome a user hears on task completion.
-    RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable()
-    view = SessionSettings().view(ViewRequest(repo=str(tmp_path)))
+    repo = no_config_dir / "repo"
+    (repo / ".git").mkdir(parents=True)
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
+    view = SessionSettings().view(ViewRequest(repo=str(repo)))
     result = SessionHooks(view).stop(StopPayload(stop_hook_active=False))
     assert result is not None
     assert result["decision"] == "block"

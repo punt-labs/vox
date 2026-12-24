@@ -93,6 +93,18 @@ class SessionView:
         body.update({name: value for name, value in named if value is not None})
         return body
 
+    @staticmethod
+    def unknown_fields() -> dict[str, object]:
+        """Return what a status reading shows when voxd cannot be asked."""
+        unknown = dict.fromkeys(("notify", "speak", "vibe_mode"), "unknown")
+        return {**unknown, "vibe": None, "vibe_tags": None}
+
     def fields(self) -> dict[str, object]:
-        """Return the settings under the names a status reading shows them by."""
-        return {"notify": self.notify, "speak": self.speak, **self.vibe.fields()}
+        """Return the settings under the names a status reading shows them by.
+
+        A settings file passed over is named, so defaults never pass for choices.
+        """
+        shown = {"notify": self.notify, "speak": self.speak, **self.vibe.fields()}
+        if self.unreadable is not None:
+            shown["settings_unreadable"] = self.unreadable
+        return shown

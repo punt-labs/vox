@@ -56,7 +56,6 @@ class SettingsDelivery:
         "_failures",
         "_held",
         "_lock",
-        "_on_written",
         "_patient",
         "_pause",
         "_wire",
@@ -64,7 +63,6 @@ class SettingsDelivery:
     )
 
     _client_factory: Callable[[], SettingsSender]
-    _on_written: Callable[[], object]
     _patient: bool
     _pause: Callable[[float], object]
     _lock: threading.Lock  # guards _held, _failures and _worker.
@@ -76,18 +74,13 @@ class SettingsDelivery:
     def __new__(
         cls,
         client_factory: Callable[[], SettingsSender],
-        on_written: Callable[[], object],
         *,
         patient: bool,
         pause: Callable[[float], object] = time.sleep,
     ) -> Self:
-        """Create a delivery through *client_factory*, waiting with *pause*.
-
-        *on_written* runs each time the daemon writes a change.
-        """
+        """Create a delivery through *client_factory*, waiting with *pause*."""
         self = super().__new__(cls)
         self._client_factory = client_factory
-        self._on_written = on_written
         self._patient = patient
         self._pause = pause
         self._lock = threading.Lock()
@@ -135,8 +128,6 @@ class SettingsDelivery:
             if reply.error is None:
                 with self._lock:
                     self._held.settle(request)
-        if reply.error is None:
-            self._on_written()
         return self._with_failures(reply)
 
     def settle(self) -> None:
@@ -206,9 +197,7 @@ class SettingsDelivery:
                 refusal = str(exc)
             with self._lock:
                 self._held.discard(request)
-            if refusal is None:
-                self._on_written()
-            else:
+            if refusal is not None:
                 self._fail(request.setting, refusal)
 
     def _fail(self, setting: str, why: str) -> None:

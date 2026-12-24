@@ -4605,3 +4605,55 @@ including provider loss, restart, restoration and one-request overrides.
 project changes and opt-out. The panel tests cover both mic modes, offline
 reads, registration recovery and shutdown. The retry rule applies to long-lived
 listeners. Synthesis and recording remain bounded individual requests.
+
+## DES-083: Settings Live in the Daemon; a Vibe Belongs to One Claude Code Session
+
+**Date:** 2026-12-24
+**Status:** SETTLED
+**Topic:** Where session settings are held, and how `voxd` knows which session is asking
+
+### Decision
+
+The engine holds state and the clients do not (architecture.md invariant 4).
+The MCP server held its own copy of the notification, speech and vibe settings,
+and the hooks read the repository's files. Two copies disagreed after a change
+made elsewhere, and all sessions in one repository shared one vibe.
+
+1. **`voxd` holds the settings.** The notification level and speech are per
+   repository. Each session's record holds the vibe it chose and its reminder
+   count. A session with no vibe of its own uses the repository's default.
+   A change made in a session starts from the vibe that session sees and becomes
+   its own. A change made with no session writes the repository's default.
+2. **A session's vibe outlasts the session.** SessionEnd restarts the reminder
+   count and keeps the vibe, so a resumed session sounds the same. A record
+   unused for 30 days is forgotten.
+3. **Clients read on each use.** The MCP server and the hooks ask `voxd` for the
+   settings in force each time and keep nothing. With `voxd` down, a hook stays
+   silent and logs a warning, and `mic:status` reports the settings as unknown.
+4. **A hook names the caller.** An MCP server is not told which session called
+   it. A PreToolUse hook (`plugin/hooks/name-caller.sh`) adds the session's id to
+   each `mic` tool call as `_caller`, and the server removes it before the tool
+   runs. When the session cannot be established, the call goes on naming no one
+   and point 5 applies. When the hook command itself fails, or the call cannot
+   be read, the hook refuses the call and says why.
+   CLI commands read `CLAUDE_CODE_SESSION_ID`; a plain shell has no session.
+5. **Only `mic:vibe` refuses a call that names no session.** Writing it to the
+   repository's default would change every other session's voice. `mic:unmute`
+   and `mic:rec new` still speak, in the default vibe. This departs from the
+   caller-identity standard (section 3.2), which refuses every per-session tool:
+   losing speech is worse than speaking in the default mood. Tools whose settings
+   are per repository or per machine need no caller. `mic:status` reports
+   `session_unidentified` with the reason.
+6. **Claude Desktop says it has no sessions.** It runs no hooks, so it could
+   never name one. `vox desktop install` registers `vox mcp --sessionless`, and
+   that server acts for its directory's own settings.
+7. **`vibe_tags` on `mic:unmute` apply to that call.** Speaking once in another
+   mood is not a request to change the session's vibe.
+
+### Evidence
+
+The [settings model](docs/z-spec/vibe-settings.tex) describes the transitions.
+`tests/test_vibe_subprocess.py` runs a real `voxd` and `vox mcp` with the real
+hook, and checks that two sessions' tool calls keep their own vibes.
+`tests/test_hook_scripts.py` runs `name-caller.sh`, including the refusal when
+`vox` is missing.

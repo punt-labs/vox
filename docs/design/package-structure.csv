@@ -725,7 +725,6 @@ src/punt_vox/daemon/ws_session.py,daemon,adapters,src/punt_vox/daemon/ws_session
 src/punt_vox/mcp/__init__.py,mcp,entry,src/punt_vox/mcp/__init__.py
 src/punt_vox/mcp/audio_tools.py,mcp,entry,src/punt_vox/mcp/audio_tools.py
 src/punt_vox/mcp/call_gate.py,mcp,entry,src/punt_vox/mcp/call_gate.py
-src/punt_vox/mcp/config_dir.py,mcp,entry,src/punt_vox/mcp/config_dir.py
 src/punt_vox/mcp/enablement.py,mcp,entry,src/punt_vox/mcp/enablement.py
 src/punt_vox/mcp/flat_tool.py,mcp,entry,src/punt_vox/mcp/flat_tool.py
 src/punt_vox/mcp/held_provider.py,mcp,entry,src/punt_vox/mcp/held_provider.py
@@ -741,7 +740,6 @@ src/punt_vox/mcp/music_replay.py,mcp,entry,src/punt_vox/mcp/music_replay.py
 src/punt_vox/mcp/music_tool.py,mcp,entry,src/punt_vox/mcp/music_tool.py
 src/punt_vox/mcp/music_transport.py,mcp,entry,src/punt_vox/mcp/music_transport.py
 src/punt_vox/mcp/server.py,mcp,entry,src/punt_vox/mcp/server.py
-src/punt_vox/mcp/session_config.py,mcp,entry,src/punt_vox/mcp/session_config.py
 src/punt_vox/mcp/status.py,mcp,entry,src/punt_vox/mcp/status.py
 src/punt_vox/mcp/switches.py,mcp,entry,src/punt_vox/mcp/switches.py
 src/punt_vox/mcp/synthesis_batch.py,mcp,application,src/punt_vox/mcp/synthesis_batch.py
@@ -911,3 +909,9 @@ src/punt_vox/daemon/session_settings/view_handler.py,daemon,adapters,src/punt_vo
 src/punt_vox/plugins/claude_code/hook_session.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/hook_session.py
 src/punt_vox/daemon/session_settings/routes.py,daemon,adapters,src/punt_vox/daemon/session_settings/routes.py
 src/punt_vox/daemon/session_settings/session_record.py,daemon,adapters,src/punt_vox/daemon/session_settings/session_record.py
+src/punt_vox/core/types/caller_facts.py,core,domain,src/punt_vox/core/types/caller_facts.py
+src/punt_vox/mcp/current_caller.py,mcp,entry,src/punt_vox/mcp/current_caller.py
+src/punt_vox/mcp/caller_settings.py,mcp,entry,src/punt_vox/mcp/caller_settings.py
+src/punt_vox/plugins/claude_code/caller_stamp.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/caller_stamp.py
+src/punt_vox/plugins/claude_code/claude_process.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/claude_process.py
+src/punt_vox/mcp/rec_store.py,mcp,entry,src/punt_vox/mcp/rec_store.py

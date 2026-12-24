@@ -18,7 +18,6 @@ from punt_vox.setup.service.daemon_status import DaemonState
 if TYPE_CHECKING:
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.enablement_status import EffectiveEnablement
-    from punt_vox.core.types.session_view import SessionView
     from punt_vox.core.types.voice_selection import VoiceSelection
 
 _PROVIDER_DISPLAY = {
@@ -32,15 +31,6 @@ _PROVIDER_DISPLAY = {
 _LOG_UNKNOWN_REASON = {
     DaemonState.RUNNING: "daemon did not report a level",
     DaemonState.NOT_RUNNING: "daemon not reachable",
-}
-
-# What the status shows for the settings when voxd cannot be asked.
-_UNKNOWN_SETTINGS: dict[str, object] = {
-    "notify": "unknown",
-    "speak": "unknown",
-    "vibe_mode": "unknown",
-    "vibe": None,
-    "vibe_tags": None,
 }
 
 
@@ -79,11 +69,10 @@ class StatusCli:
             **self._enablement_fields(enablement),
             "daemon": daemon.state.value.replace("_", " "),
             **StatusCli._choice_fields(held),
-            **(_UNKNOWN_SETTINGS if view is None else view.fields()),
+            **ShellSettings.shown(view),
             "log_level": log_level,
             "desktop": DesktopRegistration.read(),
             **workers.fields(),
-            **self._unreadable_fields(view),
         }
         label = self._log_label(log_level, daemon.state)
         self._formatter.emit(info, self._text(info, label, workers.label(), enablement))
@@ -116,15 +105,6 @@ class StatusCli:
             return VoxClientSync().select_voice(request)
         except ShellSettings.FAULTS:
             return None
-
-    @staticmethod
-    def _unreadable_fields(
-        view: SessionView | None,  # None: voxd could not be asked
-    ) -> dict[str, object]:
-        """Name the unreadable settings file, or add nothing when all read."""
-        if view is None or view.unreadable is None:
-            return {}
-        return {"settings_unreadable": view.unreadable}
 
     @staticmethod
     def _enablement_fields(
