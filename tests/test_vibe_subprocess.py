@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
@@ -24,6 +25,7 @@ from test_voice_selection_subprocess import espeak_env, running_voxd
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD
+from punt_vox.daemon.session_settings.session_record import RETENTION_SECONDS
 from punt_vox.daemon.session_settings.sessions import SessionStore
 
 if TYPE_CHECKING:
@@ -180,8 +182,17 @@ class _Session:
     @property
     def turns(self) -> int:
         """Return the prompts voxd has counted for this session."""
-        path = Path(self._env["HOME"]) / ".punt-labs" / "vox" / "sessions.json"
-        return SessionStore(path).get(self._id).turns
+        return SessionStore(self._records).get(self._id).turns
+
+    def age(self) -> None:
+        """Date this session's record as last used when the retention began."""
+        record = SessionStore(self._records).get(self._id)
+        then = time.time() - RETENTION_SECONDS
+        SessionStore(self._records, lambda: then).put(self._id, record)
+
+    @property
+    def _records(self) -> Path:
+        return Path(self._env["HOME"]) / ".punt-labs" / "vox" / "sessions.json"
 
     def prompt(self) -> bool:
         """Submit one prompt; return whether the hook emitted the reminder."""
@@ -245,6 +256,17 @@ def test_a_session_keeps_its_vibe_when_a_shell_changes_the_default(
     with running_voxd(first.env):
         assert first.vibe() == ("manual", "calm", "[calm]")
         assert second.vibe() == ("off", None, None)
+
+
+def test_a_session_unused_past_the_retention_goes_by_the_default(
+    tmp_path: Path,
+) -> None:
+    session = _Session(tmp_path)
+    with running_voxd(session.env):
+        assert session.bash("vibe", "calm").returncode == 0
+        assert session.vibe() == ("manual", "calm", "[calm]")
+        session.age()
+        assert session.vibe() == ("auto", None, None)
 
 
 def test_a_session_that_chose_manual_is_not_reminded(tmp_path: Path) -> None:

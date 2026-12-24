@@ -44,18 +44,24 @@ class SessionFile:
         self._file = AtomicFile(path)
         return self
 
-    def load(self) -> dict[str, SessionRecord]:
-        """Return every stored record by session.
+    def load(self, now: int) -> dict[str, SessionRecord]:
+        """Return by session every stored record not yet forgotten at *now*.
 
         Raises:
             OSError: If the file cannot be read.
             ValueError: If the file does not hold session records.
         """
+        path = self._file.path
         try:
-            text = self._file.path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return {}
-        name = self._file.path.name
+        records = SessionFile._records(text, path.name)
+        return {name: rec for name, rec in records.items() if rec.is_kept_at(now)}
+
+    @staticmethod
+    def _records(text: str, name: str) -> dict[str, SessionRecord]:
+        """Return every record in *text*, the content of the file called *name*."""
         try:
             stored = JsonObject.parse(text, name)
         except json.JSONDecodeError as exc:
@@ -98,13 +104,14 @@ class SessionStore:
         return cls(user_state_dir() / "sessions.json")
 
     def get(self, session: str) -> SessionRecord:
-        """Return what *session* holds; a session never seen holds nothing.
+        """Return what *session* holds; one never seen, or forgotten, holds nothing.
 
         Raises:
             OSError: If the file cannot be read.
             ValueError: If the file does not hold session records.
         """
-        return self._file.load().get(session, SessionRecord())
+        held = self._file.load(int(self._clock()))
+        return held.get(session, SessionRecord())
 
     def put(self, session: str, record: SessionRecord) -> None:
         """Store *record* for *session*, and forget sessions long unused.
@@ -114,10 +121,10 @@ class SessionStore:
             ValueError: If the file does not hold session records.
         """
         now = int(self._clock())
-        held = {**self._file.load(), session: replace(record, used=now)}
-        self._file.save(
-            {name: kept for name, kept in held.items() if kept.is_kept_at(now)}
-        )
+        fresh = replace(record, used=now)
+        held = self._file.load(now)
+        held.pop(session, None)
+        self._file.save({**held, session: fresh} if fresh.is_kept_at(now) else held)
 
     def seen(self, session: str, default: SessionView) -> SessionView:
         """Return *default* as *session* sees it, with its own vibe over it.
@@ -125,11 +132,11 @@ class SessionStore:
         Records that cannot be read leave the default, and are named in the view.
         """
         try:
-            record = self._file.load().get(session, SessionRecord())
+            held = self._file.load(int(self._clock()))
         except (OSError, ValueError) as exc:
             logger.warning("session settings unreadable: %s", exc)
             return replace(default, unreadable=default.unreadable or str(exc))
-        return record.seen(default)
+        return held.get(session, SessionRecord()).seen(default)
 
     def count(self, session: str, record: SessionRecord, turns: int) -> None:
         """Store *turns* as the count of *session*, which holds *record*.
