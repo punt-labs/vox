@@ -225,25 +225,20 @@ class RepoEnablement:
 
     def _enable_local(self, *, refresh: bool) -> None:
         """Execute personal-scope enable (TED-8, TED-9)."""
-        if self._markers.shared.is_present():
-            if refresh:
-                msg = (
-                    "shared guide is managed in project scope; "
-                    "run 'vox enable --scope project --refresh' to refresh it"
-                )
-                raise ValueError(msg)
-            self._paths.refuse_links(self._markers.local_disabled.path.parent)
-            self._paths.refuse_unwritable(self._markers.local_disabled)
-            if self._guard is not None:
-                self._guard.verify(self._markers.local_disabled.path)
-            self._markers.local_disabled.remove()
-            return
+        if refresh and self._markers.shared.is_present():
+            msg = (
+                "shared guide is managed in project scope; "
+                "run 'vox enable --scope project --refresh' to refresh it"
+            )
+            raise ValueError(msg)
+        # The shared installation may disappear. Complete the personal
+        # installation before clearing an explicit local veto.
         deposit = self._preflight_local(refresh=refresh)
         self._verify_personal_targets(deposit)
-        self._markers.local_disabled.remove()
         deposit.apply()
         self._files.register()
         self._markers.own.write()
+        self._markers.local_disabled.remove()
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
@@ -316,13 +311,9 @@ class RepoEnablement:
             self._paths.deposits(), "disable", files=self._paths.written_files()
         )
         if self._scope == "local":
-            # Local disable writes ``disabled`` only over a project enable.
-            writing = (
-                (self._markers.local_disabled,)
-                if self._markers.shared.is_present()
-                else ()
+            self._paths.refuse_unwritable(
+                self._markers.own, self._markers.local_disabled
             )
-            self._paths.refuse_unwritable(self._markers.own, *writing)
             self._disable_local()
         else:
             opting_out = (self._markers.opt_out,) if opt_out else ()
@@ -334,13 +325,14 @@ class RepoEnablement:
         """Execute personal-scope disable (TED-8, TED-10)."""
         if self._guard is not None:
             self._verify_disable_targets(self._guard)
+        # Off takes precedence even if cleanup is interrupted or the project
+        # starts enabling Vox after this checkout was disabled.
+        self._markers.local_disabled.write()
         if self._files.import_host.path.exists():
             self._files.import_host.prune()
         self._markers.own.remove()
         if self._files.settings.path.exists():
             self._files.settings.deregister()
-        if self._markers.shared.is_present():
-            self._markers.local_disabled.write()
 
     def _verify_disable_targets(self, guard: PersonalGuard) -> None:
         """Verify what personal disable rewrites or removes, and cover its locks."""
@@ -353,10 +345,7 @@ class RepoEnablement:
             )
             if p.exists() or p.is_symlink()
         ]
-        if self._markers.shared.is_present():
-            targets.append(self._markers.local_disabled.path)
-        if targets:
-            guard.verify(*targets)
+        guard.verify(self._markers.local_disabled.path, *targets)
         guard.cover_locks(*self._files.lock_paths(existing_only=True))
 
     def _disable_project(self, *, opt_out: bool) -> None:
