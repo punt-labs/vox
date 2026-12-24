@@ -101,6 +101,11 @@ class _Session:
         return ConfigStore(self._repo / ".punt-labs" / "vox").read()
 
     @property
+    def root(self) -> Path:
+        """Return the directory this session works in."""
+        return self._repo
+
+    @property
     def local_file(self) -> Path:
         """Return the settings file voxd writes for this session."""
         return self._repo / ".punt-labs" / "vox" / "vox.local.md"
@@ -360,6 +365,18 @@ def test_the_prompt_hook_without_voxd_is_silent_and_counts_nothing(
     assert session.settings() == before
 
 
+def test_the_stop_hook_goes_by_the_settings_voxd_holds(tmp_path: Path) -> None:
+    """It asks for a summary, and says nothing once muted or with voxd down."""
+    session = _Session(tmp_path)
+    assert session.vox("enable").returncode == 0
+    with running_voxd(session.env):
+        assert json.loads(session.vox("hook", "stop").stdout)["decision"] == "block"
+        session.click_chimes_only(session.root)
+        assert session.vox("hook", "stop").stdout == ""
+    silent = session.vox("hook", "stop")
+    assert (silent.returncode, silent.stdout) == (0, "")
+
+
 async def test_vibe_tool_changes_made_without_voxd_land_when_it_returns(
     tmp_path: Path,
 ) -> None:
@@ -380,12 +397,20 @@ async def test_vibe_tool_changes_made_without_voxd_land_when_it_returns(
             assert session.beside("t").vibe() == ("auto", None, None)
 
 
-async def _shown(client: ClientSession, arguments: dict[str, object]) -> object:
-    """Return the mood ``mic:status`` shows the caller in *arguments*."""
+async def _status(
+    client: ClientSession, arguments: dict[str, object]
+) -> dict[str, object]:
+    """Return what ``mic:status`` shows the caller in *arguments*."""
     reply = await client.call_tool("status", arguments)
     block = reply.content[0]
     assert block.type == "text"
-    return json.loads(block.text)["vibe"]
+    reading: dict[str, object] = json.loads(block.text)
+    return reading
+
+
+async def _shown(client: ClientSession, arguments: dict[str, object]) -> object:
+    """Return the mood ``mic:status`` shows the caller in *arguments*."""
+    return (await _status(client, arguments))["vibe"]
 
 
 async def test_two_sessions_tool_calls_keep_their_own_vibes(tmp_path: Path) -> None:
@@ -408,3 +433,26 @@ async def test_two_sessions_tool_calls_keep_their_own_vibes(tmp_path: Path) -> N
             assert await _shown(client, other.stamped()) == "wired"
             assert await _shown(client, {}) is None
         assert (session.vibe()[1], other.vibe()[1]) == ("calm", "wired")
+
+
+async def test_tags_for_one_utterance_leave_the_session_vibe_alone(
+    tmp_path: Path,
+) -> None:
+    session = _Session(tmp_path)
+    assert session.vox("enable").returncode == 0
+    async with (
+        asyncio.timeout(120),
+        stdio_client(session.server()) as (rx, tx),
+        ClientSession(rx, tx) as client,
+    ):
+        await client.initialize()
+        with running_voxd(session.env):
+            await client.call_tool("vibe", session.stamped(mood="calm", tags="[calm]"))
+            once = session.stamped(text="Proof.", vibe_tags="[excited]")
+            spoken = await client.call_tool("unmute", once)
+            assert not spoken.is_error
+            # A call with no caller still speaks.
+            assert not (await client.call_tool("unmute", {"text": "Again."})).is_error
+            assert session.vibe() == ("auto", "calm", "[calm]")
+        reading = await _status(client, session.stamped())
+        assert (reading["notify"], reading["vibe_mode"]) == ("unknown", "unknown")
