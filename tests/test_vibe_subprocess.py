@@ -31,6 +31,20 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
+# The applet's own service and client, without the Lux window: argv is the repo root.
+_CLICK_CHIMES_ONLY = """
+import sys
+from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.repo_config import RepoConfig
+from punt_vox.panel.control_events import MIC_MODE_SPEC
+from punt_vox.panel.service import VoxPanelService
+from punt_vox.panel.topics import PanelTopic
+panel = VoxPanelService(VoxClientSync(), RepoConfig(durable_only=True), sys.argv[1])
+panel.prefetch()
+chimes = next(i for i in range(2) if MIC_MODE_SPEC.code_for_index(i) == "n")
+panel.apply_event(PanelTopic.MIC_MODE, {"value": chimes})
+"""
+
 
 @final
 class _Session:
@@ -71,6 +85,21 @@ class _Session:
     def settings(self) -> VoxConfig:
         """Read the repo's settings files afresh."""
         return ConfigStore(self._repo / ".punt-labs" / "vox").read()
+
+    @property
+    def local_file(self) -> Path:
+        """Return the settings file voxd writes for this session."""
+        return self._repo / ".punt-labs" / "vox" / "vox.local.md"
+
+    def click_chimes_only(self, root: Path) -> None:
+        """Choose "Chimes only" in a panel started from this session's directory."""
+        subprocess.run(
+            [sys.executable, "-c", _CLICK_CHIMES_ONLY, str(root)],
+            cwd=self._repo,
+            env=self._env,
+            timeout=60,
+            check=True,
+        )
 
     def vox(self, *args: str) -> subprocess.CompletedProcess[str]:
         """Run ``vox`` in the repo, with the payload a hook would be given."""
@@ -160,6 +189,38 @@ def test_a_session_below_the_repo_root_uses_the_settings_it_reads(
         assert nested.prompt() is False
         assert nested.settings().vibe_nudge_turns == 1
     assert session.settings() == root_settings
+
+
+def test_a_panel_change_lands_in_the_settings_its_session_reads(
+    tmp_path: Path,
+) -> None:
+    session = _Session(tmp_path)
+    nested = session.nested("pkg")
+    with running_voxd(session.env):
+        nested.click_chimes_only(tmp_path / "repo")
+    assert (nested.settings().speak, session.settings().speak) == ("n", "y")
+
+
+def test_a_muted_session_counts_no_prompt(tmp_path: Path) -> None:
+    session = _Session(tmp_path)
+    with running_voxd(session.env):
+        assert session.prompt() is False
+        assert session.settings().vibe_nudge_turns == 1
+        assert session.vox("speak", "n").returncode == 0
+        assert [session.prompt() for _ in range(DEFAULT_THRESHOLD)].count(True) == 0
+        assert session.settings().vibe_nudge_turns == 1
+
+
+def test_a_settings_file_with_no_closing_fence_is_left_as_it_was(
+    tmp_path: Path,
+) -> None:
+    session = _Session(tmp_path)
+    original = '---\nnotify: "y"\nvoice: "roger"\n'
+    session.local_file.write_text(original, encoding="utf-8")
+    with running_voxd(session.env):
+        assert session.prompt() is False
+        assert session.vox("vibe", "calm").returncode == 1
+    assert session.local_file.read_text(encoding="utf-8") == original
 
 
 def test_the_session_end_hook_starts_the_count_over(tmp_path: Path) -> None:
