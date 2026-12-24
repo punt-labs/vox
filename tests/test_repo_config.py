@@ -8,7 +8,6 @@ import pytest
 
 from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore
-from punt_vox.core.config_text import ConfigEncodingError
 from punt_vox.core.repo_config import RepoConfig
 
 if TYPE_CHECKING:
@@ -53,46 +52,18 @@ class TestRepoConfig:
         assert RepoConfig().read().voice == "roger"
         assert not (inner / ".punt-labs").exists()
 
-    def test_write_lands_in_the_inner_repo(self, workspace: Path, inner: Path) -> None:
-        RepoConfig().write_fields({"voice": "matilda"})
-        assert (workspace / ".punt-labs" / "vox" / "vox.md").read_text() == _INHERITED
-        own = ConfigStore(inner / ".punt-labs" / "vox")
-        assert own.read_field("voice") == "matilda"
-        assert own.read_field("notify") == "n"
-
-    def test_one_holder_reads_its_own_write(self, workspace: Path, inner: Path) -> None:
-        """A long-lived holder (the panel) sees the seeded copy after writing."""
+    def test_a_long_lived_holder_reads_the_copy_a_write_seeds(
+        self, workspace: Path, inner: Path
+    ) -> None:
         config = RepoConfig()
-        config.write_fields({"voice": "matilda"})
+        assert config.read().voice == "roger"
+        ConfigStore(dirs.writable_config_dir()).write_fields({"voice": "matilda"})
         assert config.read().voice == "matilda"
+        assert config.read().notify == "n"
+        assert (workspace / ".punt-labs" / "vox" / "vox.md").read_text() == _INHERITED
 
     def test_durable_only_reaches_the_store(self, workspace: Path, inner: Path) -> None:
         local = workspace / ".punt-labs" / "vox" / "vox.local.md"
         local.write_text('---\nvibe_mode: "off"\n---\n')
         assert RepoConfig(durable_only=True).read().vibe_mode != "off"
         assert RepoConfig().read().vibe_mode == "off"
-
-
-class TestReadWhatAWriteStartsFrom:
-    @pytest.fixture
-    def unreadable(self, workspace: Path, inner: Path) -> Path:
-        """Replace the inherited ``vox.md`` with bytes that are not UTF-8."""
-        path = workspace / ".punt-labs" / "vox" / "vox.md"
-        path.write_bytes(b"---\nvoice: \xff\xfe\n---\n")
-        return path
-
-    def test_a_strict_holder_refuses_an_unreadable_start(
-        self, unreadable: Path
-    ) -> None:
-        with pytest.raises(ConfigEncodingError):
-            RepoConfig(strict=True).read_what_a_write_starts_from()
-
-    def test_a_lenient_holder_reads_nothing_first(self, unreadable: Path) -> None:
-        RepoConfig().read_what_a_write_starts_from()
-
-    def test_a_strict_write_lands_nothing_beside_an_unreadable_start(
-        self, unreadable: Path, inner: Path
-    ) -> None:
-        with pytest.raises(ConfigEncodingError):
-            RepoConfig(strict=True).write_fields({"voice": "matilda"})
-        assert not (inner / ".punt-labs").exists()

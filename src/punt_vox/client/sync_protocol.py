@@ -82,7 +82,7 @@ class SyncClient(Protocol):
         ...
 
     def session_settings(self, request: SettingsRequest) -> SettingsReply:
-        """Change a repo's notify level or speak mode; return what was written."""
+        """Change a repo's notify level, speak mode or vibe; return what was written."""
         ...
 
     def health(

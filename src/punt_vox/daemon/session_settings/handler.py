@@ -1,4 +1,4 @@
-"""The ``session_settings`` wire op: one notify or speak change in, what landed out."""
+"""The ``session_settings`` wire op: one settings change in, what landed out."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.core.types.session_settings import SettingsRequest
-from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -27,7 +27,8 @@ class SessionSettingsHandler:
     Request::
 
         {"type": "session_settings", "id": "<hex>", "repo": "<repo root>",
-         "notify": "y" | "c"  |  "speak": "y" | "n"}
+         "notify": "y" | "c"  |  "speak": "y" | "n"
+         |  "vibe": {"mood": "...", "tags": "...", "mode": "auto|manual|off"}}
 
     Reply: a ``session_settings`` frame carrying the fields written, plus
     ``error`` when the files refused the change and ``warning`` for a notice the
@@ -51,13 +52,10 @@ class SessionSettingsHandler:
         """Apply the request off the event loop and reply with what landed."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            frame = WireMessage(msg)
-            request = SettingsRequest(
-                repo=frame.required_str("repo"),
-                notify=frame.present_str("notify"),
-                speak=frame.present_str("speak"),
+            request = SettingsRequest.from_wire(
+                JsonObject.coerce(msg, "session_settings")
             )
-        except ValueError as exc:  # a non-string field, or an invalid request
+        except ValueError as exc:  # a mistyped field, or an invalid request
             await reply.error(exc)
             return
         try:

@@ -98,6 +98,7 @@ src/punt_vox/client/env.py,client,adapters,src/punt_vox/client/env.py
 src/punt_vox/client/exchange.py,client,adapters,src/punt_vox/client/exchange.py
 src/punt_vox/client/fetch.py,client,adapters,src/punt_vox/client/fetch.py
 src/punt_vox/client/gateway.py,client,adapters,src/punt_vox/client/gateway.py
+src/punt_vox/client/held_settings.py,client,adapters,src/punt_vox/client/held_settings.py
 src/punt_vox/client/play_result.py,client,adapters,src/punt_vox/client/play_result.py
 src/punt_vox/client/port.py,client,adapters,src/punt_vox/client/port.py
 src/punt_vox/client/programs.py,client,adapters,src/punt_vox/client/programs.py
@@ -745,7 +746,6 @@ src/punt_vox/mcp/status.py,mcp,entry,src/punt_vox/mcp/status.py
 src/punt_vox/mcp/switches.py,mcp,entry,src/punt_vox/mcp/switches.py
 src/punt_vox/mcp/synthesis_batch.py,mcp,application,src/punt_vox/mcp/synthesis_batch.py
 src/punt_vox/mcp/unmute_tool.py,mcp,entry,src/punt_vox/mcp/unmute_tool.py
-src/punt_vox/mcp/vibe.py,mcp,entry,src/punt_vox/mcp/vibe.py
 src/punt_vox/mcp/vibe_command.py,mcp,application,src/punt_vox/mcp/vibe_command.py
 src/punt_vox/mcp/vibe_ports.py,mcp,application,src/punt_vox/mcp/vibe_ports.py
 src/punt_vox/mcp/vibe_tool.py,mcp,entry,src/punt_vox/mcp/vibe_tool.py

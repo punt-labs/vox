@@ -37,24 +37,6 @@ class TestFromConfig:
             session.vibe_tags,
         ) == ("c", "y", "manual", "calm", "[calm]")
 
-    def test_a_written_speak_marks_the_choice_explicit(self, tmp_path: Path) -> None:
-        session = SessionConfig.from_config(_seed(tmp_path, 'speak: "n"\n'))
-
-        assert session.speak_explicit is True
-
-    def test_an_absent_speak_is_not_explicit(self, tmp_path: Path) -> None:
-        session = SessionConfig.from_config(_seed(tmp_path, 'notify: "y"\n'))
-
-        assert session.speak_explicit is False
-
-    def test_each_seeded_session_gets_its_own_id(self, tmp_path: Path) -> None:
-        config_dir = _seed(tmp_path, 'notify: "y"\n')
-
-        first = SessionConfig.from_config(config_dir)
-        second = SessionConfig.from_config(config_dir)
-
-        assert first.session_id != second.session_id
-
 
 class TestSetVibe:
     """``set_vibe`` updates only the parts it is given."""

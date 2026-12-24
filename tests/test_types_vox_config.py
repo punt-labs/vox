@@ -1,12 +1,11 @@
-"""Tests for punt_vox.core.types.vox_config: the config snapshot and store interface."""
+"""Tests for punt_vox.core.types.vox_config: the config snapshot."""
 
 from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.core.repo_config import RepoConfig
-from punt_vox.core.types.vox_config import CommandStore, VoxConfig
+from punt_vox.core.types.vox_config import VoxConfig
 
 if TYPE_CHECKING:
     import pytest
@@ -41,8 +40,3 @@ def test_garbled_counts_and_levels_fall_back_quietly() -> None:
     )
     assert cfg.vibe_nudge_turns == 0
     assert cfg.log_level == "info"
-
-
-def test_repo_config_satisfies_the_command_store_interface() -> None:
-    store: CommandStore = RepoConfig(strict=True)
-    assert callable(store.read)

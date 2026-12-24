@@ -1,4 +1,4 @@
-"""One notify or speak change sent to the daemon, answered in-band."""
+"""One notify, speak or vibe change sent to the daemon, answered in-band."""
 
 from __future__ import annotations
 
@@ -8,14 +8,13 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 from punt_vox.client.settings_delivery import SettingsDelivery
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core import dirs
-from punt_vox.core.types.session_settings import (
-    InvalidSettingsRequestError,
-    SettingsReply,
-    SettingsRequest,
-)
+from punt_vox.core.types.session_settings import SettingsRequest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from punt_vox.core.types.session_settings import SettingsReply
+    from punt_vox.core.vibe import VibeChange
 
 __all__ = ["SettingsExchange", "SettingsSender"]
 
@@ -32,7 +31,7 @@ class SettingsSender(Protocol):
 class SettingsExchange:
     """Send one setting to the daemon and answer with its reply, never raising.
 
-    The daemon is the only writer of notify and speak. A request built wrongly,
+    The daemon is the only writer of these settings. A request built wrongly,
     an unreachable daemon and a refusal from the files are all a reply carrying
     an ``error``, so every caller (the CLI, the MCP tools, the panel) has one
     failure shape to show. A long-lived process instead holds a change made
@@ -92,13 +91,16 @@ class SettingsExchange:
         *setting* is ``notify`` or ``speak``. The reply says what was written,
         why nothing was, or that the change is held until voxd is back.
         """
-        repo = str(self._root_provider())
-        try:
-            request = (
-                SettingsRequest(repo=repo, notify=value)
-                if setting == "notify"
-                else SettingsRequest(repo=repo, speak=value)
+        return self._delivery.deliver_built(
+            lambda: SettingsRequest(
+                repo=str(self._root_provider()),
+                notify=value if setting == "notify" else None,
+                speak=value if setting == "speak" else None,
             )
-        except InvalidSettingsRequestError as exc:
-            return SettingsReply(error=str(exc))
-        return self._delivery.deliver(request)
+        )
+
+    def send_vibe(self, change: VibeChange) -> SettingsReply:
+        """Ask the daemon to apply *change* to the repo's vibe, as :meth:`send` does."""
+        return self._delivery.deliver_built(
+            lambda: SettingsRequest(repo=str(self._root_provider()), vibe=change)
+        )

@@ -1,22 +1,19 @@
-"""A snapshot of vox config, and the reads and writes the command layer makes on it.
+"""A snapshot of vox config.
 
 Defined apart from the store that reads ``vox.md`` and ``vox.local.md`` so a
-command, the panel or a hook can name the snapshot and the store's interface
-without importing the file layer.
+command, the panel or a hook can name the snapshot without importing the file
+layer.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, Self
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from typing import Self
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CommandStore", "VoxConfig"]
+__all__ = ["VoxConfig"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,20 +86,3 @@ class VoxConfig:
             return max(0, int(raw))
         except ValueError:
             return 0
-
-
-class CommandStore(Protocol):
-    """The config reads and writes the command layer makes."""
-
-    def read(self) -> VoxConfig:
-        """Return every config field."""
-        ...
-
-    def write_fields(
-        self,
-        updates: dict[str, str],
-        *,
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        """Write several fields in one write."""
-        ...

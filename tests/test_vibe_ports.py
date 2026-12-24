@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
+from _settings_daemon import InProcessSettingsDaemon
+
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.config import ConfigStore
-from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.vibe import VibeChange
 from punt_vox.core.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.mcp.vibe_ports import TraceLog, VibeConfig, VibeWrite
+    from punt_vox.mcp.vibe_ports import TraceLog, VibeSender
 
 
 def test_the_trace_log_appends_one_line_per_event(tmp_path: Path) -> None:
@@ -26,9 +28,8 @@ def test_the_trace_log_appends_one_line_per_event(tmp_path: Path) -> None:
     assert lines[1].endswith("vibe set mood=bright")
 
 
-def test_a_landed_config_write_replies_with_the_payload(tmp_path: Path) -> None:
-    config: VibeConfig = ConfigWriter(lambda: tmp_path)
-    written: VibeWrite = config.write_fields({"vibe": "calm"})
-    assert written.error is None
-    assert json.loads(written.reply({"vibe": "calm"})) == {"vibe": "calm"}
-    assert ConfigStore(tmp_path).read_field("vibe") == "calm"
+def test_the_settings_exchange_lands_a_vibe_change(hermetic_config: Path) -> None:
+    sender: VibeSender = SettingsExchange.over(InProcessSettingsDaemon, lambda: None)
+    reply = sender.send_vibe(VibeChange(mood="calm"))
+    assert reply.written() == {"vibe": "calm", "vibe_tags": ""}
+    assert ConfigStore(hermetic_config).read_field("vibe") == "calm"

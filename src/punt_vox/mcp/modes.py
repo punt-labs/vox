@@ -12,13 +12,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.config import SpeakMode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
-    from punt_vox.client.sync_protocol import SyncClient
+    from punt_vox.client.settings_exchange import SettingsExchange
     from punt_vox.core.types.session_settings import SettingsReply
 
 __all__ = ["ModeTools"]
@@ -38,18 +37,10 @@ class ModeTools:
 
     _exchange: SettingsExchange
 
-    def __new__(
-        cls,
-        client_factory: Callable[[], SyncClient],
-        on_written: Callable[[], object],
-    ) -> Self:
-        """Create the mode tools over a call-time client.
-
-        *on_written* runs after the daemon wrote a setting, so the session
-        re-reads what it wrote; after an error reply it does not run.
-        """
+    def __new__(cls, exchange: SettingsExchange) -> Self:
+        """Create the mode tools, sending through the server's one *exchange*."""
         self = super().__new__(cls)
-        self._exchange = SettingsExchange.over(client_factory, on_written)
+        self._exchange = exchange
         return self
 
     def notify(self, mode: Literal["y", "c"]) -> str:

@@ -70,11 +70,12 @@ class TestVibeChangeResolve:
         assert updates["vibe_tags"] == ""
         assert updates["vibe_mode"] == "off"
 
-    def test_empty_change_yields_no_updates(self) -> None:
-        assert VibeChange(mood=None, tags=None, mode=None).resolve() == {}
+    def test_a_change_naming_nothing_raises(self) -> None:
+        with pytest.raises(ValueError, match="at least one of"):
+            VibeChange(mood=None, tags=None, mode=None).resolve()
 
     def test_invalid_mode_raises(self) -> None:
-        with pytest.raises(ValueError, match="invalid vibe mode"):
+        with pytest.raises(ValueError, match="Invalid mode"):
             VibeChange(mood=None, tags=None, mode="sideways").resolve()
 
     def test_valid_modes_constant(self) -> None:

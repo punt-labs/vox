@@ -1,0 +1,172 @@
+%
+% vibe-settings.tex
+%
+% Z specification of the vibe cluster voxd owns: detection mode, mood,
+% expressive tags, and the nudge cadence counter that goes with them.
+%
+
+\documentclass[a4paper,10pt,fleqn]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fuzz}
+
+\begin{document}
+
+\section{The vibe cluster}
+
+Four settings move together. The detection mode says who sets the
+mood: the agent from the conversation (auto), the user (manual), or
+nobody (off). The mood and its expressive tags are text; an empty text
+is no mood. The counter counts auto-mode prompts since the last
+reminder. voxd applies every change the user or the agent makes; the
+prompt hook advances the counter.
+
+\begin{zed}
+  Mode ::= auto | manual | off \\
+  Text == \nat \\
+  noText == 0 \\
+  threshold == 5
+\end{zed}
+
+\begin{schema}{Vibe}
+  mode : Mode \\
+  mood, tags : Text \\
+  turns : \nat
+\where
+  turns < threshold
+\end{schema}
+
+The counter stays under the threshold because reaching it fires the
+reminder and resets it.
+
+\begin{schema}{Init}
+  Vibe'
+\where
+  mode' = auto \\
+  mood' = noText \\
+  tags' = noText \\
+  turns' = 0
+\end{schema}
+
+\section{Changes}
+
+Choosing auto or off clears the mood and the tags and resets the
+counter, so nothing stale survives into a mode where nobody owns it.
+
+\begin{schema}{ChooseAutoOrOff}
+  \Delta Vibe \\
+  m? : Mode
+\where
+  m? \in \{auto, off\} \\
+  mode' = m? \\
+  mood' = noText \\
+  tags' = noText \\
+  turns' = 0
+\end{schema}
+
+Choosing manual with no mood keeps the mood and the tags and resets
+the counter.
+
+\begin{schema}{ChooseManual}
+  \Delta Vibe
+\where
+  mode' = manual \\
+  mood' = mood \\
+  tags' = tags \\
+  turns' = 0
+\end{schema}
+
+Choosing manual with a mood sets the mood, and replaces the tags with
+the ones given, or with none: a mood alone resets the tags.
+
+\begin{schema}{ChooseManualMood}
+  \Delta Vibe \\
+  mood?, tags? : Text
+\where
+  mood? \neq noText \\
+  mode' = manual \\
+  mood' = mood? \\
+  tags' = tags? \\
+  turns' = 0
+\end{schema}
+
+The agent sets a mood without naming a mode, in auto mode as in manual.
+The mode and the counter stay as they are; the tags are replaced by the
+ones given, or cleared.
+
+\begin{schema}{SetMood}
+  \Delta Vibe \\
+  mood?, tags? : Text
+\where
+  mood? \neq noText \\
+  mode' = mode \\
+  mood' = mood? \\
+  tags' = tags? \\
+  turns' = turns
+\end{schema}
+
+Tags alone leave the mood, the mode and the counter as they are.
+
+\begin{schema}{SetTags}
+  \Delta Vibe \\
+  tags? : Text
+\where
+  mode' = mode \\
+  mood' = mood \\
+  tags' = tags? \\
+  turns' = turns
+\end{schema}
+
+\section{The nudge}
+
+Each prompt in auto mode advances the counter. At the threshold the
+reminder fires and the counter resets. Outside auto the counter and the
+mood are untouched.
+
+\begin{schema}{NudgeQuiet}
+  \Delta Vibe
+\where
+  mode = auto \\
+  turns + 1 < threshold \\
+  mode' = mode \\
+  mood' = mood \\
+  tags' = tags \\
+  turns' = turns + 1
+\end{schema}
+
+\begin{schema}{NudgeFires}
+  \Delta Vibe
+\where
+  mode = auto \\
+  turns + 1 = threshold \\
+  mode' = mode \\
+  mood' = mood \\
+  tags' = tags \\
+  turns' = 0
+\end{schema}
+
+\begin{schema}{NudgeSilent}
+  \Xi Vibe
+\where
+  mode \neq auto
+\end{schema}
+
+\section{Properties the implementation and its tests satisfy}
+
+\begin{itemize}
+  \item \textbf{auto and off clear the cluster}: after ChooseAutoOrOff the
+    mood and the tags are empty and the counter is zero.
+  \item \textbf{a mood alone resets the tags}: ChooseManualMood and
+    SetMood with empty tags leave the tags empty.
+  \item \textbf{any mode change resets the counter}; a mood set without a
+    mode does not.
+  \item \textbf{the counter never reaches the threshold}: NudgeFires
+    resets it; NudgeQuiet stays below it.
+  \item \textbf{changes made during an outage land in order}: a held
+    change is dropped only when a later one writes every field it
+    writes, so auto followed by a mood ends in auto with that mood.
+  \item \textbf{a refused change writes nothing}: a mode that is not auto,
+    manual or off, or an unreadable settings file, leaves every field as
+    it was.
+\end{itemize}
+
+\end{document}

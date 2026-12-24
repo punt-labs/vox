@@ -1,7 +1,7 @@
-"""Apply a vibe change and, while music plays, hint at an album for the mood.
+"""Ask voxd for a vibe change and, while music plays, hint at an album for the mood.
 
 The ``vibe`` MCP tool is a thin adapter over :class:`VibeCommand`. The command
-mutates the session, persists the change to config, and -- reading the daemon's
+sends the change to the daemon, which owns the vibe, and -- reading the daemon's
 Program status *read-only* -- enriches the reply with a :class:`MusicHint` when a
 Program is playing. It never posts a music or switch signal: the hint is the
 whole coupling, so the vibe/music layering stays clean (PL-MD-1).
@@ -20,7 +20,6 @@ from websockets.exceptions import WebSocketException
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.program_gateway import ProgramGateway
-from punt_vox.core.vibe import VibeChange
 from punt_vox.mcp.music_hint import MusicHint
 
 if TYPE_CHECKING:
@@ -28,7 +27,8 @@ if TYPE_CHECKING:
     # constructed or type-tested here, so they carry no runtime dependency.
     from punt_vox.core.types.programs import CommandOutcome, ProgramStatus
     from punt_vox.core.types.programs.control import CatalogRead, SelectionRequest
-    from punt_vox.mcp.vibe_ports import TraceLog, VibeConfig
+    from punt_vox.core.vibe import VibeChange
+    from punt_vox.mcp.vibe_ports import TraceLog, VibeSender
 
 __all__ = ["MusicPreference", "VibeCommand", "VibeSession"]
 
@@ -134,7 +134,7 @@ class MusicPreference:
 
 
 class VibeSession(Protocol):
-    """The session surface :class:`VibeCommand` reads and mutates.
+    """What :class:`VibeCommand` reads from the session once a change has landed.
 
     A structural interface (PY-TS-6) so the command never imports the concrete
     ``SessionConfig`` that lives in the presentation layer -- the dependency arrow
@@ -151,64 +151,57 @@ class VibeSession(Protocol):
         """Return the vibe detection mode ('auto', 'manual', or 'off')."""
         ...
 
-    def change_vibe(self, change: VibeChange) -> dict[str, str]:
-        """Apply *change*, mutate the session, and return the persisted updates."""
-        ...
-
-    def refresh_from_config(self, *, strict: bool = False) -> str | None:
-        """Re-read the config files; a strict read raises for an unreadable one."""
-        ...
-
 
 @final
 class VibeCommand:
-    """Apply a vibe change to the session and enrich the reply with a music hint."""
+    """Send a vibe change to the daemon and enrich the reply with a music hint."""
 
-    __slots__ = ("_config", "_gateway", "_pref", "_session")
+    __slots__ = ("_gateway", "_pref", "_sender", "_session")
 
     _session: VibeSession
     _gateway: ProgramGateway
-    _config: VibeConfig
+    _sender: VibeSender
     _pref: MusicPreference
 
     def __new__(
         cls,
         session: VibeSession,
         gateway: ProgramGateway,
-        config: VibeConfig,
+        sender: VibeSender,
         pref: MusicPreference,
     ) -> Self:
-        """Create a vibe command that writes through *config*, traces via *pref*."""
+        """Create a vibe command that sends through *sender*, traces via *pref*."""
         self = super().__new__(cls)
         self._session = session
         self._gateway = gateway
-        self._config = config
+        self._sender = sender
         self._pref = pref
         return self
 
-    def apply(self, mood: str | None, tags: str | None, mode: str | None) -> str:
-        """Return the JSON reply for the vibe change: updates plus an optional hint."""
-        if (fault := self._config.refresh(self._session)) is not None:
-            return fault
-        change = VibeChange(mood=mood, tags=tags, mode=mode)
-        try:
-            updates = change.resolve()
-        except ValueError:
-            return self._error(f"Invalid mode '{mode}'. Use auto/manual/off.")
-        if not updates:
-            return self._error("Provide at least one of: mood, tags, mode.")
-        # A rejected value (mood or tags carrying a newline or double-quote) and
-        # a filesystem fault both come back as an error envelope.  The session
-        # changes only once the files have, so the two agree after either.
-        written = self._config.write_fields(updates)
-        payload: dict[str, object] = {"vibe": updates}
-        if written.error is None:
-            self._session.change_vibe(change)
-            self._enrich_with_music(payload)
-        return written.reply(payload)
+    def apply(self, change: VibeChange) -> str:
+        """Return the JSON reply for *change*: updates plus an optional hint.
 
-    def _enrich_with_music(self, payload: dict[str, object]) -> None:
-        """Add a music hint when a Program plays; always emit the vibe-set trace.
+        A refusal is an ``error``. A change held until voxd is back has written
+        nothing yet: its updates are empty, a ``warning`` says so, and no hint or
+        trace claims the mood is set.
+        """
+        reply = self._sender.send_vibe(change)
+        written = reply.written()
+        payload: dict[str, object] = (
+            {"vibe": written} if reply.error is None else {"error": reply.error}
+        )
+        if written:
+            self._enrich_with_music(payload, self._session.vibe)
+        if reply.warning is not None:
+            payload["warning"] = reply.warning
+        return json.dumps(payload)
+
+    def _enrich_with_music(
+        self,
+        payload: dict[str, object],
+        vibe: str | None,  # None: the mood is cleared.
+    ) -> None:
+        """Hint at an album for *vibe* when a Program plays; always trace the change.
 
         Reading the status is read-only observation -- never a control signal. A
         daemon that is down fails safe to "no hint": the mood still persisted, and
@@ -219,7 +212,7 @@ class VibeCommand:
             status: ProgramStatus | None = self._gateway.status()
         except _DAEMON_ERRORS as exc:
             status, fault = None, str(exc)
-        style, vibe = self._pref.style, self._session.vibe
+        style = self._pref.style
         hint = None if status is None else MusicHint.for_status(status, vibe, style)
         if hint is not None:
             payload |= {"music": hint.music_state(), "music_hint": hint.directive}
@@ -233,8 +226,3 @@ class VibeCommand:
             f"hint_emitted={str(hint is not None).lower()}",
             fault,
         )
-
-    @staticmethod
-    def _error(message: str) -> str:
-        """Return the JSON error reply."""
-        return json.dumps({"error": message})

@@ -1,4 +1,4 @@
-"""The daemon's one writer of a repo's notify and speak settings."""
+"""The daemon's one writer of a repo's notify, speak and vibe settings."""
 
 from __future__ import annotations
 
@@ -9,11 +9,13 @@ import pytest
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.core.types.session_settings import (
     InvalidSettingsRequestError,
     SettingsReply,
     SettingsRequest,
 )
+from punt_vox.core.vibe import VibeChange
 from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
@@ -25,8 +27,12 @@ if TYPE_CHECKING:
 _REPO = "/work/repo"
 
 
-def _apply(**fields: str) -> SettingsReply:
-    return SessionSettings().apply(SettingsRequest(repo=_REPO, **fields))
+def _request(notify: str | None = None, speak: str | None = None) -> SettingsRequest:
+    return SettingsRequest(repo=_REPO, notify=notify, speak=speak)
+
+
+def _apply(notify: str | None = None, speak: str | None = None) -> SettingsReply:
+    return SessionSettings().apply(_request(notify, speak))
 
 
 class TestRequest:
@@ -48,7 +54,7 @@ class TestRequest:
         self, fields: dict[str, str], message: str
     ) -> None:
         with pytest.raises(InvalidSettingsRequestError, match=message):
-            SettingsRequest(repo=_REPO, **fields)
+            _request(**fields)
 
     def test_refuses_a_repo_that_is_not_an_absolute_path(self) -> None:
         with pytest.raises(InvalidSettingsRequestError, match="absolute"):
@@ -122,7 +128,72 @@ class TestApply:
         assert reply.error == "another vox/punt process is writing; retry"
 
 
+class TestApplyVibe:
+    """The daemon applies the vibe rules, whichever client asked."""
+
+    @staticmethod
+    def _change(change: VibeChange) -> SettingsReply:
+        return SessionSettings().apply(SettingsRequest(repo=_REPO, vibe=change))
+
+    @pytest.mark.parametrize("mode", ["auto", "off"])
+    def test_auto_and_off_clear_the_cluster(
+        self, hermetic_config: Path, mode: str
+    ) -> None:
+        store = ConfigStore(hermetic_config)
+        store.write_fields({"vibe_nudge_turns": "3"})
+        self._change(VibeChange(mood="sad", tags="[low]", mode="manual"))
+        reply = self._change(VibeChange(mode=mode))
+        config = store.read()
+        assert reply.written()["vibe_mode"] == mode
+        assert (config.vibe_mode, config.vibe, config.vibe_tags) == (mode, None, None)
+        assert config.vibe_nudge_turns == 0
+
+    def test_a_mood_alone_resets_the_tags_and_keeps_mode_and_counter(
+        self, hermetic_config: Path
+    ) -> None:
+        store = ConfigStore(hermetic_config)
+        store.write_fields({"vibe_nudge_turns": "3", "vibe_tags": "[low]"})
+        self._change(VibeChange(mood="calm"))
+        config = store.read()
+        assert (config.vibe, config.vibe_tags) == ("calm", None)
+        assert (config.vibe_mode, config.vibe_nudge_turns) == ("auto", 3)
+
+    def test_a_refused_change_writes_nothing(self, hermetic_config: Path) -> None:
+        reply = self._change(VibeChange(mood="two\nlines"))
+        assert reply.error is not None
+        assert reply.written() == {}
+        assert ConfigStore(hermetic_config).read_field("vibe") is None
+
+    @pytest.mark.parametrize("change", [VibeChange(), VibeChange(mode="sideways")])
+    def test_a_change_that_means_nothing_is_no_request(
+        self, change: VibeChange
+    ) -> None:
+        with pytest.raises(InvalidSettingsRequestError):
+            SettingsRequest(repo=_REPO, vibe=change)
+
+
 class TestHandler:
+    def test_a_vibe_change_round_trips(
+        self,
+        recording_socket: tuple[WebSocket, list[dict[str, object]]],
+        hermetic_config: Path,
+    ) -> None:
+        websocket, sent = recording_socket
+        change = VibeChange(mood="calm", tags="[calm]")
+        request = SettingsRequest(repo=_REPO, vibe=change)
+        msg = {**request.to_wire(), "id": "v1"}
+        asyncio.run(SessionSettingsHandler(SessionSettings())(msg, websocket))
+        assert sent == [
+            {
+                "type": "session_settings",
+                "id": "v1",
+                "vibe": {"mood": "calm", "tags": "[calm]"},
+            }
+        ]
+        reply = SettingsReply.from_wire(JsonObject.coerce(sent[0], "reply"))
+        assert reply.vibe == change
+        assert ConfigStore(hermetic_config).read_field("vibe_tags") == "[calm]"
+
     def test_answers_with_the_settings_it_wrote(
         self,
         recording_socket: tuple[WebSocket, list[dict[str, object]]],

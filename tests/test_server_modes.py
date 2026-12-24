@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast, final
+from typing import final
 
 import pytest
 from _settings_daemon import holding, repo_root_at
 
 from punt_vox.client.settings_delivery import SettingsDelivery
-from punt_vox.client.sync_protocol import SyncClient
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 from punt_vox.mcp.modes import ModeTools
@@ -45,7 +45,7 @@ class _Session(SessionConfig):
 
     refreshed: int = 0
 
-    def refresh_from_config(self, *, strict: bool = False) -> str | None:
+    def refresh_from_config(self) -> str | None:
         self.refreshed += 1
         return None
 
@@ -56,7 +56,7 @@ def _tools(daemon: _Daemon, session: SessionConfig | None = None) -> ModeTools:
     def reread() -> None:
         held.refresh_from_config()
 
-    return ModeTools(lambda: cast("SyncClient", daemon), reread)
+    return ModeTools(SettingsExchange.over(lambda: daemon, reread))
 
 
 @pytest.fixture(autouse=True)

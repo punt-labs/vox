@@ -1,4 +1,4 @@
-"""The one writer of a repo's notify level and speak mode."""
+"""The one writer of a repo's notify level, speak mode and vibe."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import final
 
 from punt_vox.core import dirs
 from punt_vox.core.config import ConfigStore
-from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.config_writer import Written
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
 
 __all__ = ["SessionSettings"]
@@ -15,10 +15,10 @@ __all__ = ["SessionSettings"]
 
 @final
 class SessionSettings:
-    """Apply a notify or speak request to the settings files of the repo it names.
+    """Apply one settings request to the settings files of the repo it names.
 
-    The daemon alone writes these two fields, and each request writes only the
-    one it names: a notify change never touches the speak mode, so a mute the
+    The daemon alone writes these fields, and each request writes only the
+    setting it names: a notify change never touches the speak mode, so a mute the
     user chose, or one inherited from another layer, stays until the user
     changes it.
 
@@ -41,10 +41,13 @@ class SessionSettings:
                 updates
             )
 
-        written = ConfigWriter.attempted(write)
+        written = Written.attempted(write)
         warning = "; ".join(written.notices) or None
         if written.error is not None:
             return SettingsReply(error=written.error, warning=warning)
         return SettingsReply(
-            notify=updates.get("notify"), speak=updates.get("speak"), warning=warning
+            notify=request.notify,
+            speak=request.speak,
+            vibe=request.vibe,
+            warning=warning,
         )

@@ -72,7 +72,7 @@ class CommandChannel:
             return VoiceSelection.from_wire(JsonObject.coerce(reply, "select_voice"))
 
     async def settings(self, request: SettingsRequest) -> SettingsReply:
-        """Change a repo's notify level or speak mode; return what was written.
+        """Change a repo's notify level, speak mode or vibe; return what was written.
 
         The daemon is the only writer of these settings. A change the files
         refuse is a reply carrying the ``error`` and nothing written.

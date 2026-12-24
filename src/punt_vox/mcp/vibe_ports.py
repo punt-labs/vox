@@ -1,14 +1,18 @@
-"""What the vibe command needs from the outside: a trace file and the config files.
+"""What the vibe command needs from the outside: a trace file and the daemon.
 
-The MCP server passes ``VibeTraceLog`` and ``ConfigWriter``; tests pass
-in-memory doubles. The command never opens a file itself.
+The MCP server passes ``VibeTraceLog`` and ``SettingsExchange``; tests pass
+in-memory doubles. The command never opens a file or a socket itself.
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-__all__ = ["RefreshableSession", "TraceLog", "VibeConfig", "VibeWrite"]
+if TYPE_CHECKING:
+    from punt_vox.core.types.session_settings import SettingsReply
+    from punt_vox.core.vibe import VibeChange
+
+__all__ = ["TraceLog", "VibeSender"]
 
 
 class TraceLog(Protocol):
@@ -19,34 +23,9 @@ class TraceLog(Protocol):
         ...
 
 
-class RefreshableSession(Protocol):
-    """A session that re-reads its state from the config files."""
+class VibeSender(Protocol):
+    """The way to the daemon, the only writer of the vibe."""
 
-    def refresh_from_config(self, *, strict: bool = False) -> str | None:
-        """Re-read the config files; a strict read raises for an unreadable one."""
-        ...
-
-
-class VibeWrite(Protocol):
-    """How one config write ended."""
-
-    @property
-    def error(self) -> str | None:
-        """Return why the write failed; ``None`` when it landed is the contract."""
-        ...
-
-    def reply(self, payload: dict[str, object]) -> str:
-        """Return the JSON reply: *payload*, or the error envelope on a failure."""
-        ...
-
-
-class VibeConfig(Protocol):
-    """The config files the vibe command refreshes from and writes to."""
-
-    def refresh(self, session: RefreshableSession) -> str | None:
-        """Refresh *session*; return an error envelope, ``None`` when it read."""
-        ...
-
-    def write_fields(self, updates: dict[str, str]) -> VibeWrite:
-        """Persist *updates*; report a fault in the result instead of raising."""
+    def send_vibe(self, change: VibeChange) -> SettingsReply:
+        """Ask the daemon to apply *change*; report a failure in the reply."""
         ...

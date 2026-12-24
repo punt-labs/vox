@@ -16,6 +16,7 @@ from fastmcp import FastMCP
 from punt_vox import __version__
 from punt_vox.client.catalog_gateway import ClientCatalogGateway
 from punt_vox.client.gateway import ClientProgramGateway
+from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.usage import McpTool
@@ -31,7 +32,6 @@ from punt_vox.mcp.session_config import SessionConfig
 from punt_vox.mcp.status import StatusTool
 from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.mcp.unmute_tool import UnmuteArgs, UnmuteTool
-from punt_vox.mcp.vibe import VibeTool
 from punt_vox.mcp.vibe_tool import VibeMcpTool
 from punt_vox.setup.installer_registry import InstallerRegistry
 
@@ -71,7 +71,7 @@ _session: SessionConfig = SessionConfig()
 # change (play, stop) so the vibe hint never names a stale style (the daemon
 # status deliberately omits subject data). Session-scoped, held apart from the
 # vibe cluster so SessionConfig stays cohesive.
-_music_pref = VibeTool.preference()
+_music_pref = VibeMcpTool.preference()
 
 # The daemon client factory; tests replace it with one returning a mock.
 _voxd_client: Callable[[], VoxClientSync] = VoxClientSync
@@ -99,10 +99,17 @@ _unmute_tool = UnmuteTool(lambda: _session, lambda: _voxd_client())
 # `MicCallGate` middleware names each call.
 _rec_tool = RecTool(lambda: _voxd_client(), lambda: _session)
 
+# The one way settings changes reach the daemon, shared by the mode and vibe
+# tools: it holds the changes voxd has not taken yet, in the order they were
+# made. The session re-reads the files after each change that lands.
+_settings = SettingsExchange.over(
+    lambda: _voxd_client(), lambda: _session.refresh_from_config()
+)
+
 _vibe_tool = VibeMcpTool(
     lambda: _session,
     lambda: _program_tools,
-    lambda: ConfigDir.writable(),
+    _settings,
     lambda: _music_pref,
 )
 
@@ -143,7 +150,7 @@ _voice_tool = VoiceTool(lambda: _voxd_client(), ConfigDir.repo_root)
 # (its ``session_settings`` RPC) holding call-time providers, so a fault is an
 # error envelope and a notice the write raised rides the reply; the class lives
 # in mcp/modes.py.
-_mode_tools = ModeTools(lambda: _voxd_client(), lambda: _session.refresh_from_config())
+_mode_tools = ModeTools(_settings)
 notify = _mode_tools.notify
 speak = _mode_tools.speak
 
