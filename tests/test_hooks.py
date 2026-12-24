@@ -966,7 +966,8 @@ class TestConfigAbsentIsQuiet:
         try:
             with (
                 caplog.at_level(
-                    logging.DEBUG, logger="punt_vox.plugins.claude_code.hooks"
+                    logging.DEBUG,
+                    logger="punt_vox.plugins.claude_code.hook_session",
                 ),
                 patch("punt_vox.core.config.find_config_dir", return_value=None),
                 patch.object(sys, "stdin", r),
