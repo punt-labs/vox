@@ -86,8 +86,17 @@ class SettingsExchange:
             )
         )
 
-    def send_vibe(self, change: VibeChange) -> SettingsReply:
-        """Ask the daemon to apply *change* to the repo's vibe, as :meth:`send` does."""
+    def send_vibe(
+        self,
+        change: VibeChange,
+        session: str | None = None,  # None: a plain shell, so the repo's vibe.
+    ) -> SettingsReply:
+        """Ask the daemon to apply *change* to the vibe of *session*, or the repo's.
+
+        Answers as :meth:`send` does.
+        """
         return self._delivery.deliver_built(
-            lambda: SettingsRequest(repo=str(self._start_provider()), vibe=change)
+            lambda: SettingsRequest(
+                repo=str(self._start_provider()), vibe=change, session=session
+            )
         )

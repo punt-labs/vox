@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _settings_daemon import InProcessSettingsDaemon
 from typer.testing import CliRunner
 
 from punt_vox.core.client_errors import VoxdConnectionError
@@ -94,6 +95,7 @@ def hook_log(
         caplog.at_level(logging.DEBUG),
     ):
         make_client.return_value.chime.side_effect = None
+        make_client.return_value.session_view = InProcessSettingsDaemon().session_view
         yield caplog
     logging.setLogRecordFactory(factory)
     HookLogContext.clear()
@@ -125,6 +127,7 @@ def test_every_record_names_repo_and_session(
     # vibe-nudge logs only when voxd could not count the prompt, so force that.
     down = MagicMock()
     down.vibe_nudge.side_effect = VoxdConnectionError("down")
+    down.session_view = InProcessSettingsDaemon().session_view
     with patch("punt_vox.plugins.claude_code.hooks._make_client", return_value=down):
         _run(event, repo, _PAYLOADS[event])
     messages = [

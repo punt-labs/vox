@@ -83,6 +83,7 @@ class TestARepoWhoseOnlyFileIsAnUnenterableSymlink:
     ) -> None:
         assert real_find_config_dir() == link.parent
 
+    @pytest.mark.usefixtures("running_daemon")
     def test_status_names_the_file(self, repo: Path, link: Path) -> None:
         result = CliRunner().invoke(app, ["status"])
 

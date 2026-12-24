@@ -274,7 +274,12 @@ class ConfigStore:
 
     @classmethod
     def read_reporting(
-        cls, config_dir: Path, *, strict: bool = False, durable_only: bool = False
+        cls,
+        config_dir: Path,
+        *,
+        strict: bool = False,
+        durable_only: bool = False,
+        start: Path | None = None,  # None: the process's own directory asks.
     ) -> tuple[VoxConfig, str | None]:
         """Return the config of *config_dir* and what a lenient read passed over.
 
@@ -284,7 +289,7 @@ class ConfigStore:
         snapshots.
         """
         problems = SettingsProblems()
-        store = cls(config_dir, durable_only=durable_only)
+        store = cls(config_dir, durable_only=durable_only, start=start)
         return store.read(strict=strict, problems=problems), problems.reason
 
     @classmethod

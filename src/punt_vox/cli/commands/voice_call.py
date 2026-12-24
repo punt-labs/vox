@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
+from punt_vox.cli.commands.shell_session import ShellSession
 from punt_vox.cli.commands.voice_call_follow import CallFollower
-from punt_vox.cli.commands.voice_call_session import CallSession
 from punt_vox.cli.commands.voice_call_startup import CallStartup
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
@@ -52,7 +52,7 @@ class VoiceCall:
                 ``CallFollower.hang_up`` for Ctrl-C while the call starts.
         """
         follower = CallFollower(self._control, self._poll_s)
-        fields = {**options.wire(), **CallSession.from_environment().wire()}
+        fields = {**options.wire(), **ShellSession.from_environment().wire()}
         CallStartup(self._control, follower).start(fields, options.notice())
 
     def stop(self) -> None:

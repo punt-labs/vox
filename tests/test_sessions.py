@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.daemon.session_settings.sessions import (
+from punt_vox.daemon.session_settings.session_record import (
     RETENTION_SECONDS,
     SessionRecord,
-    SessionStore,
 )
+from punt_vox.daemon.session_settings.sessions import SessionStore
 
 if TYPE_CHECKING:
     from pathlib import Path

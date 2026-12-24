@@ -17,14 +17,15 @@ from unittest.mock import MagicMock
 import pytest
 from _host_tools import GIT
 from _settings_daemon import InProcessSettingsDaemon
+from test_voice_selection_subprocess import espeak_env, running_voxd
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.config import PERSONAL_KEYS, ConfigStore
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
-from punt_vox.core.types.vibe_nudge import NudgeRequest
-from punt_vox.daemon.session_settings.sessions import SessionRecord, SessionStore
+from punt_vox.daemon.session_settings.session_record import SessionRecord
+from punt_vox.daemon.session_settings.sessions import SessionStore
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -182,6 +183,7 @@ def test_the_main_checkout_itself_reads_as_before(trees: tuple[Path, Path]) -> N
 @pytest.mark.subprocess
 def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) -> None:
     """Drive `vox status` and `vox hook stop` in a worktree of a real git repo."""
+    env = {**os.environ, **espeak_env(tmp_path)}
 
     def vox(cwd: Path, *args: str, stdin: str = "") -> str:
         done = subprocess.run(
@@ -190,7 +192,7 @@ def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) ->
             input=stdin,
             text=True,
             capture_output=True,
-            env={**os.environ, "HOME": str(tmp_path / "home")},
+            env=env,
             timeout=120,
             check=True,
         )
@@ -200,9 +202,8 @@ def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) ->
         subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
 
     # /tmp has no vox config above it, so only the throwaway repo's counts.
-    with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
+    with tempfile.TemporaryDirectory(dir="/tmp") as scratch, running_voxd(env):
         base = Path(scratch)
-        (tmp_path / "home").mkdir()
         main = base / "myrepo"
         main.mkdir()
         git(main, "init", "-q", ".")
@@ -706,14 +707,13 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
         return None
 
     monkeypatch.setattr("punt_vox.core.config.find_config_dir", no_config)
-    client = MagicMock()
-    monkeypatch.setattr(hooks, "_make_client", lambda: client)
-    resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
-    assert resolved is not None
-    resolved[1].reset()
-    client.vibe_nudge.assert_called_once_with(
-        NudgeRequest(repo=str(repo), session="s", reset=True)
-    )
+    monkeypatch.setattr(hooks, "_make_client", InProcessSettingsDaemon)
+    SessionStore.installed().put("s", SessionRecord(turns=2))
+    monkeypatch.setattr(hooks, "_speak_phrase", _ignore_call)
+
+    hooks.session_end_cmd()
+
+    assert SessionStore.installed().get("s").turns == 0
 
 
 def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(

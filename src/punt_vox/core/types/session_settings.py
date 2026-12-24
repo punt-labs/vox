@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.hook_session_id import SessionId
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.types.repo_root import RepoRoot
 from punt_vox.core.vibe import VibeChange
@@ -37,14 +38,17 @@ class SettingsRequest:
 
     Raises:
         InvalidSettingsRequestError: If the request does not name exactly one
-            setting, a value the setting cannot hold, or a repo that is not an
-            absolute path.
+            setting, names a value the setting cannot hold, a repo that is not
+            an absolute path, or a session for anything but a vibe.
     """
 
     repo: str
     notify: str | None = None  # None: the request does not name a notify level.
     speak: str | None = None  # None: the request does not name a speak mode.
     vibe: VibeChange | None = None  # None: the request does not change the vibe.
+    # The session whose vibe changes; None: the repo's, which is the default of
+    # every session that chose none. Notify and speak are always the repo's.
+    session: str | None = None
 
     def __post_init__(self) -> None:
         if len(self._named()) != 1:
@@ -53,8 +57,18 @@ class SettingsRequest:
         try:
             self._validate_value()
             RepoRoot(self.repo)
+            self._validate_session()
         except ValueError as exc:
             raise InvalidSettingsRequestError(str(exc)) from exc
+
+    def _validate_session(self) -> None:
+        """Raise ``ValueError`` when a session is named wrongly or for no vibe."""
+        if self.session is None:
+            return
+        SessionId(self.session).require("session_settings")
+        if self.vibe is None:
+            msg = f"{self.setting} is set for a repo, not for one session"
+            raise ValueError(msg)
 
     def _validate_value(self) -> None:
         """Raise ``ValueError`` when the setting named cannot hold its value."""
@@ -86,6 +100,7 @@ class SettingsRequest:
             notify=frame.opt_str("notify"),
             speak=frame.opt_str("speak"),
             vibe=None if vibe is None else VibeChange.from_wire(vibe),
+            session=frame.opt_str("session"),
         )
 
     @property
@@ -95,7 +110,8 @@ class SettingsRequest:
 
     def supersedes(self, older: SettingsRequest) -> bool:
         """Return whether this request overwrites every field *older* writes."""
-        return self.root == older.root and self.change().keys() >= older.change().keys()
+        same_holder = (self.root, self.session) == (older.root, older.session)
+        return same_holder and self.change().keys() >= older.change().keys()
 
     def change(self) -> dict[str, str]:
         """Return the settings fields the request writes, by field name."""
@@ -105,8 +121,9 @@ class SettingsRequest:
         return {name: value for name, value in named if value is not None}
 
     def fields(self) -> dict[str, object]:
-        """Return the request's fields: the repo and the one setting it names."""
-        return {"repo": self.root, **self._named()}
+        """Return the request's fields: the repo, any session, and the one setting."""
+        holder = {} if self.session is None else {"session": self.session}
+        return {"repo": self.root, **holder, **self._named()}
 
     def _named(self) -> dict[str, object]:
         """Return the settings the request names, by name, as the wire carries them."""

@@ -10,7 +10,8 @@ from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import SynthesizeResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
 from punt_vox.core.dirs import find_repo_root
-from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.types.session_view import SessionView
+from punt_vox.core.vibe_state import VibeState
 from punt_vox.plugins.claude_code.hook_speech import HookSpeech
 
 if TYPE_CHECKING:
@@ -19,17 +20,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger("test_hook_speech")
 
 
-def _config() -> VoxConfig:
-    return VoxConfig(
-        notify="y",
-        speak="y",
-        vibe_mode="off",
-        voice=None,
-        provider="elevenlabs",
-        model=None,
-        vibe=None,
-        vibe_tags=None,
-    )
+def _config() -> SessionView:
+    return SessionView(notify="y", speak="y", vibe=VibeState("off"))
 
 
 def _speech(client: MagicMock) -> HookSpeech:

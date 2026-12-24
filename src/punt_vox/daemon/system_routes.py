@@ -1,6 +1,6 @@
 """Build the daemon's system routes: chime, voices, selection, settings, health, probe.
 
-These six routes share nothing with synthesis or programs. Assembling them
+These routes share nothing with synthesis or programs. Assembling them
 here, with the chime collaborators they need, keeps the handler registry's
 fan-out within the module coupling limit: it imports one name.
 """
@@ -12,9 +12,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.mic_probe import MicProbeHandler
-from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
-from punt_vox.daemon.session_settings.nudge_handler import VibeNudgeHandler
-from punt_vox.daemon.session_settings.settings import SessionSettings
+from punt_vox.daemon.session_settings.routes import SettingsRoutes
 from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
 from punt_vox.daemon.voice_selection.handler import SelectVoiceHandler
 from punt_vox.daemon.voice_selection.selector import VoiceSelector
@@ -83,7 +81,6 @@ class SystemRoutes:
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Return the chime, voices, voice, settings, health and probe routes."""
-        settings = SessionSettings()
         return {
             "chime": ChimeHandler(
                 chimes=ChimeResolver(),
@@ -93,8 +90,7 @@ class SystemRoutes:
             ),
             "voices": VoicesHandler(),
             "select_voice": SelectVoiceHandler(self._selector),
-            "session_settings": SessionSettingsHandler(settings),
-            "vibe_nudge": VibeNudgeHandler(settings),
+            **SettingsRoutes().handlers(),
             "health": HealthHandler(
                 health=self._health, output_health=self._output_health
             ),

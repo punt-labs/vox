@@ -860,6 +860,7 @@ prefixes = [
     "plugins.claude_code.hook_context_stage",
     "plugins.claude_code.hook_delivery_retry",
     "plugins.claude_code.hook_sequence",
+    "plugins.claude_code.hook_session",
     "plugins.claude_code.hook_speech",
     "plugins.claude_code.host_link",
     "plugins.claude_code.installer",

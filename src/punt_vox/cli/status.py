@@ -1,16 +1,14 @@
-"""Present the top-level vox status from local config and daemon health."""
+"""Present the top-level vox status from what the daemon holds and its health."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.cli.commands.selection import SelectionReport
 from punt_vox.cli.daemon import DaemonCli
+from punt_vox.cli.shell_settings import ShellSettings
 from punt_vox.cli.worker_repos import WorkerReposStatus
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.types.voice_request import SelectionRequest
@@ -20,7 +18,7 @@ from punt_vox.setup.service.daemon_status import DaemonState
 if TYPE_CHECKING:
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.enablement_status import EffectiveEnablement
-    from punt_vox.core.repo_config import RepoConfig
+    from punt_vox.core.types.session_view import SessionView
     from punt_vox.core.types.voice_selection import VoiceSelection
 
 _PROVIDER_DISPLAY = {
@@ -36,53 +34,56 @@ _LOG_UNKNOWN_REASON = {
     DaemonState.NOT_RUNNING: "daemon not reachable",
 }
 
-
-# Everything a read of voxd can raise: its own errors, a websocket failure, the socket.
-_DAEMON_FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+# What the status shows for the settings when voxd cannot be asked.
+_UNKNOWN_SETTINGS: dict[str, object] = {
+    "notify": "unknown",
+    "speak": "unknown",
+    "vibe_mode": "unknown",
+    "vibe": None,
+    "vibe_tags": None,
+}
 
 
 @final
 class StatusCli:
-    """Report repo settings alongside the running daemon's state."""
+    """Report the settings in force alongside the running daemon's state."""
 
-    __slots__ = ("_formatter", "_repo")
+    __slots__ = ("_formatter", "_settings")
 
     _formatter: OutputFormatter
-    _repo: RepoConfig
+    _settings: ShellSettings
 
-    def __new__(cls, formatter: OutputFormatter, repo: RepoConfig) -> Self:
-        """Report *repo*'s settings and the daemon's state through *formatter*."""
+    def __new__(cls, formatter: OutputFormatter, settings: ShellSettings) -> Self:
+        """Report *settings* and the daemon's state through *formatter*."""
         self = super().__new__(cls)
         self._formatter = formatter
-        self._repo = repo
+        self._settings = settings
         return self
 
     def emit(self) -> None:
         """Emit the top-level CLI's current status.
 
-        Reading stays lenient, so a settings file that cannot be read shows as
-        defaults; the status names that file instead of looking healthy.
+        A settings file voxd cannot read shows as defaults; the status names that
+        file instead of looking healthy. With no daemon to ask, the settings are
+        unknown.
         """
-        cfg, unreadable = self._repo.read_reporting()
         daemon = DaemonCli.probe_status()
         health = daemon.health
         log_level = health.log_level if health is not None else "unknown"
         workers = WorkerReposStatus(daemon.state)
+        running = daemon.state is DaemonState.RUNNING
+        view = self._settings.known() if running else None
         held = StatusCli._held(daemon.state)
         enablement = EnablementState.resolve_cwd()
         info: dict[str, object] = {
             **self._enablement_fields(enablement),
             "daemon": daemon.state.value.replace("_", " "),
             **StatusCli._choice_fields(held),
-            "notify": cfg.notify,
-            "speak": cfg.speak,
-            "vibe_mode": cfg.vibe_mode,
-            "vibe": cfg.vibe,
-            "vibe_tags": cfg.vibe_tags,
+            **(_UNKNOWN_SETTINGS if view is None else view.fields()),
             "log_level": log_level,
             "desktop": DesktopRegistration.read(),
             **workers.fields(),
-            **self._unreadable_fields(unreadable),
+            **self._unreadable_fields(view),
         }
         label = self._log_label(log_level, daemon.state)
         self._formatter.emit(info, self._text(info, label, workers.label(), enablement))
@@ -113,13 +114,17 @@ class StatusCli:
         request = SelectionRequest(repo=None if root is None else str(root))
         try:
             return VoxClientSync().select_voice(request)
-        except _DAEMON_FAULTS:
+        except ShellSettings.FAULTS:
             return None
 
     @staticmethod
-    def _unreadable_fields(unreadable: str | None) -> dict[str, object]:
+    def _unreadable_fields(
+        view: SessionView | None,  # None: voxd could not be asked
+    ) -> dict[str, object]:
         """Name the unreadable settings file, or add nothing when all read."""
-        return {} if unreadable is None else {"settings_unreadable": unreadable}
+        if view is None or view.unreadable is None:
+            return {}
+        return {"settings_unreadable": view.unreadable}
 
     @staticmethod
     def _enablement_fields(

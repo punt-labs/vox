@@ -114,11 +114,25 @@ class _Session:
 
     def vox(self, *args: str) -> subprocess.CompletedProcess[str]:
         """Run ``vox`` in the repo, with the payload a hook would be given."""
+        return self._run(self._env, *args)
+
+    def bash(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run ``vox`` as this session's own Bash tool runs a command."""
+        return self._run({**self._env, "CLAUDE_CODE_SESSION_ID": self._id}, *args)
+
+    def vibe(self) -> tuple[object, object, object]:
+        """Return the mode, mood and tags ``vox status`` shows in this session."""
+        done = self.bash("status", "--json")
+        assert done.returncode == 0, done.stderr
+        shown: dict[str, object] = json.loads(done.stdout)
+        return shown["vibe_mode"], shown["vibe"], shown["vibe_tags"]
+
+    def _run(self, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
         payload = json.dumps({"cwd": str(self._repo), "session_id": self._id})
         return subprocess.run(
             [sys.executable, "-m", "punt_vox", *args],
             cwd=self._repo,
-            env=self._env,
+            env=env,
             input=payload,
             text=True,
             capture_output=True,
@@ -181,6 +195,48 @@ def test_the_reminder_lands_on_the_nth_prompt_across_a_daemon_restart(
     with running_voxd(session.env):
         rest = [session.prompt() for _ in range(DEFAULT_THRESHOLD - 2)]
         assert rest == [False] * (DEFAULT_THRESHOLD - 3) + [True]
+
+
+def test_a_vibe_set_in_one_session_stays_in_it(tmp_path: Path) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        assert first.bash("vibe", "calm").returncode == 0
+        assert first.vibe() == ("manual", "calm", "[calm]")
+        assert second.vibe() == ("auto", None, None)
+
+
+def test_a_session_keeps_its_vibe_when_a_shell_changes_the_default(
+    tmp_path: Path,
+) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        assert first.bash("vibe", "calm").returncode == 0
+        assert first.vox("vibe", "off").returncode == 0
+    with running_voxd(first.env):
+        assert first.vibe() == ("manual", "calm", "[calm]")
+        assert second.vibe() == ("off", None, None)
+
+
+def test_a_session_that_chose_manual_is_not_reminded(tmp_path: Path) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        assert first.bash("vibe", "calm").returncode == 0
+        assert not any(first.prompt() for _ in range(DEFAULT_THRESHOLD))
+        prompts = [second.prompt() for _ in range(DEFAULT_THRESHOLD)]
+    assert prompts == [False] * (DEFAULT_THRESHOLD - 1) + [True]
+
+
+def test_naming_a_mode_starts_that_sessions_count_over(tmp_path: Path) -> None:
+    first = _Session(tmp_path)
+    second = first.beside("t")
+    with running_voxd(first.env):
+        first.prompt()
+        second.prompt()
+        assert first.bash("vibe", "auto").returncode == 0
+        assert (first.turns, second.turns) == (0, 1)
 
 
 def test_two_sessions_in_one_repo_each_count_their_own_prompts(

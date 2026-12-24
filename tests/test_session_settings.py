@@ -24,7 +24,8 @@ from punt_vox.core.vibe import VibeChange
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD, VibeCadence
 from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
 from punt_vox.daemon.session_settings.nudge_handler import VibeNudgeHandler
-from punt_vox.daemon.session_settings.sessions import SessionRecord, SessionStore
+from punt_vox.daemon.session_settings.session_record import SessionRecord
+from punt_vox.daemon.session_settings.sessions import SessionStore
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
 if TYPE_CHECKING:

@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.core.types.session_view import SessionView
 from punt_vox.core.types.vibe_nudge import NudgeReply
-from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD, VibeCadence
+from punt_vox.core.vibe_state import VibeState
 
 
-def _held(mode: str, **fields: str) -> VoxConfig:
-    """Return the settings of an audible session, unless *fields* mute it."""
-    return VoxConfig.from_fields(
-        {"notify": "y", "speak": "y", "vibe_mode": mode, **fields},
-        repo_name=None,
-        source="test",
-    )
+def _held(mode: str, notify: str = "y", speak: str = "y") -> SessionView:
+    """Return the settings of an audible session, unless muted."""
+    return SessionView(notify=notify, speak=speak, vibe=VibeState(mode))
 
 
 @pytest.mark.parametrize("mode", ["manual", "off"])

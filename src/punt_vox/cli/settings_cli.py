@@ -12,11 +12,11 @@ from punt_vox import __version__
 from punt_vox.cli.commands import CommandResult, Ctx
 from punt_vox.cli.options import ProviderOpt
 from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.shell_settings import ShellSettings
 from punt_vox.cli.status import StatusCli
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.dirs import find_repo_root
-from punt_vox.core.repo_config import RepoConfig
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.vibe import VibeChange
 
@@ -105,7 +105,10 @@ class SettingsCli:
 
         A manual mood is used as an expressive cue (e.g. [excited]) by
         ElevenLabs v3. Other speech models do not apply it. 'auto' and 'off'
-        clear the cue and reset the nudge cadence.
+        clear the cue; naming any of them starts the reminder count over.
+
+        In a Claude Code session the mood is that session's own. In a plain shell
+        it is the default for this repo's sessions that chose none.
 
         Example: vox vibe excited
         Example: vox vibe auto
@@ -117,7 +120,7 @@ class SettingsCli:
         except ConfigValueError as exc:
             raise typer.BadParameter(str(exc), param_hint="mood") from exc
         formatter = self._output.formatter
-        reply = SettingsExchange.local().send_vibe(change)
+        reply = SettingsExchange.local().send_vibe(change, ShellSettings().session)
         if reply.error is not None:
             formatter.error(reply.error, f"Error: {reply.error}")
             raise typer.Exit(code=1)
@@ -162,7 +165,7 @@ class SettingsCli:
 
     def status(self) -> None:
         """Show current state (daemon, voice, vibe, notify, desktop registration)."""
-        StatusCli(self._output.formatter, RepoConfig()).emit()
+        StatusCli(self._output.formatter, ShellSettings()).emit()
 
     @staticmethod
     def _ctx() -> Ctx:

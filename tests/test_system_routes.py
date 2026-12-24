@@ -61,7 +61,7 @@ def _routes(tmp_path: Path, selector: VoiceSelector | None = None) -> SystemRout
     )
 
 
-def test_handlers_returns_the_seven_system_routes(tmp_path: Path) -> None:
+def test_handlers_returns_the_system_routes(tmp_path: Path) -> None:
     routes = _routes(tmp_path).handlers()
 
     assert set(routes) == {
@@ -69,6 +69,7 @@ def test_handlers_returns_the_seven_system_routes(tmp_path: Path) -> None:
         "voices",
         "select_voice",
         "session_settings",
+        "session_view",
         "vibe_nudge",
         "health",
         "mic_probe",

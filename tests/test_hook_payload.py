@@ -160,33 +160,3 @@ class TestNotificationPayload:
         with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             NotificationPayload.parse({})
         assert caplog.records == []
-
-
-# ---------------------------------------------------------------------------
-# cwd carried on every payload kind
-# ---------------------------------------------------------------------------
-
-
-class TestPayloadCwd:
-    """The session cwd is parsed onto every payload kind uniformly."""
-
-    def test_stop_cwd_present(self) -> None:
-        result = StopPayload.parse({"cwd": "/Users/me/Coding/punt-labs/vox"})
-        assert result.cwd == "/Users/me/Coding/punt-labs/vox"
-
-    def test_notification_cwd_present(self) -> None:
-        result = NotificationPayload.parse({"cwd": "/Users/me/Coding/punt-labs/vox"})
-        assert result.cwd == "/Users/me/Coding/punt-labs/vox"
-
-    def test_stop_cwd_absent_is_none(self) -> None:
-        assert StopPayload.parse({}).cwd is None
-
-    def test_notification_cwd_absent_is_none(self) -> None:
-        assert NotificationPayload.parse({}).cwd is None
-
-    def test_cwd_non_string_is_none(self) -> None:
-        # A non-string cwd (e.g. an int) is malformed — None, not a guess.
-        assert StopPayload.parse({"cwd": 123}).cwd is None
-
-    def test_cwd_empty_string_is_none(self) -> None:
-        assert StopPayload.parse({"cwd": ""}).cwd is None

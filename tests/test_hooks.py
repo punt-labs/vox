@@ -16,9 +16,11 @@ from _settings_daemon import InProcessSettingsDaemon
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.dirs import find_config_dir
-from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.types.session_view import SessionView
 from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD
-from punt_vox.daemon.session_settings.sessions import SessionRecord, SessionStore
+from punt_vox.core.vibe_state import VibeState
+from punt_vox.daemon.session_settings.session_record import SessionRecord
+from punt_vox.daemon.session_settings.sessions import SessionStore
 from punt_vox.plugins.claude_code import hooks
 from punt_vox.plugins.claude_code.hook_payload import NotificationPayload, StopPayload
 from punt_vox.plugins.claude_code.hooks import (
@@ -27,7 +29,6 @@ from punt_vox.plugins.claude_code.hooks import (
     _pick_notification_phrase,  # pyright: ignore[reportPrivateUsage]
     _read_hook_input,  # pyright: ignore[reportPrivateUsage]
     _speak_phrase,  # pyright: ignore[reportPrivateUsage]
-    _with_repo_name,  # pyright: ignore[reportPrivateUsage]
     notification_cmd,
     stop_cmd,
 )
@@ -49,12 +50,17 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-def counted_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Return a repo whose prompts the daemon's own writer counts, in-process."""
+@pytest.fixture(autouse=True)
+def in_process_daemon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer the hook commands from the daemon's own code, in this process."""
     monkeypatch.setattr(
         "punt_vox.plugins.claude_code.hooks._make_client", InProcessSettingsDaemon
     )
+
+
+@pytest.fixture
+def counted_repo(tmp_path: Path) -> Path:
+    """Return a repo whose prompts the daemon's own writer counts, in-process."""
     (tmp_path / ".git").mkdir()
     _settings(tmp_path).write_fields({"notify": "y", "vibe_mode": "auto"})
     return tmp_path
@@ -87,18 +93,12 @@ def _make_config(
     speak: str = "y",
     vibe_mode: str = "auto",
     vibe: str | None = None,
-    voice: str | None = None,
     repo_name: str | None = None,
-) -> VoxConfig:
-    return VoxConfig(
+) -> SessionView:
+    return SessionView(
         notify=notify,
         speak=speak,
-        vibe_mode=vibe_mode,
-        voice=voice,
-        provider=None,
-        model=None,
-        vibe=vibe,
-        vibe_tags=None,
+        vibe=VibeState(mode=vibe_mode, mood=vibe),
         repo_name=repo_name,
     )
 
@@ -112,7 +112,7 @@ _CONFIG_DIR = Path("/repo/.punt-labs/vox")
 
 
 def _stop(*, active: bool = False) -> StopPayload:
-    return StopPayload(stop_hook_active=active, cwd=None)
+    return StopPayload(stop_hook_active=active)
 
 
 class TestHandleStop:
@@ -142,16 +142,6 @@ class TestHandleStop:
         assert any(reason == phrase for phrase in STOP_PHRASES)
         assert "|" not in reason
         assert "vibe_tags" not in reason
-
-    def test_stop_writes_nothing_to_config(self) -> None:
-        # The agent sets vibe tags directly during the session; the stop hook
-        # no longer resolves or persists anything.
-        config = _make_config()
-        with patch("punt_vox.plugins.claude_code.hooks.ConfigStore") as mock_cs:
-            result = SessionHooks(config).stop(_stop())
-        assert result is not None
-        mock_cs.return_value.write_fields.assert_not_called()
-        mock_cs.return_value.write_fields.assert_not_called()
 
     def test_continuous_mode_blocks(self) -> None:
         config = _make_config(notify="c")
@@ -333,7 +323,7 @@ class TestHandleNotification:
 
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks_via_voxd(self, mock_speak: MagicMock) -> None:
-        config = _make_config(speak="y", voice="matilda")
+        config = _make_config(speak="y")
         SessionHooks(config).notification(
             NotificationPayload(
                 notification_type="permission_prompt",
@@ -435,7 +425,7 @@ class TestHandlePreCompact:
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         """PreCompact speaks a phrase when notify=c and speak=y."""
-        config = _make_config(notify="c", speak="y", voice="matilda")
+        config = _make_config(notify="c", speak="y")
         SessionHooks(config).pre_compact()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
@@ -465,7 +455,7 @@ class TestSpeakPhrase:
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks_via_voxd(self, mock_speak: MagicMock) -> None:
         """speak=y synthesizes speech via voxd."""
-        config = _make_config(notify="c", speak="y", voice="matilda")
+        config = _make_config(notify="c", speak="y")
         _speak_phrase(("Hello there",), config, chime_signal="done")
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
@@ -519,7 +509,7 @@ class TestHandleUserPromptSubmit:
     @patch("punt_vox.plugins.claude_code.hooks._speak_via_voxd")
     def test_voice_mode_speaks(self, mock_speak: MagicMock) -> None:
         """Speaks an acknowledgment phrase when notify=c and speak=y."""
-        config = _make_config(notify="c", speak="y", voice="matilda")
+        config = _make_config(notify="c", speak="y")
         SessionHooks(config).user_prompt_submit()
         mock_speak.assert_called_once()
         text = mock_speak.call_args[0][0]
@@ -756,28 +746,18 @@ class TestRepoNamePrefix:
         text = mock_speak.call_args[0][0]
         assert text.startswith("biff. ")
 
-    @patch("punt_vox.plugins.claude_code.hooks.ConfigStore")
-    def test_handle_stop_prepends_repo_name_to_reason(
-        self, _mock_cs: MagicMock
-    ) -> None:
+    def test_handle_stop_prepends_repo_name_to_reason(self) -> None:
         """handle_stop includes repo_name in the block reason string."""
         config = _make_config(repo_name="vox")
-        result = SessionHooks(config).stop(
-            StopPayload(stop_hook_active=False, cwd=None)
-        )
+        result = SessionHooks(config).stop(StopPayload(stop_hook_active=False))
         assert result is not None
         reason = str(result["reason"])
         assert reason.startswith("vox. ")
 
-    @patch("punt_vox.plugins.claude_code.hooks.ConfigStore")
-    def test_handle_stop_no_prefix_when_repo_name_none(
-        self, _mock_cs: MagicMock
-    ) -> None:
+    def test_handle_stop_no_prefix_when_repo_name_none(self) -> None:
         """handle_stop reason is a plain phrase when repo_name is None."""
         config = _make_config(repo_name=None)
-        result = SessionHooks(config).stop(
-            StopPayload(stop_hook_active=False, cwd=None)
-        )
+        result = SessionHooks(config).stop(StopPayload(stop_hook_active=False))
         assert result is not None
         reason = str(result["reason"])
         assert any(reason == phrase for phrase in STOP_PHRASES)
@@ -1051,7 +1031,7 @@ class TestChimeViaVoxdWait:
 
 
 # ---------------------------------------------------------------------------
-# ConfigStore.repo_name_at / _with_repo_name — git-root override
+# ConfigStore.repo_name_at
 # ---------------------------------------------------------------------------
 
 
@@ -1080,40 +1060,6 @@ class TestRepoNameFromCwd:
         result = ConfigStore.repo_name_at(isolated)
         if result is not None:
             assert not Path(result).is_relative_to(isolated)
-
-
-class TestWithRepoName:
-    def test_overrides_when_names_differ(self, tmp_path: Path) -> None:
-        repo = tmp_path / "vox"
-        repo.mkdir()
-        (repo / ".git").mkdir()
-        config = _make_config(repo_name="punt-labs")
-        updated = _with_repo_name(config, repo)
-        assert updated.repo_name == "vox"
-
-    def test_no_change_when_names_match(self, tmp_path: Path) -> None:
-        repo = tmp_path / "vox"
-        repo.mkdir()
-        (repo / ".git").mkdir()
-        config = _make_config(repo_name="vox")
-        updated = _with_repo_name(config, repo)
-        assert updated is config  # same object — no replacement
-
-    def test_no_change_when_cwd_none(self) -> None:
-        config = _make_config(repo_name="punt-labs")
-        updated = _with_repo_name(config, None)
-        assert updated is config
-
-    def test_inherited_config_gets_child_repo_name(self, tmp_path: Path) -> None:
-        """When config_dir resolves to parent workspace but cwd is a child repo."""
-        # Simulate: workspace/child-repo/ has .git but no .punt-labs/vox/
-        # Config was inherited from workspace/.punt-labs/vox/ yielding "punt-labs"
-        child = tmp_path / "child-repo"
-        child.mkdir()
-        (child / ".git").mkdir()
-        config = _make_config(repo_name="punt-labs")
-        updated = _with_repo_name(config, child)
-        assert updated.repo_name == "child-repo"
 
 
 # ---------------------------------------------------------------------------
@@ -1232,7 +1178,7 @@ class TestCommandsResolveFromCwd:
 
         The bug: config_dir resolves to ``workspace/.punt-labs/vox/``
         so ``_derive_repo_name`` returns "punt-labs" (the workspace dir).
-        With ``_with_repo_name``, the git root of cwd overrides the name.
+        The git root of cwd overrides the name.
         """
         workspace = tmp_path / "punt-labs"
         # Config lives only in the workspace

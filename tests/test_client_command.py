@@ -10,6 +10,7 @@ from punt_vox.client.command import CommandChannel
 from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+from punt_vox.core.types.session_view import SessionView, ViewRequest
 from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 
 _NUDGE = NudgeRequest(repo="/work/repo", session="s")
@@ -121,6 +122,29 @@ async def test_nudge_sends_the_repo_once_and_reads_the_count() -> None:
         "/work/repo",
         False,
     )
+
+
+@pytest.mark.asyncio
+async def test_view_names_the_session_and_reads_the_settings() -> None:
+    answer = SessionView(notify="c")
+    transport = _transport(answer.to_wire())
+
+    reply = await CommandChannel(transport).view(ViewRequest("/work/repo", "s"))
+
+    assert reply == answer
+    (msg,) = transport.send_and_recv.await_args.args
+    assert (msg["type"], msg["repo"], msg["session"]) == (
+        "session_view",
+        "/work/repo",
+        "s",
+    )
+
+
+@pytest.mark.asyncio
+async def test_view_rejects_a_malformed_reply() -> None:
+    transport = _transport({"type": "session_view", "notify": "c"})
+    with pytest.raises(VoxdProtocolError):
+        await CommandChannel(transport).view(ViewRequest("/work/repo"))
 
 
 @pytest.mark.asyncio

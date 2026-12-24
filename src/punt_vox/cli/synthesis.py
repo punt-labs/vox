@@ -7,9 +7,8 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
+from punt_vox.cli.shell_settings import ShellSettings
 from punt_vox.cli.text_input import TextInput
-from punt_vox.core.config import ConfigStore
-from punt_vox.core.dirs import resolve_config_dir
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
 
@@ -60,9 +59,12 @@ class CliSynthesis:
 
     @staticmethod
     def _stamped(spec: SynthesisSpec) -> SynthesisSpec:
-        """Return *spec* for this repo, with the repo's vibe tags when it sets none.
+        """Return *spec* for this repo, with the vibe tags in force when it sets none.
 
         Provider, model and voice stay as the user gave them: voxd fills the rest.
+        When voxd cannot say, the speech carries no tags: the request that follows
+        reports a daemon that is down.
         """
-        tags = ConfigStore(resolve_config_dir()).read().vibe_tags
+        view = ShellSettings().known()
+        tags = None if view is None else view.vibe.tags
         return SessionSpec.for_cwd(tags).fill(spec)

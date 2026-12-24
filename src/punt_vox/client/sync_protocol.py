@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs import PromptSet
     from punt_vox.core.types.provider_status_view import ProviderStatusView
     from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
+    from punt_vox.core.types.session_view import SessionView, ViewRequest
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
     from punt_vox.core.types.voice_request import SelectionRequest
@@ -84,6 +85,10 @@ class SyncClient(Protocol):
 
     def session_settings(self, request: SettingsRequest) -> SettingsReply:
         """Change a repo's notify level, speak mode or vibe; return what was written."""
+        ...
+
+    def session_view(self, request: ViewRequest) -> SessionView:
+        """Return the notify level, speak mode and vibe in force for *request*."""
         ...
 
     def vibe_nudge(self, request: NudgeRequest) -> NudgeReply:

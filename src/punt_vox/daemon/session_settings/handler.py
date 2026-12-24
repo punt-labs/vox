@@ -28,7 +28,10 @@ class SessionSettingsHandler:
 
         {"type": "session_settings", "id": "<hex>", "repo": "<repo root>",
          "notify": "y" | "c"  |  "speak": "y" | "n"
-         |  "vibe": {"mood": "...", "tags": "...", "mode": "auto|manual|off"}}
+         |  "vibe": {"mood": "...", "tags": "...", "mode": "auto|manual|off"},
+         "session": "<session id>"}
+
+    ``session`` goes with a vibe only: it makes the vibe that session's own.
 
     Reply: a ``session_settings`` frame carrying the fields written, plus
     ``error`` when the files refused the change and ``warning`` for a notice the

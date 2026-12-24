@@ -40,7 +40,7 @@ src/punt_vox/cli/commands/voice_call_placement.py,cli,application,src/punt_vox/c
 src/punt_vox/cli/commands/voice_call_probe.py,cli,application,src/punt_vox/cli/commands/voice_call_probe.py
 src/punt_vox/cli/commands/voice_call_script.py,cli,application,src/punt_vox/cli/commands/voice_call_script.py
 src/punt_vox/cli/commands/voice_call_seal.py,cli,application,src/punt_vox/cli/commands/voice_call_seal.py
-src/punt_vox/cli/commands/voice_call_session.py,cli,application,src/punt_vox/cli/commands/voice_call_session.py
+src/punt_vox/cli/commands/shell_session.py,cli,application,src/punt_vox/cli/commands/shell_session.py
 src/punt_vox/cli/commands/voice_call_startup.py,cli,application,src/punt_vox/cli/commands/voice_call_startup.py
 src/punt_vox/cli/commands/voice_call_status.py,cli,application,src/punt_vox/cli/commands/voice_call_status.py
 src/punt_vox/cli/commands/voice_call_teardown.py,cli,application,src/punt_vox/cli/commands/voice_call_teardown.py
@@ -903,3 +903,11 @@ src/punt_vox/core/types/repo_root.py,core,domain,src/punt_vox/core/types/repo_ro
 src/punt_vox/core/types/vibe_nudge.py,core,domain,src/punt_vox/core/types/vibe_nudge.py
 src/punt_vox/core/vibe_cadence.py,core,domain,src/punt_vox/core/vibe_cadence.py
 src/punt_vox/daemon/session_settings/nudge_handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/nudge_handler.py
+src/punt_vox/cli/shell_settings.py,cli,entry,src/punt_vox/cli/shell_settings.py
+src/punt_vox/core/types/session_view.py,core,domain,src/punt_vox/core/types/session_view.py
+src/punt_vox/core/vibe_state.py,core,domain,src/punt_vox/core/vibe_state.py
+src/punt_vox/daemon/session_settings/repo_settings.py,daemon,adapters,src/punt_vox/daemon/session_settings/repo_settings.py
+src/punt_vox/daemon/session_settings/view_handler.py,daemon,adapters,src/punt_vox/daemon/session_settings/view_handler.py
+src/punt_vox/plugins/claude_code/hook_session.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/hook_session.py
+src/punt_vox/daemon/session_settings/routes.py,daemon,adapters,src/punt_vox/daemon/session_settings/routes.py
+src/punt_vox/daemon/session_settings/session_record.py,daemon,adapters,src/punt_vox/daemon/session_settings/session_record.py
