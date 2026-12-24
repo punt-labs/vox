@@ -73,6 +73,19 @@ class PickOutcome:
         )
         return replace(silent, notice=notice)
 
+    @classmethod
+    def from_roster(
+        cls, state: PanelState, notice: PanelNotice, fault: Exception | None
+    ) -> Self:
+        """Keep a selection refusal visible if listing the saved voices also fails."""
+        if fault is None:
+            return cls(state, notice, corrects=notice.is_present)
+        failed = cls.failed(state, fault)
+        if not notice.is_present:
+            return failed
+        combined = PanelNotice.warning(f"{notice.message}\n{failed.notice.message}")
+        return replace(failed, notice=combined)
+
     def fault_notice(
         self, unavailable: PanelNotice, rejected: Callable[[str], PanelNotice]
     ) -> PanelNotice:
@@ -134,30 +147,40 @@ class SelectionPick:
         except self._faults as exc:
             logger.warning("vox-panel: select_voice failed: %s", exc, exc_info=exc)
             return PickOutcome.failed(shown, exc)
-        # A refused switch can return a usable previous choice. Keep its
-        # list if present, but never mask a refusal by probing an offline one.
-        offline = reply.result is SelectionResult.no_credentials and (
-            request.is_read or not shown.roster
-        )
-        return self._shown(reply, shown, offline=offline)
+        return self._shown(reply, shown, requested_provider=request.provider)
 
     def _shown(
-        self, reply: VoiceSelection, shown: PanelState, *, offline: bool
+        self,
+        reply: VoiceSelection,
+        shown: PanelState,
+        *,
+        requested_provider: str | None,
     ) -> PickOutcome:
-        corrects = reply.result is not SelectionResult.ok
         notice = self._notice(reply)
         choice = reply.triple
         if choice is None:
             return PickOutcome(shown.without_choice(), notice, corrects=True)
-        if offline:
+        # A refused switch reports the requested provider's credentials.
+        # The returned triple belongs to the saved provider, which may work.
+        if self._offline(reply.result, requested_provider, choice.provider):
+            state = shown.with_provider(
+                choice.provider,
+                roster=(),
+                model=choice.model or None,
+                voice=choice.voice,
+            )
             notice = PanelNotice.warning(
                 f"{notice.message} Saved voice: {choice.voice}."
             )
-        state, fault = self._with_roster(shown, choice, offline=offline)
-        if fault is not None:
-            failed = PickOutcome.failed(shown, fault)
-            return PickOutcome(state, failed.notice, corrects=True, fault=fault)
-        return PickOutcome(state, notice, corrects)
+            return PickOutcome(state, notice, corrects=True)
+        state, fault = self._with_roster(shown, choice)
+        return PickOutcome.from_roster(state, notice, fault)
+
+    @staticmethod
+    def _offline(result: SelectionResult, requested: str | None, saved: str) -> bool:
+        return result is SelectionResult.no_credentials and (
+            requested is None or requested.lower() == saved.lower()
+        )
 
     @staticmethod
     def _notice(reply: VoiceSelection) -> PanelNotice:
@@ -167,7 +190,7 @@ class SelectionPick:
         return PanelNotice.warning(f"⚠ {message}")
 
     def _with_roster(
-        self, shown: PanelState, triple: VoiceTriple, *, offline: bool
+        self, shown: PanelState, triple: VoiceTriple
     ) -> tuple[PanelState, Exception | None]:
         """Return the triple as a state, with the voice list its provider draws.
 
@@ -176,11 +199,8 @@ class SelectionPick:
         """
         model = triple.model or None
         fault: Exception | None = None
-        if offline:
-            roster: tuple[str, ...] = ()
-        elif shown.draws_roster_for(triple):
-            roster = shown.roster
-        else:
+        roster = shown.roster
+        if not shown.draws_roster_for(triple):
             try:
                 target = VoiceTarget(triple.provider, model)
                 roster = tuple(self._client.voices(target))

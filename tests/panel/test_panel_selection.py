@@ -163,6 +163,51 @@ class TestRequests:
 
 
 class TestReply:
+    def test_refused_switch_fetches_missing_list_for_available_saved_provider(
+        self,
+    ) -> None:
+        daemon = _Daemon(
+            _reply(_ELEVEN, SelectionResult.no_credentials, "OpenAI refused")
+        )
+        # The initial list failed to load. The saved provider is available
+        # again when the user tries a different, uncredentialed provider.
+        daemon.roster_fault = VoxdConnectionError("temporary outage")
+        service = _service(daemon)
+        assert not service.scene().state.roster
+        daemon.roster_fault = None
+
+        push = service.apply_event(PanelTopic.PROVIDER, _provider("openai"))
+
+        scene = service.scene()
+        assert push is ControlPush.CORRECT
+        assert scene.state.provider == "elevenlabs"
+        assert scene.state.voice == "matilda"
+        assert scene.state.roster == ("matilda", "roger")
+        assert scene.notice == PanelNotice.warning("⚠ OpenAI refused")
+        assert len(daemon.requests) == 1
+        assert not daemon.spoken
+
+    @pytest.mark.parametrize(
+        ("topic", "payload"),
+        [
+            (PanelTopic.PROVIDER, _provider("elevenlabs")),
+            (PanelTopic.MODEL, {"value": 1}),
+            (PanelTopic.VOICE, {"value": 2}),
+        ],
+    )
+    def test_missing_credentials_for_saved_provider_disables_cached_list(
+        self, topic: PanelTopic, payload: dict[str, object]
+    ) -> None:
+        daemon = _Daemon(
+            _reply(_ELEVEN, SelectionResult.no_credentials, "Restore ElevenLabs")
+        )
+        service = _service(daemon)
+        assert service.scene().state.roster
+        daemon.roster_fault = AssertionError("the saved provider is offline")
+        assert service.apply_event(topic, payload) is ControlPush.CORRECT
+        assert not service.scene().state.roster
+        assert "Restore ElevenLabs" in service.scene().notice.message
+
     def test_refused_switch_keeps_the_new_reason_when_saved_choice_is_offline(
         self,
     ) -> None:
@@ -176,6 +221,7 @@ class TestReply:
         service = _service(daemon)
         service.apply_event(PanelTopic.PROVIDER, _provider("openai"))
         assert "OpenAI refused" in service.scene().notice.message
+        assert "roster unavailable" in service.scene().notice.message
         assert service.scene().state.voice == "matilda"
 
     def test_saved_offline_choice_is_visible_until_recovery(self) -> None:
