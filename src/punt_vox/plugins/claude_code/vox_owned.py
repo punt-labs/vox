@@ -100,7 +100,10 @@ class VoxOwned:
         """Return whether *target* is *file* under any spelling or by identity."""
         if cls._folded(target) == cls._folded(file.resolve()):
             return True
-        return target.exists() and file.exists() and target.samefile(file)
+        try:
+            return target.samefile(file)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
 
     @classmethod
     def _lies_in(cls, target: Path, directory: Path) -> bool:
