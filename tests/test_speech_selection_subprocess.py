@@ -88,14 +88,18 @@ def test_an_explicit_voice_wins_and_leaves_the_held_choice_unchanged(
 
 
 def test_a_repo_with_no_choice_speaks_with_the_machine_default(tmp_path: Path) -> None:
-    """Another repo's choice does not leak: a repo with none speaks the default."""
+    """Another repo's choice does not leak: a repo with none speaks the default.
+
+    The machine default is the provider's own default voice (``en``), not the
+    first voice espeak lists (``de``).
+    """
     env, log = _recording_env(tmp_path)
     with running_voxd(env) as vox:
-        vox.select_voice(SelectionRequest(repo="/work/a", voice="en"))
+        vox.select_voice(SelectionRequest(repo="/work/a", voice="de"))
         vox.synthesize("hello", SynthesisSpec(repo="/work/b"))
         default = vox.select_voice(SelectionRequest()).triple
-        assert default == VoiceTriple("espeak", "", "de")
-    assert _spoken(log) == ["de"]
+        assert default == VoiceTriple("espeak", "", "en")
+    assert _spoken(log) == ["en"]
 
 
 def test_the_reply_names_the_provider_and_voice_that_spoke(tmp_path: Path) -> None:
