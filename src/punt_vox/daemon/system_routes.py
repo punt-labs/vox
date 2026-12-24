@@ -13,6 +13,7 @@ from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.mic_probe import MicProbeHandler
 from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
+from punt_vox.daemon.session_settings.nudge_handler import VibeNudgeHandler
 from punt_vox.daemon.session_settings.settings import SessionSettings
 from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
 from punt_vox.daemon.voice_selection.handler import SelectVoiceHandler
@@ -82,6 +83,7 @@ class SystemRoutes:
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Return the chime, voices, voice, settings, health and probe routes."""
+        settings = SessionSettings()
         return {
             "chime": ChimeHandler(
                 chimes=ChimeResolver(),
@@ -91,7 +93,8 @@ class SystemRoutes:
             ),
             "voices": VoicesHandler(),
             "select_voice": SelectVoiceHandler(self._selector),
-            "session_settings": SessionSettingsHandler(SessionSettings()),
+            "session_settings": SessionSettingsHandler(settings),
+            "vibe_nudge": VibeNudgeHandler(settings),
             "health": HealthHandler(
                 health=self._health, output_health=self._output_health
             ),

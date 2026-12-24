@@ -2,126 +2,109 @@
 
 from __future__ import annotations
 
-import logging
-from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
-from punt_vox.core.config import ConfigStore
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
-from punt_vox.plugins.claude_code.vibe_nudge import (
-    DEFAULT_THRESHOLD,
-    VIBE_NUDGE_REMINDER,
+
+if TYPE_CHECKING:
+    from punt_vox.client.sync_protocol import SyncClient
+
+_ROOT = Path("/work/repo")
+_DUE = NudgeReply(mode="auto", before=4, turns=0, due=True)
+
+
+@final
+class _Counter:
+    """A voxd stand-in that records each request and gives one fixed answer."""
+
+    __slots__ = ("_answer", "_asked")
+    _answer: NudgeReply | Exception
+    _asked: list[NudgeRequest]
+
+    def __new__(cls, answer: NudgeReply | Exception) -> Self:
+        self = super().__new__(cls)
+        self._answer = answer
+        self._asked = []
+        return self
+
+    @property
+    def asked(self) -> list[NudgeRequest]:
+        return self._asked
+
+    def vibe_nudge(self, request: NudgeRequest) -> NudgeReply:
+        self._asked.append(request)
+        if isinstance(self._answer, Exception):
+            raise self._answer
+        return self._answer
+
+
+def _config(notify: str = "y", speak: str = "y") -> VoxConfig:
+    return VoxConfig.from_fields(
+        {"notify": notify, "speak": speak}, repo_name=None, source="test"
+    )
+
+
+def _hook(counter: _Counter) -> NudgeHook:
+    # The hook makes one call of the client; the stand-in has just that one.
+    return NudgeHook(lambda: cast("SyncClient", counter), _ROOT)
+
+
+def _run(counter: _Counter, config: VoxConfig | None = None) -> object:
+    return _hook(counter).run(config or _config())
+
+
+def test_a_due_reminder_is_emitted_and_traced(hermetic_vibe_trace: Path) -> None:
+    counter = _Counter(_DUE)
+    assert _run(counter) == {
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": NudgeHook.REMINDER,
+        }
+    }
+    assert counter.asked == [NudgeRequest(repo="/work/repo")]
+    trace = (hermetic_vibe_trace / "vibe-trace.log").read_text(encoding="utf-8")
+    assert "[vibe-trace] nudge fired counter=5->0 mode=auto" in trace
+
+
+def test_a_prompt_that_is_not_due_is_silent(hermetic_vibe_trace: Path) -> None:
+    assert _run(_Counter(NudgeReply(mode="auto", before=0, turns=1))) is None
+    assert not (hermetic_vibe_trace / "vibe-trace.log").exists()
+
+
+@pytest.mark.parametrize(("notify", "speak"), [("n", "y"), ("y", "n"), ("n", "n")])
+def test_a_muted_session_counts_nothing(notify: str, speak: str) -> None:
+    """The mood only colours speech, so a muted session asks voxd nothing."""
+    counter = _Counter(_DUE)
+    assert _run(counter, _config(notify, speak)) is None
+    assert counter.asked == []
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [VoxdConnectionError("voxd is not running"), VoxdProtocolError("no answer")],
 )
+def test_a_prompt_voxd_did_not_count_is_silent_and_never_sent_again(
+    failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    counter = _Counter(failure)
+    assert _run(counter) is None
+    assert len(counter.asked) == 1
+    assert f"vibe-nudge: prompt not counted: {failure}" in caplog.text
 
 
-def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Point the default sink at a temp ``logs`` dir and return its file.
-
-    ``NudgeHook`` resolves ``VibeTraceLog.default()`` -- ``log_dir() /
-    "vibe-trace.log"`` -- and production ``log_dir()`` is ``<state>/logs``, so
-    the redirect targets ``tmp/logs`` to mirror the real on-disk path a human
-    greps, matching the autouse ``hermetic_vibe_trace`` fixture. ``record``
-    creates the ``logs`` dir itself, so this need not pre-make it.
-    """
-    logs = tmp_path / "logs"
-    monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: logs)
-    return logs / "vibe-trace.log"
+def test_a_count_that_was_not_saved_is_silent(caplog: pytest.LogCaptureFixture) -> None:
+    unsaved = NudgeReply(mode="auto", before=4, turns=4, error="read-only")
+    assert _run(_Counter(unsaved)) is None
+    assert "vibe-nudge: count not saved for /work/repo: read-only" in caplog.text
 
 
-def _config(*, mode: str, turns: int, notify: str = "y", speak: str = "y") -> VoxConfig:
-    return VoxConfig(
-        notify=notify,
-        speak=speak,
-        vibe_mode=mode,
-        voice=None,
-        provider=None,
-        model=None,
-        vibe=None,
-        vibe_tags=None,
-        vibe_nudge_turns=turns,
-    )
-
-
-class TestNudgeHook:
-    """The nudge fires on the Nth auto prompt and emits the [vibe-trace] event."""
-
-    def test_fires_and_traces_on_threshold(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        log = _redirect_trace(monkeypatch, tmp_path)
-        config = _config(mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        result = NudgeHook(tmp_path).run(config)
-        assert result is not None
-        envelope = result["hookSpecificOutput"]
-        assert isinstance(envelope, dict)
-        assert envelope["additionalContext"] == VIBE_NUDGE_REMINDER
-        assert ConfigStore(tmp_path).read().vibe_nudge_turns == 0
-        lines = log.read_text(encoding="utf-8").splitlines()
-        assert any(
-            line.startswith("[vibe-trace] nudge fired") and "mode=auto" in line
-            for line in lines
-        )
-
-    def test_silent_below_threshold_emits_no_trace(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        log = _redirect_trace(monkeypatch, tmp_path)
-        config = _config(mode="auto", turns=0)
-        assert NudgeHook(tmp_path).run(config) is None
-        assert not log.exists()
-        assert ConfigStore(tmp_path).read().vibe_nudge_turns == 1
-
-    @pytest.mark.parametrize(
-        ("notify", "speak"), [("n", "y"), ("y", "n"), ("n", "n")], ids=str
-    )
-    def test_muted_session_stays_silent_and_writes_nothing(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        notify: str,
-        speak: str,
-    ) -> None:
-        # The mood only colours speech, so with notifications or speech off the
-        # reminder has no audible effect: no context, no trace, no counter write.
-        log = _redirect_trace(monkeypatch, tmp_path)
-        config = _config(
-            mode="auto", turns=DEFAULT_THRESHOLD - 1, notify=notify, speak=speak
-        )
-        assert NudgeHook(tmp_path).run(config) is None
-        assert not log.exists()
-        assert not (tmp_path / "vox.local.md").exists()
-
-    def test_manual_mode_stays_silent(self, tmp_path: Path) -> None:
-        assert NudgeHook(tmp_path).run(_config(mode="manual", turns=99)) is None
-
-    def test_persist_failure_stays_silent(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        config = _config(mode="auto", turns=DEFAULT_THRESHOLD - 1)
-        with (
-            patch.object(ConfigStore, "write_fields", side_effect=OSError("read-only")),
-            caplog.at_level(
-                logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"
-            ),
-        ):
-            assert NudgeHook(tmp_path).run(config) is None
-        assert any("vibe-nudge" in r.getMessage() for r in caplog.records)
-
-    def test_non_utf8_local_config_stays_silent_and_is_not_overwritten(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        path = tmp_path / "vox.local.md"
-        original = b'---\nvibe_mode: "off"\n---\n\xff\n'
-        path.write_bytes(original)
-
-        # An unreadable file falls back to defaults, which are muted; unmute so the
-        # nudge reaches the cadence write this test is about.
-        config = replace(ConfigStore(tmp_path).read(), notify="y", speak="y")
-        assert config.vibe_mode == "auto"
-        assert NudgeHook(tmp_path).run(config) is None
-        assert "vibe-nudge: cannot persist cadence" in caplog.text
-        assert path.read_bytes() == original
+def test_reset_starts_the_count_over() -> None:
+    counter = _Counter(NudgeReply(mode="auto", before=3, turns=0))
+    _hook(counter).reset()
+    assert counter.asked == [NudgeRequest(repo="/work/repo", reset=True)]

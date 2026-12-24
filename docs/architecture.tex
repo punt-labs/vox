@@ -100,8 +100,9 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
     per Claude Code session.  Initial state is seeded from the
     per-repo split config (\texttt{.punt-labs/vox/vox.md} for durable
     preferences, \texttt{.punt-labs/vox/vox.local.md} for ephemeral
-    session state) at startup; hook handlers also read and write these
-    files for the vibe-nudge cadence.  The \texttt{voxd} daemon
+    session state) at startup; hook handlers read these files, and
+    \texttt{voxd} writes the notify, speak and vibe settings and the
+    vibe-nudge count.  The \texttt{voxd} daemon
     is stateless with respect to \emph{speech} sessions---it synthesizes
     and plays whatever clients send it.  Background music is the one
     piece of daemon-owned state: the persisted album catalog, its
@@ -541,9 +542,9 @@ asynchronously.  The agent never blocks on synthesis or playback.
     sets \field{notify} to \texttt{"y"} or \texttt{"c"}.  This
     is the first moment audio becomes possible.
   \item \textbf{Vibe nudge.}  In \field{vibe\_mode}=auto, the
-    \hook{UserPromptSubmit} hook \texttt{vibe-nudge.sh} increments
-    \field{vibe\_nudge\_turns} each prompt and, every $N$th prompt,
-    injects an \texttt{additionalContext} reminder asking the agent
+    \hook{UserPromptSubmit} hook \texttt{vibe-nudge.sh} asks
+    \texttt{voxd} to count each prompt in \field{vibe\_nudge\_turns}
+    and, every $N$th prompt, injects an \texttt{additionalContext} reminder asking the agent
     to set the vibe from the conversation.
   \item \textbf{Mood set by the agent.}  Prompted by the nudge, the
     agent calls the \tool{vibe} tool with expressive tags (e.g.,
@@ -1434,7 +1435,12 @@ could.
 Cadence state is one bounded integer, \field{vibe\_nudge\_turns}, in
 the ephemeral \texttt{vox.local.md}: incremented each auto-mode prompt,
 reset to $0$ on fire, on any \tool{vibe} mode change, and at session
-end.  The hook is synchronous (only synchronous \hook{UserPromptSubmit}
+end.  \texttt{voxd} holds the count: the hook sends one
+\texttt{vibe\_nudge} request per prompt, the daemon reads, advances and
+saves the count under the same lock as a vibe change, and the reply says
+whether a reminder is due.  The request is never retried, since a second
+one would count the prompt twice; with no daemon the hook stays silent
+and logs a warning.  The hook is synchronous (only synchronous \hook{UserPromptSubmit}
 output is injected) and non-blocking (it never returns
 \texttt{\{decision: "block"\}} --- that is the Stop hook's role).
 

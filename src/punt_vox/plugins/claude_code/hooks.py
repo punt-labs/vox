@@ -352,14 +352,14 @@ class SessionHooks:
         repo_name = self._config.repo_name
         return f"{repo_name}. {phrase}" if repo_name else phrase
 
-    def vibe_nudge(self, config_dir: Path | None) -> dict[str, object] | None:
+    def vibe_nudge(self, root: Path) -> dict[str, object] | None:
         """Return a UserPromptSubmit additionalContext envelope, or None to stay silent.
 
-        Thin adapter over :class:`NudgeHook`, which owns the cadence advance,
-        the persist, and the ``[vibe-trace]`` nudge event. Non-blocking always
-        -- this never emits a decision.
+        Thin adapter over :class:`NudgeHook`, which asks voxd to count the prompt
+        for the repo at *root* and records the ``[vibe-trace]`` nudge event.
+        Non-blocking always -- this never emits a decision.
         """
-        return NudgeHook(config_dir).run(self._config)
+        return NudgeHook(_make_client, root).run(self._config)
 
     def notification(self, payload: NotificationPayload) -> None:
         """Handle permission/idle prompt notifications.
@@ -400,13 +400,13 @@ class SessionHooks:
         """Announce that a subagent has completed."""
         _SUBAGENT_STOP.announce(self._config)
 
-    def session_end(self, config_dir: Path | None) -> None:
+    def session_end(self, root: Path) -> None:
         """Speak a farewell and clean up session state.
 
         The farewell fires when notify != 'n' (both on-demand and continuous).
-        The nudge cadence resets whatever notify is: the vibe-nudge hook
-        advances it regardless, so a skipped reset would leak the count into
-        the next session.
+        The count toward the vibe reminder starts over whatever notify is: it
+        was left where it stood when the user turned notifications off, and a
+        skipped reset would leak it into the next session.
         """
         if self._config.notify == "n":
             logger.info("SessionEnd hook: farewell skipped (notify=n)")
@@ -414,16 +414,16 @@ class SessionHooks:
             logger.info("SessionEnd hook: farewell")
             _speak_phrase(FAREWELL_PHRASES, self._config, chime_signal="farewell")
         if self._config.vibe_nudge_turns:
-            NudgeHook(config_dir).persist(0)  # no write dir: persist degrades to False
+            NudgeHook(_make_client, root).reset()
 
 
 # CLI commands
 
 
-def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
+def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
     """Read stdin, resolve the session's repo config from its cwd.
 
-    Returns ``(config, config_dir, cwd)`` or None when the session's cwd
+    Returns ``(config, repo root)`` or None when the session's cwd
     resolves to no ``.punt-labs/vox`` config — the hook stays silent.
     Shared by the continuous-mode commands that carry only a cwd.
     """
@@ -437,7 +437,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
         logger.debug("hook: no vox config for cwd; staying silent")
         return None
     config = ConfigStore(config_dir, start=cwd).read()
-    return _with_repo_name(config, cwd), config_dir, cwd
+    return _with_repo_name(config, cwd), ConfigStore.repo_root_at(cwd)
 
 
 @hook_app.command("stop")
@@ -463,11 +463,9 @@ def vibe_nudge_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir, cwd = resolved
+    config, root = resolved
     with span("hook", "vibe-nudge"):
-        result = SessionHooks(config).vibe_nudge(
-            ConfigStore.nudge_write_dir(config_dir, cwd)
-        )
+        result = SessionHooks(config).vibe_nudge(root)
         if result is not None:
             _emit(result)
 
@@ -529,9 +527,9 @@ def session_end_cmd() -> None:
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir, cwd = resolved
+    config, root = resolved
     with span("hook", "session-end"):
-        SessionHooks(config).session_end(ConfigStore.nudge_write_dir(config_dir, cwd))
+        SessionHooks(config).session_end(root)
 
 
 @hook_app.command("_chime", hidden=True)

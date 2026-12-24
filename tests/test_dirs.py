@@ -22,7 +22,8 @@ from punt_vox.core.dirs import (
 )
 from punt_vox.core.rooted_git import RootedGit
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
+from punt_vox.core.types.vibe_nudge import NudgeRequest
+from punt_vox.daemon.session_settings.settings import SessionSettings
 
 # ---------------------------------------------------------------------------
 # DEFAULT_CONFIG_DIR
@@ -552,10 +553,10 @@ class TestWritableConfigDir:
         assert " M .punt-labs/vox/vox.local.md" in changed
 
     @pytest.mark.subprocess
-    def test_local_state_a_hook_created_is_ignored_by_the_next_setting_write(
+    def test_local_state_a_prompt_count_created_is_ignored_by_the_next_setting_write(
         self, no_config_dir: Path
     ) -> None:
-        """The prompt hook writes its counter without asking git anything.
+        """The daemon writes the prompt count without asking git anything.
 
         It runs on every prompt, so it pays for no git process and adds no
         rule; the next setting write finds the file unignored and adds one.
@@ -573,7 +574,8 @@ class TestWritableConfigDir:
             return run(rooted, args)
 
         with patch.object(RootedGit, "_run", counting):
-            assert NudgeHook(own).persist(1) is True
+            reply = SessionSettings().nudge(NudgeRequest(repo=str(repo)))
+            assert reply.turns == 1
             assert find_config_dir(repo) == own
             assert asked == []
             assert (own / "vox.local.md").is_file()

@@ -1,67 +1,36 @@
-"""Tests for the auto-vibe cadence logic (plugins/claude_code/vibe_nudge.py)."""
+"""Tests for punt_vox.core.types.vibe_nudge -- the vibe_nudge request and reply."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.core.types.vox_config import VoxConfig
-from punt_vox.plugins.claude_code.vibe_nudge import (
-    DEFAULT_THRESHOLD,
-    VIBE_NUDGE_REMINDER,
-    NudgeDecision,
-    VibeNudge,
-)
+from punt_vox.core.types.programs.wire import JsonObject
+from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 
 
-def _config(mode: str, turns: int) -> VoxConfig:
-    """A config with *mode* and the cadence counter at *turns*."""
-    return VoxConfig(
-        notify="y",
-        speak="y",
-        vibe_mode=mode,
-        voice=None,
-        provider=None,
-        model=None,
-        vibe=None,
-        vibe_tags=None,
-        vibe_nudge_turns=turns,
-    )
+def test_a_request_round_trips_with_its_root_normalized() -> None:
+    request = NudgeRequest(repo="/work/a/", reset=True)
+    assert request.fields() == {"repo": "/work/a", "reset": True}
+    frame = JsonObject(request.fields(), "vibe_nudge")
+    assert NudgeRequest.from_wire(frame) == NudgeRequest(repo="/work/a", reset=True)
 
 
-class TestVibeNudgeAdvance:
-    def test_manual_leaves_counter_and_stays_silent(self) -> None:
-        decision = VibeNudge().advance(_config("manual", 3))
-        assert decision == NudgeDecision(next_turns=3, reminder=None)
+def test_a_repo_that_is_not_absolute_is_refused() -> None:
+    with pytest.raises(ValueError, match="absolute"):
+        NudgeRequest(repo="work/a")
 
-    def test_off_leaves_counter_and_stays_silent(self) -> None:
-        decision = VibeNudge().advance(_config("off", 0))
-        assert decision == NudgeDecision(next_turns=0, reminder=None)
 
-    def test_auto_below_threshold_increments_silently(self) -> None:
-        decision = VibeNudge().advance(_config("auto", 0))
-        assert decision.next_turns == 1
-        assert decision.reminder is None
+@pytest.mark.parametrize("error", [None, "read-only"])
+def test_a_reply_round_trips(error: str | None) -> None:
+    reply = NudgeReply(mode="auto", before=4, turns=0, due=True, error=error)
+    wire = reply.to_wire()
+    assert ("error" in wire) is (error is not None)
+    assert NudgeReply.from_wire(JsonObject(wire, "vibe_nudge")) == reply
 
-    def test_auto_reminder_lands_on_nth_prompt_not_before(self) -> None:
-        nudge = VibeNudge()
-        turns = 0
-        for _ in range(DEFAULT_THRESHOLD - 1):
-            decision = nudge.advance(_config("auto", turns))
-            assert decision.reminder is None
-            turns = decision.next_turns
-        fired = nudge.advance(_config("auto", turns))
-        assert fired.reminder == VIBE_NUDGE_REMINDER
-        assert fired.next_turns == 0
 
-    def test_custom_threshold_fires_at_custom_count(self) -> None:
-        nudge = VibeNudge(threshold=2)
-        first = nudge.advance(_config("auto", 0))
-        assert first.reminder is None
-        assert first.next_turns == 1
-        second = nudge.advance(_config("auto", first.next_turns))
-        assert second.reminder == VIBE_NUDGE_REMINDER
-        assert second.next_turns == 0
-
-    def test_threshold_below_one_rejected(self) -> None:
-        with pytest.raises(ValueError, match="threshold must be at least 1"):
-            VibeNudge(threshold=0)
+@pytest.mark.parametrize("missing", ["mode", "before", "turns", "due"])
+def test_a_reply_missing_a_field_is_refused(missing: str) -> None:
+    wire = NudgeReply(mode="auto", before=0, turns=1).to_wire()
+    del wire[missing]
+    with pytest.raises(ValueError, match=missing):
+        NudgeReply.from_wire(JsonObject(wire, "vibe_nudge"))

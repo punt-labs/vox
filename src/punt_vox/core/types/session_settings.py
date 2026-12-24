@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import posixpath
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.errors import ConfigValueError
+from punt_vox.core.types.repo_root import RepoRoot
 from punt_vox.core.vibe import VibeChange
 
 if TYPE_CHECKING:
@@ -51,11 +51,9 @@ class SettingsRequest:
             raise InvalidSettingsRequestError(msg)
         try:
             self._validate_value()
+            RepoRoot(self.repo)
         except ValueError as exc:
             raise InvalidSettingsRequestError(str(exc)) from exc
-        if not self.repo.startswith("/"):
-            msg = f"repo must be an absolute path: {self.repo!r}"
-            raise InvalidSettingsRequestError(msg)
 
     def _validate_value(self) -> None:
         """Raise ``ValueError`` when the setting named cannot hold its value."""
@@ -71,8 +69,7 @@ class SettingsRequest:
     @property
     def root(self) -> str:
         """Return the repo's normalized root: no trailing slash, no ``.`` segments."""
-        # normpath keeps a leading "//" as is, so the slashes are collapsed first.
-        return posixpath.normpath(f"/{self.repo.lstrip('/')}")
+        return RepoRoot(self.repo).normalized
 
     @classmethod
     def from_wire(cls, frame: JsonObject) -> Self:

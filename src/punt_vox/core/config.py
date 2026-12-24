@@ -370,23 +370,27 @@ class ConfigStore:
             logger.debug("repo name unavailable: %s", type(exc).__name__)
             return None
 
-    @classmethod
-    def nudge_write_dir(cls, config_dir: Path, cwd: Path | None) -> Path | None:
-        """Return where the cadence counter is written: never the shared global dir.
+    @staticmethod
+    def repo_root_at(cwd: Path | None) -> Path:
+        """Return the root of the repo holding *cwd* (default: the process's own).
 
-        Reads may fall back to the per-user global config, but a write there would
-        change the counter for every repo that falls back to it.  ``None`` when the
-        checkout's own dir cannot be prepared: the counter is skipped and the rest
-        of the hook still runs, because a hook must never crash on a config path
-        error.
+        A directory in no repo is its own root.
         """
-        if config_dir != cls.global_dir():
-            return config_dir
-        try:
-            return writable_config_dir(cwd)
-        except (OSError, UnicodeDecodeError) as exc:
-            logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
-            return None
+        start = Path.cwd() if cwd is None else cwd.absolute()
+        return find_repo_root(start) or start
+
+    @classmethod
+    def counter_dir(cls, found: Path | None, root: Path) -> Self:
+        """Return the store the vibe reminder's count is written to.
+
+        That is *found*, the config the repo at *root* reads, because a count
+        is no reason to give the repo a config of its own. When the repo reads
+        none, or only the per-user global one, it is the repo's own: a count
+        written to the global directory would be every such repo's count.
+        """
+        if found is None or found == cls.global_dir():
+            return cls(writable_config_dir(root))
+        return cls(found)
 
     @classmethod
     def global_dir(cls) -> Path:

@@ -15,13 +15,12 @@ from pathlib import Path
 
 import pytest
 from _host_tools import GIT
+from _settings_daemon import InProcessSettingsDaemon
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.config import PERSONAL_KEYS, ConfigStore
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
-from punt_vox.core.types.vox_config import VoxConfig
-from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -705,7 +704,7 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     monkeypatch.setattr("punt_vox.core.config.find_config_dir", no_config)
     resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
     assert resolved is not None
-    assert resolved[1] == repo / ".punt-labs" / "vox"
+    assert resolved[1] == repo
 
 
 def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
@@ -760,6 +759,7 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
     monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _no_config_dir)
     monkeypatch.setattr(hooks, "_speak_phrase", _ignore_call)
+    monkeypatch.setattr(hooks, "_make_client", InProcessSettingsDaemon)
 
     getattr(hooks, command)()
 
@@ -778,6 +778,7 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     error: OSError,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from punt_vox.plugins.claude_code import hooks
 
@@ -808,21 +809,12 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
         spoken.append(args)
 
     monkeypatch.setattr(hooks, "_speak_phrase", speak)
-    ran: list[object] = []
-    real_run = NudgeHook.run
-
-    def spy(self: NudgeHook, config: VoxConfig) -> dict[str, object] | None:
-        ran.append(config)
-        return real_run(self, config)
-
-    monkeypatch.setattr(NudgeHook, "run", spy)
+    monkeypatch.setattr(hooks, "_make_client", InProcessSettingsDaemon)
 
     getattr(hooks, command)()
 
-    if command == "session_end_cmd":
-        assert spoken
-    else:
-        assert ran
+    assert "vibe-nudge: count not saved" in caplog.text
+    assert bool(spoken) is (command == "session_end_cmd")
 
 
 def _enabled_repo_with_unreadable_global_config(

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 
@@ -15,8 +17,11 @@ from punt_vox.core.types.session_settings import (
     SettingsReply,
     SettingsRequest,
 )
+from punt_vox.core.types.vibe_nudge import NudgeReply, NudgeRequest
 from punt_vox.core.vibe import VibeChange
+from punt_vox.core.vibe_cadence import DEFAULT_THRESHOLD, VibeCadence
 from punt_vox.daemon.session_settings.handler import SessionSettingsHandler
+from punt_vox.daemon.session_settings.nudge_handler import VibeNudgeHandler
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
 if TYPE_CHECKING:
@@ -170,6 +175,120 @@ class TestApplyVibe:
     ) -> None:
         with pytest.raises(InvalidSettingsRequestError):
             SettingsRequest(repo=_REPO, vibe=change)
+
+
+class TestNudge:
+    """voxd counts prompts toward the vibe reminder, one at a time."""
+
+    @staticmethod
+    def _repo(tmp_path: Path, **fields: str) -> tuple[Path, ConfigStore]:
+        """Return a repo with its own settings, and the store that reads them."""
+        (tmp_path / ".git").mkdir()
+        store = ConfigStore(tmp_path / ".punt-labs" / "vox")
+        store.write_fields({"vibe_mode": "auto", **fields})
+        return tmp_path, store
+
+    def test_prompts_climb_to_the_reminder_and_start_over(self, tmp_path: Path) -> None:
+        root, store = self._repo(tmp_path)
+        request = NudgeRequest(repo=str(root))
+        settings = SessionSettings()
+        replies = [settings.nudge(request) for _ in range(DEFAULT_THRESHOLD)]
+        assert [r.due for r in replies] == [False] * (DEFAULT_THRESHOLD - 1) + [True]
+        assert [r.turns for r in replies] == [*range(1, DEFAULT_THRESHOLD), 0]
+        assert store.read().vibe_nudge_turns == 0
+
+    def test_prompts_arriving_together_are_each_counted(self, tmp_path: Path) -> None:
+        root, store = self._repo(tmp_path)
+        request = NudgeRequest(repo=str(root))
+        settings = SessionSettings(VibeCadence(threshold=1000))
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(settings.nudge, [request] * 40))
+        assert store.read().vibe_nudge_turns == 40
+
+    @pytest.mark.parametrize("mode", ["manual", "off"])
+    def test_outside_auto_nothing_is_written(self, tmp_path: Path, mode: str) -> None:
+        root, store = self._repo(tmp_path, vibe_mode=mode, vibe_nudge_turns="4")
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        assert reply == NudgeReply(mode=mode, before=4, turns=4)
+        assert store.read().vibe_nudge_turns == 4
+
+    @pytest.mark.parametrize("mode", ["auto", "manual"])
+    def test_reset_starts_over_in_any_mode(self, tmp_path: Path, mode: str) -> None:
+        root, store = self._repo(tmp_path, vibe_mode=mode, vibe_nudge_turns="3")
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root), reset=True))
+        assert reply == NudgeReply(mode=mode, before=3, turns=0)
+        assert store.read().vibe_nudge_turns == 0
+
+    def test_a_count_touches_no_other_field(self, tmp_path: Path) -> None:
+        root, store = self._repo(tmp_path, vibe="calm", vibe_tags="[calm]")
+        SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        config = store.read()
+        assert (config.vibe, config.vibe_tags, config.vibe_mode) == (
+            "calm",
+            "[calm]",
+            "auto",
+        )
+
+    def test_a_due_reminder_waits_for_a_count_that_can_be_saved(
+        self, tmp_path: Path
+    ) -> None:
+        """Without this, every prompt after the threshold would be due one."""
+        last = str(DEFAULT_THRESHOLD - 1)
+        root, store = self._repo(tmp_path, vibe_nudge_turns=last)
+        with patch.object(ConfigStore, "write_fields", side_effect=OSError("full")):
+            reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        assert (reply.due, reply.turns, reply.error) == (
+            False,
+            DEFAULT_THRESHOLD - 1,
+            "full",
+        )
+        assert store.read().vibe_nudge_turns == DEFAULT_THRESHOLD - 1
+
+    def test_an_unreadable_settings_file_is_left_as_it_was(
+        self, tmp_path: Path
+    ) -> None:
+        root, _ = self._repo(tmp_path)
+        path = root / ".punt-labs" / "vox" / "vox.local.md"
+        original = b'---\nvibe_mode: "off"\n---\n\xff\n'
+        path.write_bytes(original)
+        reply = SessionSettings().nudge(NudgeRequest(repo=str(root)))
+        assert reply.error is not None
+        assert path.read_bytes() == original
+
+    def test_the_handler_counts_and_replies(
+        self,
+        recording_socket: tuple[WebSocket, list[dict[str, object]]],
+        tmp_path: Path,
+    ) -> None:
+        websocket, sent = recording_socket
+        root, _ = self._repo(tmp_path)
+        msg: dict[str, object] = {"id": "n1", "repo": str(root), "reset": False}
+        asyncio.run(VibeNudgeHandler(SessionSettings())(msg, websocket))
+        assert sent == [
+            {
+                "type": "vibe_nudge",
+                "id": "n1",
+                "mode": "auto",
+                "before": 0,
+                "turns": 1,
+                "due": False,
+            }
+        ]
+
+    @pytest.mark.parametrize(
+        "fields", [{}, {"repo": "work"}, {"repo": "/work"}, {"repo": "/w", "reset": 1}]
+    )
+    def test_the_handler_rejects_a_request_built_wrongly(
+        self,
+        recording_socket: tuple[WebSocket, list[dict[str, object]]],
+        fields: dict[str, object],
+    ) -> None:
+        websocket, sent = recording_socket
+        msg: dict[str, object] = {"id": "n2", "reset": False, **fields}
+        if fields == {"repo": "/work"}:
+            del msg["reset"]
+        asyncio.run(VibeNudgeHandler(SessionSettings())(msg, websocket))
+        assert [frame["type"] for frame in sent] == ["error"]
 
 
 class TestHandler:
