@@ -92,8 +92,9 @@ class _RecordingMenu:
     def __init__(self) -> None:
         self.entries: list[MenuEntry] = []
 
-    async def register(self, entry: MenuEntry) -> None:
+    async def register(self, entry: MenuEntry) -> bool:
         self.entries.append(entry)
+        return True
 
 
 def _no_hub(

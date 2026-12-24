@@ -868,7 +868,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/core/dirs.py": {
-    "efferent_coupling": 5.0,
+    "efferent_coupling": 6.0,
     "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1049,6 +1049,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/punt_vox/core/lux_common/hub_retry.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.667,
+    "avg_lcom": 0.334
+  },
   "src/punt_vox/core/lux_common/live_scene.py": {
     "efferent_coupling": 2.0,
     "public_names": 1.0,
@@ -1225,7 +1232,7 @@
     "avg_lcom": 0.238
   },
   "src/punt_vox/core/tracked_config.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2100,7 +2107,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/music_player/composition.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2163,7 +2170,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/music_player/lux_receive_retry.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.4,
@@ -2177,7 +2184,7 @@
     "avg_lcom": 0.321
   },
   "src/punt_vox/daemon/music_player/lux_subscription.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.4,
@@ -4571,14 +4578,14 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/voice_selection/book.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.436,
-    "avg_lcom": 0.436
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/voice_selection/cascade.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -4606,14 +4613,14 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/voice_selection/selector.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 6.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.133,
-    "avg_lcom": 0.133
+    "max_lcom": 0.056,
+    "avg_lcom": 0.056
   },
   "src/punt_vox/daemon/voice_selection/speech_defaults.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 3.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -4628,10 +4635,10 @@
   },
   "src/punt_vox/daemon/voice_selection/stored_choices.py": {
     "efferent_coupling": 3.0,
-    "public_names": 3.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.667,
-    "avg_lcom": 0.256
+    "max_lcom": 0.429,
+    "avg_lcom": 0.214
   },
   "src/punt_vox/daemon/wire_fault.py": {
     "efferent_coupling": 1.0,
@@ -5327,11 +5334,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/panel/leg.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 5.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.5,
-    "avg_lcom": 0.5
+    "max_lcom": 0.444,
+    "avg_lcom": 0.444
   },
   "src/punt_vox/panel/menu_entry.py": {
     "efferent_coupling": 0.0,
@@ -5411,7 +5418,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/panel/program.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

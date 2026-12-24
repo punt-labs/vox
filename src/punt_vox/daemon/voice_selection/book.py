@@ -1,137 +1,60 @@
-"""Every voice choice the daemon holds: one per repo, and a machine default."""
+"""Durable voice preferences, independent of the credentials available today."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.types.voice_selection import VoiceTriple
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    from punt_vox.core.voice_choice import VoiceChoice
-    from punt_vox.daemon.voice_selection.cascade import VoiceCascade
 
 __all__ = ["SelectionBook"]
 
 
 @final
+@dataclass(frozen=True, slots=True)
 class SelectionBook:
-    """The machine default plus each repo's own choice; never changed in place.
+    """Record one machine default and the repos that made their own choice.
 
-    A repo with no choice of its own reads the machine default. A change is a
-    new book, so a caller keeps the old one when writing the new one fails.
-    Every choice a book holds has a provider the caller has checked against the
-    credentials of the moment; :meth:`replacing_lost` brings it back to that.
+    Only a machine default known to have been computed may be replaced
+    automatically. An unmarked choice gives no permission to change provider.
     """
 
-    __slots__ = ("_default", "_repos")
-
-    _default: VoiceChoice | None  # None: no default has been computed yet.
-    _repos: Mapping[str, VoiceChoice]
-
-    def __new__(
-        cls,
-        default: VoiceChoice | None = None,  # None: nothing is held.
-        repos: Mapping[str, VoiceChoice] | None = None,  # None: no repo has its own.
-    ) -> Self:
-        """Create a book holding *default* and each repo's choice in *repos*."""
-        self = super().__new__(cls)
-        self._default = default
-        self._repos = dict(repos or {})
-        return self
-
-    @property
-    def default(self) -> VoiceChoice | None:  # None: no default yet.
-        """Return the machine default, or ``None`` before the first is computed."""
-        return self._default
-
-    @property
-    def repos(self) -> Mapping[str, VoiceChoice]:
-        """Return each repo's own choice, keyed by repo root."""
-        return self._repos
+    default: VoiceTriple | None = None
+    repos: Mapping[str, VoiceTriple] = field(
+        default_factory=dict[str, VoiceTriple], hash=False
+    )
+    automatic: bool = False
 
     @property
     def is_empty(self) -> bool:
-        """Return whether the book holds no choice at all."""
-        return self._default is None and not self._repos
+        """Return whether there are no choices to persist."""
+        return self.default is None and not self.repos
 
-    def effective(self, repo: str | None) -> VoiceChoice | None:  # None: nothing held.
-        """Return the choice a request for *repo* acts on.
+    def effective(self, repo: str | None) -> VoiceTriple | None:
+        """Return the requested triple, even while speech is unavailable."""
+        return self.default if repo is None else self.repos.get(repo, self.default)
 
-        A repo's own choice, else the machine default; ``None`` repo is the
-        machine default itself.
-        """
-        if repo is not None and repo in self._repos:
-            return self._repos[repo]
-        return self._default
+    def may_reselect(self, repo: str | None) -> bool:
+        """Allow fallback only when this request uses a computed default."""
+        return self.automatic and repo not in self.repos
 
-    def in_force(self, repo: str | None) -> VoiceChoice:
-        """Return the choice a request for *repo* acts on.
+    def computed(self, default: VoiceTriple | None) -> Self:
+        """Replace only the automatic default, preserving every repo's choice."""
+        return type(self)(default, self.repos, automatic=default is not None)
 
-        Raises:
-            LookupError: If the book holds no default for the repo to fall to.
-        """
-        if (choice := self.effective(repo)) is None:
-            msg = "no voice choice is held"
-            raise LookupError(msg)
-        return choice
+    def to_record(self) -> dict[str, object]:
+        """Serialize intent, including the authority to recompute the default."""
+        return {
+            "default": None if self.default is None else self.default.to_record(),
+            "repos": [{"repo": r, **c.to_record()} for r, c in self.repos.items()],
+            "automatic": self.automatic,
+        }
 
-    def with_choice(self, repo: str | None, choice: VoiceChoice) -> Self:
-        """Return a book holding *choice* for *repo*, or as the default for ``None``."""
+    def with_choice(self, repo: str | None, choice: VoiceTriple) -> Self:
+        """Pin an accepted selection even when it equals the inherited value."""
         if repo is None:
-            return type(self)(choice, self._repos)
-        return type(self)(self._default, {**self._repos, repo: choice})
-
-    def is_lost(self, repo: str | None, creds: frozenset[str]) -> bool:
-        """Return whether the choice a request for *repo* acts on lost its provider."""
-        held = self.effective(repo)
-        return held is not None and held.provider not in creds
-
-    def replacing_lost(self, creds: frozenset[str], cascade: VoiceCascade) -> Self:
-        """Return a book where each choice whose provider lost credentials is replaced.
-
-        A lost default becomes the cascade's default; a lost repo choice is
-        dropped, so the repo follows the default again. A default that kept
-        its credentials is kept, and the cascade is not asked (it fetches
-        rosters), so an outage there cannot fault a request needing no new
-        default. With no default left and nothing usable the book is empty.
-        """
-        held = self._all()
-        survivors = self._surviving(held, creds)
-        if len(survivors) == len(held):
-            return self
-        fallback = survivors.get(None) or cascade.default(creds)
-        return type(self)() if fallback is None else self._from_all(survivors, fallback)
-
-    @staticmethod
-    def _surviving(
-        held: dict[str | None, VoiceChoice], creds: frozenset[str]
-    ) -> dict[str | None, VoiceChoice]:
-        """Return the choices of *held* whose provider still has credentials."""
-        return {k: c for k, c in held.items() if c.provider in creds}
-
-    @classmethod
-    def _from_all(
-        cls, held: dict[str | None, VoiceChoice], fallback: VoiceChoice
-    ) -> Self:
-        """Return the book holding *held*, with *fallback* as default if it has none."""
-        repos = {repo: c for repo, c in held.items() if repo is not None}
-        return cls(held.get(None, fallback), repos)
-
-    def _all(self) -> dict[str | None, VoiceChoice]:
-        """Return every held choice, the default under the key ``None``."""
-        held: dict[str | None, VoiceChoice] = {}
-        if self._default is not None:
-            held[None] = self._default
-        held.update(self._repos.items())
-        return held
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, SelectionBook):
-            return NotImplemented
-        return (self._default, self._repos) == (other._default, other._repos)
-
-    def __hash__(self) -> int:
-        return hash((SelectionBook, self._default, frozenset(self._repos.items())))
-
-    def __repr__(self) -> str:
-        return f"SelectionBook(default={self._default!r}, repos={self._repos!r})"
+            return replace(self, default=choice, automatic=False)
+        return replace(self, repos={**self.repos, repo: choice})

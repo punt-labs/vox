@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_lux.client import LuxClient
 from punt_lux.client.end_server import EndServer
 
+from punt_vox.core.lux_common import hub_retry
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.panel_runner import PanelRunner
@@ -58,9 +59,13 @@ class VoxPanelLeg:
     _guard: PanelGuard
     _runner: PanelRunner
     _entry: PanelMenuEntry
+    _backoff: hub_retry.HubBackoff
+    _menu: hub_retry.MenuRetry
     __slots__ = (
+        "_backoff",
         "_entry",
         "_guard",
+        "_menu",
         "_rest_factory",
         "_runner",
         "_service",
@@ -88,6 +93,8 @@ class VoxPanelLeg:
         self._guard = PanelGuard(service, self._rest_factory, logger)
         self._runner = PanelRunner(service, self._rest_factory, self._guard, logger)
         self._entry = PanelMenuEntry(service, self._rest_factory, self._guard, logger)
+        self._backoff = hub_retry.HubBackoff(_HUB_RETRY_SECONDS)
+        self._menu = hub_retry.MenuRetry()
         return self
 
     async def serve(self) -> None:
@@ -96,7 +103,7 @@ class VoxPanelLeg:
             tasks.create_task(self._poll_settings())
             while True:
                 await self._listen_once()
-                await asyncio.sleep(_HUB_RETRY_SECONDS)
+                await asyncio.sleep(self._backoff.next_delay())
 
     async def _poll_settings(self) -> None:
         """Check disk settings without overlapping polls or delaying the listener."""
@@ -108,7 +115,7 @@ class VoxPanelLeg:
         """Build one connection, subscribe, and listen until it ends; never die.
 
         luxd can drop between any two of these four calls -- the leg retries
-        every :data:`_HUB_RETRY_SECONDS`, expecting exactly that -- so all
+        with capped exponential backoff, expecting exactly that -- so all
         four share one outage guard. Anything else escaping them is a bug
         rather than an outage: unlogged and unswallowed, it would end
         ``serve()``'s loop and every reconnect with it, for the whole session.
@@ -125,6 +132,8 @@ class VoxPanelLeg:
                 await listener.listen()
         except Exception:
             logger.exception("the panel's listen leg failed; retrying")
+        finally:
+            await self._menu.stop()
 
     async def _register(self) -> None:
         """Note that luxd answered, put the menu entry up, and warm up behind it.
@@ -135,9 +144,17 @@ class VoxPanelLeg:
         the entry's own failure boundary -- this is ``on_connect``, and the
         hub client swallows what escapes it under a logger of its own.
         """
-        self._guard.connected()
-        if await self._entry.registered():
+
+        async def register() -> bool:
+            if not await self._entry.registered():
+                return False
+            self._guard.connected()
             self._start(self._runner.warmed())
+            return True
+
+        self._guard.connected()
+        self._backoff.reset()
+        await self._menu.connected(register, _HUB_RETRY_SECONDS)
 
     async def _ended(self, frame_id: str, generation: FrameGeneration) -> None:
         """Close the panel the user closed; the end server's idempotent handler."""

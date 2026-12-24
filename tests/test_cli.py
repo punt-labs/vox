@@ -1690,7 +1690,7 @@ class TestNotifyCommand:
         """`vox notify` in a repo inheriting a workspace config writes its own.
 
         The inner repo's new config carries the inherited values, so only
-        ``notify`` (and the ``speak`` it implies) differs; the workspace's
+        ``notify`` differs; the workspace's
         config is untouched.
         """
         workspace = tmp_path / "workspace"
@@ -1712,7 +1712,8 @@ class TestNotifyCommand:
         assert outer_config.read_text() == '---\nnotify: "n"\nvoice: "roger"\n---\n'
         inner_store = ConfigStore(inner / ".punt-labs" / "vox")
         assert inner_store.read_field("notify") == "c"
-        assert inner_store.read_field("speak") == "y"
+        assert inner_store.read_field("speak") is None
+        assert inner_store.read().speak == "y"
         assert inner_store.read_field("voice") == "roger"
 
     @pytest.mark.parametrize("in_repo", [True, False], ids=["git", "no-git"])
@@ -1740,7 +1741,7 @@ class TestNotifyCommand:
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
 
         assert result.exit_code == 0, result.output
-        assert json.loads(result.output) == {"notify": "c", "speak": "y"}
+        assert json.loads(result.output) == {"notify": "c"}
         expected = (no_config_dir if in_repo else child) / relative_config
         assert list(no_config_dir.rglob("vox.local.md")) == [expected / "vox.local.md"]
         assert ConfigStore(expected).read_field("notify") == "c"
@@ -1760,7 +1761,7 @@ class TestNotifyCommand:
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
 
         assert result.exit_code == 0, result.output
-        assert json.loads(result.stdout) == {"notify": "c", "speak": "y"}
+        assert json.loads(result.stdout) == {"notify": "c"}
         assert "vox.local.md left trackable" in result.stderr
         # The CLI's log writes the home directory as "~", so match the tail.
         tail = re.escape("my projects/repo")
@@ -1769,10 +1770,10 @@ class TestNotifyCommand:
         )
         assert not (repo / ".gitignore").exists()
 
-    def test_notify_continuous_keeps_a_chosen_mute(
+    def test_notify_continuous_preserves_mute(
         self, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        """Continuous leaves speak alone once a layer has chosen it (here, n)."""
+        """VoxCont preserves an explicit chimes-only setting across reloads."""
         import punt_vox.core.config as cfg
 
         vox_md = tmp_path / "vox.md"
@@ -1787,20 +1788,7 @@ class TestNotifyCommand:
         assert result.exit_code == 0
         text = (tmp_path / "vox.local.md").read_text()
         assert "speak" not in text
-        assert 'notify: "c"' in text
-
-    def test_notify_continuous_turns_speech_on_while_speak_is_unset(
-        self, tmp_path: Path, monkeypatch: MagicMock
-    ) -> None:
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-
-        result = CliRunner().invoke(app, ["notify", "continuous"])
-
-        assert result.exit_code == 0
-        text = (tmp_path / "vox.local.md").read_text()
-        assert 'speak: "y"' in text
+        assert ConfigStore(tmp_path).read().speak == "n"
         assert 'notify: "c"' in text
 
     def test_notify_invalid(self, tmp_path: Path, monkeypatch: MagicMock) -> None:

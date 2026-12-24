@@ -142,8 +142,9 @@ while a scene push is in flight.
 \end{schema}
 
 Here \emph{next} is the snapshot proposed by the read. An equal-value
-read proposes the existing identity; unreadable disk or an unrelated
-roster refusal retains it as well. The proposal is not forced to match
+read proposes the existing identity; unreadable disk retains it as well.
+A roster refusal retains the confirmed picker but accepts notification
+and speech modes read from disk. The proposal is not forced to match
 the latest saved target: the file can change again after the read. A
 changed notice alone can schedule a refresh. An obsolete read swaps
 neither settings nor notices and schedules no push.
@@ -294,9 +295,9 @@ or re-push that follows a routed event is modeled separately.
 A target mismatch takes the write-failure recovery path, unlike a
 revision mismatch. It does not write, but it rereads the actual
 config and roster under the runner's routing lock before the
-corrective full install. A roster refusal can still yield a disk
-snapshot with no roster; an unreadable file or unavailable daemon
-retains the held snapshot. The write-failure notice accompanies either
+corrective full install. An unreadable file retains the held snapshot.
+An unavailable daemon or roster refusal retains the confirmed picker
+while accepting modes from disk. The write-failure notice accompanies either
 outcome. The file can change again after the recovery read, so the
 recovered target is not required to equal the latest saved target.
 

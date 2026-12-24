@@ -79,9 +79,10 @@ It has no internal structure in this model.
 \end{zed}
 
 $sUnset$ represents the state before the user has made an
-explicit choice. Commands that enable notifications initialize
-$speak$ to $sVoice$ when it is $sUnset$, but preserve the
-user's choice once set.
+explicit choice. It behaves as $sVoice$. No command that sets
+$notify$ writes $speak$: only \texttt{/mute} and \texttt{/unmute}
+do, so an unset or inherited mode is never masked by a written
+default.
 
 % ===================================================================
 \section{State}
@@ -111,8 +112,8 @@ an optional value. When empty, the provider default is used.
 \end{schema}
 
 The initial state has notifications off and speak uninitialized.
-The first command that enables notifications will initialize
-$speak$ to $sVoice$.
+Enabling notifications leaves $speak$ uninitialized; it behaves
+as $sVoice$ until the user chooses.
 
 % ===================================================================
 \section{Observations}
@@ -181,9 +182,9 @@ These are the state transitions triggered by user commands.
 \begin{tabular}{l|l|l}
 \textbf{User command} & \textbf{Operation} & \textbf{Effect} \\
 \hline
-\texttt{/vox y}          & $VoxOn$   & $notify \to nOn$; $speak \to sVoice$ if $sUnset$ \\
+\texttt{/vox y}          & $VoxOn$   & $notify \to nOn$; $speak$ unchanged \\
 \texttt{/vox n}          & $VoxOff$  & $notify \to nOff$; $speak$ unchanged \\
-\texttt{/vox c}          & $VoxCont$ & $notify \to nCont$; $speak \to sVoice$ if $sUnset$ \\
+\texttt{/vox c}          & $VoxCont$ & $notify \to nCont$; $speak$ unchanged \\
 \texttt{/unmute}         & $Unmute$  & $speak \to sVoice$; $notify$ unchanged; optional voice \\
 \texttt{/unmute @name}   & $Unmute$  & Same as \texttt{/unmute} with $v? = \{name\}$ \\
 \texttt{/mute}           & $Mute$    & $speak \to sChime$; $notify$ unchanged \\
@@ -192,12 +193,12 @@ These are the state transitions triggered by user commands.
 
 The two axes are controlled by separate commands.
 \texttt{/vox y\textbar n\textbar c} controls the $notify$ axis
-and initializes $speak \to sVoice$ on first use (when $sUnset$),
-but preserves the user's explicit choice thereafter.
+and never writes $speak$.
 \texttt{/unmute} and \texttt{/mute} control the $speak$ axis
 independently. Chime-only states require an explicit
-\texttt{/mute}. The design invariant: \textbf{first activation
-implies voice; subsequent activations respect the user's choice}.
+\texttt{/mute}. The design invariant: \textbf{an unset $speak$
+behaves as voice; the user's explicit choice is never overwritten
+by a notify change}.
 
 The observation schemas are triggered by system events, not
 user commands:
@@ -214,14 +215,13 @@ Real-time signal     & $WatcherChime$ / $WatcherVoice$ & $notify = nCont$ only \
 
 \subsection{VoxOn ($\mathord{/vox~y}$)}
 
-Sets $notify = nOn$. Initializes $speak$ to $sVoice$ if
-unset; preserves the user's choice otherwise.
+Sets $notify = nOn$. Leaves $speak$ as it is.
 
 \begin{schema}{VoxOn}
   \Delta VoxState
   \where
   notify' = nOn \\
-  speak' = \IF speak = sUnset \THEN sVoice \ELSE speak \\
+  speak' = speak \\
   voice' = voice
 \end{schema}
 
@@ -239,14 +239,13 @@ Disables all notifications.
 
 \subsection{VoxCont ($\mathord{/vox~c}$)}
 
-Enables continuous mode. Initializes $speak$ to $sVoice$
-if unset; preserves the user's choice otherwise.
+Enables continuous mode. Leaves $speak$ as it is.
 
 \begin{schema}{VoxCont}
   \Delta VoxState
   \where
   notify' = nCont \\
-  speak' = \IF speak = sUnset \THEN sVoice \ELSE speak \\
+  speak' = speak \\
   voice' = voice
 \end{schema}
 
@@ -282,24 +281,22 @@ Switches to chime mode. Does not change $notify$.
 \section{Reachability Analysis}
 % ===================================================================
 
-The state space has nine cells (3 notify $\times$ 3 speak),
-but $sUnset$ is a transient initial state --- any command that
-touches the $speak$ axis or enables notifications moves out of
-it permanently.
+The state space has nine cells (3 notify $\times$ 3 speak). $sUnset$
+is left only by \texttt{/mute} and \texttt{/unmute}; no notify command
+leaves it.
 
 \begin{center}
   \begin{tabular}{l|c|c|c}
     & $sUnset$ & $sChime$ & $sVoice$ \\
     \hline
     $nOff$  & cell 0 & cell 1 & cell 2 \\
-    $nOn$   & --- & cell 3 & cell 4 \\
-    $nCont$ & --- & cell 5 & cell 6 \\
+    $nOn$   & cell 7 & cell 3 & cell 4 \\
+    $nCont$ & cell 8 & cell 5 & cell 6 \\
   \end{tabular}
 \end{center}
 
-Cells marked --- are unreachable: enabling notifications ($nOn$
-or $nCont$) initializes $sUnset \to sVoice$, so $speak$ is never
-$sUnset$ when notifications are active.
+Every cell is reachable. A cell with $sUnset$ behaves as the
+matching $sVoice$ cell when feedback fires.
 
 \subsection{Full transition table}
 
@@ -309,42 +306,45 @@ Every cell lists the target cell for each command.
   \begin{tabular}{l|c|c|c|c|c}
     \textbf{From} & \texttt{/vox y} & \texttt{/vox n} & \texttt{/vox c} & \texttt{/unmute} & \texttt{/mute} \\
     \hline
-    0 ($nOff/sUnset$)  & 4 & 0 & 6 & 2 & 1 \\
+    0 ($nOff/sUnset$)  & 7 & 0 & 8 & 2 & 1 \\
     1 ($nOff/sChime$)  & 3 & 1 & 5 & 2 & 1 \\
     2 ($nOff/sVoice$)  & 4 & 2 & 6 & 2 & 1 \\
     3 ($nOn/sChime$)   & 3 & 1 & 5 & 4 & 3 \\
     4 ($nOn/sVoice$)   & 4 & 2 & 6 & 4 & 3 \\
     5 ($nCont/sChime$) & 3 & 1 & 5 & 6 & 5 \\
     6 ($nCont/sVoice$) & 4 & 2 & 6 & 6 & 5 \\
+    7 ($nOn/sUnset$)   & 7 & 0 & 8 & 4 & 3 \\
+    8 ($nCont/sUnset$) & 7 & 0 & 8 & 6 & 5 \\
   \end{tabular}
 \end{center}
 
 Note: from cells 1, 3, 5 (chime), \texttt{/vox y} and \texttt{/vox c}
-preserve $sChime$ because $speak \neq sUnset$. This is the key
-design property: once the user has muted, enabling notifications
-does not re-unmute them.
+preserve $sChime$, and from cells 0, 7, 8 they preserve $sUnset$,
+because no notify command writes $speak$. This is the key
+design property: enabling notifications never re-unmutes the user
+and never masks an inherited mode with a written default.
 
 \subsection{Reachability}
 
 Starting from $Init$ ($nOff$, $sUnset$ = cell 0):
 
 \begin{itemize}
-  \item \textbf{Cell 4} ($nOn/sVoice$): $VoxOn$ from cell 0. \ok{}
-  \item \textbf{Cell 6} ($nCont/sVoice$): $VoxCont$ from cell 0. \ok{}
+  \item \textbf{Cell 7} ($nOn/sUnset$): $VoxOn$ from cell 0. \ok{}
+  \item \textbf{Cell 8} ($nCont/sUnset$): $VoxCont$ from cell 0. \ok{}
   \item \textbf{Cell 2} ($nOff/sVoice$): $Unmute$ from cell 0. \ok{}
   \item \textbf{Cell 1} ($nOff/sChime$): $Mute$ from cell 0. \ok{}
+  \item \textbf{Cell 4} ($nOn/sVoice$): $Unmute$ then $VoxOn$. \ok{}
+  \item \textbf{Cell 6} ($nCont/sVoice$): $Unmute$ then $VoxCont$. \ok{}
   \item \textbf{Cell 3} ($nOn/sChime$): $Mute$ then $VoxOn$. \ok{}
   \item \textbf{Cell 5} ($nCont/sChime$): $Mute$ then $VoxCont$. \ok{}
 \end{itemize}
 
-All seven reachable cells are accessible from $Init$ in at most
-two commands. The $sUnset$ state is left on the first command
-that touches either axis and is never re-entered.
+All nine cells are accessible from $Init$ in at most two commands.
 
 The design has two invariants:
 \begin{enumerate}
-  \item \textbf{First activation implies voice}: $sUnset$ resolves
-    to $sVoice$ on first enable.
+  \item \textbf{Unset behaves as voice}: $sUnset$ resolves to
+    $sVoice$ when feedback fires, without being written.
   \item \textbf{User choice is sticky}: once $speak$ is $sChime$ or
     $sVoice$, only \texttt{/mute} and \texttt{/unmute} change it.
     Enabling notifications preserves the user's explicit choice.

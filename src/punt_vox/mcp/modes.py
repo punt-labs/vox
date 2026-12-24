@@ -56,8 +56,9 @@ class ModeTools:
         """Set notification mode.
 
         Whether notifications are chimes or TTS speech is controlled by the
-        separate ``speak`` field (see the ``speak`` tool). Enabling initializes
-        speak to "y" the first time; a later ``/mute`` or ``/unmute`` sticks.
+        separate ``speak`` field (see the ``speak`` tool). This tool never writes
+        speak: an unset mode behaves as voice, and ``/mute`` and ``/unmute``
+        alone change it.
 
         Route "off" through ``mic:enablement action="disable"`` -- disablement
         is the enablement channel, not a notify level (tool-enable-disable.md 2.3).

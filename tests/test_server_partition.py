@@ -79,7 +79,7 @@ def _read_state() -> dict[str, str | bool | None]:
 
 # ---------------------------------------------------------------------------
 # VoxOn -- the notify tool called with mode "y"
-# Z spec: notify -> nOn; speak -> sVoice when unset, else unchanged
+# Z spec: notify -> nOn; speak unchanged
 # ---------------------------------------------------------------------------
 
 
@@ -87,21 +87,21 @@ class TestVoxOn:
     """Partitions 1-6: VoxOn operation (/vox y)."""
 
     def test_partition_1_init_sunset_from_noff(self) -> None:
-        """P1: nOff/sUnset/empty -> nOn/sVoice/empty -- first enable inits."""
+        """P1: nOff/sUnset/empty -> nOn/sUnset/empty -- speak stays unwritten."""
         # No settings = sUnset (no speak field)
         result = json.loads(notify(mode="y"))
         assert result["notify"]["notify"] == "y"
-        assert result["notify"]["speak"] == "y"
-        state = _read_state()
-        assert state["notify"] == "y"
-        assert state["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
+        assert _read_state()["notify"] == "y"
 
     def test_partition_2_init_sunset_voice_preserved(self) -> None:
-        """P2: nOff/sUnset/{v1} -> nOn/sVoice/{v1} -- voice preserved through init."""
+        """P2: nOff/sUnset/{v1} -> nOn/sUnset/{v1} -- speak stays unwritten."""
         _set_state(notify_mode="n")
         # speak absent = sUnset (speak_explicit=False)
         result = json.loads(notify(mode="y"))
-        assert result["notify"]["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
     def test_partition_3_preserve_schime(self) -> None:
         """P3: nOff/sChime/empty -> nOn/sChime/empty -- muted user stays muted."""
@@ -179,7 +179,7 @@ class TestNotifyOffState:
 
 # ---------------------------------------------------------------------------
 # VoxCont -- the notify tool called with mode "c"
-# Z spec: notify -> nCont; speak -> sVoice when unset, else unchanged
+# Z spec: notify -> nCont; speak unchanged
 # ---------------------------------------------------------------------------
 
 
@@ -187,11 +187,12 @@ class TestVoxCont:
     """Partitions 11-14: VoxCont operation (/vox c)."""
 
     def test_partition_11_init_sunset_from_noff(self) -> None:
-        """P11: nOff/sUnset/empty -> nCont/sVoice/empty -- first enable inits."""
+        """P11: nOff/sUnset/empty -> nCont/sUnset/empty -- speak stays unwritten."""
         _set_state(notify_mode="n")
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
-        assert result["notify"]["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
     def test_partition_12_preserve_schime(self) -> None:
         """P12: nOff/sChime/empty -> nCont/sChime/empty -- muted user stays muted."""

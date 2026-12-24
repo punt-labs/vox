@@ -47,8 +47,8 @@ class HubListener(Protocol):
 class MenuRegistrar(Protocol):
     """The guarded registration of one menu callback the subscription drives."""
 
-    async def register(self, entry: MenuEntry) -> None:
-        """Register the menu callback, swallowing a down or refusing luxd."""
+    async def register(self, entry: MenuEntry) -> bool:
+        """Report whether luxd accepted the menu callback."""
         ...
 
 

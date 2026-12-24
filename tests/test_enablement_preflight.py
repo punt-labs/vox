@@ -123,7 +123,8 @@ _TOUCHED: tuple[
     ("local", ".punt-labs/local/vox/enabled", _enable, False),
     ("local", ".punt-labs/local/vox/enabled", _disable, False),
     ("local", ".punt-labs/local/vox/disabled", _enable, False),
-    # Local disable writes ``disabled`` only over a project-scope enable.
+    ("local", ".punt-labs/local/vox/enabled", _enable, True),
+    ("local", ".punt-labs/local/vox/disabled", _disable, False),
     ("local", ".punt-labs/local/vox/disabled", _disable, True),
 )
 
@@ -159,7 +160,6 @@ _UNTOUCHED: tuple[
 ] = (
     ("project", ".punt-labs/vox/opt-out", _disable),
     ("project", ".punt-labs/vox/opt-out", _enable),
-    ("local", ".punt-labs/local/vox/disabled", _disable),
 )
 
 
@@ -421,6 +421,16 @@ def test_a_vox_path_linked_out_of_the_repo_is_refused_before_any_write(
         # Personal disable rewrites settings only when the file is there: with
         # nothing behind the link there is nothing to write through it.
         getattr(enablement, action)()
+        marker = repo / ".punt-labs/local/vox/disabled"
+        assert marker.is_file() and not marker.is_symlink()
+        before.update(
+            {
+                "repo/.punt-labs": "dir",
+                "repo/.punt-labs/local": "dir",
+                "repo/.punt-labs/local/vox": "dir",
+                "repo/.punt-labs/local/vox/disabled": marker.read_bytes(),
+            }
+        )
     else:
         with pytest.raises(ValueError):
             getattr(enablement, action)()
@@ -447,10 +457,10 @@ def test_project_enable_refuses_a_linked_gitignore_before_any_write(
     assert tree(tmp_path) == before
 
 
-def test_local_enable_over_a_project_enable_ignores_a_linked_claude_directory(
+def test_local_enable_over_project_enable_refuses_linked_settings(
     tmp_path: Path,
 ) -> None:
-    """Removing ``disabled`` writes nothing under ``.claude``: a link there is moot."""
+    """The personal installation must not write through a linked directory."""
     repo = _repo(tmp_path)
     RepoEnablements(repo, INSTALLERS).scoped("project").enable()
     RepoEnablements(repo, INSTALLERS).scoped("local").disable()
@@ -460,9 +470,11 @@ def test_local_enable_over_a_project_enable_ignores_a_linked_claude_directory(
     shutil.move(repo / ".claude", outside)
     (repo / ".claude").symlink_to(outside, target_is_directory=True)
 
-    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
-
-    assert not disabled.exists()
+    before = tree(tmp_path)
+    with pytest.raises(ValueError):
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable()
+    assert tree(tmp_path) == before
+    assert disabled.exists()
 
 
 @pytest.mark.parametrize("scope", _SCOPES)

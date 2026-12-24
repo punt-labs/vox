@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -76,14 +75,14 @@ class TestApply:
         assert (reply.notify, reply.speak) == (None, "y")
         assert ConfigStore(hermetic_config).read_field("speak") == "y"
 
-    def test_enabling_notify_turns_speech_on_while_speak_is_unset(
+    def test_notify_leaves_an_unset_speak_mode_unset(
         self, hermetic_config: Path
     ) -> None:
         reply = _apply(notify="y")
-        assert reply.speak == "y"
-        assert ConfigStore(hermetic_config).read_field("speak") == "y"
+        assert reply.speak is None
+        assert ConfigStore(hermetic_config).read_field("speak") is None
 
-    def test_enabling_notify_keeps_a_speak_choice_the_user_made(
+    def test_notify_keeps_a_speak_choice_the_user_made(
         self, hermetic_config: Path
     ) -> None:
         _apply(speak="n")
@@ -123,35 +122,6 @@ class TestApply:
         assert reply.error == "another vox/punt process is writing; retry"
 
 
-class TestConcurrentChanges:
-    def test_a_mute_landing_mid_notify_is_not_overwritten(
-        self, hermetic_config: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """notify reads "speak unset", a mute lands, notify must not write speak y."""
-        computed, release = threading.Event(), threading.Event()
-        real = SessionSettings._changes  # pyright: ignore[reportPrivateUsage]
-
-        def slow(request: SettingsRequest, store: ConfigStore) -> dict[str, str]:
-            changes = real(request, store)
-            if request.notify is not None:
-                computed.set()
-                release.wait(timeout=2)
-            return changes
-
-        monkeypatch.setattr(SessionSettings, "_changes", staticmethod(slow))
-        first = threading.Thread(target=_apply, kwargs={"notify": "y"})
-        first.start()
-        assert computed.wait(timeout=2)
-        second = threading.Thread(target=_apply, kwargs={"speak": "n"})
-        second.start()
-        second.join(timeout=0.3)
-        release.set()
-        first.join(timeout=5)
-        second.join(timeout=5)
-
-        assert ConfigStore(hermetic_config).read_field("speak") == "n"
-
-
 class TestHandler:
     def test_answers_with_the_settings_it_wrote(
         self,
@@ -166,9 +136,7 @@ class TestHandler:
             "notify": "c",
         }
         asyncio.run(SessionSettingsHandler(SessionSettings())(msg, websocket))
-        assert sent == [
-            {"type": "session_settings", "id": "r1", "notify": "c", "speak": "y"}
-        ]
+        assert sent == [{"type": "session_settings", "id": "r1", "notify": "c"}]
         assert ConfigStore(hermetic_config).read_field("notify") == "c"
 
     def test_rejects_a_request_naming_two_settings(

@@ -62,14 +62,17 @@ class SettingsRequest:
         # normpath keeps a leading "//" as is, so the slashes are collapsed first.
         return posixpath.normpath(f"/{self.repo.lstrip('/')}")
 
+    def change(self) -> dict[str, str]:
+        """Return the one setting the request names, by field name."""
+        if self.notify is not None:
+            return {"notify": self.notify}
+        if self.speak is not None:
+            return {"speak": self.speak}
+        return {}  # unreachable: the request names exactly one setting
+
     def fields(self) -> dict[str, object]:
         """Return the request's fields: the repo and the one setting it names."""
-        body: dict[str, object] = {"repo": self.root}
-        if self.notify is not None:
-            body["notify"] = self.notify
-        if self.speak is not None:
-            body["speak"] = self.speak
-        return body
+        return {"repo": self.root, **self.change()}
 
     def to_wire(self) -> dict[str, object]:
         """Return the request frame body, without its id."""

@@ -2,26 +2,26 @@
 
 Provider, model and voice are nested choices. A voice belongs to a provider
 and, for some providers, to a model within it. The selection is therefore one
-value, a triple, and it changes as a whole. The formal model is
-[`z-spec/voice-selection.tex`](z-spec/voice-selection.tex).
+value, a triple, and it changes as a whole. The
+[routing model](z-spec/voice-intent.tex) governs persistence and credentials
+under [DES-082](../DESIGN.md#des-082-keep-explicit-choices-when-availability-changes).
+The [cascade model](z-spec/voice-selection.tex) describes how a valid provider,
+model or voice selection determines the other two fields.
 
 ## Problem
 
-The MCP tools (`mcp/switches.py`), the CLI (`cli/commands/provider.py`,
-`model.py`, `voice.py`) and the panel (`panel/panel_settings.py`) each fetch the
-voice roster from the daemon, apply the cascade rules from `core/cascade.py`
-themselves, and write the config file. Three clients hold the same rules, each
-with its own error handling and race handling. A user must set all three
-fields, and a fresh install has no defined working combination.
+The CLI, MCP tools and panel need a consistent choice. A fresh installation
+needs a working default. Once a person chooses a destination, switching to
+another provider during an outage could disclose their speech to a service
+they never authorized.
 
 ## Design
 
 ### The daemon owns the selection
 
-The daemon holds one `VoiceChoice` (provider, model, voice) for each repo, and
-one machine-wide default, and persists them. The persisted choices are the only
-copy of the selection; the config files are written by the daemon alone, as
-invariant 10 in `docs/WORKFLOW.md` requires.
+The daemon stores each repo's desired `VoiceTriple` (provider, model, voice)
+and the machine default. It checks availability separately. Only the daemon
+writes `voice-selection.json`.
 
 ### One choice per repo, and a machine default
 
@@ -34,19 +34,15 @@ of the distinguished repo `machine` is the default (`Daemon`).
   stores a choice for the repo (`Read`).
 - A set request changes the named repo's choice only, and leaves the default
   and every other repo as they were (`held' = base! \oplus {repo? -> t}`). A
-  set request that changes nothing stores nothing, so a repo keeps following
-  the default until it is moved off it.
+  successful set pins the repo's choice even when the value matches the default.
 - The machine default is stored the first time any request needs one, whichever
-  repo asked (`DefaultOk`), and after that changed only by a request that names
-  no repo.
-- With no default and no usable provider, the default is the usable provider of
-  lowest preference, its first model and its first voice.
-- When a repo's provider loses its credentials, that repo's choice is dropped
-  and the repo follows the machine default again; a lost machine default is
-  chosen again (`SetCredentialsReselected`).
+  repo asked (`DefaultOk`). A machine selection pins it for all inheriting repos.
+- With no default and no usable provider, the daemon reports `nothingUsable`.
+- An explicit choice stays saved through credential loss, restart and unrelated
+  writes. The daemon may recompute only an automatic default (`Automatic`).
 
-`VoiceChoice` is one frozen value class that replaces the loose provider, model
-and voice fields that clients pass around today. Language and rate stay outside
+`VoiceChoice` validates a live provider, model and voice together.
+Language and rate stay outside
 it: they are per-request synthesis parameters, not part of the stored selection,
 and the model does not cover them. Its invariants are the ones in the
 `Coherent` schema and the `Daemon` schema:
@@ -87,18 +83,13 @@ the default fails and the result is `nothingUsable` for every request. That
 reply carries no triple: the wire frame omits `provider`, `model` and `voice`,
 and the model's `answer!` is the empty set (`NothingUsable`).
 
-The daemon re-checks credentials on every read and on load, so a credential
-lost between requests is noticed by the next request. The model composes
-`SetCredentials` into the read path (`Refresh \semi ... \semi Read`, schema
-`PublicRead`). A read after a reselection returns `reselected`; a set request
-after one returns its own result with the reply's `reselected` flag true.
-When several repos' choices were dropped by one credential loss at load, each
-repo is told once, on its own first reply; a repo is not told twice, and one
-repo's reply does not tell another.
+The daemon checks credentials on each selection request. A read of an unavailable
+explicit destination returns the saved triple, `noCredentials` and a remedy
+until access returns. The next request checks again. A read that recomputes
+an automatic default returns `reselected`; a set request after recomputation
+returns its own result with the reply's `reselected` flag true.
 
-The cascade rules move from `core/cascade.py` into the daemon. The
-roster-fetch error sentinels (`RosterError`, `RosterRejectedError`) and
-`fetch_first_voice` leave the clients; the daemon already owns the roster.
+The daemon owns the cascade rules and the roster.
 Listing (what providers, models and voices exist) stays a read RPC; the
 clients show it, they do not combine it.
 
@@ -107,8 +98,9 @@ clients show it, they do not combine it.
 When nothing is stored the daemon chooses the usable provider of lowest
 preference (elevenlabs, openai, polly, say, espeak), its first model and its
 first voice, stores it as the machine default, and returns it. A user who sets
-nothing gets a working voice. `Default` is part of every read, so no client ever sees an empty
-selection.
+nothing gets a working voice when a provider is available. An automatic
+default carries `automatic: true`. A stored default without that evidence
+stays pinned because the daemon cannot tell who chose it.
 
 ### Speech reads the held selection
 
@@ -123,6 +115,10 @@ in a `repo` field, which is the key the choice is held under.
 - **A choice belongs to its provider.** The held model and voice are inherited
   only when the request's provider is the held one; a request naming another
   provider gets that provider's own defaults.
+- **A missing credential stops the request.** No speech goes to another
+  provider unless the caller names it or the default is automatic. A per-call
+  key can serve the selected provider for that request. Recovery never replays
+  the text. The next request uses the saved voice when readiness returns.
 - **No usable provider** rejects the request with the daemon's message naming
   each provider and why it is unusable; nothing is spoken.
 - **Clients inject nothing.** `mic:unmute`, `mic:rec new`, `vox say`,
@@ -138,10 +134,9 @@ in a `repo` field, which is the key the choice is held under.
 ### Thin clients
 
 The MCP tools, the CLI commands and the panel each build the partial request,
-send it, and show the reply. They hold no cascade logic, no roster, no config
-writer for these three fields and no race handling. The panel's mid-fetch
-provider check disappears: the daemon serializes selection changes, and the
-reply is the confirmed state the panel shows.
+send it, and show the reply. The daemon serializes selection changes. The
+panel requests a roster for display only. An unavailable saved choice shows
+its voice in the warning and disables the list and preview until recovery.
 
 ### Failure modes and what each client shows
 
@@ -155,11 +150,15 @@ reply is the confirmed state the panel shows.
 | Daemon down | none (the model has no client) | unchanged, held by the daemon | The existing connection error, as every daemon call shows it today. No client writes a fallback selection to disk. |
 
 A refused request never changes a held selection. A request naming what is
-already selected (same provider, same model) changes nothing and keeps the
-chosen voice. This is decided: a same-model request keeps the current voice,
+already selected (same provider, same model) pins the selection and keeps the
+chosen voice. A same-model request keeps the current voice,
 and an empty roster is refused with `emptyRoster`.
 
-## Findings from the model
+## Findings from the original cascade model
+
+The state counts below refer to the earlier credential policy. The separate
+`voice-intent.tex` model governs credentials, explicit selections and speech
+destinations. Its type check does not establish exhaustive state coverage.
 
 The specification is `fuzz -t` clean. The per-repo state (a map from repo to
 triple, with the machine default under the key `machine`) is larger than the
@@ -242,17 +241,14 @@ Decided during implementation:
 
 1. **`NothingUsable` carries no triple.** The reply omits the triple in code
    and in the model (`answer! = \emptyset`); the unconstrained `cur!` is gone.
-2. **Credentials are re-checked on every read and on load.** Only credentials
-   are re-checked each time; a roster is validated when a `VoiceChoice` is
-   built and when the stored choice is loaded.
+2. **Credentials are re-checked on every selection read.** The daemon validates
+   the requested roster on first use and after credential changes. It can load
+   another repository's preferences without contacting that provider.
 3. **The selection is persisted by the daemon** in its own file,
    `voice-selection.json`, in the daemon's config directory (mode 0600): the
-   machine default and each repo's choice. A stored triple the catalogue says
-   it no longer backs, and a file that is not the expected JSON, are logged and
-   read as absent, so the default is chosen again. A fault in reading the file
-   or in fetching a roster to check a triple is not that verdict: it propagates
-   and the file is left as it was (`UnbackedChoiceError` is the only "unbacked"
-   signal).
+   machine default, its automatic flag and each repo's choice. An unavailable
+   explicit triple remains saved. A malformed or unreadable file fails the
+   request and remains untouched. Only a missing file starts a new store.
 4. **A roster fetch failure is a fault, not a fallthrough.** A provider whose
    roster cannot be fetched (network) fails the request; the daemon does not
    fall to a lower-preference provider on a transient error. The wire reply is
@@ -279,12 +275,12 @@ unless stated.
 | `test_a_repo_with_no_choice_starts_from_the_machine_default` | `Current`: a repo with no choice reads the machine default |
 | `test_a_read_for_a_repo_does_not_store_a_choice_for_it` | `Read` stores nothing |
 | `test_the_first_default_is_stored_whichever_repo_asks` | `DefaultOk` |
-| `test_a_repo_whose_provider_lost_credentials_follows_the_default_again` | `SetCredentialsReselected` for a repo choice |
+| `test_a_repo_whose_provider_lost_credentials_remains_pinned` | `Credentials` preserves the repo choice |
 | `test_roster_fetch_fault_leaves_the_held_selection_unchanged` | a fetch fault is not a transition |
-| `test_roster_fetch_fault_on_load_keeps_the_stored_choice` | an unbacked triple, or a choice whose provider lost its credentials (reported as `reselected`), is dropped on load; a roster fault keeps the stored choice |
+| `test_roster_fetch_fault_on_load_keeps_the_stored_choice` | a roster fault keeps the stored choice |
 | `test_roster_fetch_fault_is_a_fault_not_a_fall_through` | decision 4 |
 | `test_unreadable_store_file_is_a_fault` and `test_failing_save_leaves_the_held_selection_unchanged` | a store fault leaves the held choices and the file as they were |
-| `test_selection_provider_holds_credentials` | `Daemon`: the stored provider is in the credential set |
+| `test_selection_provider_holds_credentials` | `Select`: a newly accepted provider has credentials |
 | `test_set_on_empty_store_runs_default_first` | `Current`: a set request on an empty store applies to the default, and a refused one still stores the default |
 | `test_set_on_empty_store_nothing_usable` | `NothingUsable` for every set request |
 | `test_choice_is_never_partial` | the triple has no absent field after any request |
@@ -305,8 +301,10 @@ unless stated.
 | `test_read_never_returns_empty_selection` | `Read` after `Default`; `ReadEmpty` is internal only |
 | `test_refused_request_leaves_held_selection_unchanged` | every refusal schema on a held selection |
 | `test_credentials_kept_keeps_selection` | `SetCredentialsKept` |
-| `test_credentials_lost_reselects` | `SetCredentialsReselected`: a new default is stored |
-| `test_credentials_lost_reply_carries_reselected_flag` | the reply's `reselected` flag is true exactly on `SetCredentialsReselected`, and false otherwise |
+| `test_credentials_lost_keeps_explicit_voice` | `Credentials` preserves the machine choice |
+| `test_credentials_lost_reply_carries_reselected_flag` | `Automatic` reports a recomputed default |
+| `test_missing_credentials_do_not_route_text_to_the_available_provider` | `Speech` refuses substitution; `OneRequestOverride` permits a named destination |
+| `test_daemon_recovers_exact_voice_only_on_new_speech` | restored readiness permits new speech without replay |
 | `test_credentials_lost_nothing_usable_empties_store` | `SetCredentialsNothingUsable` |
 | `test_clients_hold_no_cascade` | architecture: no client imports the cascade or writes the three config fields |
 | `test_select_voice_rpc_roundtrip` (e2e/subprocess tier) | one RPC, partial request in, whole triple out |

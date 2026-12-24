@@ -148,6 +148,7 @@ src/punt_vox/core/logging_config.py,core,adapters,src/punt_vox/core/logging_conf
 src/punt_vox/core/logging_role.py,core,domain,src/punt_vox/core/logging_role.py
 src/punt_vox/core/lux_common/__init__.py,core,adapters,src/punt_vox/core/lux_common/__init__.py
 src/punt_vox/core/lux_common/hub_outage_log.py,core,adapters,src/punt_vox/core/lux_common/hub_outage_log.py
+src/punt_vox/core/lux_common/hub_retry.py,core,adapters,src/punt_vox/core/lux_common/hub_retry.py
 src/punt_vox/core/lux_common/live_scene.py,core,adapters,src/punt_vox/core/lux_common/live_scene.py
 src/punt_vox/core/lux_common/menu_entry.py,core,adapters,src/punt_vox/core/lux_common/menu_entry.py
 src/punt_vox/core/lux_common/notice.py,core,adapters,src/punt_vox/core/lux_common/notice.py

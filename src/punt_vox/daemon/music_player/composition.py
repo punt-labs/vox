@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client.end_server import EndServer
 
-from punt_vox.core.lux_common import HubOutageLog
+from punt_vox.core.lux_common import HubOutageLog, hub_retry
 from punt_vox.daemon.music_player.lux_clients import VoxLuxClients
 from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
@@ -103,28 +104,29 @@ class MusicPlayerSubsystem:
         and the subscription builds a fresh hub listener per connect, so neither
         re-runs a spent per-connection object.
 
-        ``CancelledError`` is re-raised explicitly, never restarted: the cancel the
+        ``CancelledError`` propagates, never restarted: the cancel the
         daemon sends this task on shutdown must propagate out of the loop to tear
         both legs down together and end the subsystem cleanly. On Python 3.13 it is
-        a ``BaseException`` the bare ``except Exception`` already misses, so the
-        explicit branch guards intent against a future refactor, not a live gap.
+        a ``BaseException`` the bare ``except Exception`` misses. A full lease
+        interval without a fatal failure starts the next outage at the initial delay.
         """
         # Closed on every way out, the restart sleep included: the daemon stopping
         # frees the player's worker thread wherever the cancel lands.
+        backoff = hub_retry.HubBackoff(_RESTART_SECONDS)
         try:
             while True:
+                started = time.monotonic()
                 try:
                     _trace.info("music player subsystem starting both lux legs")
                     async with asyncio.TaskGroup() as legs:
                         legs.create_task(self._publisher.run())
                         legs.create_task(self._subscription.run())
-                except asyncio.CancelledError:
-                    raise
                 except Exception:
+                    delay = backoff.after_run(time.monotonic() - started)
                     logger.exception(
                         "[lux] a leg failed fatally; restarting both in %.1fs",
-                        _RESTART_SECONDS,
+                        delay,
                     )
-                    await asyncio.sleep(_RESTART_SECONDS)
+                    await asyncio.sleep(delay)
         finally:
             self._player.close()

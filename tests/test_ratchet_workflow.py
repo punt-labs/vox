@@ -36,7 +36,7 @@ ALLOWANCE_CEILING = {
     "design": 0,
     "design-advisory": 327,
     "oo": 0,
-    "coupling": 86,
+    "coupling": 85,
     "suppressions": 50,
 }
 # Anything that would let a failing gate leave its step green.

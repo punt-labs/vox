@@ -412,6 +412,7 @@ adapters = [
     "punt_vox.core.logging_config",
     "punt_vox.core.lux_common",
     "punt_vox.core.lux_common.hub_outage_log",
+    "punt_vox.core.lux_common.hub_retry",
     "punt_vox.core.lux_common.live_scene",
     "punt_vox.core.lux_common.menu_entry",
     "punt_vox.core.lux_common.notice",

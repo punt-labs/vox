@@ -1007,22 +1007,18 @@ class TestNotifyTool:
         assert inner_store.read_field("notify") == "c"
         assert inner_store.read_field("voice") == "roger"
 
-    def test_speak_unset_c_inits_voice(self) -> None:
-        """speak not yet set — mode=c should initialize it to y."""
+    def test_speak_unset_c_leaves_speak_unwritten(self) -> None:
+        """speak not yet set -- mode=c changes only notify."""
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
-        assert result["notify"]["speak"] == "y"
-        assert ConfigStore().read_field("speak") == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
-    def test_speak_unset_y_inits_voice(self) -> None:
-        """speak not yet set — mode=y should also initialize it."""
+    def test_speak_unset_y_leaves_speak_unwritten(self) -> None:
+        """speak not yet set -- mode=y changes only notify."""
         result = json.loads(notify(mode="y"))
-        assert result["notify"]["speak"] == "y"
-
-    def test_speak_unset_first_init_inits_voice(self) -> None:
-        """Fresh session — first init."""
-        result = json.loads(notify(mode="y"))
-        assert result["notify"]["speak"] == "y"
+        assert "speak" not in result["notify"]
+        assert ConfigStore().read_field("speak") is None
 
     def test_speak_set_preserved_by_c(self) -> None:
         """User explicitly muted — mode=c should not re-enable voice."""

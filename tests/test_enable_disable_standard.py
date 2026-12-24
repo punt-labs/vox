@@ -128,6 +128,37 @@ def test_local_enable_and_toggles_leave_git_status_empty(
 
 
 @pytest.mark.subprocess
+@pytest.mark.parametrize("local_on", [False, True], ids=["off", "on"])
+def test_personal_choice_survives_a_project_default_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, local_on: bool
+) -> None:
+    repo = _init_repo_with_baseline(tmp_path)
+    _point_repo(monkeypatch, repo)
+    project = RepoEnablements(repo, INSTALLERS).scoped("project")
+    if local_on:
+        project.enable()
+    before = _porcelain(repo)
+    action = "enable" if local_on else "disable"
+    reply = CliRunner().invoke(app, [action])
+    assert reply.exit_code == 0, reply.output
+    assert _porcelain(repo) == before
+    if local_on:
+        project.disable()
+    else:
+        project.enable()
+    assert EnablementState.resolve(repo).on is local_on
+    assert (_run_hook_gate(repo) == 0) is local_on
+    if local_on:
+        assert (repo / ".punt-labs/local/vox/CLAUDE.md").is_file()
+        host = (repo / "CLAUDE.local.md").read_text()
+        assert "@.punt-labs/local/vox/CLAUDE.md" in host
+        assert "Bash(vox:*)" in (repo / ".claude/settings.local.json").read_text()
+    project.disable(opt_out=True)
+    assert not EnablementState.resolve(repo).on
+    assert _run_hook_gate(repo) != 0
+
+
+@pytest.mark.subprocess
 def test_local_enable_auto_excludes_when_gitignore_baseline_missing(
     tmp_path: Path,
 ) -> None:

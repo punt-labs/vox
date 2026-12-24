@@ -9,7 +9,7 @@ from typing import Self, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
 
-from punt_vox.core.lux_common import HubOutageLog
+from punt_vox.core.lux_common import HubOutageLog, hub_retry
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
 
@@ -21,7 +21,8 @@ _trace = LuxTrace(logger)
 class LuxReceiveRetry:
     """Own one outage count from first failure to recovery or termination."""
 
-    __slots__ = ("_failures", "_outage")
+    __slots__ = ("_backoff", "_failures", "_outage")
+    _backoff: hub_retry.HubBackoff
     _failures: int
     _outage: HubOutageLog
 
@@ -35,9 +36,10 @@ class LuxReceiveRetry:
     async def run(self, listen: Callable[[], Awaitable[None]], delay: float) -> None:
         """Retry until a clean stop, preserving cancellation and summarizing outages."""
         _trace.info("music receive leg connecting")
+        self._backoff = hub_retry.HubBackoff(delay)
         try:
             while not await self._listen_once(listen):
-                await asyncio.sleep(delay)
+                await asyncio.sleep(self._backoff.next_delay())
             _trace.info("music receive leg stopped cleanly")
         finally:
             if self._failures:
@@ -61,15 +63,13 @@ class LuxReceiveRetry:
 
     def _note_failure(self) -> None:
         """Open the shared outage once; keep all repeat failures quiet."""
-        if not self._failures:
-            self._outage.note("[lux] luxd down or music receive leg failed; retrying")
-        else:
-            _trace.debug("music receive leg failed; retrying")
+        self._outage.note("[lux] luxd down or music receive leg failed; retrying")
         self._failures += 1
 
     def connected(self) -> None:
         """Close an outage exactly once at the successful handshake."""
         if self._failures:
+            self._backoff.reset()
             _trace.info(
                 "music receive leg outcome=recovered failures=%d", self._failures
             )

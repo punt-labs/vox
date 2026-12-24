@@ -1,0 +1,37 @@
+% One schedule per listener, menu registration or subsystem. Units: seconds.
+\begin{zed}
+  RetryMode ::= active | waiting | stopped
+\end{zed}
+\begin{schema}{Schedule}
+  mode : RetryMode \\ base, delay : \nat
+\where
+  base \in 1 \upto 30 \\ delay \in base \upto 30
+\end{schema}
+\begin{schema}{Begin}
+  Schedule' \\ initial? : \nat
+\where
+  initial? \in 1 \upto 30 \\ base' = initial? \\ delay' = base' \\ mode' = active
+\end{schema}
+\begin{schema}{Fault}
+  \Delta Schedule \\ pause! : \nat
+\where
+  mode = active \\ mode' = waiting \\ base' = base \\ pause! = delay \\
+  delay' = \IF delay < 15 \THEN 2 * delay \ELSE 30
+\end{schema}
+\begin{schema}{Resume}
+  \Delta Schedule
+\where
+  mode = waiting \\ mode' = active \\ base' = base \\ delay' = delay
+\end{schema}
+\begin{schema}{Recovered}
+  \Delta Schedule
+\where
+  mode = active \\ mode' = active \\ base' = base \\ delay' = base
+\end{schema}
+\begin{schema}{Stop}
+  \Delta Schedule
+\where
+  mode \neq stopped \\ mode' = stopped \\ base' = base \\ delay' = delay
+\end{schema}
+% A new handshake stops the previous menu schedule before starting another.
+% Listener exit stops its menu schedule too. No schedule holds audio or controls.

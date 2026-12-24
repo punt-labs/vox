@@ -52,8 +52,8 @@ class LuxMenuRegistrar:
         self._outage = outage if outage is not None else HubOutageLog(logger)
         return self
 
-    async def register(self, entry: MenuEntry) -> None:
-        """Register the menu *entry*, dropping any lux failure.
+    async def register(self, entry: MenuEntry) -> bool:
+        """Register the menu *entry*, reporting failure to the listener.
 
         This is a best-effort REST I/O boundary. A down luxd is noted through the
         shared :class:`HubOutageLog` so the first tick lands as WARNING and later
@@ -69,8 +69,11 @@ class LuxMenuRegistrar:
                 result = await entry.register_on(self._connect())
             except HubUnavailableError:
                 self._outage.note("[lux] luxd unavailable; menu entry not registered")
-                return
+                return False
             if isinstance(result, OpError):
                 _trace.error("luxd rejected the menu entry: reason=hub_refused")
-                return
+                return False
+            self._outage.clear()
             _trace.info("registered the menu entry")
+            return True
+        return False

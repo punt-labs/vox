@@ -67,6 +67,14 @@ class ConfigText:
         """Return the path to the config text."""
         return self._path
 
+    def exists(self) -> bool:
+        """Distinguish a missing file from a failed lookup, even on Python 3.14."""
+        try:
+            self._path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return True
+
     def read(self) -> str | None:
         """Read UTF-8 text, returning None only for an absent file.
 

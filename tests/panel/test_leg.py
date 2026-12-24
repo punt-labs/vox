@@ -46,6 +46,42 @@ def _luxd_is_down() -> LuxClient:
 
 
 class TestServe:
+    async def test_fault_resume_and_stop(
+        self, build_leg: Callable[..., VoxPanelLeg], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        delays: list[float] = []
+
+        async def sleep(delay: float) -> None:
+            if delay == 1:
+                await asyncio.Event().wait()
+            delays.append(delay)
+            if len(delays) == 7:
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(asyncio, "sleep", sleep)
+        leg = build_leg(FakeService(), _luxd_is_down)
+        with pytest.raises(asyncio.CancelledError):
+            await leg.serve()
+        assert delays == [2, 4, 8, 16, 30, 30, 30]
+
+    async def test_menu_recovers_on_same_listener_without_opening(
+        self, build_leg: Callable[..., VoxPanelLeg], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service = FakeService()
+        rest = FakeRest()
+        clients = iter([rest, FakeRest(fail_at="register"), rest])
+        leg = build_leg(service, lambda: next(clients))
+
+        async def listen(_listener: FakeListener) -> None:
+            await leg._register()
+            await wait_until(lambda: service.prefetch_called, timeout=0.5)
+
+        monkeypatch.setattr(FakeListener, "listen", listen)
+        monkeypatch.setattr("punt_vox.panel.leg._HUB_RETRY_SECONDS", 0.001)
+        await leg._listen_once()
+        assert len(rest.registered) == 1
+        assert service.installed == 0
+
     async def test_polls_during_listen_and_cancels_poll_on_shutdown(
         self, build_leg: Callable[..., VoxPanelLeg], monkeypatch: pytest.MonkeyPatch
     ) -> None:

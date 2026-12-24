@@ -44,7 +44,7 @@ class TestPanelSettings:
         )
         assert settings.replace_if_current(before, current, PanelNotice.silent())
         assert not settings.replace_if_current(
-            before, stale, PanelNotice.voxd_unavailable(), refresh_notice=True
+            before, stale, None, refresh_notice=PanelNotice.voxd_unavailable()
         )
         assert settings.snapshot() is current
         assert settings.scene().notice == PanelNotice.silent()
