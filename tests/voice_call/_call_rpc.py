@@ -9,6 +9,8 @@ from uuid import uuid4
 from starlette.websockets import WebSocket
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from punt_vox.daemon.voice_call.handlers import CallHandlers
 
 
@@ -25,6 +27,17 @@ async def call_rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, 
         return await send(handlers, msg)
     call_id: object = uuid4().hex
     if msg["type"] == "call_stop":
-        status = (await send(handlers, {"type": "call_status"}))["result"]
-        call_id = cast("dict[str, object]", status).get("call_id", call_id)
+        call_id = (await call_status(handlers)).get("call_id", call_id)
     return await send(handlers, {**msg, "call_id": call_id})
+
+
+async def call_status(handlers: CallHandlers) -> dict[str, object]:
+    """Return what the handlers report about the current call."""
+    reply = await send(handlers, {"type": "call_status"})
+    return cast("dict[str, object]", reply["result"])
+
+
+async def start_scripted(handlers: CallHandlers, pcm: Path) -> dict[str, object]:
+    """Start a call whose only spoken turn is *pcm* and return the reply."""
+    script = [{"pcm_path": str(pcm)}]
+    return await call_rpc(handlers, {"type": "call_start", "script": script})
