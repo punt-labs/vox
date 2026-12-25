@@ -3,15 +3,8 @@
 model.md, provider.md, voice.md, and recap.md are namespaced-only
 commands (``/vox:model``, never bare ``/model``) because a bare top-level
 form collides with a name Claude Code itself may claim — ``/model`` already
-does. The deploy loop must skip them, and the RETIRED cleanup must remove
-any copy a prior session already deployed — unless the file carries no
-``mcp__plugin_vox_mic__`` fingerprint, in which case it is a user's own
-hand-authored command sharing the name and must survive untouched. The
-fingerprint check, not exact content equality, is deliberate: a command
-file's prose can change release to release (recap.md's own H1 and Usage
-text moved from bare to namespaced in the same release), so a stale file
-from an older release is never byte-identical to the current source — only
-a content-independent ownership signal survives that. The five
+does. The deploy loop must skip them, and a user's own command of the same
+name must survive untouched. The five
 session-scoped verbs (``vox``, ``unmute``, ``mute``, ``vibe``, ``music``) are
 unaffected and must keep deploying bare, unchanged. The hook grants no
 permissions: it never reads or writes a settings file (``vox enable`` grants
@@ -58,7 +51,7 @@ def _make_prod_plugin(root: Path) -> Path:
 
     The hook's dev/prod branch reads whether ``.claude-plugin/plugin.json``
     contains the literal ``"vox-dev"``; a prod name is required for the
-    deploy loop and RETIRED cleanup to run at all (dev mode skips both).
+    deploy loop to run at all (dev mode skips it).
     """
     dest = root / "plugin"
     shutil.copytree(_PLUGIN_SRC, dest)
@@ -209,32 +202,6 @@ def _additional_context(result: subprocess.CompletedProcess[str]) -> str:
     return context
 
 
-_PRE_NAMESPACING_FIXTURES = (
-    Path(__file__).resolve().parent / "fixtures" / "pre-namespacing"
-)
-
-
-def _pre_pr_content(name: str) -> str:
-    """Return ``name``'s command file content as it shipped before namespacing.
-
-    A real upgrading install never has the CURRENT plugin source deployed as
-    its "stale" file -- it has whatever an earlier release shipped, which for
-    a file whose prose keeps changing (recap.md's H1 and Usage text move from
-    bare to namespaced) is never byte-identical to the source tree's present
-    content. Seeding a test from the current plugin source instead of a real
-    past release means the seeded file always matches the live source and
-    the test can never observe a genuine content mismatch -- exactly the gap
-    that hid this class of retirement bug.
-
-    Vendored as fixture files under fixtures/pre-namespacing/ rather than
-    fetched from git history at test time: a CI checkout can be shallow and
-    tag-less, and a test that depends on `git show <tag>:<path>` succeeding
-    is not hermetic -- it silently passes locally (full history) and fails
-    in exactly the environment meant to catch a regression.
-    """
-    return (_PRE_NAMESPACING_FIXTURES / f"{name}.md").read_text(encoding="utf-8")
-
-
 def _settings_allow(home: Path) -> list[str]:
     settings = home / ".claude" / "settings.json"
     if not settings.is_file():
@@ -276,76 +243,8 @@ class TestFreshInstallNamespacesTheFour:
             assert src == dest
 
 
-class TestStaleInstallIsRetired:
-    """A `$HOME` already carrying the old bare four has them cleaned up."""
-
-    def _seed_stale_commands(self, home: Path, plugin_dir: Path) -> None:
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True, exist_ok=True)
-        for name in (*_NAMESPACED_ONLY, *_BARE):
-            (commands_dir / f"{name}.md").write_text(
-                _pre_pr_content(name), encoding="utf-8"
-            )
-
-    def test_retired_cleanup_removes_the_four(self, tmp_path: Path) -> None:
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        self._seed_stale_commands(home, plugin_dir)
-        result = _run(plugin_dir, home)
-        assert result.returncode == 0, result.stderr
-        deployed = _deployed_names(home)
-        for name in _NAMESPACED_ONLY:
-            assert f"{name}.md" not in deployed, (
-                f"stale {name}.md was not retired from an existing install"
-            )
-
-    def test_retired_cleanup_leaves_the_bare_five(self, tmp_path: Path) -> None:
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        self._seed_stale_commands(home, plugin_dir)
-        result = _run(plugin_dir, home)
-        assert result.returncode == 0, result.stderr
-        deployed = _deployed_names(home)
-        for name in _BARE:
-            assert f"{name}.md" in deployed
-
-    def test_hook_reports_the_cleanup(self, tmp_path: Path) -> None:
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        self._seed_stale_commands(home, plugin_dir)
-        result = _run(plugin_dir, home)
-        context = _additional_context(result)
-        assert "Cleaned retired commands" in context
-        for name in _NAMESPACED_ONLY:
-            assert f"/{name}" in context
-
-    def test_recap_is_retired_despite_prose_changing_in_the_same_release(
-        self, tmp_path: Path
-    ) -> None:
-        # Regression test: recap.md's own H1 and Usage text moved from bare
-        # /recap to /vox:recap in the same release that made it
-        # namespaced-only, so it never byte-matches the current shipped
-        # file. Content equality would leave it stuck bare forever; the
-        # fingerprint check must retire it anyway.
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        stale = _pre_pr_content("recap")
-        current = (plugin_dir / "commands" / "recap.md").read_text(encoding="utf-8")
-        assert stale != current, (
-            "fixture invalid -- recap.md's prose must actually differ "
-            "between the pre-namespacing snapshot and the current source "
-            "for this test to exercise the bug"
-        )
-        (commands_dir / "recap.md").write_text(stale, encoding="utf-8")
-        result = _run(plugin_dir, home)
-        assert result.returncode == 0, result.stderr
-        assert "recap.md" not in _deployed_names(home)
-
-
 class TestDevModeSkipsDeployment:
-    """A vox-dev-named manifest never deploys or retires anything.
+    """A vox-dev-named manifest never deploys anything.
 
     The dev/prod split only runs command deployment in prod mode — dev mode
     relies on the sibling prod plugin (per session-start.sh's own comment).
@@ -380,94 +279,38 @@ class TestHookWritesNoSettings:
         assert result.returncode == 0, result.stderr
         assert not (home / ".claude" / "settings.json").exists()
 
-    def test_existing_settings_survive_a_retirement_run(self, tmp_path: Path) -> None:
-        # Command cleanup must leave user-owned permission settings intact.
+    def test_existing_settings_survive_a_deployment(self, tmp_path: Path) -> None:
         home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        (commands_dir / "model.md").write_text(
-            _pre_pr_content("model"), encoding="utf-8"
-        )
         settings = home / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
         settings.write_text(
             json.dumps({"permissions": {"allow": ["Skill(model)"]}}), encoding="utf-8"
         )
         before = settings.read_bytes()
         result = _run(_make_prod_plugin(tmp_path), home)
         assert result.returncode == 0, result.stderr
-        assert "Cleaned retired commands: /model" in _additional_context(result)
+        assert "Deployed commands" in _additional_context(result)
         assert settings.read_bytes() == before
 
 
-class TestForeignFileWithGenericNameSurvives:
-    """A user's own command sharing a namespaced-only name is never deleted.
+class TestUsersOwnCommandSurvives:
+    """Session start never deletes a command vox does not ship at top level."""
 
-    model/provider/voice/recap are generic enough that a user could have
-    hand-authored their own command under one of those names. RETIRED must
-    only remove a NAMESPACED_ONLY file when it carries vox's own
-    ``mcp__plugin_vox_mic__`` fingerprint — otherwise it is not vox's stale
-    deployment.
-    """
-
-    def test_foreign_model_md_is_not_removed(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("name", ["model.md", "say.md", "enable.md", "notify.md"])
+    def test_a_users_own_command_is_left_alone(self, tmp_path: Path, name: str) -> None:
         plugin_dir = _make_prod_plugin(tmp_path)
         home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        foreign_content = "# /model command\n\nMy own thing, not vox's.\n"
-        (commands_dir / "model.md").write_text(foreign_content, encoding="utf-8")
+        own = _commands_dir(home) / name
+        own.parent.mkdir(parents=True)
+        content = "# My own command\n\nNothing to do with vox.\n"
+        own.write_text(content, encoding="utf-8")
         result = _run(plugin_dir, home)
         assert result.returncode == 0, result.stderr
-        assert "model.md" in _deployed_names(home)
-        assert (commands_dir / "model.md").read_text(
-            encoding="utf-8"
-        ) == foreign_content
-
-    def test_foreign_model_md_is_not_reported_as_cleaned(self, tmp_path: Path) -> None:
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        (commands_dir / "model.md").write_text(
-            "# /model command\n\nMy own thing, not vox's.\n", encoding="utf-8"
-        )
-        result = _run(plugin_dir, home)
-        context = _additional_context(result)
-        assert "/model" not in context.split("Cleaned retired commands:", 1)[-1]
+        assert own.read_text(encoding="utf-8") == content
 
 
-class TestDeployAndCleanupFailuresAreSurfaced:
-    """FAILED_CLEAN and FAILED_DEPLOY must name the file and the OS error.
-
-    Grows the RETIRED array (7 -> 11) and adds the NAMESPACED_ONLY skip to
-    the deploy loop in this same change -- exactly the code these counters
-    guard, so a silent failure here is the highest-risk regression class.
-    """
-
-    def test_undeletable_retired_command_is_reported(self, tmp_path: Path) -> None:
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        # A BARE name (vox-specific, unconditionally eligible for removal)
-        # avoids conflating this failure-surfacing test with the
-        # content-check behavior covered above.
-        (commands_dir / "say.md").write_text("stale\n", encoding="utf-8")
-        # Read-only parent directory: the file itself is still present, but
-        # rm cannot unlink an entry from a directory it cannot write to.
-        commands_dir.chmod(stat.S_IRUSR | stat.S_IXUSR)
-        try:
-            result = _run(plugin_dir, home)
-        finally:
-            commands_dir.chmod(stat.S_IRWXU)
-        assert result.returncode == 0, result.stderr
-        assert (commands_dir / "say.md").exists(), (
-            "the file must still exist -- the rm genuinely failed"
-        )
-        context = _additional_context(result)
-        assert "Failed to remove retired command" in context
-        assert "say.md" in context
-        assert "Failed to remove 1 retired command" in context
+class TestDeployFailuresAreSurfaced:
+    """A failed deployment must name the file and the OS error."""
 
     def test_undeployable_command_is_reported(self, tmp_path: Path) -> None:
         plugin_dir = _make_prod_plugin(tmp_path)
@@ -577,28 +420,11 @@ class TestStockMacBashCompatibility:
         assert _settings_allow(home) == []
 
     def test_steady_state_session_does_not_abort(self, tmp_path: Path) -> None:
-        # The common case after the one-time retirement: CLEANED is empty
-        # on every subsequent session, which is exactly the condition that
-        # aborted the whole hook under bash 3.2.
+        # Nothing is left to deploy, so DEPLOYED is empty: the condition that
+        # aborts the hook under bash 3.2 if the array is expanded unguarded.
         plugin_dir = _make_prod_plugin(tmp_path)
         home = tmp_path / "home"
         _run(plugin_dir, home, bash=_STOCK_BASH)
         result = _run(plugin_dir, home, bash=_STOCK_BASH)
         assert result.returncode == 0, result.stderr
         assert "unbound variable" not in result.stderr
-
-    def test_stale_grant_pruning_run_does_not_abort(self, tmp_path: Path) -> None:
-        # A nonempty CLEANED array exercises populated-array expansions as well as the
-        # empty-array path.
-        plugin_dir = _make_prod_plugin(tmp_path)
-        home = tmp_path / "home"
-        commands_dir = _commands_dir(home)
-        commands_dir.mkdir(parents=True)
-        (commands_dir / "model.md").write_text(
-            _pre_pr_content("model"), encoding="utf-8"
-        )
-        result = _run(plugin_dir, home, bash=_STOCK_BASH)
-        assert result.returncode == 0, result.stderr
-        assert "unbound variable" not in result.stderr
-        context = _additional_context(result)
-        assert "Cleaned retired commands: /model" in context

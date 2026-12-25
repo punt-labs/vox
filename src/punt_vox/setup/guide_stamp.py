@@ -20,9 +20,9 @@ class GuideStampVerdict(Enum):
     """Outcome of comparing a deposited guide's stamp to the packaged asset.
 
     ``ABSENT_STAMP`` is a distinct third case, not a false pass and not a fail:
-    every deposit written before this stamping existed carries no marker, so the
-    honest reading is "unknown, re-run ``vox enable``" -- callers surface it as
-    its own line, not as agreement.
+    a hand-edited or unreadable copy carries no marker, so the honest reading
+    is "unknown, re-run ``vox enable``" -- callers surface it as its own line,
+    not as agreement.
     """
 
     AGREE = "agree"
@@ -87,14 +87,13 @@ class GuideStamp:
         """Return the embedded digest from *deposited*, or ``None`` if unstamped.
 
         ``None`` is the documented contract for a deposited guide whose stamp
-        cannot be recovered -- a copy written before this stamping existed, a
-        hand-edited copy, one with a garbled tail, one whose bytes are not
-        valid UTF-8, or one the process cannot read at all (permission-denied,
-        vanished mid-check). Callers surface this as the ``absent stamp``
-        verdict; it is reported state, not an error to swallow. A tool whose
-        job is to say a file is in a bad state must never be the thing that
-        crashes on that same bad state -- so a broken deposit lands on the
-        same code path a merely unstamped one does.
+        cannot be recovered -- a hand-edited copy, one with a garbled tail,
+        one whose bytes are not valid UTF-8, or one the process cannot read
+        at all (permission-denied, vanished mid-check). Callers surface this
+        as the ``absent stamp`` verdict; it is reported state, not an error to
+        swallow. A tool whose job is to say a file is in a bad state must never
+        be the thing that crashes on that same bad state -- so a broken deposit
+        lands on the same code path a merely unstamped one does.
         """
         try:
             text = deposited.read_text(encoding="utf-8")

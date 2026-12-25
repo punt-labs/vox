@@ -143,9 +143,7 @@ class AlbumManifest:
         """Build a manifest from a wire object, raising on a malformed record.
 
         Total (PY-EH-8): it requires ``id``/``tags``/``created``/
-        ``prompt_fingerprint`` and raises on a missing or malformed field. The
-        scan boundary peeks ``opt_str("id")`` to skip idless legacy dirs *before*
-        this full parse, so an idless record never reaches here.
+        ``prompt_fingerprint`` and raises on a missing or malformed field.
 
         Raises:
             ValueError: If a supplied wire field is missing, malformed, or has the wrong

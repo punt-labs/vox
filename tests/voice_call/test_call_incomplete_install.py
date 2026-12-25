@@ -16,8 +16,9 @@ import pytest
 
 from punt_vox.daemon.voice_agent.call_overrides import PCM_OUTPUT_ENV
 
+from ._call_rpc import call_rpc
 from .fakes import FakePlayback, FakeWorkers
-from .test_call import _handlers, _rpc
+from .test_call import _handlers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,8 +46,8 @@ async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
         "call_id": call_id,
     }
 
-    first = await _rpc(handlers, request)
-    retry = await _rpc(handlers, request)  # the ID was given back, not spent
+    first = await call_rpc(handlers, request)
+    retry = await call_rpc(handlers, request)  # the ID was given back, not spent
 
     expected = {
         "type": "error",
@@ -57,7 +58,7 @@ async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
     assert first == expected
     assert retry == expected
     assert list((tmp_path / "calls").iterdir()) == []
-    status = await _rpc(handlers, {"type": "call_status"})
+    status = await call_rpc(handlers, {"type": "call_status"})
     assert status["result"] == {"state": "idle"}
 
 
@@ -77,7 +78,7 @@ async def test_a_call_whose_portaudio_will_not_start_is_refused(
         "call_id": str(uuid4()),
     }
 
-    reply = await _rpc(handlers, request)
+    reply = await call_rpc(handlers, request)
 
     assert reply["type"] == "error"
     assert "PortAudio could not initialize" in str(reply["message"])
@@ -101,8 +102,8 @@ async def test_a_scripted_call_checks_its_output_before_dialling(
         "call_id": str(uuid4()),
     }
 
-    first = await _rpc(handlers, request)
-    retry = await _rpc(handlers, request)  # the ID was given back, not spent
+    first = await call_rpc(handlers, request)
+    retry = await call_rpc(handlers, request)  # the ID was given back, not spent
 
     expected = {
         "type": "error",

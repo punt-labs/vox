@@ -45,9 +45,7 @@ class CallHandlers:
     _lock: asyncio.Lock
     ROUTES: ClassVar[tuple[str, ...]] = (
         "call_start",
-        "call_start_scoped",
         "call_stop",
-        "call_stop_scoped",
         "call_status",
         "call_teardown",
         "call_handoff",
@@ -69,12 +67,12 @@ class CallHandlers:
         """Answer one lifecycle RPC with the call's status."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            match str(msg.get("type")).removesuffix("_scoped"):
+            match msg.get("type"):
                 case "call_start":
                     status = await self._start(msg)
                 case "call_stop":
                     async with self._lock:
-                        status = await self._stop(CallId(msg).requested())
+                        status = await self._stop(CallId(msg).required())
                 case "call_teardown":
                     status = await self._teardown()
                 case "call_handoff":
@@ -158,12 +156,12 @@ class CallHandlers:
         if self._closed:
             raise ValueError("voxd is shutting down; no call can start")
         self._require_idle()
-        call_id = CallId(msg).for_start()
+        call_id = CallId(msg).required()
         self._active = await self._launcher.launch(call_id, msg)
         self._line.attach(self._active)
         return self._active
 
-    async def _stop(self, call_id: UUID | None) -> dict[str, object]:
+    async def _stop(self, call_id: UUID) -> dict[str, object]:
         active = self._active
         if active is None:
             return {"state": "idle"}

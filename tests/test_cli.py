@@ -2368,16 +2368,14 @@ class TestDoctorCommand:
         system_platform: str = "Darwin",
         espeak_found: str | None = None,
         daemon_healthy: bool = True,
-        daemon_version: str | None = "4.2.0",
+        daemon_version: str = "4.2.0",
         installed_version: str = "4.2.0",
     ) -> Result:
         """Invoke doctor with controlled mocks.
 
         ``daemon_version`` and ``installed_version`` default to the same
         value so the mismatch warning does not fire unless the test
-        explicitly diverges them. Pass ``daemon_version=None`` to
-        simulate a pre-upgrade daemon that predates the health-version
-        field.
+        explicitly diverges them.
         """
 
         def which_side_effect(name: str) -> str | None:
@@ -2405,9 +2403,8 @@ class TestDoctorCommand:
                 "active_sessions": 2,
                 "port": 8421,
                 "output_dir": "writable",
+                "daemon_version": daemon_version,
             }
-            if daemon_version is not None:
-                health_payload["daemon_version"] = daemon_version
             mock_client.health.return_value = HealthStatus.from_wire(health_payload)
         else:
             mock_client.health.side_effect = VoxdRefusedError("not running")
@@ -2653,23 +2650,6 @@ class TestDoctorCommand:
         assert result.exit_code == 0
         data = json.loads(result.output)
         assert data["warned"] >= 1
-
-    def test_pre_version_daemon_falls_back_to_pass(self, tmp_path: Path) -> None:
-        """An older daemon that lacks daemon_version still reports PASS.
-
-        Daemons built before commit 2 do not include daemon_version in
-        their health payload. Doctor must not treat that as a mismatch
-        — it cannot tell the version, so it cannot warn intelligently.
-        Fall back to the existing "Daemon: running" pass.
-        """
-        result = self._run_doctor(
-            tmp_path,
-            daemon_version=None,
-            installed_version="4.2.0",
-        )
-        assert result.exit_code == 0
-        assert "\u2713 Daemon: running" in result.output
-        assert "\u26a0" not in result.output
 
     # ------------------------------------------------------------------
     # status_kind field

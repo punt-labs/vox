@@ -10,12 +10,11 @@ from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from conversation_mode._mic_fakes import fake_sounddevice
-from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
@@ -42,6 +41,7 @@ from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
+from ._call_rpc import call_rpc, call_status, run_to_end, send, start_scripted
 from .fakes import (
     FakePlayback,
     FakeSessions,
@@ -142,12 +142,6 @@ def _handlers(
     return CallHandlers(launcher, line if line is not None else CallLine())
 
 
-async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:
-    ws = AsyncMock(spec=WebSocket)
-    await handlers.handle({"id": "r", **msg}, ws)
-    return cast("dict[str, object]", ws.send_json.call_args.args[0])
-
-
 async def test_call_barge_in_reask_starts_one_worker(tmp_path: Path) -> None:
     workers, playback = FakeWorkers(), FakePlayback()
     workers.gate.clear()
@@ -188,19 +182,17 @@ async def test_call_barge_in_reask_starts_one_worker(tmp_path: Path) -> None:
             ),
             opener=_LOOPBACK,
         )
-        assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
-            "state": "idle"
-        }
+        assert await call_status(handlers) == {"state": "idle"}
         script = [{"pcm_path": str(pcm), "pause_s": 0.1}]
-        started = await _rpc(handlers, {"type": "call_start", "script": script})
+        started = await call_rpc(handlers, {"type": "call_start", "script": script})
         status = cast("dict[str, object]", started["result"])
         assert (status["state"], status["conversation_id"]) == ("live", "conv_call")
-        again = await _rpc(handlers, {"type": "call_start", "script": script})
+        again = await call_rpc(handlers, {"type": "call_start", "script": script})
         assert "already running" in str(again["message"])
         while len(results) < 2 or len(playback.sinks) < 2:
             await asyncio.sleep(0.01)
-        live = (await _rpc(handlers, {"type": "call_status"}))["result"]
-        stopped = (await _rpc(handlers, {"type": "call_stop"}))["result"]
+        live = await call_status(handlers)
+        stopped = (await call_rpc(handlers, {"type": "call_stop"}))["result"]
         done.set()
 
     assert workers.started == [("add greeting.py", "/repo")]
@@ -212,7 +204,7 @@ async def test_call_barge_in_reask_starts_one_worker(tmp_path: Path) -> None:
     first, second = playback.sinks
     assert (first.fed, first.flushed) == ([b"\x01\x00" * 8], 1)
     assert second.fed == [b"\x03\x00" * 8]
-    assert cast("dict[str, object]", live)["replayed_tool_calls"] == 1
+    assert live["replayed_tool_calls"] == 1
     final = cast("dict[str, object]", stopped)
     assert final["state"] == "ended"
     trace = (tmp_path / "calls").glob("*.jsonl")
@@ -241,25 +233,16 @@ async def test_remote_hangup_ends_the_call(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
-        while True:
-            status = (await _rpc(handlers, {"type": "call_status"}))["result"]
-            if cast("dict[str, object]", status)["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        # The state reads "ended" while the last reply plays out and the
-        # departure is saved; stop joins the call's task, after which it has
-        # logged its end.
-        await _rpc(handlers, {"type": "call_stop"})
-    assert cast("dict[str, object]", status)["state"] == "ended"
-    assert cast("dict[str, object]", status)["ended_by"] == "peer"
+        status = await run_to_end(handlers, pcm)
+    assert status["state"] == "ended"
+    assert status["ended_by"] == "peer"
     messages = [r.message for r in caplog.records]
     started = [m for m in messages if m.startswith("Call starting:")]
     assert started == ["Call starting: input script, echo control none" + _FRESH_TAIL]
     assert "Call live: conversation conv_call" in messages
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert "Call ended: ended by peer, 0 tool calls" in ended
-    assert str(cast("dict[str, object]", status)["trace"]) in ended
+    assert str(status["trace"]) in ended
 
 
 async def test_a_hangup_whose_last_reply_never_played_out_fails_the_call(
@@ -282,16 +265,13 @@ async def test_a_hangup_whose_last_reply_never_played_out_fails_the_call(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        await start_scripted(handlers, pcm)
         while True:
-            status = cast(
-                "dict[str, object]",
-                (await _rpc(handlers, {"type": "call_status"}))["result"],
-            )
+            status = await call_status(handlers)
             if status["state"] == "failed":
                 break
             await asyncio.sleep(0.01)
-        await _rpc(handlers, {"type": "call_stop"})  # joins the call's task
+        await call_rpc(handlers, {"type": "call_stop"})  # joins the call's task
     assert playback.released == 1
     assert not playback.mutex.locked()
     assert status["state"] == "failed"
@@ -318,16 +298,13 @@ async def test_a_hangup_whose_device_confirmed_late_ends_normally_with_a_note(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        await start_scripted(handlers, pcm)
         while True:
-            status = cast(
-                "dict[str, object]",
-                (await _rpc(handlers, {"type": "call_status"}))["result"],
-            )
+            status = await call_status(handlers)
             if status["notes"]:  # the last reply is released and noted
                 break
             await asyncio.sleep(0.01)
-        await _rpc(handlers, {"type": "call_stop"})  # joins the call's task
+        await call_rpc(handlers, {"type": "call_stop"})  # joins the call's task
     assert playback.released == 1
     assert not playback.mutex.locked()
     assert status["state"] == "ended"
@@ -360,15 +337,12 @@ async def test_a_hangup_is_not_final_until_the_last_reply_played_out(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        await start_scripted(handlers, pcm)
         while not states or states[-1] not in {"ended", "failed"}:
-            status = cast(
-                "dict[str, object]",
-                (await _rpc(handlers, {"type": "call_status"}))["result"],
-            )
+            status = await call_status(handlers)
             states.append(status["state"])
             await asyncio.sleep(0.005)
-        await _rpc(handlers, {"type": "call_stop"})
+        await call_rpc(handlers, {"type": "call_stop"})
     assert "ended" not in states
     assert states[-1] == "failed"
     assert status["ended_by"] is None
@@ -418,21 +392,14 @@ async def test_the_agent_ending_the_call_is_credited_to_the_agent(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
-        while True:
-            status = (await _rpc(handlers, {"type": "call_status"}))["result"]
-            if cast("dict[str, object]", status)["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        await _rpc(handlers, {"type": "call_stop"})
-    final = cast("dict[str, object]", status)
-    assert final["state"] == "ended"
-    assert final["ended_by"] == "agent"
-    assert final["error"] is None
+        status = await run_to_end(handlers, pcm)
+    assert status["state"] == "ended"
+    assert status["ended_by"] == "agent"
+    assert status["error"] is None
     messages = [r.message for r in caplog.records]
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert ended.startswith("Call ended: ended by agent, 0 tool calls, duration ")
-    trace = Path(str(final["trace"])).read_text()
+    trace = Path(str(status["trace"])).read_text()
     assert "agent_end_call" in trace
     assert ("agent_end_close" in trace) == (close_code == 1011)
 
@@ -466,21 +433,14 @@ async def test_an_end_call_the_agent_did_not_run_is_not_its_hang_up(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
-        while True:
-            status = (await _rpc(handlers, {"type": "call_status"}))["result"]
-            if cast("dict[str, object]", status)["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        await _rpc(handlers, {"type": "call_stop"})
-    final = cast("dict[str, object]", status)
-    assert final["state"] == "ended"
-    assert final["ended_by"] == "peer"
+        status = await run_to_end(handlers, pcm)
+    assert status["state"] == "ended"
+    assert status["ended_by"] == "peer"
     (ended,) = [
         r.message for r in caplog.records if r.message.startswith("Call ended:")
     ]
     assert ended.startswith("Call ended: ended by peer, 0 tool calls, duration ")
-    trace = Path(str(final["trace"])).read_text()
+    trace = Path(str(status["trace"])).read_text()
     assert "agent_tool_response" in trace
     assert "agent_end_call" not in trace
 
@@ -523,8 +483,8 @@ async def test_return_opens_with_only_away_results_and_open_decisions(
             )
 
         first = handlers()
-        assert "result" in await _rpc(first, start)
-        assert "result" in await _rpc(first, {"type": "call_stop"})
+        assert "result" in await call_rpc(first, start)
+        assert "result" in await call_rpc(first, {"type": "call_stop"})
         workers.known[1] = {
             **payload(
                 "running",
@@ -558,12 +518,12 @@ async def test_return_opens_with_only_away_results_and_open_decisions(
                 )
             )
         second = handlers()
-        assert "result" in await _rpc(second, start)
-        assert "result" in await _rpc(second, {"type": "call_stop"})
+        assert "result" in await call_rpc(second, start)
+        assert "result" in await call_rpc(second, {"type": "call_stop"})
         workers.known = [row for row in workers.known if row["id"] != "blocked"]
         third = handlers()
-        assert "result" in await _rpc(third, start)
-        assert "result" in await _rpc(third, {"type": "call_stop"})
+        assert "result" in await call_rpc(third, start)
+        assert "result" in await call_rpc(third, {"type": "call_stop"})
 
     assert opening[0] == _GREETING
     assert opening[1] is not None
@@ -653,16 +613,13 @@ async def test_return_call_opens_with_recovered_worker_result(
                     opener=_LOOPBACK,
                 )
                 async with asyncio.timeout(2):
-                    assert "result" in await _rpc(
-                        handlers,
-                        {"type": "call_start", "script": [{"pcm_path": str(pcm)}]},
-                    )
+                    assert "result" in await start_scripted(handlers, pcm)
                 if exits_before_call:
                     assert await asyncio.to_thread(cleaning.wait, 1)
                     [saved] = records.load()
                     assert saved.state == "exited"
                     assert saved.last_report["cleanup_pending"] is True
-                assert "result" in await _rpc(handlers, {"type": "call_stop"})
+                assert "result" in await call_rpc(handlers, {"type": "call_stop"})
         finally:
             release.set()
             actor.shutdown()
@@ -709,12 +666,10 @@ async def test_corrupt_departure_cursor_dials_and_is_replaced_on_hangup(
             ),
             opener=_LOOPBACK,
         )
-        reply = await _rpc(
-            handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]}
-        )
+        reply = await start_scripted(handlers, pcm)
         assert "result" in reply, reply
         assert cursor.read_bytes() == corrupt
-        assert "result" in await _rpc(handlers, {"type": "call_stop"})
+        assert "result" in await call_rpc(handlers, {"type": "call_stop"})
 
     assert openers == [_GREETING]
     assert json.loads(cursor.read_bytes()) == {"worker": 3}
@@ -850,15 +805,15 @@ async def test_result_during_remote_hangup_drain_is_away(tmp_path: Path) -> None
 
         with patch.object(AgentSpeaker, "finish", finish):
             first = handlers()
-            assert "result" in await _rpc(first, start)
+            assert "result" in await call_rpc(first, start)
             while (
                 not (tmp_path / "departure.json").is_file()
                 or not workers.known[0]["last_report"]
             ):
                 await asyncio.sleep(0.01)
         second = handlers()
-        assert "result" in await _rpc(second, start)
-        await _rpc(second, {"type": "call_stop"})
+        assert "result" in await call_rpc(second, start)
+        await call_rpc(second, {"type": "call_stop"})
 
     assert openings == [
         _GREETING,
@@ -907,7 +862,7 @@ async def test_local_hangup_releases_playback_before_saving_departure(
         )
 
         async def close(speaker: AgentSpeaker) -> None:
-            status = await _rpc(handlers, {"type": "call_status"})
+            status = await call_rpc(handlers, {"type": "call_status"})
             assert cast("dict[str, object]", status["result"])["state"] == "ended"
             assert playback.mutex.locked()
             steps.append("terminal")
@@ -919,13 +874,10 @@ async def test_local_hangup_releases_playback_before_saving_departure(
             patch.object(ReturnBrief, "depart", depart),
             patch.object(AgentSpeaker, "close", close),
         ):
-            assert "result" in await _rpc(
-                handlers,
-                {"type": "call_start", "script": [{"pcm_path": str(pcm)}]},
-            )
+            assert "result" in await start_scripted(handlers, pcm)
             while not playback.sinks or not playback.sinks[0].fed:
                 await asyncio.sleep(0.01)
-            stopped = await _rpc(handlers, {"type": "call_stop"})
+            stopped = await call_rpc(handlers, {"type": "call_stop"})
 
     assert cast("dict[str, object]", stopped["result"])["state"] == "ended"
     assert released_at_departure == [1]
@@ -988,14 +940,14 @@ async def test_result_after_live_progress_stops_is_away(
             ),
             opener=opener,
         )
-        assert "result" in await _rpc(handlers, start)
+        assert "result" in await call_rpc(handlers, start)
         if remote:
             end.set()
             while not (tmp_path / "departure.json").exists():
                 await asyncio.sleep(0.01)
-        await _rpc(handlers, {"type": "call_stop"})
-        assert "result" in await _rpc(handlers, start)
-        await _rpc(handlers, {"type": "call_stop"})
+        await call_rpc(handlers, {"type": "call_stop"})
+        assert "result" in await call_rpc(handlers, start)
+        await call_rpc(handlers, {"type": "call_stop"})
 
     assert openings == [
         _GREETING,
@@ -1014,13 +966,9 @@ async def test_start_without_a_key_is_refused(
     handlers = _handlers(workers, FakePlayback(), tmp_path)
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    reply = await _rpc(
-        handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]}
-    )
+    reply = await start_scripted(handlers, pcm)
     assert "ELEVENLABS_API_KEY" in str(reply["message"])
-    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
-        "state": "idle"
-    }
+    assert await call_status(handlers) == {"state": "idle"}
 
 
 async def test_correction_rewrites_the_interrupted_reply(tmp_path: Path) -> None:
@@ -1066,24 +1014,15 @@ async def test_correction_rewrites_the_interrupted_reply(tmp_path: Path) -> None
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
-        while True:
-            status = cast(
-                "dict[str, object]",
-                (await _rpc(handlers, {"type": "call_status"}))["result"],
-            )
-            if status["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
+        status = await run_to_end(handlers, pcm)
     assert status["transcript"] == [
         {"role": "agent", "text": "On"},
         {"role": "agent", "text": "On it."},
     ]
 
 
-@pytest.mark.parametrize("stop_route", ["call_stop", "call_stop_scoped"])
 async def test_stale_stop_does_not_hang_up_the_replacement_call(
-    tmp_path: Path, stop_route: str
+    tmp_path: Path,
 ) -> None:
     async def peer(socket: ServerConnection) -> None:
         await socket.recv()
@@ -1107,33 +1046,31 @@ async def test_stale_stop_does_not_hang_up_the_replacement_call(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        first = await _rpc(handlers, {**start, "call_id": first_id})
-        await _rpc(handlers, {"type": "call_stop"})
-        second = await _rpc(handlers, start)
+        first = await call_rpc(handlers, {**start, "call_id": first_id})
+        await call_rpc(handlers, {"type": "call_stop"})
+        second = await call_rpc(handlers, start)
         try:
-            stale = await _rpc(handlers, {"type": stop_route, "call_id": first_id})
-            current = await _rpc(handlers, {"type": "call_status"})
+            stale = await call_rpc(handlers, {"type": "call_stop", "call_id": first_id})
+            current = await call_rpc(handlers, {"type": "call_status"})
             assert cast("dict[str, object]", current["result"])["state"] == "live"
             assert stale["message"] == "the requested call is no longer current"
             assert current == second
             assert cast("dict[str, object]", first["result"])["call_id"] == first_id
             for invalid_id in (None, "not-a-uuid"):
-                malformed = await _rpc(
-                    handlers, {"type": stop_route, "call_id": invalid_id}
+                malformed = await call_rpc(
+                    handlers, {"type": "call_stop", "call_id": invalid_id}
                 )
                 assert malformed["message"] == "call_id must be a UUID string"
-            missing = await _rpc(handlers, {"type": "call_stop_scoped"})
-            assert missing["message"] == "call_id is required for a scoped request"
-            assert await _rpc(handlers, {"type": "call_status"}) == second
+            missing = await send(handlers, {"type": "call_stop"})
+            assert missing["message"] == "call_id is required for call_stop"
+            assert await call_rpc(handlers, {"type": "call_status"}) == second
             call_id = cast("dict[str, object]", second["result"])["call_id"]
-            ended = await _rpc(
-                handlers, {"type": "call_stop_scoped", "call_id": call_id}
-            )
+            ended = await call_rpc(handlers, {"type": "call_stop", "call_id": call_id})
             assert cast("dict[str, object]", ended["result"])["state"] == "ended"
-            duplicate = await _rpc(handlers, {**start, "call_id": first_id})
+            duplicate = await call_rpc(handlers, {**start, "call_id": first_id})
             assert duplicate["message"] == "call_id has already been used"
         finally:
-            await _rpc(handlers, {"type": "call_stop"})
+            await call_rpc(handlers, {"type": "call_stop"})
 
 
 async def test_stop_cancels_a_call_still_connecting(tmp_path: Path) -> None:
@@ -1158,18 +1095,16 @@ async def test_stop_cancels_a_call_still_connecting(tmp_path: Path) -> None:
         script = [{"pcm_path": str(pcm)}]
         call_id = uuid4().hex
         start = asyncio.create_task(
-            _rpc(
+            call_rpc(
                 handlers,
-                {"type": "call_start_scoped", "script": script, "call_id": call_id},
+                {"type": "call_start", "script": script, "call_id": call_id},
             )
         )
-        while (await _rpc(handlers, {"type": "call_status"}))["result"] == {
-            "state": "idle"
-        }:
+        while await call_status(handlers) == {"state": "idle"}:
             await asyncio.sleep(0.01)
-        stopped = (
-            await _rpc(handlers, {"type": "call_stop_scoped", "call_id": call_id})
-        )["result"]
+        stopped = (await call_rpc(handlers, {"type": "call_stop", "call_id": call_id}))[
+            "result"
+        ]
         started = (await start)["result"]
         hold.set()
     assert cast("dict[str, object]", stopped)["state"] == "ended"
@@ -1211,10 +1146,10 @@ async def test_stop_cancels_a_call_still_provisioning(tmp_path: Path) -> None:
     try:
         async with asyncio.timeout(30):
             start = asyncio.create_task(
-                _rpc(handlers, {"type": "call_start", "echo_control": "headset"})
+                call_rpc(handlers, {"type": "call_start", "echo_control": "headset"})
             )
             await connector.entered.wait()  # provisioning is now in progress
-            stopped = (await _rpc(handlers, {"type": "call_stop"}))["result"]
+            stopped = (await call_rpc(handlers, {"type": "call_stop"}))["result"]
             connector.release.set()
             await start
     finally:
@@ -1235,10 +1170,12 @@ async def test_a_failed_provisioning_is_reported_to_the_caller(
     handlers = _handlers(
         workers, FakePlayback(), tmp_path, connector=connector, opener=_LOOPBACK
     )
-    reply = await _rpc(handlers, {"type": "call_start", "echo_control": echo_control})
+    reply = await call_rpc(
+        handlers, {"type": "call_start", "echo_control": echo_control}
+    )
     assert "provisioning failed" in str(reply)
-    status = (await _rpc(handlers, {"type": "call_status"}))["result"]
-    assert cast("dict[str, object]", status)["state"] == "failed"
+    status = await call_status(handlers)
+    assert status["state"] == "failed"
     messages = [r.message for r in caplog.records]
     assert (
         f"Call starting: input mic, echo control {echo_control}{_FRESH_TAIL}"
@@ -1260,12 +1197,10 @@ async def test_mic_call_without_echo_protection_does_not_dial(
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     workers = FakeWorkers()
     handlers = _handlers(workers, FakePlayback(), tmp_path)
-    reply = await _rpc(handlers, {"type": "call_start", **declaration})
+    reply = await call_rpc(handlers, {"type": "call_start", **declaration})
     assert "Live calls require echo protection" in str(reply)
     assert "vox call --headset" in str(reply)
-    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
-        "state": "idle"
-    }
+    assert await call_status(handlers) == {"state": "idle"}
     assert list(tmp_path.iterdir()) == []
 
 
@@ -1291,17 +1226,17 @@ async def test_a_call_that_never_connects_times_out(
         )
         assert set(handlers.handlers()) == {
             "call_start",
-            "call_start_scoped",
             "call_stop",
-            "call_stop_scoped",
             "call_status",
             "call_teardown",
             "call_handoff",
         }
-        reply = await _rpc(handlers, {"type": "call_start", "echo_control": "headset"})
+        reply = await call_rpc(
+            handlers, {"type": "call_start", "echo_control": "headset"}
+        )
         result = cast("dict[str, object]", reply["result"])
         assert result["state"] == "failed"
-        assert reply == await _rpc(handlers, {"type": "call_status"})
+        assert reply == await call_rpc(handlers, {"type": "call_status"})
         hold.set()
     assert "did not connect" in str(reply)
 
@@ -1315,7 +1250,9 @@ async def test_stop_without_a_call_reports_idle(tmp_path: Path) -> None:
         connector=_Connector("ws://unused"),
         opener=_LOOPBACK,
     )
-    assert (await _rpc(handlers, {"type": "call_stop"}))["result"] == {"state": "idle"}
+    assert (await call_rpc(handlers, {"type": "call_stop"}))["result"] == {
+        "state": "idle"
+    }
 
 
 async def test_agent_teardown_refuses_a_live_call(tmp_path: Path) -> None:
@@ -1333,11 +1270,11 @@ async def test_agent_teardown_refuses_a_live_call(tmp_path: Path) -> None:
         handlers = _handlers(
             workers, FakePlayback(), tmp_path, connector=connector, opener=_LOOPBACK
         )
-        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
-        refused = await _rpc(handlers, {"type": "call_teardown"})
+        await start_scripted(handlers, pcm)
+        refused = await call_rpc(handlers, {"type": "call_teardown"})
         assert connector.teardowns == 0
-        await _rpc(handlers, {"type": "call_stop"})
-        reported = await _rpc(handlers, {"type": "call_teardown"})
+        await call_rpc(handlers, {"type": "call_stop"})
+        reported = await call_rpc(handlers, {"type": "call_teardown"})
     assert "already running" in str(refused.get("message"))
     assert "result" in reported
     assert connector.teardowns == 1
@@ -1356,7 +1293,7 @@ async def test_agent_teardown_resolves_the_cold_connector_off_loop(
         return connector
 
     with patch.object(CallConnector, "agent", side_effect=resolve):
-        reply = await _rpc(handlers, {"type": "call_teardown"})
+        reply = await call_rpc(handlers, {"type": "call_teardown"})
 
     assert reply["result"] == {"state": "idle"}
     assert connector.teardowns == 1
@@ -1372,7 +1309,7 @@ async def test_a_teardown_that_leaves_resources_behind_is_an_error_reply(
     handlers = _handlers(
         FakeWorkers(), FakePlayback(), tmp_path, connector=_Leaving("ws://unused")
     )
-    reply = await _rpc(handlers, {"type": "call_teardown"})
+    reply = await call_rpc(handlers, {"type": "call_teardown"})
     assert "tool tool_a: lacks this host's marker" in str(reply.get("message"))
     assert "result" not in reply
 
@@ -1405,12 +1342,14 @@ async def test_agent_teardown_waits_for_cancelled_call_provisioning(
     ):
         async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
             tasks.create_task(
-                _rpc(handlers, {"type": "call_start", "echo_control": "headset"})
+                call_rpc(handlers, {"type": "call_start", "echo_control": "headset"})
             )
             try:
                 await started.wait()
-                assert "result" in await _rpc(handlers, {"type": "call_stop"})
-                deletion = tasks.create_task(_rpc(handlers, {"type": "call_teardown"}))
+                assert "result" in await call_rpc(handlers, {"type": "call_stop"})
+                deletion = tasks.create_task(
+                    call_rpc(handlers, {"type": "call_teardown"})
+                )
                 done, _ = await asyncio.wait({deletion}, timeout=0.25)
                 assert not done
             finally:

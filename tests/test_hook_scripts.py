@@ -3,7 +3,7 @@
 The shell scripts cannot be unit-tested in-process, so these checks
 guard the two structural invariants the cwd fix relies on: the gate
 references the current config filenames, and the dead daemon relay and
-legacy config.md references are gone.
+config.md is never named.
 """
 
 from __future__ import annotations

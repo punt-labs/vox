@@ -15,8 +15,8 @@ PLUGIN_JSON="${PLUGIN_ROOT}/.claude-plugin/plugin.json"
 ACTIONS=()
 
 # Dev vs prod comes from the manifest: a "vox-dev" name means this is a working
-# tree loaded with `claude --plugin-dir plugin`, and the retired-command
-# cleanup and the command deployment both branch on it. This hook never edits a
+# tree loaded with `claude --plugin-dir plugin`, and command deployment
+# branches on it. This hook never edits a
 # settings file: `vox enable` grants vox's rules in the repo's
 # .claude/settings.json.
 #
@@ -52,71 +52,9 @@ fi
 # claims a name Claude Code itself may use (model already collides; provider
 # and voice are the same class of risk). recap has no known collision but is
 # namespaced by operator ruling for consistency with the other three. See
-# docs/vox-ovz3-command-namespace.md. Declared once, above both the RETIRED
-# cleanup and the deploy loop below, so the two cannot drift apart.
+# docs/vox-ovz3-command-namespace.md. The deploy loop below
+# skips them.
 NAMESPACED_ONLY=(model.md provider.md voice.md recap.md)
-
-# CLEANED names the retired commands this run's rm actually removed. Declared
-# here, above the prod-only block that populates it, so the report below can
-# reference it safely under `set -u` even when PLUGIN_MODE never reaches the
-# prod branch that fills it in.
-CLEANED=()
-
-# ── Clean up retired commands ─────────────────────────────────────────
-if [[ "$PLUGIN_MODE" == "prod" ]]; then
-  RETIRED=(say.md speak.md notify.md vox-on.md vox-off.md enable.md disable.md \
-    model.md provider.md voice.md recap.md)
-  FAILED_CLEAN=0
-  for name in "${RETIRED[@]}"; do
-    dest="$COMMANDS_DIR/$name"
-    [[ -f "$dest" ]] || continue
-    # The four NAMESPACED_ONLY names are generic enough (model, provider,
-    # voice, recap) that a user could plausibly have hand-authored their own
-    # command of the same name -- unlike the other seven retired names
-    # (say.md, vox-on.md, ...), which are vox-specific with no realistic
-    # collision. Only retire a NAMESPACED_ONLY file when it is genuinely
-    # vox's own deployment.
-    #
-    # This is a FINGERPRINT check, not exact content equality: every vox
-    # command file's frontmatter references an `mcp__plugin_vox_mic__*` tool
-    # (the tool namespace vox's own MCP server registers under, not
-    # something a user's hand-authored command would plausibly contain), and
-    # that string is stable across edits to a command's prose. Exact-content
-    # equality was tried first and is wrong -- recap.md's own H1 and Usage
-    # text changed in this same PR (bare /recap -> /vox:recap), so a stale
-    # pre-PR recap.md deployed by an earlier session would never byte-match
-    # the current shipped file and would never be retired, leaving /recap
-    # bare forever on every upgrading install. A fingerprint that only cares
-    # "is this vox's own file" survives that class of future edit too.
-    _namespaced=0
-    for skip in "${NAMESPACED_ONLY[@]}"; do
-      [[ "$name" == "$skip" ]] && { _namespaced=1; break; }
-    done
-    if [[ "$_namespaced" -eq 1 ]] \
-      && ! grep -q 'mcp__plugin_vox_mic__' "$dest" 2>/dev/null; then
-      continue
-    fi
-    # `-f` passing doesn't guarantee $COMMANDS_DIR is writable -- an rm that
-    # fails here must not take the rest of the hook down with it under `set -e`.
-    # The captured stderr is sanitized before it reaches ACTIONS -- see the
-    # sanitization-invariant comment on the no-jq heredoc fallback below.
-    if _rm_err=$(rm "$dest" 2>&1); then
-      CLEANED+=("/${name%.md}")
-    else
-      FAILED_CLEAN=$((FAILED_CLEAN + 1))
-      _rm_err="${_rm_err//\\/}"
-      _rm_err="${_rm_err//\"/\'}"
-      _rm_err="${_rm_err//[[:cntrl:]]/ }"
-      ACTIONS+=("Failed to remove retired command ~/.claude/commands/$name: $_rm_err")
-    fi
-  done
-  if [[ ${#CLEANED[@]} -gt 0 ]]; then
-    ACTIONS+=("Cleaned retired commands: ${CLEANED[*]}")
-  fi
-  if [[ $FAILED_CLEAN -gt 0 ]]; then
-    ACTIONS+=("Failed to remove $FAILED_CLEAN retired command(s) from ~/.claude/commands")
-  fi
-fi
 
 # ── Deploy top-level commands if missing ──────────────────────────────
 # In dev mode, skip command deployment — prod plugin handles top-level commands.
@@ -138,7 +76,7 @@ if [[ "$PLUGIN_MODE" == "prod" ]]; then
   # $COMMANDS_DIR (which could carry a quote or backslash from an unusual
   # $HOME); the per-file failure message added below the loop DOES carry
   # variable content (the OS error text), so it is sanitized before joining
-  # ACTIONS -- see the comment at its cp/rm call site.
+  # ACTIONS -- see the comment at its cp call site.
   if mkdir -p "$COMMANDS_DIR" 2>/dev/null; then
     for cmd_file in "$PLUGIN_ROOT/commands/"*.md; do
       name="$(basename "$cmd_file")"
@@ -150,7 +88,7 @@ if [[ "$PLUGIN_MODE" == "prod" ]]; then
       [[ "$_skip" -eq 1 ]] && continue
       dest="$COMMANDS_DIR/$name"
       if [[ ! -f "$dest" ]] || ! diff -q "$cmd_file" "$dest" >/dev/null 2>&1; then
-        # Sanitized the same way the retired-command rm error is -- see the
+        # Sanitized before it joins ACTIONS -- see the
         # sanitization-invariant comment on the no-jq heredoc fallback below.
         if _cp_err=$(cp "$cmd_file" "$dest" 2>&1); then
           DEPLOYED+=("/${name%.md}")
@@ -185,10 +123,10 @@ if [[ ${#ACTIONS[@]} -gt 0 ]]; then
   else
     # Fallback, no jq: this heredoc has no JSON escaping, so it embeds $MSG
     # into the string literal verbatim. ACTIONS messages may carry sanitized
-    # dynamic content (the OS error text from a failed rm/cp) -- backslash
+    # dynamic content (the OS error text from a failed cp) -- backslash
     # and double-quote are stripped, and every control character (newline,
     # tab, carriage return, ...) is replaced with a space, at the point each
-    # message is built (see the sanitization at the rm/cp call sites above).
+    # message is built (see the sanitization at the cp call site above).
     # A literal-text-only ACTIONS message is inherently safe; a message
     # carrying variable content is safe only because it was sanitized before
     # ever reaching this array.

@@ -44,7 +44,7 @@ _MAX_CHARS = 4096
 _DEFAULT_MODEL = "tts-1"
 
 # https://developers.openai.com/api/docs/guides/text-to-speech#voice-options
-_LEGACY_VOICES = (
+_BASE_VOICES = (
     "alloy",
     "ash",
     "coral",
@@ -57,7 +57,7 @@ _LEGACY_VOICES = (
 )
 # Keep shared voice indices stable across model switches in the panel.
 _MODEL_VOICES = {
-    "gpt-4o-mini-tts": (*_LEGACY_VOICES, "ballad", "cedar", "marin", "verse")
+    "gpt-4o-mini-tts": (*_BASE_VOICES, "ballad", "cedar", "marin", "verse")
 }
 
 
@@ -219,7 +219,7 @@ class OpenAIProvider(TTSProvider):
 
         OpenAI voices are multilingual, so the language filter is ignored.
         """
-        return list(_MODEL_VOICES.get(self._model, _LEGACY_VOICES))
+        return list(_MODEL_VOICES.get(self._model, _BASE_VOICES))
 
     @override
     def infer_language_from_voice(self, voice: str) -> str | None:

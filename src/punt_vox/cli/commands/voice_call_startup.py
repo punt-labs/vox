@@ -37,10 +37,6 @@ class CallStartup:
         The call's ID is printed first, before voxd is asked, so a session that
         is closed or interrupted still knows the call it can ask about. *notice*
         says what a brief sent, so it follows only once voxd accepted the start.
-
-        A call placed with a brief whose status carries no handoff was not
-        briefed: an old voxd ignores the field. That is a failure, never a call
-        the session waits on for answers that cannot come.
         """
         call_id = uuid4().hex
         typer.echo(f"call: {call_id}")

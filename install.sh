@@ -374,20 +374,6 @@ fi
 
 info "Installing $PACKAGE..."
 
-# Clean up root-owned __pycache__ left by older ``sudo vox daemon install``
-# flows (pre-sudo-scoping refactor). Without this, uv tool install fails
-# with Permission denied on Linux upgrades from those older versions.
-_uv_tools="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/$PACKAGE"
-# Needs privileges: a non-root user without sudo cannot remove root-owned
-# files, and the install below would fail on them, so the run stops here.
-if [ -d "$_uv_tools" ] && [ -n "$(find "$_uv_tools" -name __pycache__ -user root -print -quit 2>/dev/null)" ]; then
-  if [ "$(id -u)" != "0" ] && ! command -v sudo >/dev/null 2>&1; then
-    fail "Could not remove the root-owned __pycache__ under $_uv_tools: sudo not found, and this user is not root."
-  fi
-  _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + \
-    || fail "Could not remove the root-owned __pycache__ under $_uv_tools; uv cannot reinstall over it."
-fi
-
 # The `call` extra (sounddevice) is part of every standard install: without it
 # `vox call` cannot capture the microphone and `vox doctor` reports it.
 # shellcheck disable=SC2086
@@ -405,11 +391,7 @@ ok "$BINARY $(command -v "$BINARY")"
 
 # --- Step 5: Install daemon ---
 
-if [ -f /Library/LaunchDaemons/com.punt-labs.voxd.plist ]; then
-  info "Migrating vox daemon (one sudo prompt to remove old system service)..."
-else
-  info "Installing vox daemon..."
-fi
+info "Installing vox daemon..."
 _vox_path="$(command -v "$BINARY")"
 # The command ran, so its own error and `vox daemon status` -- not the
 # package-install policy -- say what happened. Output is kept to quote it.

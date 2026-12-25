@@ -4,8 +4,8 @@
 address voxd never bound (``localhost`` to ``::1`` while voxd holds
 ``127.0.0.1``), where another local user would receive the token the health
 request carries, and resolving it is bounded by no deadline. Install refuses a
-name before it writes anything; health refuses one read back from a unit that
-predates the check. Both ask this class, so they cannot disagree.
+name before it writes anything; health refuses one read back from a unit
+edited by hand. Both ask this class, so they cannot disagree.
 """
 
 from __future__ import annotations

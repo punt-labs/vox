@@ -245,26 +245,6 @@ for cmd_file in "$PLUGIN_ROOT/commands/"*.md; do
 done
 ```
 
-**Retire the four files from any install that already deployed them.** Per
-DES-060 precedent (`enable.md`/`disable.md` were added to the `RETIRED`
-array so an already-installed plugin drops the stale top-level command on
-its next session start) and per the org's "no migration/compat code" rule —
-this is *not* a migration bridge, it is deleting a superseded artifact the
-same way every other retired command already is:
-
-```bash
-RETIRED=(say.md speak.md notify.md vox-on.md vox-off.md enable.md disable.md \
-  model.md provider.md voice.md recap.md)
-```
-
-Without this, every session that already ran the old `session-start.sh`
-once keeps its stale `~/.claude/commands/model.md` (and, once this design
-ships, `recap.md`) forever — the plugin update alone does not un-deploy a
-file it previously deployed. This is the step that actually fixes the bug
-for existing users; the deploy-loop exclusion alone only prevents *new*
-installs from acquiring the collision (and, for `recap.md`, only prevents
-new installs from keeping the bare form the operator wants retired).
-
 **`Skill()` grants — open question, resolve empirically (§4.3). Applies to
 all four names, including `recap`, not just the two that collide.**
 
@@ -428,18 +408,11 @@ per the org verification standard:
    bare no longer offers vox's command at all (Claude Code either reports
    no matching command or falls through to whatever else, if anything,
    claims that name).
-3. **After the fix, upgrade from a stale install.** Start from a `$HOME`
-   that already has the *old* `~/.claude/commands/model.md` /
-   `provider.md` / `voice.md` / `recap.md` present (simulating an existing
-   user). Run the updated `session-start.sh`. Confirm the `RETIRED` cleanup
-   removes all four, and the `hookSpecificOutput` message names them as
-   cleaned (mirrors the existing `enable.md`/`disable.md` retirement
-   message).
-4. **Regression check on the five bare commands.** Confirm `/mute`,
+3. **Regression check on the five bare commands.** Confirm `/mute`,
    `/unmute`, `/vibe`, `/music`, and `/vox` still deploy to
    `~/.claude/commands/` and still invoke correctly bare, unaffected by the
    `NAMESPACED_ONLY` exclusion.
-5. **`make lint`.** `scripts/check-skill-permissions.sh` passes with the
+4. **`make lint`.** `scripts/check-skill-permissions.sh` passes with the
    new grant scheme (§4.4) — run it directly for a fast check before
    involving Claude Code at all: `./scripts/check-skill-permissions.sh`.
 
@@ -452,7 +425,7 @@ manual-but-precise playbook, not a vague "try it and see."
 
 | File | Change |
 |---|---|
-| `plugin/hooks/session-start.sh` | Add `NAMESPACED_ONLY=(model.md provider.md voice.md recap.md)` and skip them in the top-level deploy loop (§4.1); add `model.md provider.md voice.md recap.md` to `RETIRED` (§4.1); change the four `Skill()` grants per §4.3's empirical result |
+| `plugin/hooks/session-start.sh` | Add `NAMESPACED_ONLY=(model.md provider.md voice.md recap.md)` and skip them in the top-level deploy loop (§4.1); change the four `Skill()` grants per §4.3's empirical result |
 | `plugin/commands/recap.md` | H1 `# /recap command` → `# /vox:recap command`; Usage section `/recap` → `/vox:recap` (§4.2) |
 | `src/punt_vox/assets/global-guidance.md` | Line 133 slash-commands list: `/recap` → `/vox:recap` (§4.2) — highest-priority doc fix, ships to every consuming repo |
 | `.punt-labs/vox/CLAUDE.md` | Line 133, same fix, this repo's own deployed-guide copy (§4.2) |
@@ -471,12 +444,8 @@ only a new `## [Unreleased]` `CHANGELOG.md` entry is added.
 
 ## 7. Constraints checked
 
-- **No migration/compat/shim code.** The `RETIRED` addition is not a
-  compat bridge — it is the existing forward-integration cleanup pattern
-  (DES-060 precedent) that deletes a superseded artifact outright. Nothing
-  detects an "old" vs. "new" format and branches; it unconditionally
-  removes four specific filenames the same way the seven already-retired
-  names are removed.
+- **No migration/compat/shim code.** Nothing looks for a command file an
+  earlier version deployed.
 - **`punt-kit/standards/cli.md`** has no namespacing guidance beyond the
   PyPI/CLI naming table (unrelated to slash-command namespacing); the
   authoritative reference for this bug is `punt-kit/standards/plugins.md`

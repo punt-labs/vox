@@ -45,7 +45,6 @@ _LIVE_BRIEFED: dict[str, object] = {
     "trace": "/scratch/call.jsonl",
     "handoff": {"call_id": "first", "status": "collecting"},
 }
-_BRIEF_IGNORED = "voxd did not accept the brief; restart voxd"
 
 
 class _Voxd:
@@ -84,7 +83,7 @@ def test_a_brief_file_is_sent_as_content_in_call_start(tmp_path: Path) -> None:
     result = _call(voxd, "--headset", "--brief", str(_brief_file(tmp_path)))
     assert result.exit_code == 0, result.output
     operation, fields = voxd.sent[0]
-    assert operation == "start_scoped"
+    assert operation == "start"
     assert fields["brief"] == _BRIEF
     assert fields["echo_control"] == "headset"
     assert str(tmp_path) not in json.dumps(fields["brief"])
@@ -179,23 +178,6 @@ def test_brief_flags_before_a_subcommand_are_usage_errors(
     assert result.exit_code == 2, result.output
 
 
-def test_a_voxd_that_ignores_the_brief_fails_the_call_and_hangs_it_up(
-    tmp_path: Path,
-) -> None:
-    voxd = _Voxd(_ENDED)  # An old daemon: no handoff on a call it was briefed for.
-    result = _call(voxd, "--headset", "--brief", str(_brief_file(tmp_path)))
-    assert result.exit_code == 1, result.output
-    assert _BRIEF_IGNORED in result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped", "stop_scoped"]
-
-
-def test_the_brief_notice_is_not_printed_when_voxd_never_took_the_brief(
-    tmp_path: Path,
-) -> None:
-    result = _call(_Voxd(_ENDED), "--headset", "--brief", str(_brief_file(tmp_path)))
-    assert "bytes" not in result.output
-
-
 def test_the_brief_notice_is_not_printed_when_voxd_refuses_the_start(
     tmp_path: Path,
 ) -> None:
@@ -204,19 +186,9 @@ def test_the_brief_notice_is_not_printed_when_voxd_refuses_the_start(
     assert "bytes" not in result.output
 
 
-def test_a_final_status_without_a_handoff_on_a_briefed_call_fails(
-    tmp_path: Path,
-) -> None:
-    voxd = _Voxd(_LIVE_BRIEFED, _ENDED)
-    result = _call(voxd, "--headset", "--brief", str(_brief_file(tmp_path)))
-    assert result.exit_code == 1, result.output
-    assert _BRIEF_IGNORED in result.output
-
-
 def test_an_unbriefed_call_needs_no_handoff() -> None:
     result = _call(_Voxd(_ENDED), "--headset", "--no-brief")
     assert result.exit_code == 0, result.output
-    assert _BRIEF_IGNORED not in result.output
 
 
 def _shared_dir(tmp_path: Path, dir_mode: int, file_mode: int) -> Path:

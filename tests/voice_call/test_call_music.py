@@ -7,6 +7,7 @@ import functools
 import json
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import pytest
 from programs.conftest import QuietProducer, seed_album
@@ -127,7 +128,11 @@ async def test_call_music_lifecycle(
             health=DaemonHealth(playback, lambda: 0, 0),
         ).build()
 
+        call_id = uuid4().hex
+
         async def rpc(kind: str, **fields: object) -> dict[str, object]:
+            if kind in ("call_start", "call_stop"):
+                fields = {"call_id": call_id, **fields}
             ws = AsyncMock(spec=WebSocket)
             await routes[kind]({"type": kind, "id": "r", **fields}, ws)
             return cast("dict[str, object]", ws.send_json.call_args.args[0])

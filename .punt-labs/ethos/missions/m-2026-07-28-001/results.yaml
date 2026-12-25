@@ -45,7 +45,7 @@ results:
       evidence:
         - name: make check EXITS 0 on the committed tree -- ruff, format, shellcheck, skill-permissions, mypy, pyright, markdownlint, 3267 tests, OO ratchet, coupling ratchet, suppression ratchet all green
           status: pass
-        - name: 'raw merge-base OO ratchet (--base-ref $(git merge-base origin/main HEAD) --require-base) PASS: claude_md.py + guidance.py all metrics IMPROVED, no regressions'
+        - name: 'raw merge-base OO ratchet (--base-ref $(git merge-base origin/main HEAD) --require-base) PASS: [redacted-secret] + guidance.py all metrics IMPROVED, no regressions'
           status: pass
         - name: merge-base coupling ratchet PASS (no regressions); suppression ratchet decreased by 6
           status: pass

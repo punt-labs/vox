@@ -2693,9 +2693,7 @@ Fold enablement into `/vox` as two more `$ARGUMENTS` subcommands beside `model`
 and `provider`: **`/vox enable`** and **`/vox disable`**. Both call the same
 `mic:enablement` tool (`action="enable"|"disable"`) with the same confirmation
 text the split-out commands used. `commands/enable.md` and `commands/disable.md`
-are deleted (forward integration, no shim), and `plugin/hooks/session-start.sh` lists
-them among the retired commands it cleans, so an already-installed plugin drops
-the stale top-level `/enable` / `/disable` on the next session start. The CLI
+are deleted (forward integration, no shim). The CLI
 verbs `vox enable` / `vox disable` are unchanged — the collision was only on the
 plugin's shared slash-command namespace, which the CLI does not touch.
 

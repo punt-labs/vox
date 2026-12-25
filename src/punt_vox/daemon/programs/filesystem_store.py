@@ -189,7 +189,7 @@ class FilesystemProgramStore:
         """Return every saved album, in per-album isolation.
 
         The one startup disk walk. Each ``*/manifest.json`` is scanned alone, so a
-        single escaping, idless-legacy, or corrupt directory is skipped without
+        single escaping or corrupt directory is skipped without
         aborting the walk -- one torn file can never brick the catalog or daemon.
         A missing root is an empty catalog; a root that exists but cannot be read
         raises, so an access fault surfaces at startup rather than masquerading as
@@ -279,8 +279,7 @@ class FilesystemProgramStore:
     def _scan_one(self, manifest_path: Path) -> Album | None:
         """Return the Album for one manifest, or ``None`` to skip the directory.
 
-        Three skips, two log levels: an escaping dir and an idless legacy
-        record are intentional debug-logged skips; a corrupt id-bearing manifest
+        An escaping dir is an intentional debug-logged skip; a corrupt manifest
         is a real fault -- caught here and logged at ERROR with its directory
         rather than propagated out of ``scan`` to brick the whole daemon.
         """
@@ -292,9 +291,6 @@ class FilesystemProgramStore:
             obj = JsonObject.parse(
                 AlbumManifestFile(manifest_path).read_text(), "manifest"
             )
-            if obj.opt_str("id") is None:
-                logger.debug("skipping idless legacy album dir: %s", directory)
-                return None
             return Album(AlbumManifest.from_wire(obj), directory.name, self)
         except (ValueError, OSError) as exc:
             logger.error("skipping corrupt manifest in %s: %s", directory.name, exc)

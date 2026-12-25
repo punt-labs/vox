@@ -59,9 +59,8 @@ class ProgramStore(Protocol):
     def scan(self) -> tuple[Album, ...]:
         """Return every saved album, pairing each manifest with its locator.
 
-        The one startup disk walk that builds the catalog. Idless legacy dirs are
-        skipped at this boundary, and every candidate directory is
-        resolved-and-contained under the root so a symlink cannot escape.
+        The one startup disk walk that builds the catalog. Every candidate
+        directory is resolved-and-contained under the root so a symlink cannot escape.
         """
         ...
 

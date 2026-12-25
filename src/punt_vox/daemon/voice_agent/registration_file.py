@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Final, Self, cast, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.sibling_lock import SiblingLock
@@ -19,10 +19,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = ["RegistrationFile"]
-
-_RETIRED: Final = frozenset(
-    {"retired_agents", "retired_tools", "pending_agents", "pending_tools"}
-)
 
 
 @final
@@ -54,15 +50,8 @@ class RegistrationFile:
                 raise ConvAIError(msg) from None
             yield
 
-    def read(
-        self, *, for_teardown: bool = False
-    ) -> Registration | None:  # No file is valid before provisioning.
-        """Return the registration, or None before the first provisioning.
-
-        A file written before retirement existed is refused with how to clear
-        it. Teardown alone reads it, so the one instruction it gives can be
-        followed: it deletes the agent and tools the file names.
-        """
+    def read(self) -> Registration | None:  # No file is valid before provisioning.
+        """Return the registration, or None before the first provisioning."""
         if self._file.path.is_symlink():
             msg = "Vox voice agent config must not be a symbolic link"
             raise ConvAIError(msg)
@@ -73,7 +62,7 @@ class RegistrationFile:
         except (OSError, UnicodeDecodeError) as exc:
             msg = f"Unreadable Vox voice agent config ({type(exc).__name__})"
             raise ConvAIError(msg) from None
-        return self._parse(raw, for_teardown=for_teardown)
+        return self._parse(raw)
 
     def write(self, record: Registration) -> None:
         """Replace the file atomically, readable by its owner only."""
@@ -83,7 +72,7 @@ class RegistrationFile:
         """Delete the file; the lock file beside it stays."""
         self._file.path.unlink()
 
-    def _parse(self, raw: str, *, for_teardown: bool) -> Registration:
+    def _parse(self, raw: str) -> Registration:
         try:
             data: object = json.loads(raw)
         except (ValueError, RecursionError):
@@ -96,6 +85,10 @@ class RegistrationFile:
                 "tool_ids": ids,
                 "configuration_hash": str() as fingerprint,
                 "credential_id": str() as credential_id,
+                "retired_agents": retired_agents,
+                "retired_tools": retired_tools,
+                "pending_agents": pending_agents,
+                "pending_tools": pending_tools,
             }:
                 if credential_id != self._credential_id:
                     msg = (
@@ -103,24 +96,21 @@ class RegistrationFile:
                         "restore it and tear down the agent before switching"
                     )
                     raise ConvAIError(msg)
-                if not for_teardown and not fields.keys() >= _RETIRED:
-                    msg = (
-                        "Vox voice agent config is from an older build; "
-                        "run `vox call teardown` once"
-                    )
-                    raise ConvAIError(msg)
                 return Registration(
                     None if agent_id is None else Reply.resource_id(agent_id),
                     self._ids(ids),
                     fingerprint,
                     credential_id,
-                    self._ids(fields.get("retired_agents", [])),
-                    self._ids(fields.get("retired_tools", [])),
-                    self._ids(fields.get("pending_agents", [])),
-                    self._ids(fields.get("pending_tools", [])),
+                    self._ids(retired_agents),
+                    self._ids(retired_tools),
+                    self._ids(pending_agents),
+                    self._ids(pending_tools),
                 )
             case _:
-                msg = "Invalid Vox voice agent config"
+                msg = (
+                    f"Invalid Vox voice agent config; delete {self._file.path}, "
+                    "and its Vox agent in ElevenLabs, to start again"
+                )
                 raise ConvAIError(msg)
 
     @staticmethod

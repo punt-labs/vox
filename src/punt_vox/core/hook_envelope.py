@@ -52,7 +52,7 @@ class HookEnvelope:
 
         Claude Code puts the session's working directory on every hook
         stdin payload as a top-level ``cwd`` string.  ``None`` is the
-        documented contract (PY-TS-14): a payload that predates the
+        documented contract (PY-TS-14): a payload that lacks the
         field or arrives malformed carries no cwd, and the caller
         treats that as unconfigured rather than guessing.
         """

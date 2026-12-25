@@ -16,7 +16,7 @@ _LINE_START = r"(?:^|(?<=\r)(?!\n))"
 _LINE_END = r"(?=[\r\n]|\Z)"
 _NEWLINE = r"(?:\r\n|\r(?!\n)|\n)"
 _INLINE_SPACE = r"[^\S\r\n]*"
-# Only an indented line can continue a legacy value; its grammar stays the same.
+# Only an indented line can continue a value from the line above.
 _VALUE_CONTINUATION = (
     rf"(?:{_NEWLINE}{_INLINE_SPACE})*{_NEWLINE}[ \t]{_INLINE_SPACE}(?=\S)"
 )
@@ -58,7 +58,7 @@ class FrontmatterBlock:
     def __new__(cls, text: str) -> Self:
         """Create a frontmatter block."""
         self = super().__new__(cls)
-        # Without a fence pair, preserve legacy reads and in-place edits.
+        # A hand-written file may have no fence pair: read and edit it in place.
         # Otherwise, the tail owns the newline before the closing fence.
         fences = _FENCED_HEADER_RE.match(text)
         boundary = len(text) if fences is None else fences.start("separator")

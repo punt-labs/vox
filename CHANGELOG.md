@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Code that handled files and daemons from earlier versions. If something from an earlier version is left over, delete it by hand; vox no longer looks for it.
+  - Session start no longer deletes old command files such as `say.md`, `enable.md` or `model.md` from `~/.claude/commands`. That cleanup could also delete a command of your own named `say.md`, `speak.md`, `notify.md`, `enable.md` or `disable.md`.
+  - `install.sh` no longer removes root-owned `__pycache__` folders left by an earlier `sudo vox daemon install`.
+  - `vox call` no longer checks for a `voxd` too old for call IDs or briefs. The daemon's `call_start_scoped` and `call_stop_scoped` requests are gone; `call_start` and `call_stop` both require a `call_id`.
+  - A voice agent registration missing any field is refused as invalid. An album manifest with no `id` is logged as unreadable instead of being skipped quietly.
+
 ### Changed
 
 - A vibe belongs to the Claude Code session that set it. Before, all sessions in a repository shared one vibe, so setting it in one changed the voice of the others. `vox vibe` in a plain shell sets the repository's default, which a session uses until it sets its own. Ending a session keeps its vibe for when it resumes; `voxd` forgets a session unused for 30 days. The reminder count is per session too.

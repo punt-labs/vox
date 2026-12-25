@@ -102,42 +102,18 @@ class TestCacheKey:
             != CacheKey("a", SynthesisSpec(voice="bc", provider="p")).filename
         )
 
-    def test_legacy_cache_is_not_served(self, tmp_path: Path) -> None:
-        text, voice, provider = "hello", "matilda", "elevenlabs"
-        payload = f"{text}\0{voice}\0{provider}".encode()
-        legacy_digest = hashlib.md5(
-            payload,
-            usedforsecurity=False,
-        ).hexdigest()
-        _fake_mp3(tmp_path / f"{legacy_digest}.mp3")
-        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert (
-                CacheKey(text, SynthesisSpec(voice=voice, provider=provider)).lookup()
-                is None
-            )
-        text2 = "greetings"
-        legacy_digest_2 = hashlib.md5(
-            f"{text2}\0\0".encode(),
-            usedforsecurity=False,
-        ).hexdigest()
-        assert (
-            CacheKey(text2, SynthesisSpec(voice=None, provider=None)).filename
-            != f"{legacy_digest_2}.mp3"
-        )
-
     def test_embedded_separator_is_unambiguous(self) -> None:
         assert (
             CacheKey("a\0b", SynthesisSpec(voice="c", provider="p")).filename
             != CacheKey("a", SynthesisSpec(voice="b\0c", provider="p")).filename
         )
 
-    def test_cache_without_tail_fade_is_not_served(self, tmp_path: Path) -> None:
+    def test_an_entry_of_another_version_is_not_served(self, tmp_path: Path) -> None:
         key = CacheKey(
             "Hello there.",
             SynthesisSpec(voice="adam", provider="elevenlabs", model="eleven_v3"),
         )
-        # The version-2 payload was flat: the text and every setting side by side.
-        legacy = {
+        other = {
             "version": 2,
             "text": key.text,
             "voice": "adam",
@@ -147,7 +123,7 @@ class TestCacheKey:
             "language": None,
             "tuning": asdict(key.spec.tuning),
         }
-        payload = json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(other, sort_keys=True, separators=(",", ":")).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         _fake_mp3(tmp_path / f"{digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):

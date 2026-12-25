@@ -250,21 +250,9 @@ class TestFindConfigDir:
         result = find_config_dir(start=tmp_path)
         assert result == config_d
 
-    def test_find_config_dir_no_legacy(self, tmp_path: Path) -> None:
-        """Test 15: .vox/config.md is NOT found by find_config_dir."""
-        legacy = tmp_path / ".vox"
-        legacy.mkdir()
-        (legacy / "config.md").write_text('---\nnotify: "y"\n---\n')
-        result = find_config_dir(start=tmp_path)
-        if result is not None:
-            assert not result.is_relative_to(tmp_path / ".vox")
 
-
-# -- Existing test coverage (updated for config_dir API) -------------------
-
-
-class TestReadFieldLegacy:
-    """Existing read_field coverage, adapted for split config."""
+class TestReadFieldValues:
+    """read_field finds one setting in either config file."""
 
     def test_returns_value_for_existing_field(self, tmp_path: Path) -> None:
         _write_frontmatter(tmp_path / "vox.md", {"notify": "y"})
@@ -297,8 +285,8 @@ class TestReadFieldLegacy:
         assert ConfigStore(tmp_path).read_field("vibe") is None
 
 
-class TestReadConfigLegacy:
-    """Existing read_config coverage, adapted for split config."""
+class TestReadConfigMerge:
+    """read merges both config files over the defaults."""
 
     def test_defaults_when_files_missing(self, tmp_path: Path) -> None:
         result = ConfigStore(tmp_path).read()

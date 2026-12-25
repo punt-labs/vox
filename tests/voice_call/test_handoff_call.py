@@ -11,11 +11,9 @@ import os
 from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import AsyncMock
 
 import pytest
 from conversation_mode._mic_fakes import fake_sounddevice
-from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
 from punt_vox.daemon.call_line import CallLine
@@ -26,6 +24,7 @@ from punt_vox.daemon.voice_call.handlers import CallHandlers
 from punt_vox.daemon.voice_call.launcher import CallLauncher
 from punt_vox.daemon.voice_call.progress import ProgressEvents
 
+from ._call_rpc import call_rpc
 from .fakes import FakePlayback, FakeSessions, FakeWorkers, UnconfirmedPlayback
 
 if TYPE_CHECKING:
@@ -128,12 +127,6 @@ def _handlers(
     return CallHandlers(launcher, CallLine())
 
 
-async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:
-    ws = AsyncMock(spec=WebSocket)
-    await handlers.handle({"id": "r", **msg}, ws)
-    return cast("dict[str, object]", ws.send_json.call_args.args[0])
-
-
 class _Run:
     """One call: the init payload the peer saw, the tool results, the final status."""
 
@@ -177,14 +170,15 @@ async def _run(
         }
         if brief is not None:
             msg["brief"] = brief
-        await _rpc(handlers, msg)
+        await call_rpc(handlers, msg)
         while not stop_early:
-            state = (await _rpc(handlers, {"type": "call_status"}))["result"]
+            state = (await call_rpc(handlers, {"type": "call_status"}))["result"]
             if cast("dict[str, object]", state)["state"] != "live":
                 break
             await asyncio.sleep(0.01)
         run.status = cast(
-            "dict[str, object]", (await _rpc(handlers, {"type": "call_stop"}))["result"]
+            "dict[str, object]",
+            (await call_rpc(handlers, {"type": "call_stop"}))["result"],
         )
         run.handlers = handlers  # type: ignore[attr-defined]
     return run
@@ -378,9 +372,9 @@ async def test_call_handoff_answers_by_call_id_from_memory_then_from_the_file(
     run = await _run(tmp_path, peer, _brief())
     call_id = str(run.status["call_id"])
     handlers = cast("CallHandlers", run.handlers)  # type: ignore[attr-defined]
-    reply = await _rpc(handlers, {"type": "call_handoff", "call_id": call_id})
+    reply = await call_rpc(handlers, {"type": "call_handoff", "call_id": call_id})
     assert cast("dict[str, Any]", reply["result"])["call_id"] == call_id
-    other = await _rpc(handlers, {"type": "call_handoff", "call_id": _ID})
+    other = await call_rpc(handlers, {"type": "call_handoff", "call_id": _ID})
     assert f"no handoff was recorded for call {_ID}" in str(other["message"])
 
 
@@ -390,7 +384,7 @@ async def test_call_handoff_requires_a_call_id(tmp_path: Path) -> None:
 
     run = await _run(tmp_path, peer, _brief())
     handlers = cast("CallHandlers", run.handlers)  # type: ignore[attr-defined]
-    reply = await _rpc(handlers, {"type": "call_handoff"})
+    reply = await call_rpc(handlers, {"type": "call_handoff"})
     assert "call_id is required" in str(reply["message"])
 
 

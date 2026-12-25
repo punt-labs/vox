@@ -4,7 +4,7 @@ Asserts the query invariants by name: ``by_id`` is a direct lookup; ``by_name``
 returns 0 or 1 (names unique); ``by_tags`` returns many albums sharing
 ``(style, vibe)`` newest-first; ``newest`` picks the latest tz-aware ``created``;
 ``resume`` matches only the same prompt-fingerprint; ``add`` makes a new album
-queryable; and legacy (idless) dirs never enter the catalog.
+queryable.
 """
 
 from __future__ import annotations
@@ -227,17 +227,6 @@ class TestMutationAndSelect:
     def test_select_no_match_is_empty(self) -> None:
         catalog = Catalog((_album("a3f1c9", "trance", "calm"),))
         assert not catalog.select(TagQuery(style="ghost"))
-
-
-class TestLegacyExclusion:
-    def test_catalog_only_holds_scanned_albums(self) -> None:
-        # A catalog built from scan() output never sees idless legacy dirs -- the
-        # store skips them before an Album is ever constructed, so the catalog's
-        # query surface cannot return one. An album with a real id is present.
-        catalog = Catalog((_album("a3f1c9", "trance", "calm"),))
-        assert catalog.by_tags(TagQuery(vibe="trance")) == ()  # legacy vibe==style
-        real = _album("a3f1c9", "trance", "calm")
-        assert catalog.by_id(real.id) is not None
 
 
 class TestFollowedFolders:

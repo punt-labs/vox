@@ -181,13 +181,6 @@ def test_a_daemon_refusal_prints_plainly_and_exits_one(refusal: str) -> None:
     assert "Traceback" not in result.output
 
 
-def test_an_old_daemon_without_the_route_says_to_upgrade_it() -> None:
-    old = VoxdProtocolError("unknown message type: call_handoff")
-    result = _run(_Voxd(old), "handoff", "--call-id", "abc")
-    assert result.exit_code == 1
-    assert "upgrade or restart voxd" in result.output
-
-
 def test_the_handoff_verb_with_no_voxd_exits_one() -> None:
     from punt_vox.core.client_errors import VoxdConnectionError
 

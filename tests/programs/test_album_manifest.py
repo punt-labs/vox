@@ -142,11 +142,11 @@ class TestAlbumManifest:
             AlbumManifest.from_json("[]")
 
     def test_from_json_raises_on_idless_record(self) -> None:
-        # A total from_json (PY-EH-8): an idless legacy record raises rather than
-        # returning a half-built manifest -- scan() skips these before from_json.
-        legacy = '{"format": "playlist", "tags": {}, "parts": []}'
+        # A total from_json (PY-EH-8): a record with no id raises rather than
+        # returning a half-built manifest.
+        idless = '{"format": "playlist", "tags": {}, "parts": []}'
         with pytest.raises(ValueError, match="missing required field 'id'"):
-            AlbumManifest.from_json(legacy)
+            AlbumManifest.from_json(idless)
 
 
 class TestManifestDraft:

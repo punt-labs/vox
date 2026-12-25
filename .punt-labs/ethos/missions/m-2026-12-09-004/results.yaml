@@ -120,7 +120,7 @@ results:
           status: pass
         - name: make lint exit 0; make type exit 0
           status: pass
-        - name: 'LAYERS_BASE=--allow-config-change make check-layers: PASS: 706 modules scanned, 0 unassigned, 116 baselined layer violations, none new/stale (120 on main)'
+        - name: 'LAYERS_BASE=--allow-config-change make check-layers: PASS: [redacted-secret] modules scanned, 0 unassigned, 116 baselined layer violations, none new/stale (120 on main)'
           status: pass
         - name: 'make check-design exit 0; make check-goal: layers 116/116, design 75/75, design-advisory 162/162, oo 5/5, coupling 127/127, suppressions 170/170, all met'
           status: pass

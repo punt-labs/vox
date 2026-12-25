@@ -24,7 +24,6 @@
   "punt_vox.cli.commands.voice_call": "cli_application",
   "punt_vox.cli.commands.voice_call_brief": "cli_application",
   "punt_vox.cli.commands.voice_call_brief_access": "cli_application",
-  "punt_vox.cli.commands.voice_call_brief_guard": "cli_application",
   "punt_vox.cli.commands.voice_call_cli": "cli_application",
   "punt_vox.cli.commands.voice_call_context": "cli_application",
   "punt_vox.cli.commands.voice_call_control": "cli_application",

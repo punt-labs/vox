@@ -114,11 +114,8 @@ after you hang up and use their harness's existing permissions.
    extra. Report what happened in two or three
    sentences. If the command exited with an error instead (`Call
    unavailable`, `error:`), report the error from its output.
-   Only the message `voxd did not accept the brief; restart voxd` means the
-   daemon ignored the brief: tell the human to restart voxd (`vox daemon
-   restart`) and place the call again. Any other error before a handoff is
-   reported as that error: a brief refused by validation is a mistake in the
-   brief (the message names the field), not an outdated daemon. A briefed call
+   A brief refused by validation is a mistake in the brief; the message names
+   the field. A briefed call
    that exited successfully with no `handoff` block is not a failure yet:
    recover it with `vox call handoff --call-id ID` first, using the ID from
    `call: ID`. An unbriefed call has no handoff and none is requested: the

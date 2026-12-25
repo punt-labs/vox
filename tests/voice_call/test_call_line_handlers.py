@@ -19,8 +19,9 @@ from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.system_handlers import ChimeHandler
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
+from ._call_rpc import call_rpc
 from .fakes import FakePlayback, FakeWorkers
-from .test_call import _METADATA, _Connector, _handlers, _rpc
+from .test_call import _METADATA, _Connector, _handlers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,11 +80,11 @@ async def test_a_chime_is_dropped_between_call_start_and_stop_and_plays_after(
             )
             before = line.live
             script = [{"pcm_path": str(pcm), "pause_s": 0.1}]
-            await _rpc(handlers, {"type": "call_start", "script": script})
+            await call_rpc(handlers, {"type": "call_start", "script": script})
             started = line.live
             during = await _ask_for_a_chime(chime)
 
-            await _rpc(handlers, {"type": "call_stop"})
+            await call_rpc(handlers, {"type": "call_stop"})
             stopped = not line.live
             after = await _ask_for_a_chime(chime)
     finally:
