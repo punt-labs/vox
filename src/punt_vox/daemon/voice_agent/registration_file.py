@@ -107,7 +107,10 @@ class RegistrationFile:
                     self._ids(pending_tools),
                 )
             case _:
-                msg = "Invalid Vox voice agent config"
+                msg = (
+                    f"Invalid Vox voice agent config; delete {self._file.path}, "
+                    "and its Vox agent in ElevenLabs, to start again"
+                )
                 raise ConvAIError(msg)
 
     @staticmethod

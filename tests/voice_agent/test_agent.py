@@ -599,8 +599,11 @@ def test_a_registration_missing_a_field_is_refused(
             "credential_id": control.credential_id,
         }
         config.write_text(json.dumps(partial))
-        with pytest.raises(ConvAIError, match="Invalid Vox voice agent config"):
+        with pytest.raises(
+            ConvAIError, match="Invalid Vox voice agent config"
+        ) as error:
             VoiceAgent(control, path=config).connection((_CLOCK,))
+    assert f"delete {config}" in str(error.value)
     assert wire.calls == []
 
 
