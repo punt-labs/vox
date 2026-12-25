@@ -91,7 +91,7 @@ results:
           status: pass
         - name: uv run ruff check / ruff format --check on src/punt_vox/service, voxd/port_file.py, tests/ -> All checks passed! / 651 files already formatted; ruff --select ERA001 . -> All checks passed!; tools/check_python_docs.py comments src tests tools scripts -> exit 0
           status: pass
-        - name: 'oo-ratchet oo --check -> PASS: at least one metric improved, no regressions; coupling --check -> PASS: no regressions; suppressions --check -> PASS: suppression count unchanged. All growth recorded by --rebaseline-files blesses sourced PL-1497 with reasons, then --update; no hand edits'
+        - name: 'oo-ratchet oo --check -> PASS: [redacted-secret] least one metric improved, no regressions; coupling --check -> PASS: [redacted-secret] regressions; suppressions --check -> PASS: [redacted-secret] count unchanged. All growth recorded by --rebaseline-files blesses sourced PL-1497 with reasons, then --update; no hand edits'
           status: pass
         - name: 'make install -> Installed 3 executables: vox, vox-panel, voxd; vox daemon restart -> voxd restarted (pid 95309, port 8421, version 5.1.0) (was pid 84805) [launchctl kickstart timed out after 10 s on this loaded machine; the unit came up]'
           status: pass
@@ -203,7 +203,7 @@ results:
           status: pass
         - name: ruff check src/punt_vox/service src/punt_vox/voxd tests/ -> All checks passed!; ruff format --check -> 1213 files already formatted; ERA001 -> clean; check_python_docs comments -> exit 0
           status: pass
-        - name: 'oo-ratchet oo --check -> PASS: at least one metric improved, no regressions; coupling --check -> PASS; suppressions -> unchanged. Blesses sourced PL-1497 with reasons on process.py (oo and coupling), not_asked.py, published_health.py, published_port.py; then --update; no hand edits'
+        - name: 'oo-ratchet oo --check -> PASS: [redacted-secret] least one metric improved, no regressions; coupling --check -> PASS; suppressions -> unchanged. Blesses sourced PL-1497 with reasons on process.py (oo and coupling), not_asked.py, published_health.py, published_port.py; then --update; no hand edits'
           status: pass
         - name: 'make install -> Installed 3 executables: vox, vox-panel, voxd; vox daemon restart -> voxd restarted (pid 569, port 8421, version 5.1.0) (was pid 397) [launchctl kickstart timed out after 10 s on this loaded machine; the unit came up]; serve.pid and serve.port republished at 11:17'
           status: pass

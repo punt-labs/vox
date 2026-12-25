@@ -56,11 +56,11 @@ results:
           status: pass
         - name: uv run python tools/check_python_docs.py comments src tests tools scripts -> no output, exit 0; uv run ruff check --select ERA001 . -> All checks passed!
           status: pass
-        - name: 'uv run oo-ratchet oo src/punt_vox/ --check -> PASS: at least one metric improved, no regressions'
+        - name: 'uv run oo-ratchet oo src/punt_vox/ --check -> PASS: [redacted-secret] least one metric improved, no regressions'
           status: pass
-        - name: 'uv run oo-ratchet coupling src/punt_vox/ --check -> PASS: no regressions'
+        - name: 'uv run oo-ratchet coupling src/punt_vox/ --check -> PASS: [redacted-secret] regressions'
           status: pass
-        - name: 'uv run oo-ratchet suppressions src/punt_vox/ --check -> PASS: suppression count unchanged (168)'
+        - name: 'uv run oo-ratchet suppressions src/punt_vox/ --check -> PASS: [redacted-secret] count unchanged (168)'
           status: pass
         - name: 'make install -> Installed 3 executables: vox, vox-panel, voxd'
           status: pass

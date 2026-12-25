@@ -94,7 +94,7 @@ results:
           status: pass
         - name: uv run pyright <16 changed files> -> 0 errors, 2 warnings (reportMissingModuleSource for the optional sounddevice extra in mic_probe.py, as in main's other sounddevice importers)
           status: pass
-        - name: 'post-merge hook view: uv run oo-ratchet oo --check -> PASS: at least one metric improved, no regressions; coupling --check -> PASS: no regressions; suppressions --check -> PASS: suppression count unchanged'
+        - name: 'post-merge hook view: uv run oo-ratchet oo --check -> PASS: [redacted-secret] least one metric improved, no regressions; coupling --check -> PASS: [redacted-secret] regressions; suppressions --check -> PASS: [redacted-secret] count unchanged'
           status: pass
       open_questions:
         - The merge commit's hook ran with OO_BASE, COUPLING_BASE and SUPPRESSION_BASE set to --base-ref MERGE_HEAD (main). Without it the ratchet's base is merge-base(origin/main, HEAD), the five-merges-old fork point, and main's own src/punt_vox/types_cli_options.py (an Annotated-alias module with no classes or functions, merged on main without a baseline entry) reads as NEW with method_ratio 0.0 and fails its absolute threshold. A scoped bless of that file (source PL-1492) records its first score so the next main-side touch does not hit it. Nothing was committed with --no-verify.

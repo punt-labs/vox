@@ -87,7 +87,7 @@ context: |
 
     - emit() never raises and never re-enters logging; sink I/O errors go
       to sys.__stderr__ (AtomicAppendLog already behaves this way).
-    - Single sanitization pass: handler renders LOG_FORMAT plain,
+    - Single sanitization pass: [redacted-secret] renders LOG_FORMAT plain,
       AtomicAppendLog.append applies SANITIZER to the whole line.
     - Never Read/Write/Bash .punt-labs/vox/vox.md or vox.local.md; never
       touch .punt-labs/ethos/.
