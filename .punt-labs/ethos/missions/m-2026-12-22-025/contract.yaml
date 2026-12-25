@@ -1,0 +1,35 @@
+mission_id: m-2026-12-22-025
+status: closed
+type: implement
+created_at: "2026-12-22T21:09:35Z"
+updated_at: "2026-12-22T21:20:08Z"
+closed_at: "2026-12-22T21:20:08Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rop
+    pinned_at: "2026-12-22T21:09:35Z"
+    hash: 6e1a3cdfadb9e663c7a9ff6b37cad82ad05a05e94bb6f458ca592d20d1e5839b
+inputs: {}
+write_set:
+    - plugin/hooks/suppress-output.sh
+    - tests/test_suppress_output.py
+    - tests/test_mcp_selection_tools.py
+success_criteria:
+    - 'BUG, reproduced by the leader: plugin/hooks/suppress-output.sh unwraps any tool reply that has a `result` key as if it were an MCP envelope. The select_voice reply that the MCP tools provider, model and voice now return carries `result` (one of ok, reselected, noCredentials, emptyRoster, unknownModel, unknownVoice, nothingUsable). Feeding the hook {"tool_name":"mcp__plugin_vox_mic__provider","tool_input":{"name":"polly"},"tool_response":[{"type":"text","text":"{\"provider\":\"polly\",\"model\":\"neural\",\"voice\":\"Joanna\",\"result\":\"ok\",\"message\":\"\"}"}]} printed updatedMCPToolOutput "♪ error" and additionalContext "ok". Fix the hook so a reply that carries a `result` key beside other keys is not unwrapped, while a true envelope (an object whose only key is `result`) still is. The panel line for provider, model and voice must show the provider, model and voice, and the result code when it is not ok.'
+    - 'Tests first in tests/test_suppress_output.py, run against the real script (subprocess tier): a failing test on the unfixed script for each of ok, reselected and one refusal code, then passing; plus a test that a real envelope still unwraps. Quote the failing and passing output. Then run the script on the sample above and quote the output.'
+    - 'Close the MCP test gap named by the evaluator, in tests/test_mcp_selection_tools.py: a test that an ok reply carrying a non-empty message (a daemon notice) reaches the tool output. Failing first if it can fail, otherwise state why it cannot.'
+    - Shell is allowed here because plugin/hooks/*.sh is the shipping language of the hook; run shellcheck on it. No migration or compatibility code. Stage by explicit path; make check exits 0 under nice -n 19; quote its tail. First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push, never create branches, never start, stop or restart the installed voxd.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 9f21cb4af8f688f45fbb8bd434616cec
+          round: 1
+          created_at: "2026-12-22T21:19:32Z"
+          author: rop
+          recommendation: stop
+context: Follow-up to the voice-selection client migrations (m-2026-12-22-019 MCP, accepted). Work in <repo>/.claude/worktrees/oo-improve-2 on branch refactor/oo-improve-30. Time box 60 minutes.

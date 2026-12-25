@@ -1,0 +1,40 @@
+mission_id: m-2026-12-22-011
+status: closed
+type: design
+created_at: "2026-12-22T15:44:24Z"
+updated_at: "2026-12-22T16:00:27Z"
+closed_at: "2026-12-22T16:00:27Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-12-22T15:44:24Z"
+    hash: e73d0dbb0889122c8930f6055db81deaa117ec0c6dce5085495ea44de8431780
+inputs: {}
+write_set:
+    - docs/z-spec/voice-selection.tex
+    - docs/voice-selection.md
+success_criteria:
+    - 'docs/z-spec/voice-selection.tex models the provider, model and voice selection as one state schema. Invariants live in the schema predicate: the model belongs to the provider; the voice belongs to that provider and model; a provider with no models has an empty model; the selection is always a complete coherent triple. One operation schema per transition: set provider (cascades model and voice to the provider defaults), set model (cascades voice), set voice, and the daemon default when nothing is stored (a provider with working credentials, its first model, its first voice). Each has preconditions, postconditions and framing.'
+    - '`fuzz -t` exits 0 on the spec; quote the output. Run /z-spec:test (ProB) once and record the findings. Every finding is either designed-for in docs/voice-selection.md or listed as an escalation to the operator.'
+    - 'docs/voice-selection.md is the design: the daemon owns the selection state and persists it; one daemon RPC takes a partial choice and returns the whole triple; the MCP tools, the CLI and the panel become thin clients that send the request and show the reply; the shared VoiceChoice value replaces the loose voice, language, provider and rate fields. It lists the failure modes (no credentials, empty roster, daemon down) and what each client shows. It contains no migration, compatibility or shim element.'
+    - The design names the tests that must assert each modeled property by name, and the order the implementation missions should run in. It does not prescribe a write set for the implementation; the implementation design decides what to create, split or extract.
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart voxd.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: fbc6f1fa0aaf302d47a6481dd6a31e19
+          round: 1
+          created_at: "2026-12-22T15:53:01Z"
+          author: jra
+          recommendation: continue
+        - id: 0c928a8db822d7b584be4e5e7092b97e
+          round: 2
+          created_at: "2026-12-22T16:00:09Z"
+          author: jra
+          recommendation: stop
+context: 'Feature: one daemon-owned provider, model and voice selection. Today the MCP tools (mcp/switches.py), the CLI (cli/commands/provider.py, model.py, voice.py) and the panel (panel/panel_settings.py) each fetch the roster from the daemon''s voices RPC and write the config themselves; the cascade rules live in core/cascade.py and are duplicated across those three clients. Jim''s direction: the choices are nested, so provider, model and voice must be picked together coherently; the system defaults to a working combination so users never set all three; and the state lives in the daemon as far as possible (docs/WORKFLOW.md invariant 9). Pipeline: formal, stage 1 of 7. Time box 90 minutes.'

@@ -1,0 +1,46 @@
+mission_id: m-2026-12-20-014
+status: closed
+type: implement
+created_at: "2026-12-20T16:40:33Z"
+updated_at: "2026-12-20T16:55:10Z"
+closed_at: "2026-12-20T16:55:10Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T16:40:33Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - docs/api-reference/
+    - plugin/
+    - scripts/
+    - tools/
+    - Makefile
+success_criteria:
+    - 'Every module whose docs/design/package-structure.csv row has component `mcp` moves with `git mv` into src/punt_vox/mcp/ (server.py, server_*.py, mcp_lifecycle, synthesis_batch, vibe_command, vibe_ports, session_config, config_dir, unmute_tool, vibe_tool, flat_tool and every other `mcp` row), dropping a redundant `server_` prefix only where the design doc''s PR 9 row or CSV target path says so; otherwise keep the file name. A new src/punt_vox/mcp/__init__.py with a docstring, `from __future__ import annotations` and `__all__: list[str] = []`. Update the CSV target paths if they differ.'
+    - Every importer, mock.patch / monkeypatch string target, logger name, per-file ignore, `-m` target and `import_module` string is rewritten, including `mcp_lifecycle`'s `import_module("punt_vox.server")` (design doc line ~454). No shim, alias, re-export or compat module. A `git grep` of src, tests, scripts, tools, plugin, Makefile, pyproject.toml, .github, .githooks for each old dotted and slash path returns nothing. Do not rewrite Typer context keys `punt_vox.speech.settings`, `punt_vox.speech.key_resolver`, `punt_vox.voice_call.flags`.
+    - 'Layer tables, rings.toml and tests/layer_map.json are regenerated from the CSV with `uv run python tools/layer_policy.py tables` and `rings`; `make check-layers` passes with 0. Baselines are re-keyed only by their tools: `make update-oo`; `uv run oo-ratchet coupling rebaseline --file <f> --base-ref origin/main` then `make update-coupling`; `oo-ratchet suppressions rebaseline` if needed. Never hand-edit oo-baseline.json.'
+    - 'The design gate (`uv run oo-ratchet design check --base-ref origin/main`) exits 0. A move re-keys existing findings and the design gate has no rebaseline, so pay down each re-keyed gate-capable finding for real (e.g. the class holds its input in `__new__`, PY-CC-1), with a test, and lower the design allowance and its ceiling in tests/test_ratchet_workflow.py to the new count. The suppressions check now ends at 57 against an allowance of 61: lower that allowance and its ceiling to the actual count in the same commit. No allowance rises.'
+    - The schema-pin test tests/test_mcp_tool_schemas.py and its fixture stay passing; only their import path may change. `vox mcp` from the worktree still serves `tools/list` (the pin test proves it).
+    - Full `make check` exits 0 at handoff; quote its tail. Two TestPcmStreamRaces tests take about 100 s each and pass; do not kill the run.
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart voxd. Docstrings carry no ticket ids.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: f82e4504188631b220f348a2672755c8
+          round: 1
+          created_at: "2026-12-20T16:54:53Z"
+          author: gvr
+          recommendation: stop
+context: 'PR 9 of the PL-786 package-structure plan, second mission: the move of the mcp component into src/punt_vox/mcp/ (docs/design/package-structure.md row 9). The first mission (m-2026-12-20-013) already split server.py and removed the size-cap findings in place; its commits are on this branch. Worktree <repo>/.claude/worktrees/pl-786-pr9, branch refactor/pl-786-pr9-mcp. PRs 4-8 did the same kind of move; .tmp/pr8_plugins_move.py in the main checkout is the mover script PR 8 used and can be adapted. Time box 60 minutes.'

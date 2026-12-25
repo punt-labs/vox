@@ -1,0 +1,47 @@
+mission_id: m-2026-12-20-013
+status: closed
+type: implement
+created_at: "2026-12-20T15:51:00Z"
+updated_at: "2026-12-20T16:40:32Z"
+closed_at: "2026-12-20T16:40:32Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-20T15:51:00Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - docs/api-reference/
+success_criteria:
+    - 'FIRST commit: a test (tests/test_mcp_tool_schemas.py or similar) that pins the MCP `tools/list` input schema of the `unmute`, `rec` and `music` tools exactly as main serves them today (property names, types, required set, defaults, descriptions), built from the real FastMCP server object. It passes on the unchanged code. This test is never edited afterwards in this mission; the split must leave it passing unchanged.'
+    - 'The three size-cap findings named in docs/design/package-structure.md section ''Size-cap splits in the mcp move'' are gone from `uv run oo-ratchet design list src/punt_vox`: server.py `unmute` (12 params), server_audio_tools.py `RecTool.dispatch` (12 params), server_music_tool.py `MusicTool.dispatch` (9 params). Each tool''s dispatch takes one frozen args object (`UnmuteArgs` new; `RecArgs` and `MusicArgs` already exist). The FastMCP-registered functions keep their flat argument lists (FastMCP builds the schema from them) and only build the args object and call dispatch.'
+    - 'server.py is split by what it holds, into new modules at the TOP LEVEL of src/punt_vox/ for now (the mcp/ move is a separate mission after this one): session config (`SessionConfig`), finding the writable config directory, the unmute tool, the vibe tool, and the remaining server module (FastMCP app, tool registration, run_server). Choose module names that match the target names in the design doc minus the `mcp/` prefix (session_config, config_dir, unmute_tool, vibe_tool), and add each new module as a row in docs/design/package-structure.csv with component `mcp` and the ring the design doc''s rules give it, then regenerate the layer tables with `uv run python tools/layer_policy.py tables` and `rings`. No shim, no re-export, no compat alias: every importer of a moved name imports it from its new module.'
+    - 'Behaviour is unchanged: the schema-pin test passes unchanged, and the existing server, rec and music tool tests pass (adjusting only import paths and call shapes where a signature changed by design).'
+    - 'Size-cap is a gate-capable design rule: `uv run oo-ratchet design check --base-ref origin/main` exits 0, and the design allowance in pyproject `[tool.oo-ratchet.goal.design]` and its ceiling in tests/test_ratchet_workflow.py are lowered to the new count in the same commit. No allowance rises. Baselines for new or split files are recorded by `make update-oo` / `make update-coupling`; never edit oo-baseline.json by hand. If a split file must grow a metric, a scoped `oo-ratchet oo rebaseline src/punt_vox/ --file FILE --reason TEXT` with a one-line justification, never a blanket rebaseline.'
+    - Full `make check` exits 0 at handoff; quote its tail. tests/test_pcm_stream.py::TestPcmStreamRaces has two tests that take about 100 s each and pass; do not kill the run.
+    - First commit (the schema-pin test) within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart voxd. Docstrings carry no ticket ids.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: bdbb6a9a60c46c708ae1139832e789d4
+          round: 1
+          created_at: "2026-12-20T16:24:49Z"
+          author: mdm
+          recommendation: continue
+        - id: 0c9e0072a80c0c563a849397765ab322
+          round: 2
+          created_at: "2026-12-20T16:34:24Z"
+          author: mdm
+          recommendation: stop
+context: 'PR 9 of the PL-786 package-structure plan (docs/design/package-structure.md row 9 and section ''Size-cap splits in the mcp move''). This mission does the schema-pin test and the size-cap splits in place; a second mission then moves every CSV `mcp` row into src/punt_vox/mcp/. Worktree <repo>/.claude/worktrees/pl-786-pr9, branch refactor/pl-786-pr9-mcp, on origin/main at ed69d4ca (PR 8, #924, merged). Read the OO rules in .claude/rules/python-*.md: the args object is a frozen dataclass, the tool class holds its collaborators in __new__ (PY-CC-1). BEFORE: `def dispatch(self, subcommand, text, voice, ..., id) -> str`. AFTER: `def dispatch(self, args: RecArgs) -> str`. Time box 60 minutes.'

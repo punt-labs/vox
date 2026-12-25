@@ -1,0 +1,37 @@
+mission_id: m-2026-12-20-001
+status: closed
+type: design
+created_at: "2026-12-20T02:30:21Z"
+updated_at: "2026-12-20T03:03:40Z"
+closed_at: "2026-12-20T03:03:40Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T02:30:21Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - docs/design/package-structure.md
+    - docs/design/package-structure.csv
+success_criteria:
+    - docs/design/package-structure.md defines the components (core, daemon, client, mcp, cli, setup, plugins/claude_code, panel), the four rings inside each (domain, application, adapters, entry), the allowed imports between them (nothing imports daemon except daemon; mcp, cli and plugins reach the daemon only through client; core imports nothing outside core; no layer imports testing), the target directory tree, and an ordered list of move-only PRs. Each PR in the list names the component it moves and the layers count expected after it.
+    - docs/design/package-structure.csv has one row per module under src/punt_vox/ on origin/main (header module,component,ring,target_path). A script check (stdlib Python run by the worker and quoted in the result) proves every .py file on origin/main appears exactly once and no row names a file that does not exist.
+    - Every current import that would break the rules after the moves is listed in the doc with its planned fix (the known one is providers/elevenlabs_stt.py importing punt_vox.voxd). The size-cap splits of server.py, server_audio_tools.py and server_music_tool.py are planned inside the mcp move.
+    - The doc names the pyproject [tool.oo-ratchet.layers.*] tables the policy PR will write, in the biff format, and the layer-map and entry-reach tests the final PR adds.
+    - No shim, compat or re-export module appears anywhere in the plan.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing. Commit locally only; never push.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: ed3d1fab67646fb6dbfb8956fa62f17c
+          round: 1
+          created_at: "2026-12-20T02:45:55Z"
+          author: claude
+          recommendation: continue
+context: 'Design mission for PL-786 (vox package restructure). Vox today has about 260 flat modules at src/punt_vox/ root plus subpackages voxd/, providers/, service/, panel/, lux_common/, commands/, types_programs/. The target model is biff''s: read ~/Coding/punt-labs/biff/docs/design/package-structure.md, its pyproject.toml [tool.oo-ratchet.layers.*] tables, tests/layer_map.json and tests/entry_reach.json. Vox''s current layers policy is four flat rings in pyproject.toml with modules listed one by one; read it and .punt-labs/oo-ratchet/layers-baseline.json. Known facts on main: nothing outside voxd/ imports punt_vox.voxd except providers/elevenlabs_stt.py; providers, cache, core and playback are used only inside voxd. The org rule .claude/rules/python-package-architecture.md (engine with clients, dependencies point inward) applies. Proposed grouping, which you may change with stated reasons: core = types_* and types_programs merged into core/types, config_*, paths, dirs, atomic_file, logging_*, frontmatter*; daemon = voxd plus providers, core.py, cache.py, playback.py, _currency_*, _speech_*, normalize; client = client_*, client.py; mcp = server_*; cli = cli_*, __main__, commands/; setup = enablement_*, doctor_*, desktop_*, vendored_*, service/, keys, gitignore_*; plugins/claude_code = hook_*, hooks.py, nudge_hook, claude_md, permission_rules, settings_*; panel = panel/, lux_common/. Resolve the name collision between voxd/programs and types_programs. Entry points in pyproject [project.scripts] and plugin/ must keep working after each move; say how each move PR keeps them working. Work in <repo>/.claude/worktrees/pl-786 on branch docs/pl-786-package-structure. Time box 60 minutes.'

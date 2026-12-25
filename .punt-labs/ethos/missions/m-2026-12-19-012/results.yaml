@@ -1,0 +1,50 @@
+results:
+    - mission: m-2026-12-19-012
+      round: 1
+      created_at: "2026-12-19T17:05:25Z"
+      author: mdm
+      verdict: escalate
+      confidence: 1
+      files_changed:
+        - path: src/punt_vox/voxd/programs/select_handler.py
+          added: 18
+          removed: 16
+        - path: src/punt_vox/voxd/programs/service.py
+          added: 5
+          removed: 1
+        - path: tests/programs/test_select_handler.py
+          added: 10
+          removed: 3
+        - path: tests/programs/test_service.py
+          added: 8
+          removed: 0
+        - path: tests/test_play_reply.py
+          added: 51
+          removed: 14
+      evidence:
+        - name: 'unfixed: test_bare_play_names_the_replayed_album fails, radio mode -- full crate != Playing focus-beats.'
+          status: fail
+        - name: 'fixed (commit 2dff7397): tests/test_play_reply.py 7 passed in 0.52s'
+          status: pass
+        - name: 'commit 2dff7397: mypy and pyright fail at voxd/daemon_lifetime.py:91, ProgramSeam.replay_album returns None but ProgramService.replay_album returns Album'
+          status: fail
+        - name: 'uncommitted last_album variant: mypy clean, tests pass, coupling check fails service.py max_lcom/avg_lcom 0.613 to 0.627'
+          status: fail
+      open_questions:
+        - write set needs src/punt_vox/voxd/music_player/command_ports.py for design A
+      prose: |
+        Commit 2dff7397 on fix/pl-2247-play-reply-radio holds design A without the
+        interface change: ProgramService.replay_album returns the Album it plays and
+        SelectHandler names it for the bare play. It also fixes the test harness in
+        tests/test_play_reply.py: replies are parsed by VoxdExchange.decode and
+        program_list is served by the real handler, so the no-history error and its
+        saved-album list are asserted. The commit fails mypy and pyright until
+        ProgramSeam.replay_album in voxd/music_player/command_ports.py returns object.
+
+        The commit also stages .punt-labs/oo-ratchet/oo-baseline.json and
+        oo-audit.jsonl (authorized; outside the write set, so not listed above).
+
+        The worktree holds an uncommitted alternative (a new last_album method on
+        the service) that passes types but fails the coupling check. Left as is per
+        the coordinator. Under design A the next round should discard it and keep
+        2dff7397 plus the one-line interface change.

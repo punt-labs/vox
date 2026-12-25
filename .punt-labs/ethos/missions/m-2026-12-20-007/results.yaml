@@ -1,0 +1,52 @@
+results:
+    - mission: m-2026-12-20-007
+      round: 1
+      created_at: "2026-12-20T11:30:41Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/client/env.py
+          added: 77
+          removed: 0
+        - path: src/punt_vox/client/port.py
+          added: 23
+          removed: 0
+        - path: src/punt_vox/client/__init__.py
+          added: 5
+          removed: 0
+        - path: tests/test_client_env.py
+          added: 54
+          removed: 0
+        - path: pyproject.toml
+          added: 1
+          removed: 20
+        - path: docs/design/package-structure.csv
+          added: 21
+          removed: 20
+      evidence:
+        - name: 20 client modules moved with git mv from a CSV-generated list (.tmp/pr5_client_move.py move); import rewrite by the same script
+          status: pass
+        - name: 'residual-path scan (.tmp/pr5_client_move.py check): no old client path left in src, tests, tools, scripts, docs/api-reference, Makefile, .pr_agent.toml, install.sh'
+          status: pass
+        - name: layer tables, rings.toml, tests/layer_map.json regenerated from the CSV with tools/layer_policy.py TomlWriter; make check-layers PASS 0 violations
+          status: pass
+        - name: OO baseline re-keyed by make update-oo (20 removed); coupling by rebaseline --file list from CSV plus make update-coupling; no stale key (tests/test_layer_policy.py stale-key test passes)
+          status: pass
+        - name: 'paydown: DaemonEnv stateless-function-bag cleared; PortText stateless-single-method cleared; enforced design goal 23 -> 22 with ceiling lowered'
+          status: pass
+        - name: make check at d3fc9547 (see final report for the tail)
+          status: pass
+      open_questions:
+        - 'Docs outside the write set still name old client paths: docs/WORKFLOW-PR-LOOP.md:293, docs/provider-authority.md (480, 644, 792, 816), docs/architecture.tex:231, docs/design/package-structure.md (313-315, 363-364, 476), plus CLAUDE.md and DESIGN.md module maps. Leader-owned per PR 4''s pattern.'
+        - RunFiles (client/endpoint.py) and RecordingWire (client/recordings.py) remain stateless-function-bag advisory findings.
+      prose: |
+        Two commits on refactor/pl-786-pr5-client. b573f8cc moves the client
+        component (20 modules) into punt_vox.client, rewrites every importer,
+        regenerates the layer tables and re-keys the OO and coupling baselines;
+        it also turns DaemonEnv into an environment snapshot (stateless bag
+        cleared) with new tests. d3fc9547 turns PortText into a value with
+        number(), which clears the stateless-single-method finding the move
+        re-keyed into an "added" gate failure, and lowers the enforced design
+        allowance 23 -> 22 with its test ceiling. The suppression baseline holds
+        no client keys, so it needed no rebaseline; total stays 61.

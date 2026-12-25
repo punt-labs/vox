@@ -1,0 +1,148 @@
+results:
+    - mission: m-2026-12-22-023
+      round: 1
+      created_at: "2026-12-22T20:54:54Z"
+      author: edt
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 28
+          removed: 7
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 53
+          removed: 23
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 3
+          removed: 0
+        - path: src/punt_vox/panel/applet.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/panel/control_events.py
+          added: 98
+          removed: 0
+        - path: src/punt_vox/panel/panel_selection.py
+          added: 59
+          removed: 0
+        - path: src/punt_vox/panel/panel_settings.py
+          added: 15
+          removed: 175
+        - path: src/punt_vox/panel/ports.py
+          added: 14
+          removed: 15
+        - path: src/punt_vox/panel/preview_request.py
+          added: 12
+          removed: 16
+        - path: src/punt_vox/panel/selection_pick.py
+          added: 186
+          removed: 0
+        - path: src/punt_vox/panel/service.py
+          added: 20
+          removed: 83
+        - path: src/punt_vox/panel/settings_refresh.py
+          added: 22
+          removed: 41
+        - path: src/punt_vox/panel/state.py
+          added: 12
+          removed: 38
+        - path: src/punt_vox/panel/voice_preview.py
+          added: 10
+          removed: 12
+        - path: tests/layer_map.json
+          added: 3
+          removed: 0
+        - path: tests/panel/test_panel_selection.py
+          added: 344
+          removed: 0
+        - path: tests/panel/test_panel_settings.py
+          added: 26
+          removed: 176
+        - path: tests/panel/test_preview_request.py
+          added: 18
+          removed: 28
+        - path: tests/panel/test_runner_service_seam.py
+          added: 66
+          removed: 149
+        - path: tests/panel/test_service.py
+          added: 71
+          removed: 386
+        - path: tests/panel/test_settings_refresh.py
+          added: 18
+          removed: 9
+        - path: tests/panel/test_state.py
+          added: 14
+          removed: 236
+        - path: tests/panel/test_voice_preview.py
+          added: 21
+          removed: 62
+      evidence:
+        - name: 'failing first, TypeError on the unfixed code: tests/panel/test_panel_selection.py VoxPanelService(daemon, _Store(), repo) -> VoxPanelService.__new__() takes 3 positional arguments but 4 were given'
+          status: pass
+        - name: 'failing first, commit 2 against commit 1 src: TestFeed 4 tests fail (assert (''elevenlabs'', ..., ''matilda'') == (''openai'',''tts-1'',''alloy''); ''elevenlabs'' == ''openai''; ''elevenlabs'' is None)'
+          status: pass
+        - name: 'passing: tests/panel and tests/test_lux_common all green; make check exit 0: 15741 passed, 2 skipped, 12 warnings in 166.43s; ruff, mypy, pyright 0 errors, markdownlint, mkdocs, check-oo PASS (at least one metric improved, no regressions), check-coupling PASS no regressions, check-suppressions 57=57, check-layers PASS, check-design enforced 0, check-goal enforced checks at allowance'
+          status: pass
+        - name: 'OO ratchet: panel_settings module_size 192->104, service.py max_complexity 7->2 and efferent coupling 11->8 and LCOM 0.485->0.375, state.py max_complexity 4->1, settings_refresh max_complexity 7->6, preview_request max_complexity 3->2'
+          status: pass
+        - name: 'scoped coupling rebaseline of panel_settings.py only: LCOM 0.013->0.022 after its commit methods left, reason recorded in coupling-audit.jsonl'
+          status: pass
+      open_questions:
+        - 'No automated tier judges how the panel looks: the notice band text after a refusal, whether the provider/model/voice radios visibly snap back (the CORRECT full reinstall), and the nothingUsable layout with no choice shown. This is a Lux display gap for the leader''s recorded run.'
+        - The e2e, subprocess and call_e2e tiers against a real voxd were not run for the panel; coverage is unit and in-process seam tests with scripted daemon doubles.
+        - docs/design/package-structure.csv is outside the write set; I added 3 rows (control_events, panel_selection, selection_pick) because the layer-policy tests fail without them. It is committed in c480b499 but not listed in files_changed.
+        - 'design-advisory (not enforced) rose 330->333: new feature-envy gaps in selection_pick, control_events and settings_refresh, one tag-switch in ControlEvents.apply, one envied-data on PickOutcome. Not paid down.'
+        - daemon/voice_selection/store.py AtomicFile cross-package import and core/voice_catalogue are other workers' files; not touched.
+      prose: |
+        Commits on refactor/oo-improve-30: b26273d1 (controls are thin clients of select_voice), 8ecc7a85 (refresh and preview follow the daemon-held choice, config read only for notify and speak), c480b499 (layer grid placement). Not deleted: core/cascade.py and the voices RPC, per the contract; the panel still calls voices to fill the roster of the choice it shows. Config writes remain only for notify and speak.
+    - mission: m-2026-12-22-023
+      round: 2
+      created_at: "2026-12-22T21:08:04Z"
+      author: edt
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/panel/control_events.py
+          added: 40
+          removed: 40
+        - path: src/punt_vox/panel/panel_settings.py
+          added: 30
+          removed: 5
+        - path: src/punt_vox/panel/selection_pick.py
+          added: 40
+          removed: 25
+        - path: src/punt_vox/panel/settings_refresh.py
+          added: 20
+          removed: 15
+        - path: src/punt_vox/panel/state.py
+          added: 3
+          removed: 5
+        - path: tests/panel/test_panel_selection.py
+          added: 45
+          removed: 0
+        - path: tests/panel/test_panel_settings.py
+          added: 17
+          removed: 0
+        - path: tests/panel/test_state.py
+          added: 32
+          removed: 0
+      evidence:
+        - name: 'failing first (finding 4): tests/panel/test_panel_settings.py::test_a_notify_click_during_a_pick_is_not_shown_stale -> assert (''n'', ''y'') == (''c'', ''y'')'
+          status: pass
+        - name: 'passing: tests/panel and tests/test_lux_common all green; full make check exit 0: 15748 passed, 2 skipped, 10 warnings in 159.16s'
+          status: pass
+        - name: 'make check tail: check-oo PASS (at least one metric improved, no regressions); check-coupling PASS no regressions; check-suppressions 57=57; check-layers PASS 886 modules 0 unassigned; check-goal: layers 0/0, design 0/0, design-advisory 330/330, oo 0/0, coupling 89/89, suppressions 57/57 all met'
+          status: pass
+        - name: 'design-advisory before 333 (allowance 330), after 330 (allowance 330): feature-envy in SettingsRefresh._read, VoicePreview/ControlEvents preview, PanelState.with_triple and tag-switch in ControlEvents.apply cleared; allowance already equals the count so none lowered'
+          status: pass
+      open_questions:
+        - Two feature-envy findings remain in selection_pick (_shown on the VoiceSelection reply, _with_roster on the triple); both read core types outside the write set, so they are not moved.
+        - The three new modules were already in the layer grid (commit c480b499); check-layers confirms 0 unassigned.
+        - Display gap and unrun e2e/subprocess/call_e2e tiers are unchanged from round 1.
+      prose: |
+        Commit 1af75633. (1) The voices listing is documented in the selection_pick module docstring as display data only; no path uses it to choose, validate or repair a selection, and two new tests show a voice absent from the roster and an unreadable roster both still show the daemon's choice. (2) PanelState.with_voice deleted. (3) Direct tests for with_notify, with_speak, with_provider. (4) install_pick keeps the held notify and speak. (5) Dispatch is a topic-to-handler table; fault-to-notice mapping is on PickOutcome.fault_notice and RefreshNotices; the preview outcome lands in PanelSettings.preview. The preview's "no voice selected yet" info log line was dropped; the notice carries it.

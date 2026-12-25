@@ -1,0 +1,43 @@
+mission_id: m-2026-12-20-002
+status: closed
+type: implement
+created_at: "2026-12-20T03:09:25Z"
+updated_at: "2026-12-20T03:47:53Z"
+closed_at: "2026-12-20T03:47:53Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T03:09:25Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - scripts/smoke-published.sh
+    - docs/conversation-mode-spikes.md
+    - docs/architecture.tex
+    - CLAUDE.md
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - src/punt_vox/audible_notify.py, provider_proposal.py, resolve.py and playback.py are deleted with their tests (tests/test_audible_notify.py, test_provider_proposal.py, test_resolve.py, test_playback.py) and every reference to them (tests/test_enablement.py:25 ProviderProposal, the playback case in tests/test_logging_entrypoints.py, the CLAUDE.md module-map row for resolve.py, rows in docs/architecture.tex). A grep for each name over src tests scripts tools docs returns nothing.
+    - src/punt_vox/core.py is renamed with git mv to src/punt_vox/tts_client.py and tests/test_core.py to tests/test_tts_client.py; every importer (providers/chunked.py, voxd/temp_synthesis.py, tests) imports punt_vox.tts_client. No punt_vox.core module or alias remains.
+    - The SynthesisRequest and SynthesisResult aliases in types.py are deleted; every caller (core.py/tts_client.py, normalize.py, output.py, the five providers, tests, scripts/smoke-published.sh, docs/conversation-mode-spikes.md) uses AudioRequest and AudioResult.
+    - No shim, alias or forwarding module of any kind. Test count drops only by the deleted modules' own tests; report before and after counts.
+    - The OO, coupling and suppression baselines are re-keyed for the rename and deletions without a blanket rebaseline. First run `uv run oo-ratchet oo rebaseline src/punt_vox/ --file src/punt_vox/core.py --reason "move-only (PL-786)"` for the vanished path and record in the result whether its key is removed; then the same with --file src/punt_vox/tts_client.py; then coupling rebaseline the same way. No stale key for a deleted or renamed file remains in any baseline file. The OO ratchet registers at least one genuine improvement (the deletions should count; if not, pay down one stateless-function-bag or split-cohesion finding from `oo-ratchet design list`).
+    - Full make check exits 0 at handoff; make install, then vox daemon restart, then make test-e2e pass. Quote the tail of each in the result.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing. Commit locally only; never push.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: f83aa6b333d035ecd707f8788d2aef89
+          round: 1
+          created_at: "2026-12-20T03:39:44Z"
+          author: claude
+          recommendation: continue
+context: 'PR 1 of the ratified PL-786 package-structure plan (docs/design/package-structure.md on branch docs/pl-786-package-structure, PR #915; read it at <repo>/.claude/worktrees/pl-786/docs/design/package-structure.md, section Migration, row PR 1). Delete four modules with no src importer (audible_notify and provider_proposal lost their last caller in #803 c1a03758, resolve in #913 6789e2b5, playback in #363 2f49e10e; confirm each still has no src importer before deleting), rename core.py to tts_client.py so a later core/ package cannot shadow it, and delete the SynthesisRequest/SynthesisResult aliases. The string "-m punt_vox.playback" disappears with playback.py. Leave "punt_vox.speech.settings", "punt_vox.speech.key_resolver" and "punt_vox.voice_call.flags" alone: they are keys, not module names. Work in <repo>/.claude/worktrees/pl-786-pr1 on branch refactor/pl-786-pr1-dead-code. Another mission (PR 3) runs in a separate worktree in parallel; do not touch enablement_wiring, claude_md or settings_registration. Time box 60 minutes.'

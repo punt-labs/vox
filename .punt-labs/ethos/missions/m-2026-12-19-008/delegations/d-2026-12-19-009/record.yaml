@@ -1,0 +1,10 @@
+id: d-2026-12-19-009
+tier: B
+mission: m-2026-12-19-008
+parent_session: 7ba803a2-64f9-4074-8234-7c31822d45f5
+agent_type: mdm
+created_at: "2026-12-19T16:28:06Z"
+closed_at: "2026-12-19T16:44:59Z"
+verdict: pass
+prompt_hash: 961fa0bf6a34d32f5b1a62d6b797da3650c8c64c1eebe49083c83279e38a3737
+bound_via: active_mission_sidecar_dispatch

@@ -1,0 +1,40 @@
+mission_id: m-2026-12-19-008
+status: closed
+type: implement
+created_at: "2026-12-19T16:27:54Z"
+updated_at: "2026-12-19T16:44:59Z"
+closed_at: "2026-12-19T16:44:59Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rop
+    pinned_at: "2026-12-19T16:27:54Z"
+    hash: 6e1a3cdfadb9e663c7a9ff6b37cad82ad05a05e94bb6f458ca592d20d1e5839b
+inputs:
+    ticket: PL-2247
+write_set:
+    - src/punt_vox/music_phrases.py
+    - src/punt_vox/types_programs/control.py
+    - src/punt_vox/voxd/programs/select_handler.py
+    - src/punt_vox/voxd/programs/selection_playback.py
+    - src/punt_vox/voxd/programs/selection.py
+    - src/punt_vox/voxd/programs/status_projection.py
+    - tests/test_music_phrases.py
+    - tests/test_control.py
+    - tests/test_play_reply.py
+    - tests/programs/test_select_handler.py
+    - tests/programs/test_selection_playback.py
+    - tests/programs/test_selection.py
+success_criteria:
+    - A test that plays one saved album by its id and reads the reply fails on the unfixed code (the reply says 'radio mode — full crate') and passes after the fix (the reply names the album being played). Both outputs are recorded in the commit message and the result.
+    - A bare play with no argument and a tag radio play (--style/--vibe) keep their existing correct replies; each has a test asserting its text.
+    - 'The OO ratchet holds: make check-oo passes with at least one metric improved on a touched file. Full make check passes at handoff.'
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PL-2247 (quick pipeline: a single-module reply bug). `vox music play <album id>` (and mic:music play with an id) plays only the album asked for, but its reply says ''radio mode — full crate'', which describes playing every album. The reply must describe what is actually playing: the one album, by its name. The specialist finds where the reply is chosen and decides the fix; do not change playback behavior. Work in the worktree <repo>/.claude/worktrees/pl-2247 on branch fix/pl-2247-play-reply-radio; commit locally only, never push or open a PR. Time box 60 minutes. If the fix needs a file outside the write set (for example server_music_tool.py or cli_music.py, which another mission holds), stop and report it rather than editing.'

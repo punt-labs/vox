@@ -1,0 +1,65 @@
+mission_id: m-2026-12-19-011
+status: escalated
+type: implement
+created_at: "2026-12-19T16:39:18Z"
+updated_at: "2026-12-19T17:45:21Z"
+closed_at: "2026-12-19T17:45:21Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-19T16:39:18Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2243
+write_set:
+    - src/punt_vox/voxd/programs/catalog.py
+    - src/punt_vox/voxd/programs/selection_shelf.py
+    - src/punt_vox/voxd/programs/filesystem_store.py
+    - src/punt_vox/voxd/programs/album_manifest_file.py
+    - src/punt_vox/voxd/programs/store.py
+    - src/punt_vox/voxd/programs/store_errors.py
+    - src/punt_vox/voxd/programs/library.py
+    - src/punt_vox/voxd/programs/library_handlers.py
+    - src/punt_vox/voxd/programs/list_handler.py
+    - src/punt_vox/voxd/programs/album_list_reader.py
+    - src/punt_vox/voxd/programs/unreadable_log.py
+    - src/punt_vox/voxd/programs/player_directory.py
+    - src/punt_vox/voxd/programs/wiring.py
+    - src/punt_vox/voxd/programs/catalog_rescan.py
+    - tests/programs/test_catalog.py
+    - tests/programs/test_selection_shelf.py
+    - tests/programs/test_filesystem_store.py
+    - tests/programs/test_album_manifest_file.py
+    - tests/programs/test_renamed_album.py
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+    - src/punt_vox/voxd/programs/playback_source.py
+    - src/punt_vox/voxd/programs/player.py
+    - src/punt_vox/voxd/programs/part_location.py
+    - src/punt_vox/voxd/programs/source_slot.py
+    - tests/programs/test_playback_source.py
+    - tests/programs/test_player.py
+success_criteria:
+    - A test that renames an album folder (keeping its -<id> suffix) under a running store, then lists and plays the album by id, fails on the unfixed code and passes after the fix. Both outputs are recorded in the commit message and the result.
+    - An album folder that a sync adds while the daemon runs is listed and playable by id with no restart; an album folder a sync removes is dropped from the list with no AlbumNotFoundError burst. Each has its own test.
+    - 'No migration, compat or shim code. The OO ratchet holds: make check-oo passes with at least one metric improved on a touched file.'
+    - Full make check passes at handoff. First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: a941699fd4743c2cbbe110074d3ba4d3
+          round: 1
+          created_at: "2026-12-19T17:02:53Z"
+          author: claude
+          recommendation: continue
+        - id: 401f8eefccee6e292a2f05dfd8fd89f0
+          round: 2
+          created_at: "2026-12-19T17:45:16Z"
+          author: claude
+          recommendation: continue
+context: 'PL-2243 (quick pipeline: one voxd module area, no daemon/client boundary crossed). Albums live in ~/Music/vox/<slug>-<id>/ with manifest.json and NNN.mp3. Jim keeps this folder in sync across machines; a sync on 2026-12-18 renamed every album folder (old form <genre>--<x>-<id>, new form <name-slug>-<id>) while voxd ran. voxd''s catalog still held the old directory names, so every list and play raised AlbumNotFoundError("no saved album at directory ''<dir>''") until a daemon restart. The album id at the end of the folder name is the stable identity. Fix: when an album''s recorded folder is missing, the store finds it again by its id (and the catalog reflects albums a sync added or removed) with no restart. Round 2 of escalated mission m-2026-12-19-006, re-scoped. Its staged work (CatalogRescan following folder names, matching by id; 13 tests in tests/programs/test_renamed_album.py) is accepted as the design. This mission: (1) register punt_vox.voxd.programs.catalog_rescan in [tool.oo-ratchet.layers] in pyproject.toml next to catalog, and commit the staged work with its before/after output (draft message: the scratchpad commit1.txt the round-1 result names); (2) close the gap round 1 left: music that is playing when a sync renames its album folder must keep playing its next tracks from the new folder, with a failing test first; (3) full make check. The specialist decides the mechanism for (2), within the write set; selection.py and selection_playback.py belong to another open mission, so report if (2) needs them. A creation writing into a folder a sync renames is out of scope. Work in the worktree <repo>/.claude/worktrees/pl-2243 on branch fix/pl-2243-renamed-album-rescan; commit locally only, never push or open a PR. Time box 60 minutes.'

@@ -1,0 +1,52 @@
+mission_id: m-2026-12-20-012
+status: closed
+type: implement
+created_at: "2026-12-20T15:04:13Z"
+updated_at: "2026-12-20T15:33:05Z"
+closed_at: "2026-12-20T15:33:05Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: rop
+    pinned_at: "2026-12-20T15:04:13Z"
+    hash: 6e1a3cdfadb9e663c7a9ff6b37cad82ad05a05e94bb6f458ca592d20d1e5839b
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - scripts/
+    - docs/api-reference/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - .pr_agent.toml
+    - install.sh
+    - Makefile
+    - .github/
+    - plugin/
+success_criteria:
+    - Every module whose docs/design/package-structure.csv row has component `plugins_claude_code` is moved with `git mv` to its CSV target_path under src/punt_vox/plugins/claude_code/ (hooks.py, hook_*.py, nudge_hook, claude_md, permission_rules, settings_*, vibe_nudge, host_link, vox_owned and the rest). The CSV is the authority; generate the move list from it with a script. No plugins_claude_code module is left at its old path, and the CSV's first column names the new paths.
+    - 'Every importer in src/, tests/, scripts/, tools/, plugin/, .github/ and docs/api-reference/ names the new path, including string module names (mock.patch targets, import_module strings, -m targets, logger names a test pins). No alias, re-export, forwarding module or shim. Comments, docstrings, .pr_agent.toml, install.sh and Makefile text naming an old path are updated too, including the module names in plugin/hooks/*.sh comments and the CLAUDE_CODE_PLUGIN pin in tests/test_plugin_boundary.py. Any `[project.scripts]` entry or plugin hook command that names a moved module changes in the same commit. Prove the hook path from the installed wheel (`make install`): run one real hook entry point, for example `vox hook stop` fed an empty-object stdin payload through a file, and quote its exit status; `vox doctor` runs without an import error; quote its summary line.'
+    - New package __init__.py files (src/punt_vox/plugins/ and src/punt_vox/plugins/claude_code/) have a docstring, `from __future__ import annotations` and `__all__`, and re-export nothing. No new package shadows an existing module.
+    - Layer tables, .punt-labs/oo-ratchet/rings.toml and tests/layer_map.json are regenerated with `uv run python tools/layer_policy.py tables` (and `rings`); every moved module keeps its layer; layers count stays 0 under `make check-layers` without --allow-config-change.
+    - 'Path-keyed baselines are re-keyed by their tools, never by hand except suppression-relax.json as the design doc directs: `make update-oo`; `oo-ratchet coupling rebaseline --file ... --base-ref origin/main` with the --file list generated from the CSV, then `make update-coupling`; `oo-ratchet suppressions rebaseline` with the total unchanged. No stale key remains.'
+    - '`uv run oo-ratchet design check --base-ref origin/main` exits 0. A move re-keys existing findings and the gate has no rebaseline: every finding the move makes appear as added is fixed for real in this mission (the class holds its input in __new__, or the behaviour moves to the class that owns the data), as PR 6 (#922) and PR 7 (#923, ServiceCgroup) did. Never a metric nudge or a suppression.'
+    - When any enforced goal check (design, coupling, suppressions, oo, layers) ends below its allowance, lower its `allow` in pyproject.toml and its ceiling in tests/test_ratchet_workflow.py to the new count in the same commit. `make check-goal` shows every enforced check at exactly its allowance. No allowance rises.
+    - Docstrings and comments you rewrite carry no issue, bead or ticket ids (PY-DOC-2) and say accurately what the code does.
+    - Full `make check` exits 0 at handoff; quote its tail. tests/test_pcm_stream.py::TestPcmStreamRaces has two tests that take about 100 s each and pass; do not kill the run for them.
+    - 'First commit within 30 minutes: the scripted move and import rewrite as soon as tests are green. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart the live voxd or touch the installed system service.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: b45fd66681380452d1ca4093f6286f93
+          round: 1
+          created_at: "2026-12-20T15:32:44Z"
+          author: rop
+          recommendation: stop
+context: 'PR 8 of the PL-786 package-structure plan, the plugins/claude_code move. Read docs/design/package-structure.md sections Migration, Every move PR, The pull requests (row 8), Entry points and No package may shadow a module. Worktree <repo>/.claude/worktrees/pl-786-pr8, branch refactor/pl-786-pr8-plugins, on origin/main at 2fdbdd62 (PR 7, #923, merged). PRs 5, 6 and 7 are worked examples; reuse .tmp/pr7_setup_move.py. The plugin/ directory (the shipped Claude Code plugin surface) is NOT moved; only Python modules under src/ move. The leader updates CLAUDE.md, TESTING.md, docs/architecture.tex, docs/WORKFLOW-PR-LOOP.md and docs/testing/manual-tests.md; list any of those that still name old paths in your result. Time box 60 minutes.'

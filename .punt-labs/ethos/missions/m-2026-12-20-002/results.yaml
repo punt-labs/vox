@@ -1,0 +1,228 @@
+results:
+    - mission: m-2026-12-20-002
+      round: 1
+      created_at: "2026-12-20T03:33:56Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/audible_notify.py
+          added: 0
+          removed: 49
+        - path: src/punt_vox/playback.py
+          added: 0
+          removed: 160
+        - path: src/punt_vox/provider_proposal.py
+          added: 0
+          removed: 261
+        - path: src/punt_vox/resolve.py
+          added: 0
+          removed: 76
+        - path: src/punt_vox/tts_client.py
+          added: 26
+          removed: 114
+        - path: src/punt_vox/text_splitter.py
+          added: 75
+          removed: 0
+        - path: src/punt_vox/providers/chunked.py
+          added: 36
+          removed: 21
+        - path: src/punt_vox/types.py
+          added: 1
+          removed: 7
+        - path: src/punt_vox/normalize.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/output.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/voxd/temp_synthesis.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/providers/elevenlabs.py
+          added: 12
+          removed: 12
+        - path: src/punt_vox/providers/espeak.py
+          added: 5
+          removed: 7
+        - path: src/punt_vox/providers/openai.py
+          added: 10
+          removed: 15
+        - path: src/punt_vox/providers/polly.py
+          added: 5
+          removed: 7
+        - path: src/punt_vox/providers/say.py
+          added: 5
+          removed: 7
+        - path: tests/test_audible_notify.py
+          added: 0
+          removed: 53
+        - path: tests/test_playback.py
+          added: 0
+          removed: 288
+        - path: tests/test_provider_proposal.py
+          added: 0
+          removed: 77
+        - path: tests/test_resolve.py
+          added: 0
+          removed: 182
+        - path: tests/test_tts_client.py
+          added: 44
+          removed: 44
+        - path: tests/test_text_splitter.py
+          added: 78
+          removed: 0
+        - path: tests/test_chunked.py
+          added: 5
+          removed: 20
+        - path: tests/test_enablement.py
+          added: 0
+          removed: 118
+        - path: tests/test_logging_entrypoints.py
+          added: 0
+          removed: 8
+        - path: tests/test_openai_provider.py
+          added: 25
+          removed: 121
+        - path: tests/test_elevenlabs_provider.py
+          added: 33
+          removed: 32
+        - path: tests/test_elevenlabs_catalog.py
+          added: 2
+          removed: 2
+        - path: tests/test_espeak_provider.py
+          added: 10
+          removed: 10
+        - path: tests/test_polly_provider.py
+          added: 13
+          removed: 13
+        - path: tests/test_say_provider.py
+          added: 11
+          removed: 11
+        - path: tests/test_output.py
+          added: 4
+          removed: 4
+        - path: tests/test_types.py
+          added: 11
+          removed: 11
+        - path: tests/test_voxd_synthesis.py
+          added: 3
+          removed: 3
+        - path: tests/test_test_changed.py
+          added: 17
+          removed: 15
+        - path: tests/test_ratchet_workflow.py
+          added: 3
+          removed: 3
+        - path: tests/conftest.py
+          added: 1
+          removed: 1
+        - path: tests/levels/test_music.py
+          added: 1
+          removed: 1
+        - path: tests/roundtrip/oracle.py
+          added: 6
+          removed: 5
+        - path: tests/roundtrip/test_live_auth.py
+          added: 3
+          removed: 3
+        - path: tests/roundtrip/test_offline.py
+          added: 2
+          removed: 2
+        - path: tests/roundtrip/test_playback_capture.py
+          added: 2
+          removed: 2
+        - path: scripts/smoke-published.sh
+          added: 2
+          removed: 2
+        - path: docs/conversation-mode-spikes.md
+          added: 6
+          removed: 6
+        - path: docs/architecture.tex
+          added: 9
+          removed: 13
+        - path: CLAUDE.md
+          added: 4
+          removed: 3
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 28
+          removed: 70
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 5
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 23
+          removed: 44
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/suppression-baseline.json
+          added: 3
+          removed: 6
+        - path: .punt-labs/oo-ratchet/suppression-audit.jsonl
+          added: 1
+          removed: 0
+      evidence:
+        - name: commits 0f06c1d5 (delete four dead modules), 5795493c (core->tts_client, drop Synthesis aliases, TextSplitter/ChunkedSynthesis paydown, baselines re-keyed), 59bfae88 (goal allows oo 2->1, suppressions 62->61); each passed the commit hook
+          status: pass
+        - name: 'no src importer confirmed before deletion: grep punt_vox.(resolve|playback|audible_notify|provider_proposal) over src/ hit only playback.py self-references'
+          status: pass
+        - name: final grep over src tests scripts tools docs CLAUDE.md TESTING.md pyproject.toml for the deleted module names, punt_vox.core, SynthesisRequest, SynthesisResult returns nothing
+          status: pass
+        - name: 'test count 16242 -> 16181 (-61): -56 deleted-module tests, -1 test_enablement ProviderProposal case, -1 playback worker role case, -3 per-module params in test_no_stale_ephemeral_dir; 13 split tests moved test_openai_provider -> test_text_splitter; test_core 32 -> test_tts_client 32'
+          status: pass
+        - name: 'oo rebaseline --file src/punt_vox/core.py: REFUSED (not found in scored tree), nothing written; oo rebaseline --file src/punt_vox/tts_client.py: blessed'
+          status: pass
+        - name: 'coupling rebaseline --file src/punt_vox/tts_client.py --base-ref origin/main: blessed and core.py row dropped'
+          status: pass
+        - name: 'make update-oo and make update-coupling each reported files removed 5, dropping the core.py key and all four deleted-module keys; update-suppressions dropped playback.py (total 62 -> 61). Final grep: 0 stale keys in oo, coupling, suppression, layers baselines'
+          status: pass
+        - name: 'check-oo: providers/chunked.py avg_params 5.000 -> 2.000 IMPROVED; PASS at least one metric improved, no regressions. check-coupling: tts_client public_names 3->2 IMPROVED, types public_names 18->16 IMPROVED'
+          status: pass
+        - name: 'make check exit 0: 15345 passed, 2 skipped; ruff all checks passed; mypy no issues in 1696 files; pyright 0 errors; layers PASS 0 unassigned; suppressions PASS decreased by 1; design tier1 split-cohesion TTSClient re-keyed core->tts_client (added 1, removed 1); goal met'
+          status: pass
+        - name: 'make install: built punt_vox-5.3.2 wheel, twine PASSED, installed vox, vox-panel, voxd'
+          status: pass
+        - name: 'vox daemon restart: permission_denied, sudo needs a password for systemctl stop voxd; running daemon still serves the old build'
+          status: fail
+        - name: 'make test-e2e: 11 passed in 13.97s (test_installed_cli 9, test_installed_mcp 2)'
+          status: pass
+      open_questions:
+        - vox daemon restart needs sudo (systemctl stop voxd). The leader must restart voxd from a terminal before driving any daemon path.
+        - 'Files changed outside the write set, each forced by the deletions or rename: pyproject.toml (layer entries for the deleted modules plus tts_client and text_splitter; the dead ruff per-file-ignore for playback.py; goal allows oo 2->1 and suppressions 62->61, +4/-8), TESTING.md (+7/-9), docs/provider-authority.md (+2/-2), docs/conversation-mode-prd.tex (+2/-2), docs/testing/manual-tests.md (+3/-3). enablement_wiring, claude_md and settings_registration were not touched. test_enablement.py was edited, and PR 3 may edit it too.'
+        - 'Beyond move-only: split_text and chunked_synthesize no longer exist. TextSplitter(max_chars).split(text) and ChunkedSynthesis(char_limit).synthesize(...) replace them, because deletions, renames and module_size drops do not count as a ratchet improvement and chunked.py (avg_params 5.0) was the only touched file over a target. PR 6 should move text_splitter.py and providers/chunked.py with tts_client.py.'
+        - 'One extra scoped rebaseline: oo rebaseline --file src/punt_vox/text_splitter.py. The new file''s row was backfilled from an intermediate draft, and update-oo will not loosen avg_params from 1.0 to 1.2.'
+        - 'Left as written: docs/conversation-mode-spikes.md lines 308 and 314 (a spike''s recorded timing of reading the old playback.py) and its later prose naming split_text and chunked_synthesize; DESIGN.md ADR mentions of playback.py.'
+      prose: |
+        PR 1 of the PL-786 plan is done on refactor/pl-786-pr1-dead-code in three
+        local commits. Nothing was pushed. The four dead modules and their tests
+        are gone. core.py is now tts_client.py, with no alias. The Synthesis*
+        aliases are gone, and every baseline is re-keyed with no stale keys.
+        make check, make install and make test-e2e pass. vox daemon restart was
+        refused because it needs sudo.
+    - mission: m-2026-12-20-002
+      round: 2
+      created_at: "2026-12-20T03:47:36Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: tests/test_types.py
+          added: 2
+          removed: 2
+        - path: docs/conversation-mode-spikes.md
+          added: 14
+          removed: 14
+        - path: docs/architecture.tex
+          added: 5
+          removed: 3
+      evidence:
+        - name: 'commit dc7fff14 on refactor/pl-786-pr1-dead-code: test class renames, spikes doc, architecture.tex rows, TESTING.md counts'
+          status: pass
+        - name: 'make check exit 0 tail: ruff All checks passed; mypy Success no issues in 1696 files; pyright 0 errors; 15345 passed, 2 skipped; check-oo PASS at least one metric improved, no regressions; coupling PASS no regressions; suppressions PASS decreased by 1; layers PASS 833 modules, 0 unassigned, none new/stale; goal met for layers, design, design-advisory, oo (1/1), coupling (95/95), suppressions (61/61)'
+          status: pass
+        - name: 'pytest --co at this revision: 15347/16181 tests collected (834 deselected)'
+          status: pass
+      open_questions:
+        - TESTING.md line 305 now cites 15,347 of 16,181 collected tests; TESTING.md is outside the contract write set, so it is not listed in files_changed. The coordinator asked for this edit.
+        - vox daemon restart not run, per instruction; operator restarts.

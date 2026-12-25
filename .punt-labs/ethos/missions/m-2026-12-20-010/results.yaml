@@ -1,0 +1,165 @@
+results:
+    - mission: m-2026-12-20-010
+      round: 1
+      created_at: "2026-12-20T13:35:04Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 4
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 40
+          removed: 40
+        - path: pyproject.toml
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/call_composition.py
+          added: 17
+          removed: 11
+        - path: src/punt_vox/daemon/handler_registry.py
+          added: 6
+          removed: 7
+        - path: src/punt_vox/daemon/hook_session_context.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/hook_snapshot.py
+          added: 16
+          removed: 9
+        - path: src/punt_vox/daemon/music_player/music_event_receiver.py
+          added: 3
+          removed: 5
+        - path: src/punt_vox/daemon/music_player/player_event_codec.py
+          added: 43
+          removed: 32
+        - path: src/punt_vox/daemon/providers/lazy_sdk.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/providers/transport_faults.py
+          added: 15
+          removed: 11
+        - path: src/punt_vox/daemon/recording_handlers.py
+          added: 33
+          removed: 9
+        - path: src/punt_vox/daemon/system_routes.py
+          added: 23
+          removed: 8
+        - path: src/punt_vox/daemon/voice_call/call_audio.py
+          added: 14
+          removed: 8
+        - path: src/punt_vox/daemon/voice_call/launcher.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/voice_call/prompt_notes.py
+          added: 8
+          removed: 1
+        - path: src/punt_vox/daemon/voice_call/seed_text.py
+          added: 1
+          removed: 11
+        - path: src/punt_vox/daemon/workers/context.py
+          added: 21
+          removed: 8
+        - path: src/punt_vox/daemon/workers/darwin_process_table.py
+          added: 12
+          removed: 6
+        - path: src/punt_vox/daemon/workers/own_checkout.py
+          added: 26
+          removed: 20
+        - path: src/punt_vox/daemon/workers/pane_process_group.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/workers/worktrees.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/testing/app_factory.py
+          added: 24
+          removed: 13
+        - path: tests/music_player/test_player_event_codec.py
+          added: 29
+          removed: 15
+        - path: tests/test_doctor_output.py
+          added: 1
+          removed: 1
+        - path: tests/test_hook_context.py
+          added: 2
+          removed: 2
+        - path: tests/test_hook_snapshot.py
+          added: 9
+          removed: 2
+        - path: tests/test_pane_process_group.py
+          added: 2
+          removed: 3
+        - path: tests/test_ratchet_workflow.py
+          added: 1
+          removed: 1
+        - path: tests/test_recording_handlers.py
+          added: 34
+          removed: 0
+        - path: tests/test_system_routes.py
+          added: 5
+          removed: 5
+        - path: tests/test_transport_faults.py
+          added: 22
+          removed: 22
+        - path: tests/test_voxd_app_factory.py
+          added: 22
+          removed: 2
+        - path: tests/test_voxd_call_composition.py
+          added: 14
+          removed: 3
+        - path: tests/test_voxd_health.py
+          added: 2
+          removed: 2
+        - path: tests/test_voxd_record_handler.py
+          added: 1
+          removed: 1
+        - path: tests/test_voxd_synthesis.py
+          added: 2
+          removed: 2
+        - path: tests/test_worker_hook_checkpoint.py
+          added: 2
+          removed: 2
+        - path: tests/test_worker_lifecycle_failures.py
+          added: 4
+          removed: 4
+        - path: tests/voice_call/test_call_audio.py
+          added: 35
+          removed: 0
+        - path: tests/voice_call/test_prompt_notes.py
+          added: 6
+          removed: 0
+        - path: tests/voxd/test_ws_session.py
+          added: 1
+          removed: 1
+        - path: tests/workers/test_cleanup_handlers.py
+          added: 2
+          removed: 2
+        - path: tests/workers/test_context.py
+          added: 3
+          removed: 3
+        - path: tests/workers/test_darwin_process_table.py
+          added: 47
+          removed: 0
+        - path: tests/workers/test_own_checkout.py
+          added: 8
+          removed: 8
+      evidence:
+        - name: 'make check exit 0: 15358 passed, 2 skipped in 236.80s; oo, coupling, suppressions, layers PASS; design check 10 of 10 allowed'
+          status: pass
+        - name: uv run oo-ratchet design check --base-ref origin/main exits 0; tier0 added 0; no stateless-single-method added; all 12 old voxd keys listed as removed
+          status: pass
+        - name: commits 9aabad74 (design 22 to 18), fc168d63 (18 to 14), dbefb79c (14 to 10); allow and ALLOWANCE_CEILING lowered in each
+          status: pass
+      open_questions:
+        - design-advisory is 591 against an allow of 513 (it was 592 at 9078ef41); advisory only, not touched by this mission
+      prose: |
+        Each of the 12 classes now holds the input its one method took, set in
+        __new__, and every caller constructs it: RecordingHandlers, SystemRoutes,
+        WorkerContext, CallComposition (holds its WorkerContext), CheckpointOrdering,
+        DarwinProcessTable, OwnCheckout, DaemonApp, PlayerEventCodec (holds the
+        catalog snapshot; built per receive), TransportFaults (holds the fault
+        chain), CallAudio (holds the call_start request). SeedText.notes had no
+        state to hold; the clarification-plus-notes text moved to
+        PromptNotes._brief_notes, the class whose text it is. Test count rose
+        from the new tests; no test removed.

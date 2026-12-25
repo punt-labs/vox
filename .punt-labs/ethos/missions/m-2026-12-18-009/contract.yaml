@@ -1,0 +1,35 @@
+mission_id: m-2026-12-18-009
+status: closed
+type: implement
+created_at: "2026-12-18T15:01:15Z"
+updated_at: "2026-12-19T01:56:33Z"
+closed_at: "2026-12-19T01:56:33Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-18T15:01:15Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2140
+write_set:
+    - src/punt_vox/voxd/music_player/
+    - src/punt_vox/panel/
+    - src/punt_vox/lux_common/
+    - tests/
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+success_criteria:
+    - 'Test first: the first commit adds a test that closes the Music frame, triggers a real state change (track change or play), and asserts the frame stays closed; record its failing output on the unfixed code in the commit message, then its passing output after the fix.'
+    - Both the Music window and the Vox panel are shown as owner-ended frames, and a close keeps each closed until the user reopens it from its menu entry; a test covers each frame and the menu reopen.
+    - 'A refused field update never installs the whole scene; a hub reconnect re-registers the menu entry but does not reopen a window the user closed; a window that was open before an outage is still restored after it (Done-when: an outage still reinstalls it).'
+    - A docked window stays docked through updates (regression test).
+    - make check passes at handoff; every commit passes the commit hook; OO ratchet improves at least one metric on touched files and regresses none; one commit per logical step, never more than 30 minutes uncommitted, first commit within 30 minutes; run biff plan before committing.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Jim''s UX convention: only the user controls whether a Lux window is open, closed, docked or on screen. Bug PL-2140: when Jim closes the voxd Music window (or the Vox panel) with the x button, Lux deletes the window''s content (end_action hub_remove). The next background change (a new track, play, pause) makes voxd send a field update; luxd refuses it because the scene is gone; PatchScene.apply in src/punt_vox/lux_common/scene_push.py treats every refusal as ''lux restarted under us'' and installs the whole scene, which recreates the window on screen. Reproduced 2026-12-18: close Music window, vox music play c88c9c, window back on screen; lux.log ''update failed: rejected'' then ''render succeeded''; vox.log ''luxd refused the vox.music scene patch; re-installing the whole scene''. A docked (minimized) window is NOT affected: it stays docked through play and next. Second path: on_connect in src/punt_vox/voxd/music_player/lux_subscription.py installs the scene after every hub handshake, so a voxd restart also reopens a window Jim closed. vox pins punt-lux >=0.36,<0.37; lux 0.36.0 ships owner close delivery: a frame shown with end_action=''owner'' and lifetime=''owned'' asks its owner to end it, and an owner that was away gets the owed end notice on its next handshake (see the lux CHANGELOG 0.36.0 entries and punt_lux LuxClient.for_identity ''ends'' end server). The target state is settled by PL-2140''s Done-when; no design mission is needed. No compatibility or fallback code for the old behaviour: delete the refusal-to-install fallback path outright if the new design makes it dead.'

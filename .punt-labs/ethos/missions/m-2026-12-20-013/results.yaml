@@ -1,0 +1,108 @@
+results:
+    - mission: m-2026-12-20-013
+      round: 1
+      created_at: "2026-12-20T16:21:28Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: tests/test_mcp_tool_schemas.py
+          added: 43
+          removed: 0
+        - path: tests/fixtures/mic_tool_schemas.json
+          added: 415
+          removed: 0
+        - path: src/punt_vox/flat_tool.py
+          added: 99
+          removed: 0
+        - path: src/punt_vox/unmute_tool.py
+          added: 187
+          removed: 0
+        - path: src/punt_vox/session_config.py
+          added: 288
+          removed: 0
+        - path: src/punt_vox/config_dir.py
+          added: 33
+          removed: 0
+        - path: src/punt_vox/vibe_tool.py
+          added: 88
+          removed: 0
+        - path: src/punt_vox/server.py
+          added: 45
+          removed: 486
+        - path: src/punt_vox/server_audio_tools.py
+          added: 42
+          removed: 64
+        - path: src/punt_vox/server_music_tool.py
+          added: 8
+          removed: 100
+        - path: src/punt_vox/music_args.py
+          added: 84
+          removed: 6
+        - path: tests/test_flat_tool.py
+          added: 71
+          removed: 0
+        - path: pyproject.toml
+          added: 6
+          removed: 1
+        - path: docs/design/package-structure.csv
+          added: 5
+          removed: 0
+      evidence:
+        - name: 'make check exit 0: 15374 passed, 2 skipped; design 5 (5 allowed)'
+          status: pass
+        - name: 'oo-ratchet design check --base-ref origin/main: tier0 removed 3 size-cap, added 0'
+          status: pass
+        - name: tests/test_mcp_tool_schemas.py::test_mcp_tool_schema_matches_pin passes unchanged since commit 5e147678
+          status: pass
+      open_questions:
+        - Contract said the registered functions keep flat def signatures; any def with more than 5 params is itself a size-cap finding, so FlatTool builds the registered function from the args dataclass fields instead. The served schema is unchanged (pin test).
+      prose: |
+        Commits: 5e147678 (schema pin), f224217b (split + args objects),
+        c99f391d (tool descriptions moved to TOOL_DESCRIPTION on the args
+        classes, since pydoclint rejects an Args section naming parameters
+        dispatch no longer has). Design gate allow and ceiling 8 -> 5.
+        Scoped coupling rebaseline on music_args.py public_names
+        (MusicSubcommand moved there from server_music_tool).
+    - mission: m-2026-12-20-013
+      round: 2
+      created_at: "2026-12-20T16:32:47Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/flat_tool.py
+          added: 50
+          removed: 14
+        - path: src/punt_vox/server.py
+          added: 15
+          removed: 6
+        - path: tests/test_flat_tool.py
+          added: 40
+          removed: 4
+        - path: tests/test_mcp_tool_errors.py
+          added: 39
+          removed: 0
+      evidence:
+        - name: new error-text tests fail on c99f391d
+          status: pass
+        - name: tests/test_mcp_tool_errors.py, test_flat_tool.py, test_mcp_tool_schemas.py (14 passed)
+          status: pass
+        - name: make check (15381 passed, 2 skipped; design 5 of 5 allowed)
+          status: pass
+      prose: |
+        Commit 8fd859eb fixes all four FlatTool findings.
+        1. tests/test_mcp_tool_errors.py sends malformed calls through FastMCP.
+           It checks that call[unmute] and call[rec] appear in the error text.
+           It checks that a missing rec subcommand reports
+           type=missing_argument / "Missing required argument".
+           All three failed on c99f391d and pass now.
+        2. FlatTool takes the tool name and sets the built function's __name__
+           and __qualname__ to it. server.py passes McpTool.<tool>.value.
+        3. Parameters are POSITIONAL_OR_KEYWORD. The built function forwards
+           *positional and **arguments to the dataclass.
+        4. A default_factory field or an init=False field raises TypeError,
+           with one test for each.
+        The schema-pin test and its fixture are unchanged and pass.
+        The evaluator's probe script now prints call[unmute], call[rec] and
+        call[music] in every error.

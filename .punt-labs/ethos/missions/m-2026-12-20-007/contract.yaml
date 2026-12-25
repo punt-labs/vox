@@ -1,0 +1,44 @@
+mission_id: m-2026-12-20-007
+status: closed
+type: implement
+created_at: "2026-12-20T11:04:59Z"
+updated_at: "2026-12-20T12:09:48Z"
+closed_at: "2026-12-20T12:09:48Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T11:04:59Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - scripts/
+    - docs/api-reference/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - .pr_agent.toml
+    - install.sh
+    - Makefile
+success_criteria:
+    - 'Every module whose docs/design/package-structure.csv row has component `client` (20 modules: client.py -> client/vox_client.py, every client_*.py, album_export.py, daemon_control.py) is moved with `git mv` to its CSV `target_path` under src/punt_vox/client/. The CSV is the authority; generate the move list from it with a script, never by hand. src/punt_vox/__init__.py stays where it is. No client module is left at its old path.'
+    - Every importer in src/, tests/, scripts/, tools/ and docs/api-reference/ names the new path, including string module names (mock.patch targets, import_module strings) found with grep for the quoted punt_vox. prefix. The three non-module strings punt_vox.speech.settings, punt_vox.speech.key_resolver and punt_vox.voice_call.flags are not renamed. No alias, re-export, forwarding module or shim. Comments, docstrings, .pr_agent.toml, install.sh and Makefile text naming an old client path are updated too.
+    - src/punt_vox/client/__init__.py has a docstring, `from __future__ import annotations` and `__all__`, and re-exports nothing. No new package shadows an existing module (design doc 'No package may shadow a module').
+    - The moved modules' prefixes in [tool.oo-ratchet.layers.*], .punt-labs/oo-ratchet/rings.toml and tests/layer_map.json are regenerated with `uv run python tools/layer_policy.py tables` (and `rings`), each module's layer unchanged.
+    - 'Path-keyed ratchet baselines are re-keyed with the tools, never by hand: `make update-oo` for OO; `oo-ratchet coupling rebaseline --file ... --base-ref origin/main` for coupling with the --file list generated from the CSV; `oo-ratchet suppressions rebaseline` with total unchanged at 61. No stale key remains in any baseline.'
+    - The layers count stays 0 (`make check-layers`, without --allow-config-change) and no goal allowance or ceiling rises.
+    - The OO and coupling ratchets pass with at least one genuine, medium-scale improvement inside the client component (a stateless-function-bag, split-cohesion or thick-entry entry from `uv run oo-ratchet design list src/punt_vox/`), not a bare rebaseline and not a code relocation that only nudges a metric. If the improvement clears a design finding, lower the design allowance and its ceiling in tests/test_ratchet_workflow.py in the same commit.
+    - Full `make check` exits 0 at handoff; quote its tail. If commits come out empty because of oo-ratchet bug PL-2322, run `LAYERS_BASE=--allow-config-change git hook run pre-commit` by hand, commit with --no-verify, and say so in the message.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call, no pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PR 5 of the PL-786 package-structure plan, the client move. Read docs/design/package-structure.md sections Migration, Every move PR, The pull requests (row 5) and No package may shadow a module. Worktree <repo>/.claude/worktrees/pl-786-pr5, branch refactor/pl-786-pr5-client, on origin/main d83fcf8e after PR 4 (core move) merged; PR 4 is the worked example: `git show d83fcf8e --stat` and its tools usage. Move-only: modules keep their names (except client.py -> vox_client.py per the CSV) and layers and change only directory, plus the one paydown the ratchet requires. Script the moves and the import rewrite from the CSV, then read every rewritten line in git diff. Time box 60 minutes.'

@@ -1,0 +1,77 @@
+results:
+    - mission: m-2026-12-22-016
+      round: 1
+      created_at: "2026-12-22T20:09:30Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/cli/commands/_result.py
+          added: 15
+          removed: 9
+        - path: src/punt_vox/cli/commands/model.py
+          added: 18
+          removed: 52
+        - path: src/punt_vox/cli/commands/provider.py
+          added: 15
+          removed: 37
+        - path: src/punt_vox/cli/commands/voice.py
+          added: 60
+          removed: 98
+        - path: src/punt_vox/cli/commands/selection.py
+          added: 131
+          removed: 0
+        - path: src/punt_vox/cli/commands/selection_client.py
+          added: 21
+          removed: 0
+        - path: src/punt_vox/cli/commands/voice_settings.py
+          added: 0
+          removed: 31
+        - path: src/punt_vox/cli/settings_cli.py
+          added: 14
+          removed: 15
+        - path: tests/commands/test_selection_commands.py
+          added: 338
+          removed: 0
+        - path: tests/test_voice_selection_cli_subprocess.py
+          added: 110
+          removed: 0
+        - path: tests/test_cli.py
+          added: 122
+          removed: 320
+        - path: tests/test_switches_surface_parity.py
+          added: 4
+          removed: 342
+        - path: tests/test_settings_read_scope.py
+          added: 1
+          removed: 1
+        - path: tests/test_voice_selection_subprocess.py
+          added: 9
+          removed: 9
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 35
+          removed: 25
+      evidence:
+        - name: 'failing first: tests/commands/test_selection_commands.py on unfixed code: TypeError: Ctx.__init__() got an unexpected keyword argument ''repo'' (first test, [provider])'
+          status: pass
+        - name: 'passing: tests/commands/test_selection_commands.py, 49 tests, all result codes (ok, reselected, noCredentials, emptyRoster, unknownModel, unknownVoice, nothingUsable) for each command, text, JSON and exit code'
+          status: pass
+        - name: 'real voxd: tests/test_voice_selection_cli_subprocess.py, 3 passed; installed vox binary sets provider espeak, model refused unknownModel (exit 1), voice english, reads triple back as espeak/''''/english; noCredentials refusal keeps triple; second repo still on machine default'
+          status: pass
+        - name: 'make check tail: exit 0; 15795 passed, 2 skipped; check-oo PASS at least one metric improved, no regressions; coupling PASS no regressions; suppressions unchanged 57; layers PASS 883 modules'
+          status: pass
+      open_questions:
+        - 'docs/design/package-structure.csv and the regenerated .punt-labs/oo-ratchet/rings.toml were edited: tests/test_layer_policy.py requires the grid to list every module, and docs/ is outside the write set.'
+        - make update-coupling refuses 4 files owned by the daemon mission (core/types/voice_selection.py, core/voice_catalogue.py, core/voice_choice.py public_names; daemon/voice_selection/selector.py lcom). My files are recorded; those four need their owner's paydown or a scoped rebaseline.
+        - voice listing still calls the existing voices RPC for the roster; the contract says no roster fetch remains, but select_voice returns no roster and the design says listing stays a read RPC.
+        - 'vox voice NAME --provider P is now a usage error (exit 2): one request carries at most one field, so provider cannot ride with a voice.'
+        - A cwd outside any git repo sends no repo, so the request acts on the machine default.
+        - core.types.vox_config.CommandStore and core.voice_target VoiceTarget.require_current* / RosterClient users in cascade/panel are now unused by the CLI; left for the leader (outside write set).
+        - tests/test_switches_surface_parity.py was cut to the verb-set test because the CLI no longer writes config; the MCP mission may touch the same file.
+      prose: |
+        Commits 24c82fdd and 485ca9e9 on refactor/oo-improve-30. Not pushed.
+        New SelectionExchange and SelectionReport (cli/commands/selection.py) own the
+        request, the daemon-fault handling and the rendering; the three commands are
+        a few lines each. Ctx now holds the daemon client and the repo root; the
+        config store is gone from the commands layer. No client/ file needed changes
+        because VoxClientSync.select_voice already existed.

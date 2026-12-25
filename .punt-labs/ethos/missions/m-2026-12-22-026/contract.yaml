@@ -1,0 +1,38 @@
+mission_id: m-2026-12-22-026
+status: closed
+type: implement
+created_at: "2026-12-22T21:26:00Z"
+updated_at: "2026-12-22T21:50:42Z"
+closed_at: "2026-12-22T21:50:42Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-22T21:26:00Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs: {}
+write_set:
+    - src/punt_vox/
+    - tests/
+    - docs/design/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'Forward integration, the last step of the voice-selection migration: delete every piece of code the three client migrations (CLI, MCP, panel) left unused. Start from core/cascade.py (Cascade, RosterError, RosterRejectedError, fetch_first_voice) and find what else is dead by following callers: old config writers for provider, model and voice, helpers only the old paths used, fields and types, and their tests. Use vulture or grep plus the type checkers to prove each deletion; a symbol with a caller stays. The daemon''s `voices` listing RPC and the clients'' roster listing stay (leader''s ruling: listing options is display data; deciding a selection is the daemon''s job). The daemon-side cascade in daemon/voice_selection/ stays: it is the live one. If the daemon duplicates anything that core/cascade.py also held, there must end up exactly one copy.'
+    - 'Behaviour is unchanged: every remaining test passes. Report the collected test count before and after and name each deleted test file or test with the reason its subject no longer exists; no test is deleted to make something pass.'
+    - 'OO ratchet: no metric regresses on a touched file and at least one genuinely improves (deleting a module is allowed to do that); run make update-oo, make update-coupling, make update-layers and make update-suppressions as needed through the tools, never by hand-editing a baseline; no rebaseline, no suppression, no migration or compatibility code. Lower the design-advisory allowance in pyproject.toml and ALLOWANCE_CEILING in tests/test_ratchet_workflow.py in the same commit if design-advisory ends below 330. Full make check exits 0 at handoff under nice -n 19: read and report its exit status and quote its tail.'
+    - 'Exercise the real entry point: run the three subprocess-tier files test_voice_selection_subprocess.py, test_voice_selection_cli_subprocess.py and test_voice_selection_mcp_subprocess.py and quote the output. Never start, stop or restart the installed voxd.'
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Stage by explicit path. Commit locally only; never push, never create branches.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 0381fcff93cb539a22794ed2e2fa074d
+          round: 1
+          created_at: "2026-12-22T21:50:25Z"
+          author: bwk
+          recommendation: stop
+context: Pipeline formal, stage 4 of 7 closing out (implement). The daemon (m-2026-12-22-012), CLI (016), MCP (019) and panel (023) are accepted. Work in <repo>/.claude/worktrees/oo-improve-2 on branch refactor/oo-improve-30. Time box 90 minutes.

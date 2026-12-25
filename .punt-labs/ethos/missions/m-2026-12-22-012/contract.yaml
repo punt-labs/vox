@@ -1,0 +1,52 @@
+mission_id: m-2026-12-22-012
+status: closed
+type: implement
+created_at: "2026-12-22T16:00:42Z"
+updated_at: "2026-12-22T19:45:09Z"
+closed_at: "2026-12-22T19:45:09Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-22T16:00:42Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs: {}
+write_set:
+    - src/punt_vox/daemon/
+    - src/punt_vox/core/
+    - src/punt_vox/client/
+    - tests/
+    - docs/voice-selection.md
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'Implement the daemon side of docs/voice-selection.md and docs/z-spec/voice-selection.tex: the VoiceChoice value (provider, model, voice), the daemon-held selection state with the invariants of the Coherent schema, and one select_voice RPC that takes a partial choice (at most one of provider, model, voice, or none) and returns the whole triple with a result code (ok, noCredentials, emptyRoster, unknownModel, unknownVoice, nothingUsable, reselected). The daemon persists the selection itself. The cascade rules and the default (usable provider of lowest preference, its first model, its first voice) move into the daemon. Add the client method on VoxClient and VoxClientSync. You decide what to create, split or extract; the write set above is the permitted area, not a plan.'
+    - 'Every property the design doc names is asserted by a test with the property''s name in the test name: at-most-one-triple, coherent triple, provider in the credential set, same-provider and same-model keep the voice, set on an empty store defaults first, refused request leaves the held selection unchanged, default falls through to a lower-preference provider, nothing usable, and the reselected flag on credential loss. Write each test first and quote one failing output on unfixed code.'
+    - 'The evaluator''s two low findings from the design review are decided in this mission. (a) In the spec, the NothingUsable branch leaves cur! unconstrained, so a disjunction can emit an arbitrary Triple with nothingUsable: make the reply carry no triple in that case, in code and in docs/z-spec/voice-selection.tex, and re-run fuzz -t. (b) The design says the daemon re-checks credentials on every read but Read and Default do not model reselected: the code re-checks on every read and on load, and the model and doc say so by composing SetCredentials into the read path.'
+    - 'No migration, compatibility, shim or version-bridge code. The clients (mcp/switches.py, cli/commands/provider.py, model.py, voice.py, panel/panel_settings.py) are NOT changed in this mission and keep working: leave core/cascade.py and the existing voices RPC in place; later missions move the clients and delete the cascade.'
+    - 'OO ratchet: no metric regresses on a touched file and at least one genuinely improves; do not hand-edit oo-baseline.json, do not rebaseline, add no suppression, no migration code. Run make update-oo, make update-layers, and stage the baseline and audit files. Full make check exits 0 at handoff, run under nice -n 19; quote its tail.'
+    - 'Exercise the real entry point: make install from this worktree is NOT available to you, so add a subprocess-tier test that starts a real voxd and calls select_voice over the WebSocket, and run it (uv run pytest -m subprocess on that file); quote the output. Never start, stop or restart the installed voxd service.'
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 3
+round_decisions:
+    version: 1
+    entries:
+        - id: 7f264a9deb8f4c263fc807667a4b1ffc
+          round: 1
+          created_at: "2026-12-22T17:00:41Z"
+          author: bwk
+          recommendation: continue
+        - id: dc9b686a807a59602737b6418051d994
+          round: 2
+          created_at: "2026-12-22T19:12:46Z"
+          author: bwk
+          recommendation: continue
+        - id: ffceb5f07279d3f2c125dfe7beab69e6
+          round: 3
+          created_at: "2026-12-22T19:44:54Z"
+          author: bwk
+          recommendation: stop
+context: 'Pipeline formal, stage 3 of 7 (implement). The spec and design are accepted (m-2026-12-22-011, closed). Jim''s direction: provider, model and voice are nested choices that must be picked together coherently; the system defaults to a working combination; the state lives in the daemon as far as possible. Daemon and client library only. Work in <repo>/.claude/worktrees/oo-improve-2 on branch refactor/oo-improve-30. Time box 180 minutes.'

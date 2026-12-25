@@ -1,0 +1,53 @@
+results:
+    - mission: m-2026-12-22-019
+      round: 1
+      created_at: "2026-12-22T20:27:17Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/mcp/switches.py
+          added: 150
+          removed: 266
+        - path: src/punt_vox/mcp/config_dir.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/mcp/server.py
+          added: 5
+          removed: 16
+        - path: tests/test_mcp_selection_tools.py
+          added: 200
+          removed: 0
+        - path: tests/test_voice_selection_mcp_subprocess.py
+          added: 130
+          removed: 0
+        - path: tests/test_server.py
+          added: 2
+          removed: 38
+        - path: tests/test_server_switches.py
+          added: 0
+          removed: 900
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 5
+          removed: 5
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+      evidence:
+        - name: 'FAILING before the fix, tests/test_mcp_selection_tools.py on unfixed code: TypeError: ModelTool.__new__() missing 1 required positional argument: client_factory'
+          status: pass
+        - name: 'PASSING after: tests/test_mcp_selection_tools.py 39 passed (each result code ok, reselected, noCredentials, emptyRoster, unknownModel, unknownVoice, nothingUsable on model, provider and voice; request shape with repo root; listing; down daemon); tests/test_server.py and tests/test_switches_schema.py pass'
+          status: pass
+        - name: 'REAL VOXD: tests/test_voice_selection_mcp_subprocess.py 3 passed. vox mcp over stdio (mcp ClientSession) in an enabled git repo against a real voxd with espeak the only usable provider. provider espeak returned {provider: espeak, model: "", voice: en, result: ok, reselected: false, message: ""}; model nonesuch returned unknownModel with provider espeak; voice english read back via the voice listing as current; provider elevenlabs returned noCredentials and kept voice english; a voice set in one repo left a second repo on the machine default en'
+          status: pass
+        - name: nice -n 19 make check exit 0 (lint, type, docs, test, check-oo, check-coupling, check-suppressions, check-layers, check-design, check-design-rings, check-goal)
+          status: pass
+        - name: 'OO ratchet: switches.py avg_params 2.21 to 1.53, avg_complexity 2.57 to 1.76, module_size 188 to 159; no regression on a touched file. Baseline via make update-oo. Two regressions on the way (config_dir max_complexity, switches class cohesion) were fixed in code, not rebaselined'
+          status: pass
+      open_questions:
+        - 'make update-coupling refused to write the coupling baseline for four files outside my write set (core/types/voice_selection.py, core/voice_catalogue.py, core/voice_choice.py: public_names; daemon/voice_selection/selector.py: lcom). check-coupling passes for my files. coupling-audit.jsonl has one uncommitted line from that refused run, left unstaged.'
+        - 'Now unused and outside my write set (core/): VoiceRoster.fetch, selection_error, selection_check, _is_voice_list; ConfigWriter.write_voice. core/cascade.py and the voices RPC kept as instructed. The voice listing still calls the voices RPC for the roster because the select_voice reply carries none.'
+        - tests/e2e/test_installed_mcp.py (installed-wheel tier, not run by me) asserts CLI behaviour the CLI migration already changed (vox.local.md written by the CLI); it needs a look at make test-e2e.
+        - SessionConfig voice, provider and model setters are now used only by tests; the session reads config on refresh. Not removed.
+      prose: |
+        Commit f54b4ac1 on refactor/oo-improve-30, local only. mic:provider, mic:model and mic:voice are thin clients of select_voice: one partial request with the repo root (ConfigDir.repo_root), the daemon's reply returned as JSON (triple, result, reselected, message, plus error on a refusal). Deleted from the MCP layer: cascade call, roster validation, config write, session mirroring. tests/test_server_switches.py was removed with it; its replacement is tests/test_mcp_selection_tools.py.

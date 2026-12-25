@@ -1,0 +1,42 @@
+mission_id: m-2026-12-20-016
+status: closed
+type: implement
+created_at: "2026-12-20T21:00:36Z"
+updated_at: "2026-12-20T21:45:34Z"
+closed_at: "2026-12-20T21:45:34Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T21:00:36Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - tests/
+    - tools/
+    - docs/design/package-structure.csv
+success_criteria:
+    - 'tests/entry_reach.json records, for each vox program (vox: punt_vox.__main__; voxd: the daemon entry; vox mcp: the mcp server entry; and any other [project.scripts] or `-m` entry named in docs/design/package-structure.md), every punt_vox module the program can reach by import (including imports inside functions, TYPE_CHECKING excluded only if the design doc says so, and literal importlib.import_module strings) that lies outside the components that program may import per the design doc''s import rules. A test asserts equality between the computed reach and the recorded file, so reaching a new forbidden module fails and so does dropping one. Model it on biff''s tests/test_layer_policy.py (`_reach`, `_entry_reach`, `test_each_program_reaches_only_its_own_components`, and its reach unit tests) at ~/Coding/punt-labs/biff/tests/.'
+    - 'The existing layer-map test (tests/layer_map.json) and a CSV test check the target structure: every module under src/punt_vox appears in docs/design/package-structure.csv at its current (target) path with its component and ring, and no CSV row names a path that does not exist. Point any existing CSV-equality test at the target paths.'
+    - 'Proof the tests enforce the structure: for each of the layer-map test and the entry-reach test, add a temporary forbidden import (e.g. punt_vox.core importing punt_vox.daemon, and the mcp entry importing a cli module), run the test, record the FAILING output in the result, revert, and record the passing output. Do not commit the forbidden import. Unit tests cover the reach walker: relative imports, function-level imports, literal import_module, package __init__ loading.'
+    - Full `make check` exits 0 at handoff; quote its tail. No allowance rises; never hand-edit oo-baseline.json. If a check needs a metric improvement, make a real one.
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart voxd.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 24f3259d46100f1f0b283b862e165778
+          round: 1
+          created_at: "2026-12-20T21:28:10Z"
+          author: gvr
+          recommendation: continue
+        - id: 94b2a6351605aad0d51f76bdeaff1481
+          round: 2
+          created_at: "2026-12-20T21:45:19Z"
+          author: gvr
+          recommendation: stop
+context: 'PR 11, the last of the PL-786 package-structure plan (step 4 of Jim''s goal): tests that enforce the component x ring structure and fail when a forbidden import is added, passing on main. All components have moved (PRs 4-10). Time box 60 minutes.'

@@ -1,0 +1,49 @@
+results:
+    - mission: m-2026-12-19-008
+      round: 1
+      created_at: "2026-12-19T16:38:55Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/types_programs/control.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/voxd/programs/select_handler.py
+          added: 34
+          removed: 23
+        - path: tests/programs/test_select_handler.py
+          added: 24
+          removed: 2
+        - path: tests/test_control.py
+          added: 11
+          removed: 1
+        - path: tests/test_play_reply.py
+          added: 149
+          removed: 0
+      evidence:
+        - name: 'tests/test_play_reply.py on unfixed code: 2 failed, 3 passed; play by id and by saved name replied ''♪ radio mode — full crate'' instead of ''♪ Playing focus-beats.'''
+          status: pass
+        - name: 'tests/test_play_reply.py after fix: 5 passed (id, saved name, bare play, --style radio, --vibe radio)'
+          status: pass
+        - name: 'full default pytest suite in the worktree (pytest -n auto): exit 0'
+          status: pass
+        - name: 'oo-ratchet oo check: PASS, all touched files at target, no regressions; select_handler avg_complexity 3.0 to 2.5, control avg_complexity 2.5 to 2.41'
+          status: pass
+        - name: 'coupling, suppressions, layers, design (base origin/main), goal: all PASS'
+          status: pass
+        - name: 'ruff check, ruff format, docstring and comment checks, mypy src tests, pyright src tests (0 errors): pass'
+          status: pass
+        - name: commit 1e76a4f4 passed the commit hook, with the oo baseline and audit refreshed under the leader's authorization
+          status: pass
+      open_questions:
+        - 'make check itself was not run: make -C is denied in this session and cd into the pl-2247 worktree does not persist. Each make check sub-target recipe was run with uv run --directory instead, except shellcheck, docs and build-api-docs (no shell or docs files changed). Leader should run make check once.'
+        - Bare play replays one album (the last played) but keeps the crate line, as the contract asked. That line is wrong for the same reason; fixing it needs the daemon to name the last-played album too.
+      prose: |
+        Root cause: voxd acked program_select with no message, so mic:music play
+        fell back to the radio marquee and the CLI to "Playing selection.". The
+        positional path (album id or saved name) plays exactly one album, since
+        names are unique. SelectHandler now answers that path with
+        CommandOutcome.playing(<album name>), "Playing focus-beats.", which both
+        surfaces print through CommandOutcome.display. The bare play and the tag
+        radio still ack bare and keep their replies. Playback is unchanged.

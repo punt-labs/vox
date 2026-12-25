@@ -1,0 +1,37 @@
+mission_id: m-2026-12-19-013
+status: closed
+type: implement
+created_at: "2026-12-19T17:05:51Z"
+updated_at: "2026-12-19T17:19:55Z"
+closed_at: "2026-12-19T17:19:55Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rop
+    pinned_at: "2026-12-19T17:05:51Z"
+    hash: 6e1a3cdfadb9e663c7a9ff6b37cad82ad05a05e94bb6f458ca592d20d1e5839b
+inputs:
+    ticket: PL-2247
+write_set:
+    - src/punt_vox/voxd/programs/service.py
+    - src/punt_vox/voxd/programs/select_handler.py
+    - src/punt_vox/types_programs/control.py
+    - src/punt_vox/voxd/programs/last_played.py
+    - tests/test_play_reply.py
+    - tests/programs/test_service.py
+    - tests/programs/test_select_handler.py
+    - tests/programs/test_last_played.py
+    - src/punt_vox/voxd/music_player/command_ports.py
+success_criteria:
+    - A test in tests/test_play_reply.py that runs a bare play (no argument) after an album has played fails on the current branch (the reply says 'radio mode — full crate') and passes after the fix (the reply names the replayed album, 'Playing <name>.'). Both outputs are recorded in the commit message and the result.
+    - A bare play with nothing played yet keeps its existing error listing the catalog. The --style/--vibe tag radio keeps its reply. Each keeps a test.
+    - The OO ratchet holds; full make check passes at handoff (run each recipe with uv run --directory; the leader re-runs make check).
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PL-2247 round 2 (quick pipeline). Commit 1e76a4f4 on this branch makes `music play <id>` and `music play <saved name>` reply ''Playing <album>.'' through CommandOutcome.playing. A bare `music play` replays exactly one album (the last one played) but still answers with no message, so mic:music shows ''radio mode — full crate''. Make the bare play name the album it replays, the same way: the daemon''s replay path (ProgramService.replay_album) must tell the select handler which album it chose. The specialist decides the mechanism. Work in <repo>/.claude/worktrees/pl-2247 on branch fix/pl-2247-play-reply-radio; commit locally only, never push. .punt-labs/oo-ratchet/ is out of the write set only because another worktree''s mission lists it; the leader authorizes running make update-oo here (uv run oo-ratchet oo update src/punt_vox/) and staging the baseline and audit files with the commit. Round 2 of escalated mission m-2026-12-19-012. Ruling: design A. Commit 2dff7397 holds replay_album returning the album it plays; change ProgramSeam.replay_album in command_ports.py to return the narrowest type the layers allow (Album if importable there, else object). Discard the uncommitted last_album attempt (it fails the coupling check); revert those edits by editing the files back, never with git checkout or reset. Time box 30 minutes.'

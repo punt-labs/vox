@@ -1,0 +1,53 @@
+results:
+    - mission: m-2026-12-20-015
+      round: 1
+      created_at: "2026-12-20T20:28:12Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/cli/
+          added: 0
+          removed: 0
+        - path: src/punt_vox/__main__.py
+          added: 0
+          removed: 0
+        - path: tests/test_cli_call_context.py
+          added: 0
+          removed: 0
+        - path: tests/test_cli_failures.py
+          added: 0
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 0
+          removed: 0
+        - path: pyproject.toml
+          added: 0
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'make check exit 0: 15547 passed, 2 skipped in 153 s; oo, coupling, suppressions, layers PASS'
+          status: pass
+        - name: oo-ratchet design check --base-ref origin/main exit 0; design 0 (allow and ceiling 5 to 0)
+          status: pass
+        - name: pytest -m subprocess exit 0; tests/e2e 11 passed
+          status: pass
+        - name: uv run vox --help, vox doctor (19 passed, 0 failed), vox hook --help, vox status all exit 0
+          status: pass
+        - name: git grep of old dotted and slash paths in src tests scripts tools plugin Makefile pyproject.toml .github .githooks returns nothing
+          status: pass
+      open_questions:
+        - .pr_agent.toml (outside the write set) had its api_key_resolver path rewritten to src/punt_vox/cli/api_key_resolver.py in cb203640; keep or move it to a separate commit
+        - design-advisory is 601 against an allowance of 513 (advisory only, not gated); concrete-cross-package-import findings on __main__ and cli.* re-keyed by the move
+      prose: |
+        Commits: cb203640 refactor: move the cli component into src/punt_vox/cli/;
+        935968d0 refactor(cli): five stateless command classes hold their input (design 5 -> 0).
+        73 CSV cli rows moved with git mv; __main__.py stays. No shim or re-export.
+        The from-import of music_control_verb and commands were changed to direct
+        names so coupling did not regress. Living docs (CLAUDE.md module map,
+        package-structure.md) still name old paths and are outside the write set.

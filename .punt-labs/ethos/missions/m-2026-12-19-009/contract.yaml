@@ -1,0 +1,42 @@
+mission_id: m-2026-12-19-009
+status: escalated
+type: implement
+created_at: "2026-12-19T16:27:59Z"
+updated_at: "2026-12-19T16:33:52Z"
+closed_at: "2026-12-19T16:33:52Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: rej
+    pinned_at: "2026-12-19T16:27:59Z"
+    hash: 0bd65a6e86b833683bd747fd4e4ea01e9e5f467ddfc9e28b7e73d39180407dcf
+inputs:
+    ticket: PL-2248
+write_set:
+    - src/punt_vox/server_music_tool.py
+    - src/punt_vox/cli_music.py
+    - src/punt_vox/vibe_command.py
+    - src/punt_vox/voxd/programs/album_tags.py
+    - src/punt_vox/voxd/programs/album_manifest.py
+    - src/punt_vox/voxd/programs/on_handler.py
+    - src/punt_vox/voxd/programs/album_creator.py
+    - src/punt_vox/types_programs/vibe_label.py
+    - tests/test_server_music_tool.py
+    - tests/test_cli_music.py
+    - tests/test_vibe_label.py
+    - tests/test_auto_album_name.py
+    - tests/programs/test_album_tags.py
+    - tests/programs/test_on_handler.py
+success_criteria:
+    - A test that starts music on with no title while the session vibe holds an unrelated older mood fails on the unfixed code (the album is named from the old vibe, e.g. 'two-clean-rounds-after-the-wintery-holiday-20261219-0038') and passes after the fix (the auto name comes from the album's own style and mood). Both outputs are recorded in the commit message and the result.
+    - The MCP tool and the CLI name the album the same way for the same input; a parity test asserts it.
+    - 'No migration of existing album names. The OO ratchet holds: make check-oo passes with at least one metric improved on a touched file. Full make check passes at handoff.'
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PL-2248 (quick pipeline), related to PL-1921. When music on is called with no title, voxd names the album {vibe}-{style}-{date}. The vibe comes from the session''s stored vibe (session.vibe in the MCP tool, the config vibe in the CLI), which can be a stale narrative from earlier in the session. Example: a ''wintery holiday'' album got the name ''two-clean-rounds-after-the-wintery-holiday-20261219-0038''. The auto name must describe the album being made, not an older session mood. The specialist decides the source of the mood word and the mechanism. Work in the worktree <repo>/.claude/worktrees/pl-2248 on branch fix/pl-2248-auto-name-vibe; commit locally only, never push or open a PR. Time box 60 minutes.'
