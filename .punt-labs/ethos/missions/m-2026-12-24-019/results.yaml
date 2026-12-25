@@ -1,0 +1,27 @@
+results:
+    - mission: m-2026-12-24-019
+      round: 1
+      created_at: "2026-12-24T23:00:10Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/punt_vox/daemon/music_player/lux_clients.py
+          added: 14
+          removed: 10
+        - path: tests/music_player/test_lux_clients.py
+          added: 14
+          removed: 0
+      evidence:
+        - name: 'red, local lux client, .tmp/player-name-red.txt: 1 failed, 10 passed'
+          status: pass
+        - name: 'green, local lux client, .tmp/player-name-green.txt: 11 passed'
+          status: pass
+        - name: 'pinned lux client 0.38.0, .tmp/player-name-pinned.txt: 11 failed on unknown field friendly, expected until the pin is raised'
+          status: fail
+        - name: ruff check and ruff format --check on both files
+          status: pass
+        - name: pyproject.toml and uv.lock unchanged
+          status: pass
+      prose: |
+        Changes are staged, not committed. make check and type checkers were not run.
