@@ -82,6 +82,20 @@ def test_voxd_declares_its_machine_name_as_its_lux_host(
     assert identity.host == "studio"
 
 
+def test_voxd_declares_vox_player_as_its_friendly_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = _identity_on("studio", monkeypatch)
+    assert identity.friendly == "Vox Player"
+
+
+def test_voxd_keeps_voxd_as_its_program_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = _identity_on("studio", monkeypatch)
+    assert identity.name == "voxd"
+
+
 def test_voxd_connection_id_is_the_one_its_declared_host_seeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

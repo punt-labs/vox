@@ -525,7 +525,7 @@ Each album is saved under `~/Music/vox/<name>/`, named by `--title` or else by t
 
 ## Music Player
 
-When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds a **voxd ▸ Music** menu entry to the lux display. It shows your saved albums as a list, each with a Play control, above play/pause, previous, next, and stop controls. Clicking an album plays it through your speakers, and the display shows what is playing and the track number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
+When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds **Vox Player ▸ Music** to the lux display's Services menu, under your computer's name. It opens a frame named **Vox Player :: Music**, with previous, play/pause, next, and stop controls above a table of your saved albums. Clicking an album plays it through your speakers, and the display shows what is playing and the track number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
 
 ## Control Panel
 

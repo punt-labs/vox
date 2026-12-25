@@ -52,9 +52,11 @@ class _ValidatingRest:
         label: str,
         frame_id: str | None = None,
         shortcut: str = "",
+        *,
+        leading: bool = False,
     ) -> Ok | OpError:
         request = RegisterCallbackRequest.parse(
-            CallbackFields(callback_id, label, frame_id, shortcut)
+            CallbackFields(callback_id, label, frame_id, shortcut, leading=leading)
         )
         if isinstance(request, OpError):
             return request

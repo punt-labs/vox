@@ -1,0 +1,65 @@
+mission_id: m-2026-12-24-019
+status: open
+type: implement
+created_at: "2026-12-24T22:58:35Z"
+updated_at: "2026-12-24T22:58:35Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-24T22:58:35Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-2497
+    references:
+        - docs/WORKFLOW.md
+        - docs/WORKFLOW-PR-LOOP.md
+write_set:
+    - src/punt_vox/daemon/music_player/lux_clients.py
+    - tests/music_player/test_lux_clients.py
+success_criteria:
+    - 'A test that fails today and passes after, run against the local lux client: the identity voxd registers with carries the friendly name Vox Player and still carries the name voxd'
+    - Red and green outputs saved under .tmp/ and cited
+    - pyproject.toml and uv.lock are unchanged
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |
+    Worktree: <repo>
+
+    TIME BOX: 30 minutes.
+
+    WHAT THE USER GETS. In Lux, the music player's frame reads
+    "Vox Player :: Music Player", and the Services menu lists "Vox Player"
+    instead of "voxd". The operator ruled that a daemon declares its own friendly
+    name when it registers. Lux shows it wherever it names the daemon.
+
+    THE CHANGE. VoxLuxClients builds a ClientIdentity. Pass it
+    friendly="Vox Player". The program name stays voxd: it is the identity both
+    connections share, so it must not change. Keep the module docstring true.
+
+    TESTING BEFORE THE LUX RELEASE. ClientIdentity has the `friendly` field on
+    lux main, but not in the released 0.38.0 that this repo pins. Run the tests
+    against the local lux client by overlaying it for that command only, for
+    example `uv run --with <lux main checkout>/packages/punt-lux-client pytest
+    ...`, where the lux main checkout is
+    ~/Coding/punt-labs/lux/.claude/worktrees/main-install. Never
+    write a local or git dependency into pyproject.toml or uv.lock. The leader
+    raises the pin once lux is released. Until then the plain test run fails on
+    the unknown field; say so in the report, do not work around it.
+
+    HOW TO RUN THINGS. One command per Bash call. Never prefix a command with
+    bash or env. Prefix test runs with `TMPDIR=/tmp nice`. If a command is
+    denied, name it in the report and do not retry it in another form. Never
+    pipe a gate through head, tail or grep.
+
+    FORBIDDEN. Pushing, touching a PR, switching branches, stash, reset,
+    checkout --, restore, rm, clean. Touching the running voxd, or any vox
+    configuration file under .punt-labs/vox/. Calling MCP tools. Committing: stage
+    the change and report, and the leader commits once the pin is raised.
+
+    OO rules in .claude/rules/python-*.md apply. No tracker ids in comments.

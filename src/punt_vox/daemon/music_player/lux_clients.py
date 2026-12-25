@@ -1,14 +1,14 @@
 """``VoxLuxClients`` -- voxd's one explicit lux identity and the clients it builds.
 
-voxd is a lux *app*: it names itself explicitly (``kind=app``, ``name=voxd``, a 30s
-menu lease) instead of deriving a ``cli`` identity from a working directory. The
-same identity backs both legs -- the ``LuxClient`` facade that renders scenes and
-registers the menu, and the hub listener that carries the pub-sub receive stream --
-so luxd resolves both to a single session, and a lease renewed by any contact keeps
-the menu alive. Both legs also carry one :class:`EndServer`: the facade's shows
-record each frame's generation on it, and the listener serves the user's close of
-the owner-ended Music frame through it, so an end for an older showing is told
-from one for the window on screen.
+voxd is a lux *app*: it names itself explicitly (``kind=app``, ``name=voxd``, shown
+as "Vox Player", a 30s menu lease) instead of deriving a ``cli`` identity from a
+working directory. The same identity backs both legs -- the ``LuxClient`` facade
+that renders scenes and registers the menu, and the hub listener that carries the
+pub-sub receive stream -- so luxd resolves both to a single session, and a lease
+renewed by any contact keeps the menu alive. Both legs also carry one
+:class:`EndServer`: the facade's shows record each frame's generation on it, and
+the listener serves the user's close of the owner-ended Music frame through it, so
+an end for an older showing is told from one for the window on screen.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 __all__ = ["VoxLuxClients"]
 
 _APP_NAME = "voxd"
+_FRIENDLY_NAME = "Vox Player"
 _LEASE_TTL_SECONDS = 30.0
 
 _trace = LuxTrace(logging.getLogger(__name__))
@@ -53,7 +54,10 @@ class VoxLuxClients:
         """Create voxd's clients; they serve no frame ends until :meth:`serving`."""
         self = super().__new__(cls)
         self._identity = ClientIdentity(
-            kind="app", name=_APP_NAME, lease_ttl=_LEASE_TTL_SECONDS
+            kind="app",
+            name=_APP_NAME,
+            friendly=_FRIENDLY_NAME,
+            lease_ttl=_LEASE_TTL_SECONDS,
         )
         self._ends = None
         return self
