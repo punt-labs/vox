@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-24
+
 ### Removed
 
 - Code that handled files and daemons from earlier versions. If something from an earlier version is left over, delete it by hand; vox no longer looks for it.
