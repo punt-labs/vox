@@ -1,0 +1,95 @@
+results:
+    - mission: m-2026-12-20-001
+      round: 1
+      created_at: "2026-12-20T02:39:35Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/design/package-structure.md
+          added: 448
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 837
+          removed: 0
+      evidence:
+        - name: 'verify_csv.py (stdlib, git ls-tree origin/main vs CSV): .py files on origin/main 836; csv rows 836; missing 0; rows naming no file 0; listed more than once 0; target paths used more than once 0; unknown component 0, unknown ring 0, bad target 0; PASS'
+          status: pass
+        - name: 'grid.py (stdlib ast over origin/main incl. TYPE_CHECKING and literal import_module): 836 modules, 0 unplaced, 2 imports break the component table (enablement_wiring to claude_md and settings_registration), fix planned in PR 3'
+          status: pass
+        - name: 'Reach after moves: vox 0 outside, vox mcp 9 (removed by PR 3), vox hook 0, voxd 0, vox-panel 0, import punt_vox 0'
+          status: pass
+        - name: 'providers/elevenlabs_stt imports voxd: providers move into daemon, so the import becomes daemon to daemon'
+          status: pass
+        - name: oo-ratchet design list size-cap findings (server.py unmute 12 params, RecTool.dispatch 12, MusicTool.dispatch 9) planned as splits inside the mcp move, PR 10, behind a tools/list schema-pinning test
+          status: pass
+        - name: 'markdownlint with vox rule config (markdownlint library): 0 findings'
+          status: pass
+        - name: No shim, alias or re-export module in the plan; PR 1 deletes the SynthesisRequest/SynthesisResult aliases; core move empties the types_programs __init__ re-exports
+          status: pass
+      open_questions:
+        - 'voxd loads punt_vox/__init__.py and with it 38 client and core modules. Recommendation: keep the library API at the root (PL-PA-1 facade) and record that one row in tests/entry_reach.json; the alternative changes the public import path from punt_vox import VoxClient, which is the operator''s call.'
+        - mcp may import setup (a deviation from biff) because mic:enablement runs enablement in the MCP process; needs ratification.
+        - Vox has no --allow-config-change or layers-policy-change label route; PR 2 must port biff's tools/layers_allowance.py. Whether a prefix-only rename in a move PR counts as a policy change is unknown until PR 5 runs the gate.
+        - A move-only PR cannot improve an OO metric by itself; the plan pairs each move with one real design-finding paydown so check-oo passes without a blanket rebaseline.
+        - Whether FastMCP keeps a flat tool schema from a bundled args object is unverified; PR 10 pins the tools/list schema first and must keep it identical.
+        - 'biff plan failed: session cli-97ff954405caa844 already belongs to jmf-pobox on another relay. The commits went through regardless.'
+      prose: |
+        Branch docs/pl-786-package-structure, local commits 53245825 (skeleton),
+        476f0806 (CSV), e03a5d6d (design doc). Scripts kept out of the repo:
+        .tmp/pl786/grid.py (placement, rule check, reach) and
+        .tmp/pl786/verify_csv.py (coverage check).
+    - mission: m-2026-12-20-001
+      round: 2
+      created_at: "2026-12-20T02:52:40Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/design/package-structure.md
+          added: 694
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 837
+          removed: 0
+      evidence:
+        - name: 'verify_csv.py after round 2: .py files on origin/main 836; csv rows 836; missing 0; rows naming no file 0; listed more than once 0; target paths used more than once 0; rows marked deleted 4; unknown component 0, unknown ring 0, bad target 0; PASS'
+          status: pass
+        - name: 'grid.py after round 2: 836 modules, 0 unplaced, still exactly 2 imports break the table (enablement_wiring to claude_md and settings_registration); testing layer holds voxd.app_factory, which no src module imports'
+          status: pass
+        - name: 'Change 1: core.py renamed to root tts_client.py in PR 1, three PRs before core/ exists; client.py moves into client/ in the same commit that creates it; rule stated: no commit creates a package whose name a module in the same directory still uses'
+          status: pass
+        - name: 'Change 2: codec_cascade.py shows moving json out of the domain forces 37 ring changes (13 even after album_manifest text methods move to album_manifest_file), including player, playback_engine, suspension, track_end; doc argues json is a pure codec and keeps the one row; under declared tables module_violations.py reports no domain IO, so PR 2 drops it from the root baseline and PR 11 carries it in core''s own four-ring table. Counts: 1,2,0,0...0'
+          status: pass
+        - name: 'Change 3: PR 2 raises goal.layers allow and ALLOWANCE_CEILING layers 1 to 2 and rewrites test_design_layer_boundaries (line 206) for longest-prefix lookup; PR 3 lowers both to 0; PR 2 also re-measures goal.design because declared form drops ring exemptions'
+          status: pass
+        - name: 'Change 4: TOML example carries [tool.oo-ratchet] namespace = punt_vox, roots = [src/punt_vox], and a testing table'
+          status: pass
+        - name: 'Change 5: voxd/app_factory.py in the testing layer (PR 2 policy, PR 6 move to testing/app_factory.py); grep shows only 7 test files import it'
+          status: pass
+        - name: 'Change 6: PR 1 deletes audible_notify, provider_proposal (last importer removed in #803 c1a03758), resolve (#913 6789e2b5, git log -S ''import resolve''), playback (#363 2f49e10e); edits tests/test_enablement.py:25, test_logging_entrypoints playback case, CLAUDE.md pairing table, docs/architecture.tex rows; elevenlabs_stt kept as the roundtrip tier''s Scribe provider'
+          status: pass
+        - name: 'Change 7: verdict table for root, commands, lux_common, types_programs, voxd/programs, mpv, creation, voice_agent, panel; forwarded names dropped: HealthStatus (PR 4), seven types_programs names from voxd/programs (PR 6); new package __init__ spec: docstring, empty __all__, no imports, innermost-cell prefix'
+          status: pass
+        - name: 'Change 8: read oo_ratchet/core/application/edgeops.py _against (lines 130-167): widened_over and relabelled_over over shared modules only; a moved module is not shared, so no label; PR 2 adds a temp-repo test for both directions'
+          status: pass
+        - name: 'Change 9: exact oo, coupling and suppressions rebaseline commands; suppressions has no --file, total 62 must hold; suppression-relax.json edited by hand; --file lists generated from the CSV; PR 6 moves 473 files; PR 2 adds a test that baseline keys name existing files'
+          status: pass
+        - name: 'Change 10: from 0.11.1 source, under declared tables layer-import still fires, domain-io and thick-entry do not (design/layers.py _shape and _outer require ORDERED; module_violations.py docstring ''declared layers have no domain''); rings.toml plus make design-rings and a check-design-rings gate; vox mcp and vox hook caveat added; three non-module strings listed (speech.settings, speech.key_resolver, voice_call.flags)'
+          status: pass
+        - name: Open question lists four options (keep facade, empty root, namespace package, PEP 562 __getattr__); recommendation unchanged
+          status: pass
+        - name: 'markdownlint with vox rule config (markdownlint library): 0 findings'
+          status: pass
+      open_questions:
+        - Keeping the json import in types_programs/wire.py is an argued exception to oo-ratchet's DomainIO list; the operator or gvr should ratify it.
+        - Whether oo-ratchet design check accepts rings.toml through --layers is not verified; the plan states the advisory fallback.
+        - Whether rebaseline --file drops the old path's key is not verified; the baseline-keys test in PR 2 catches a stale key either way.
+        - mcp may import setup (a deviation from biff); needs ratification.
+        - 'Root __init__ option for voxd''s 38-module load: recommendation is to keep the facade; options 2 and 3 change the public import path and are the operator''s call.'
+        - 'biff plan still fails with: session cli-97ff954405caa844 already belongs to jmf-pobox on another relay.'
+      prose: |
+        Branch docs/pl-786-package-structure, round-2 commits after 3 round-1
+        commits: CSV update (four dead modules marked deleted, app_factory to
+        testing) and the rewritten design doc. Scripts kept out of the repo:
+        .tmp/pl786/grid.py, .tmp/pl786/verify_csv.py, .tmp/pl786/codec_cascade.py.

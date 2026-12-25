@@ -1,0 +1,57 @@
+results:
+    - mission: m-2026-12-19-006
+      round: 1
+      created_at: "2026-12-19T16:38:40Z"
+      author: rmh
+      verdict: escalate
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/voxd/programs/catalog.py
+          added: 37
+          removed: 4
+        - path: src/punt_vox/voxd/programs/catalog_rescan.py
+          added: 102
+          removed: 0
+        - path: src/punt_vox/voxd/programs/filesystem_store.py
+          added: 13
+          removed: 0
+        - path: src/punt_vox/voxd/programs/wiring.py
+          added: 3
+          removed: 0
+        - path: tests/programs/test_renamed_album.py
+          added: 251
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 16
+          removed: 6
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+      evidence:
+        - name: 'failing before fix: pytest tests/programs/test_renamed_album.py, 6 failed (AlbumNotFoundError on list, nothing-to-play on play by id, unknown id for added album, error row and ERROR log for removed album)'
+          status: pass
+        - name: 'passing after fix: pytest tests/programs/test_renamed_album.py, 13 passed'
+          status: pass
+        - name: pytest tests/programs tests/test_voxd_fetch_handler.py, all passed
+          status: pass
+        - name: mypy and pyright on src/punt_vox/voxd/programs and the new test, 0 errors
+          status: pass
+        - name: ruff check and ruff format --check on programs src and tests, clean
+          status: pass
+        - name: oo-ratchet oo check, PASS; oo-ratchet coupling check, PASS (catalog max_lcom 0.419 to 0.382, filesystem_store max_lcom 0.722 to 0.667)
+          status: pass
+        - name: 'oo-ratchet layers check: FAIL, unassigned module punt_vox.voxd.programs.catalog_rescan; needs pyproject.toml, outside the write set'
+          status: fail
+        - name: 'make check not run: make -C is denied in this session and the shell cwd resets to another worktree'
+          status: fail
+      open_questions:
+        - 'Request write_set expansion: pyproject.toml needs the line "punt_vox.voxd.programs.catalog_rescan", added to [tool.oo-ratchet.layers] next to "punt_vox.voxd.programs.catalog". Without it the commit hook''s layers check refuses the commit, so nothing is committed yet; all changes are staged.'
+      prose: |
+        Fix: the catalog follows the album folders on disk. Before each query
+        it lists the programs root (one directory read); when the folder names
+        differ from what it last matched, it re-scans and reconciles by album
+        id: renamed folder replaces the stale entry, new folder is added, a gone
+        folder is dropped, a folder present but unscannable keeps its entry.
+        Wired in ProgramSubsystem via catalog.follow(store). Commit message with
+        both test outputs is drafted at
+        <repo>/.tmp/claude-1000/s/324278254759/scratchpad/commit1.txt

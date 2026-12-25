@@ -1,0 +1,55 @@
+results:
+    - mission: m-2026-12-18-021
+      round: 1
+      created_at: "2026-12-18T16:00:50Z"
+      author: jms
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/z-spec/lux-window-lifecycle.tex
+          added: 807
+          removed: 0
+      evidence:
+        - name: fuzz -t docs/z-spec/lux-window-lifecycle.tex exits 0, no type errors
+          status: pass
+        - name: 'probcli -model_check -nodead, maxGen=4: 1316 states, 15072 transitions, all 14 operations covered, no invariant violation'
+          status: pass
+        - name: 'mutant InstallUnknown records bClosed: ProB counterexample MenuClick, InstallUnknown (frozen window)'
+          status: pass
+        - name: 'mutant without stale-end check: ProB counterexample MenuClick, InstallOk, UserClose, MenuClick, HubOutage, EndDelivered(1)'
+          status: pass
+        - name: 'mutant reinstall on not-found: ProB counterexample in 4 steps'
+          status: pass
+        - name: 'mutant voxd restart opens a window: ProB counterexample breaks the rule-1 ghost invariant'
+          status: pass
+        - name: commit 9fabc013 touches only docs/z-spec/lux-window-lifecycle.tex
+          status: pass
+      open_questions:
+        - 'The lux protocol facts the model assumes were not checked against lux: the handshake reports the last generation even when no frame is kept; an install in flight when voxd dies settles before the adopting handshake; a timed-out install is never applied late; a lux restart does not restore owned frames.'
+      prose: |
+        Operations are framed over Delta Window (bare components), not
+        Delta LuxWindow. Under Delta LuxWindow, ProZ conjoins the primed
+        invariant into each operation's guard, so a violating transition is
+        pruned silently: the InstallUnknown-records-closed mutant passed.
+        Under the split framing, with a schema named Invariant, the same
+        mutant fails in two steps. Rules 1 and 3 (only a click opens; dock
+        state is preserved) are transition properties carried by ghost
+        components prevFrame, prevPending and lastStep, so ProB checks them
+        as state invariants.
+
+        Findings, as test names:
+        1. a closed window stays closed when the scene changes
+        2. a stale end never closes a reopened window
+        3. an end owed across an outage closes the window on the next handshake
+        4. a timed-out install leaves the window believed open, never closed
+        5. a cancelled install leaves the window believed open, never closed
+        6. a not-found refusal during a menu click never closes the reopened window
+        7. a refused patch for another reason never closes the window, and the next change sends the whole scene
+        8. a docked window stays docked when the menu is clicked or the scene changes
+        9. a state change during an install is not lost
+        10. a lux restart never brings a window back
+        11. a reconnect re-sends the whole scene without waiting for a state change
+        12. a voxd restart adopts a kept frame and never opens a closed one
+        13. a voxd restart never reuses a generation an owed end carries
+        14. an install in flight when voxd dies is settled before the adopting handshake
+        15. an install that lands after its timeout is never shown with voxd believing closed

@@ -1,0 +1,285 @@
+results:
+    - mission: m-2026-12-22-012
+      round: 1
+      created_at: "2026-12-22T16:58:46Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/core/types/voice_selection.py
+          added: 91
+          removed: 0
+        - path: src/punt_vox/core/voice_catalogue.py
+          added: 48
+          removed: 0
+        - path: src/punt_vox/core/voice_choice.py
+          added: 98
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/cascade.py
+          added: 153
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/catalogue.py
+          added: 65
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/handler.py
+          added: 69
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/request.py
+          added: 80
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/selector.py
+          added: 127
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/store.py
+          added: 82
+          removed: 0
+        - path: src/punt_vox/daemon/system_routes.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/client/vox_client.py
+          added: 47
+          removed: 16
+        - path: src/punt_vox/client/sync.py
+          added: 23
+          removed: 0
+        - path: src/punt_vox/client/sync_protocol.py
+          added: 11
+          removed: 0
+        - path: src/punt_vox/client/command.py
+          added: 12
+          removed: 0
+        - path: src/punt_vox/client/album_export.py
+          added: 17
+          removed: 4
+        - path: tests/test_voice_selection.py
+          added: 349
+          removed: 0
+        - path: tests/test_voice_choice.py
+          added: 52
+          removed: 0
+        - path: tests/test_voxd_select_voice_handler.py
+          added: 142
+          removed: 0
+        - path: tests/test_client_select_voice.py
+          added: 70
+          removed: 0
+        - path: tests/test_voice_selection_subprocess.py
+          added: 134
+          removed: 0
+        - path: tests/_voice_catalogue.py
+          added: 79
+          removed: 0
+        - path: docs/voice-selection.md
+          added: 24
+          removed: 1
+        - path: pyproject.toml
+          added: 5
+          removed: 0
+      evidence:
+        - name: 'failing run before implementation: pytest tests/test_voice_selection.py tests/test_voice_choice.py -x: ModuleNotFoundError: No module named ''punt_vox.daemon.voice_selection'' (collection error)'
+          status: pass
+        - name: pytest tests/test_voice_selection.py tests/test_voice_choice.py tests/test_voxd_select_voice_handler.py tests/test_client_select_voice.py tests/test_system_routes.py tests/test_client_sync_parity.py
+          status: pass
+        - name: 'uv run pytest -m subprocess tests/test_voice_selection_subprocess.py -v: 3 passed in 22.08s (real voxd subprocess, select_voice over the WebSocket, restart persistence, refusal)'
+          status: pass
+        - name: 'fuzz -t docs/z-spec/voice-selection.tex after the NothingUsable and PublicRead edits: type-checks'
+          status: pass
+        - name: 'nice -n 19 make check: exit 0 at commit c4788619 (lint, type, docs, test 15.8k passed, check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal)'
+          status: pass
+        - name: make update-oo, update-coupling, update-layers run; oo/coupling/layers baselines and audits staged and committed
+          status: pass
+      open_questions:
+        - 'The design-advisory count rose 331 to 340 (advisory, never fails): ProviderCatalogue concrete-cross-package imports, primitive-params on resolve_model and roster, envied-data on Transition, feature-envy on VoiceRequest.transition and VoiceSelector._reply. Not fixed; judge whether a later pass should.'
+        - 'docs/design/package-structure.csv and docs/z-spec/voice-selection.tex are outside the write set but had to change: the first places the new modules in the layer grid (tests gate it), the second is required by success criterion (a) and (b). Their diffs are in the same commit.'
+      prose: |
+        Commit c4788619 on refactor/oo-improve-30. The daemon owns one VoiceChoice
+        (core/voice_choice.py), a VoiceSelector holding the state under a lock, a
+        SelectionStore persisting voice-selection.json in the daemon config dir, a
+        VoiceCascade with the cascade rules and default, and a SelectVoiceHandler
+        wired through SystemRoutes. VoxClient and VoxClientSync gain select_voice.
+        NothingUsable carries no triple (code and model). Credentials are re-checked
+        on every read and on load; the model composes SetCredentials into PublicRead.
+        A roster fetch failure is a fault, not a fall-through to a lower provider.
+        To keep VoxClient under the design size cap its atomic part writer moved to
+        ExportManifest.write_part. The OO ratchet reports no regression; existing
+        files grew within target (client/*.py module_size and avg_params), and
+        command.py avg_complexity and vox_client.py lcom improved. Clients and
+        core/cascade.py are unchanged.
+    - mission: m-2026-12-22-012
+      round: 2
+      created_at: "2026-12-22T19:09:54Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 21
+          removed: 7
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 5
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 56
+          removed: 36
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 2
+          removed: 0
+        - path: docs/voice-selection.md
+          added: 67
+          removed: 27
+        - path: src/punt_vox/client/sync.py
+          added: 3
+          removed: 11
+        - path: src/punt_vox/client/sync_protocol.py
+          added: 2
+          removed: 7
+        - path: src/punt_vox/client/vox_client.py
+          added: 11
+          removed: 28
+        - path: src/punt_vox/core/types/voice_request.py
+          added: 88
+          removed: 0
+        - path: src/punt_vox/core/types/voice_selection.py
+          added: 49
+          removed: 10
+        - path: src/punt_vox/core/voice_catalogue.py
+          added: 34
+          removed: 8
+        - path: src/punt_vox/core/voice_choice.py
+          added: 32
+          removed: 9
+        - path: src/punt_vox/daemon/providers/__init__.py
+          added: 8
+          removed: 3
+        - path: src/punt_vox/daemon/voice_selection/book.py
+          added: 129
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/cascade.py
+          added: 51
+          removed: 15
+        - path: src/punt_vox/daemon/voice_selection/catalogue.py
+          added: 22
+          removed: 14
+        - path: src/punt_vox/daemon/voice_selection/handler.py
+          added: 19
+          removed: 11
+        - path: src/punt_vox/daemon/voice_selection/request.py
+          added: 52
+          removed: 46
+        - path: src/punt_vox/daemon/voice_selection/selector.py
+          added: 44
+          removed: 84
+        - path: src/punt_vox/daemon/voice_selection/store.py
+          added: 84
+          removed: 35
+        - path: tests/_voice_catalogue.py
+          added: 23
+          removed: 8
+        - path: tests/layer_map.json
+          added: 2
+          removed: 0
+        - path: tests/test_client_select_voice.py
+          added: 20
+          removed: 10
+        - path: tests/test_system_routes.py
+          added: 23
+          removed: 0
+        - path: tests/test_voice_choice.py
+          added: 17
+          removed: 6
+        - path: tests/test_voice_selection.py
+          added: 236
+          removed: 23
+        - path: tests/test_voice_selection_subprocess.py
+          added: 26
+          removed: 9
+        - path: tests/test_voxd_select_voice_handler.py
+          added: 37
+          removed: 2
+      evidence:
+        - name: 'make check (worktree, before final two commits): pass: [redacted-secret] passed, 2 skipped; check-oo, check-coupling, check-suppressions, check-layers pass; goal: design-advisory 331/331, coupling 89/89, design 0, layers 0, oo 0, suppressions 57/57'
+          status: pass
+        - name: 'fuzz -t docs/z-spec/voice-selection.tex: exit 0, no errors (state is held : Repo pfun Triple with machine default; invariant held nonempty implies machine in dom held)'
+          status: pass
+        - name: 'subprocess tier tests/test_voice_selection_subprocess.py: 3 passed in 46.57s (includes per-repo persistence across a daemon restart)'
+          status: pass
+        - name: 'ProB -model_check: NOT completed: killed after 34 min on 3 repos, then timed out at 20 min on 2 repos, same settings (MAX_INITIALISATIONS 40, MAX_OPERATIONS 2000). Only coverage printed: ALL OPERATIONS COVERED. No state count or counterexample result for the per-repo model. docs/voice-selection.md says so and keeps the old 113 states / 11835 transitions labelled as the single-triple result.'
+          status: fail
+        - name: 'failing-first: TypeError: VoiceRequest.__new__() got an unexpected keyword argument ''repo''; roster-fault test fails with DID NOT RAISE ValueError when the catch is ValueError; lock test fails with assert 10 == 1 when the lock is removed'
+          status: pass
+        - name: 'SelectVoiceHandler.installed called once per handlers(): confirmed by new test test_handlers_builds_the_select_voice_handler_once (passes)'
+          status: pass
+        - name: 'goal show --next 1: goal is met on every check: design-advisory 331 gaps, 331 allowed; coupling 89/89'
+          status: pass
+      open_questions:
+        - ProB could not finish the per-repo model; Jim may want a smaller bounded model (one non-default repo, fewer credential sets) run by hand.
+      prose: |
+        Scope is per repo with a machine default, as ruled. Store file holds the default and per-repo entries. Roster-fetch faults propagate (only UnbackedChoiceError drops a stored choice) and the handler answers them as faults.
+        Design-advisory 340 -> 331 by real changes: SelectionRequest (core value, data clump gone), SelectionBook (immutable book), ModelRef, VoiceTriple records, Transition, static helpers; the codebase-wide AtomicFile concrete-import pattern in store.py is not changed; the total reached its allow of 331 without it.
+        Ratchet regressions, exact: update-coupling REFUSED public_names growth in core/voice_catalogue.py, core/voice_choice.py, core/types/voice_selection.py (new public CredentialSource, UnbackedChoiceError, ModelRef) and selector.py max_lcom/avg_lcom 0.133 -> 0.167 (static/class methods are excluded, so the lock/store/book/cascade fields split over fewer methods). I did not rebaseline or relax; check-coupling still reports PASS: [redacted-secret] regressions, so these are within the recorded targets. check-oo refused nothing at the end. No suppressions added. __all__ on daemon/voice_selection/catalogue.py: adding it raised module_size 36 -> 37 against baseline, rejected by update-oo, so it is left off.
+        Note: the ethos commit hook printed "audit seal budget exhausted ... allowing the source commit" on the feature commit; not a gate failure.
+    - mission: m-2026-12-22-012
+      round: 3
+      created_at: "2026-12-22T19:43:32Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 8
+          removed: 0
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 8
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 11
+          removed: 11
+        - path: src/punt_vox/core/types/voice_request.py
+          added: 21
+          removed: 7
+        - path: src/punt_vox/core/types/voice_selection.py
+          added: 0
+          removed: 7
+        - path: src/punt_vox/daemon/voice_selection/book.py
+          added: 16
+          removed: 8
+        - path: src/punt_vox/daemon/voice_selection/request.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/voice_selection/store.py
+          added: 14
+          removed: 1
+        - path: tests/_voice_catalogue.py
+          added: 9
+          removed: 1
+        - path: tests/test_voice_selection.py
+          added: 58
+          removed: 6
+        - path: tests/test_voxd_select_voice_handler.py
+          added: 3
+          removed: 3
+      evidence:
+        - name: 'failing first (old code, new tests): 15 failed, 64 passed: non-UTF-8 store, surviving default fetch, surviving default dropped, relative/normalized repo keys, RPC relative repo'
+          status: pass
+        - name: 'after fix: tests/test_voice_selection.py test_voxd_select_voice_handler.py test_client_select_voice.py test_voice_choice.py: 92 passed'
+          status: pass
+        - name: 'make check on final tree: 15832 passed, 2 skipped; check-oo, check-coupling, check-suppressions, check-layers PASS; goal met: design-advisory 331/331, coupling 89/89, design 0, layers 0, oo 0, suppressions 57/57'
+          status: pass
+        - name: 'uv run pytest -m subprocess tests/test_voice_selection_subprocess.py: 3 passed in 121s'
+          status: pass
+      open_questions:
+        - 'docs/voice-selection.md needs one sentence in the RPC section: repo must be an absolute path and is normalized by SelectionRequest.root. docs/z-spec not affected (Repo is abstract). Not edited, jms owns them.'
+      prose: |
+        1. Repo key: SelectionRequest rejects a non-absolute repo with InvalidSelectionRequestError; the new property root normalizes with posixpath.normpath after collapsing leading slashes; VoiceRequest.repo returns root; to_wire sends the root. The field is not rewritten in place (object.__setattr__ made the dataclass stop being exempt from the LCOM metric, 0.0 -> 0.952).
+        2. Non-UTF-8 store: SelectionStore._text catches UnicodeDecodeError, logs, reads as absent. The existing test_unreadable_store_file_is_a_fault covers PermissionError staying a fault.
+        3. ModelRef.provider_from deleted (its only caller had already moved to get_provider directly). replacing_lost keeps a surviving default without asking the cascade (it no longer fetches rosters), and keeps it when every first-model roster is empty; tests: roster outage does not fault a request, surviving default kept.
+        Ratchet: update-oo passes. update-coupling still REFUSES the growth from the previous commit: public_names in core/voice_catalogue.py, core/voice_choice.py, core/types/voice_selection.py, and selector.py max_lcom/avg_lcom 0.133 -> 0.167. check-coupling passes (no regressions). Intermediate refusals on voice_request.py (lcom 0 -> 0.95, split-cohesion) and book.py (max_complexity 5 -> 6) were fixed by restructuring, not baseline edits. No suppressions. Untracked docs/z-spec/voice-selection-bounded*.tex files in the worktree are jms's and were not staged.

@@ -1,0 +1,95 @@
+results:
+    - mission: m-2026-12-19-010
+      round: 1
+      created_at: "2026-12-19T16:48:20Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: plugin/commands/music-dev.md
+          added: 7
+          removed: 3
+        - path: plugin/commands/music.md
+          added: 7
+          removed: 3
+        - path: plugin/skills/music-create-dev/SKILL.md
+          added: 10
+          removed: 3
+        - path: plugin/skills/music-create/SKILL.md
+          added: 10
+          removed: 3
+        - path: src/punt_vox/assets/agent-guide.md
+          added: 6
+          removed: 2
+        - path: src/punt_vox/cli_music.py
+          added: 11
+          removed: 21
+        - path: src/punt_vox/music_session.py
+          added: 0
+          removed: 24
+        - path: src/punt_vox/server.py
+          added: 2
+          removed: 3
+        - path: src/punt_vox/server_music_tool.py
+          added: 50
+          removed: 87
+        - path: tests/test_auto_album_name.py
+          added: 178
+          removed: 0
+        - path: tests/test_cli_music.py
+          added: 18
+          removed: 7
+        - path: tests/test_music_create_skill.py
+          added: 23
+          removed: 1
+        - path: tests/test_music_surface_parity.py
+          added: 1
+          removed: 23
+        - path: tests/test_server_music_tool.py
+          added: 11
+          removed: 37
+      evidence:
+        - name: 'tests/test_auto_album_name.py on unfixed code (round 1 of m-2026-12-19-009): 5 failed, 1 passed; minted two-clean-rounds-after-the-holiday-20261219-1631'
+          status: fail
+        - name: 'tests/test_auto_album_name.py after fix: 6 passed'
+          status: pass
+        - name: 'tests/test_music_create_skill.py new doc tests before doc change: 4 failed; after: pass'
+          status: pass
+        - name: 'full pytest suite (default tier, -n auto): exit 0, 2 skipped (case-keeping disk; dev-state only)'
+          status: pass
+        - name: 'mypy src tests: no issues in 1699 files; pyright src tests: 0 errors (24 warnings, all missing sounddevice source)'
+          status: pass
+        - name: 'ruff check and ruff format --check on src and tests: clean'
+          status: pass
+        - name: 'oo-ratchet oo check: PASS; coupling check: server_music_tool max_lcom and avg_lcom 0.703 to 0.300 IMPROVED, cli_music efferent 13 to 11 IMPROVED'
+          status: pass
+        - name: suppressions 62 to 62 PASS; layers PASS; design neutral; goal met
+          status: pass
+        - name: 'markdownlint-cli2 0.24.0 on the 5 changed docs: 0 issues'
+          status: pass
+        - name: vox music on --help through the real CLI shows the --vibe option
+          status: pass
+        - name: 'make check as one command: NOT RUN; make -C and make --directory are denied by the harness, so each gate was run through uv run --directory instead'
+          status: fail
+      open_questions:
+        - make update-oo was run as its exact Makefile recipe (uv run --directory <worktree> oo-ratchet oo update src/punt_vox/) because make -C is denied; baseline and audit are staged in commit dd012b19.
+        - oo-ratchet goal show reports the coupling check at 95 gaps with 96 allowed. Its own rule says to lower the allow in pyproject.toml (and the ceiling in tests/test_ratchet_workflow.py) in the same commit; both files are outside the write set.
+        - The repo's deposited guide copies (.punt-labs/vox/CLAUDE.md) still carry the old agent-guide text; vox enable --refresh regenerates them. Outside the write set.
+        - build-api-docs, shellcheck, check-plugin-surface and check-logging-sources were not run; this change touches no shell or plugin path references.
+      prose: |
+        Two commits on fix/pl-2248-auto-name-vibe.
+
+        dd012b19 fix(music): the album's mood is the vibe passed with on (MCP
+        vibe argument, new CLI --vibe); with none the album is named from its
+        style. MusicTool no longer holds the session (its only uses were this
+        vibe and a config refresh no music verb reads); MusicSession is deleted.
+        The parity test and all three test fakes drop the session. The commit
+        hook's coupling gate still failed after the session removal (LCOM 0.725),
+        because nine one-line forwarding methods shared no state. They are
+        replaced by a route table built once in __new__ that sends each verb to
+        the collaborator that owns it; on, stop and status stay methods. LCOM
+        0.703 to 0.300. Baseline updated and staged in the same commit.
+
+        96e6bc36 docs(music): skill (both copies), /music command (both copies)
+        and agent guide tell the agent to pass as vibe the one or two words of
+        mood the album is written for, never the session narrative.

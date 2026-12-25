@@ -1,0 +1,52 @@
+mission_id: m-2026-12-20-011
+status: closed
+type: implement
+created_at: "2026-12-20T14:22:22Z"
+updated_at: "2026-12-20T14:43:22Z"
+closed_at: "2026-12-20T14:43:22Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T14:22:22Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - scripts/
+    - docs/api-reference/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - .pr_agent.toml
+    - install.sh
+    - Makefile
+    - .github/
+    - plugin/
+success_criteria:
+    - Every module whose docs/design/package-structure.csv row has component `setup` is moved with `git mv` to its CSV target_path under src/punt_vox/setup/ (enablement*, doctor*, desktop_*, vendored_*, service/ and the rest). The CSV is the authority; generate the move list from it with a script. No setup module is left at its old path, and the CSV's first column names the new paths.
+    - Every importer in src/, tests/, scripts/, tools/, plugin/, .github/ and docs/api-reference/ names the new path, including string module names (mock.patch targets, import_module strings, -m targets, logger names a test pins). No alias, re-export, forwarding module or shim. Comments, docstrings, .pr_agent.toml, install.sh and Makefile text naming an old setup path are updated too. Any `[project.scripts]` or plugin hook target that names a moved module changes in the same commit; prove each with a non-starting invocation from the installed wheel (`make install`) and quote it. `vox doctor` runs from the installed wheel without an import error; quote its summary line.
+    - New package __init__.py files have a docstring, `from __future__ import annotations` and `__all__`, and re-export nothing. No new package shadows an existing module.
+    - Layer tables, .punt-labs/oo-ratchet/rings.toml and tests/layer_map.json are regenerated with `uv run python tools/layer_policy.py tables` (and `rings`); every moved module keeps its layer; layers count stays 0 under `make check-layers` without --allow-config-change.
+    - 'Path-keyed baselines are re-keyed by their tools, never by hand except suppression-relax.json as the design doc directs: `make update-oo`; `oo-ratchet coupling rebaseline --file ... --base-ref origin/main` with the --file list generated from the CSV, then `make update-coupling`; `oo-ratchet suppressions rebaseline` with the total unchanged. No stale key remains.'
+    - '`uv run oo-ratchet design check --base-ref origin/main` exits 0. A move re-keys existing findings and the gate has no rebaseline: every finding the move makes appear as added is fixed for real in this mission (the class holds its input in __new__, or the behaviour moves to the class that owns the data), as PR 6 did (#922, commits 9aabad74, fc168d63, dbefb79c). Never a metric nudge or a suppression.'
+    - When any enforced goal check (design, coupling, suppressions, oo, layers) ends below its allowance, lower its `allow` in pyproject.toml and its ceiling in tests/test_ratchet_workflow.py to the new count in the same commit. `make check-goal` shows every enforced check at exactly its allowance. No allowance rises.
+    - Docstrings and comments you rewrite carry no issue, bead or ticket ids (PY-DOC-2) and say accurately what the code does.
+    - Full `make check` exits 0 at handoff; quote its tail. tests/test_pcm_stream.py::TestPcmStreamRaces has two tests that take about 100 s each and pass; do not kill the run for them.
+    - 'First commit within 30 minutes: the scripted move and import rewrite as soon as tests are green. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart the live voxd or touch the installed system service.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: e62c861d5a5a2e99fe6ad3d5794aee0b
+          round: 1
+          created_at: "2026-12-20T14:42:58Z"
+          author: gvr
+          recommendation: stop
+context: 'PR 7 of the PL-786 package-structure plan, the setup move. Read docs/design/package-structure.md sections Migration, Every move PR, The pull requests (row 7), Entry points and No package may shadow a module. Worktree <repo>/.claude/worktrees/pl-786-pr7, branch refactor/pl-786-pr7-setup, on origin/main at d4868590 (PR 6, #922, merged). PRs 4, 5 and 6 are worked examples; reuse .tmp/pr6_daemon_move.py. The leader updates CLAUDE.md, TESTING.md, docs/architecture.tex, docs/WORKFLOW-PR-LOOP.md and docs/testing/manual-tests.md; list any of those that still name old setup paths in your result. Time box 60 minutes.'

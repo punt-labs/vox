@@ -1,0 +1,62 @@
+results:
+    - mission: m-2026-12-22-025
+      round: 1
+      created_at: "2026-12-22T21:16:57Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: plugin/hooks/suppress-output.sh
+          added: 16
+          removed: 1
+        - path: tests/test_mcp_selection_tools.py
+          added: 8
+          removed: 0
+        - path: tests/test_suppress_output.py
+          added: 56
+          removed: 1
+      evidence:
+        - name: 'pytest -m subprocess -k SelectionReply on unfixed script: 7 failed, 1 passed'
+          status: pass
+        - name: 'pytest tests/test_suppress_output.py -m subprocess on fixed script: 56 passed'
+          status: pass
+        - name: 'pytest tests/test_mcp_selection_tools.py: 42 passed'
+          status: pass
+        - name: 'shellcheck plugin/hooks/suppress-output.sh: clean'
+          status: pass
+        - name: 'make check under nice -n 19: 15751 passed, 2 skipped, no Error line; exit code not captured'
+          status: pass
+      prose: |
+        Fixed plugin/hooks/suppress-output.sh. Commit 31a02f85 on refactor/oo-improve-30, local only.
+        Files: plugin/hooks/suppress-output.sh, tests/test_suppress_output.py, tests/test_mcp_selection_tools.py.
+
+        Fix: the unwrap now applies only when the object's sole key is `result`
+        (jq `keys == ["result"]`). provider/model/voice replies that carry `result`
+        get a panel line "♪ <provider> · <model> · <voice>", with " (<code>)" appended
+        when the code is not ok. The agent still gets the whole reply as context.
+
+        FAILING FIRST (unfixed script, pytest -m subprocess -k SelectionReply):
+          FFFFFFF.   7 failed, 1 passed
+          e.g. AssertionError: assert '♪ error' == '♪ polly · neural · Joanna'
+          failures: ok x {provider,model,voice}, reselected x {provider,model,voice},
+          noCredentials refusal. Passing: test_true_envelope_still_unwraps.
+
+        PASSING (fixed script, whole tests/test_suppress_output.py -m subprocess):
+          ........................................................  56 passed
+
+        Contract sample run through the fixed script:
+          updatedMCPToolOutput: "♪ polly · neural · Joanna"
+          additionalContext: the full reply JSON, result "ok"
+        (before the fix: "♪ error" and "ok").
+
+        shellcheck plugin/hooks/suppress-output.sh: no output, exit 0.
+
+        MCP test gap: test_an_ok_reply_carries_the_daemon_notice_in_its_message
+        (model, provider, voice). It cannot fail on the current code: the tool
+        returns the daemon reply's message verbatim, so it is a regression guard.
+        test_mcp_selection_tools.py: 42 passed.
+
+        make check under nice -n 19: no "Error" line, 15751 passed, 2 skipped
+        (153.71s); the ratchet and goal advisories printed after the tests; make
+        ended with "Leaving directory" and no failure. I did not capture the exit
+        code directly; the leader should re-run to confirm.

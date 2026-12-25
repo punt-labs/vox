@@ -1,0 +1,41 @@
+results:
+    - mission: m-2026-12-20-014
+      round: 1
+      created_at: "2026-12-20T16:52:01Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/mcp/
+          added: 0
+          removed: 0
+        - path: tests/
+          added: 0
+          removed: 0
+        - path: pyproject.toml
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/
+          added: 0
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'make check exit 0 at 91089812: 15515 passed, 2 skipped; goal: layers 0/0, design 5/5, oo 0/0, coupling 91/91, suppressions 57/57'
+          status: pass
+        - name: oo-ratchet design check --base-ref origin/main exits 0; tier0 added 0, removed 3
+          status: pass
+        - name: git grep of src tests scripts tools plugin Makefile pyproject.toml .github .githooks docs/api-reference for every old dotted and slash path returns nothing
+          status: pass
+        - name: tests/test_mcp_tool_schemas.py passes with only its import path changed
+          status: pass
+      open_questions:
+        - Coupling rebaseline refused mcp/server.py (efferent 20 > 10) and mcp/session_config.py (LCOM 0.805 > 0.8) against origin/main; make update-coupling then backfilled both at their old values, unchanged from the pre-move keys. Neither was paid down.
+      prose: |
+        Commits: 2d005766 (26-module move into punt_vox.mcp, plus a fix to
+        test_no_retired_model_words, which scanned voxd/ dirs that no longer
+        exist and so passed vacuously), 91089812 (suppressions allowance,
+        ceiling and baseline 61 -> 57). Design allowance stays 5: the move
+        added no gate-capable finding, so there was nothing to pay down and
+        nothing to lower.

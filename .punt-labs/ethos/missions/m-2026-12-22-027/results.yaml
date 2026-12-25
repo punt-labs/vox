@@ -1,0 +1,65 @@
+results:
+    - mission: m-2026-12-22-027
+      round: 1
+      created_at: "2026-12-22T22:24:32Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 16
+          removed: 6
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 1
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 1
+          removed: 0
+        - path: pyproject.toml
+          added: 1
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/selector.py
+          added: 46
+          removed: 14
+        - path: src/punt_vox/daemon/voice_selection/store.py
+          added: 11
+          removed: 39
+        - path: src/punt_vox/daemon/voice_selection/stored_choices.py
+          added: 130
+          removed: 0
+        - path: tests/_voice_catalogue.py
+          added: 23
+          removed: 0
+        - path: tests/layer_map.json
+          added: 1
+          removed: 0
+        - path: tests/test_voice_selection.py
+          added: 80
+          removed: 0
+        - path: tests/test_voice_selection_subprocess.py
+          added: 24
+          removed: 0
+      evidence:
+        - name: 'failing first, unfixed src (unit): FAILED test_load_rechecks_credentials, test_stored_choices_with_lost_credentials_are_dropped_on_load, test_stored_choices_with_lost_credentials_and_nothing_usable_report_it, test_a_repo_choice_with_lost_credentials_follows_the_default_after_load, test_a_provider_gate_refusal_on_load_drops_the_choice; all raise ProviderUnavailableError from SelectionStore._backed via VoiceChoice.from_triple'
+          status: pass
+        - name: 'failing first, unfixed src (subprocess, real voxd, pre-written voice-selection.json with default elevenlabs and repo polly, only espeak usable): pytest -m subprocess test_stored_choices_whose_providers_lost_credentials_do_not_fault_a_restart FAILED with VoxdRejectionError: operation failed'
+          status: pass
+        - name: 'passing with fix: pytest tests/test_voice_selection_subprocess.py tests/test_voice_selection.py tests/test_voxd_select_voice_handler.py -m ''subprocess or not subprocess'' -> 87 passed'
+          status: pass
+        - name: 'nice -n 19 make check: numeric exit status 0 (background task completed with exit code 0); tail shows ''make: Leaving directory'' and ''[exited with code 0]''; full pytest 15747 passed earlier run, 4 layer-registration failures fixed by registering stored_choices in layer_map.json, package-structure.csv, rings.toml, pyproject.toml; goal check: design-advisory 328 gaps, 328 allowed, so no lowering'
+          status: pass
+        - name: 'OO ratchet via make update-oo (no hand edit, no rebaseline): store.py shrank by extraction to stored_choices.py; first attempt refused for max_complexity regression in book.py and store.py, resolved by reverting my book.py edit and extracting; selector.select split into _answer and _reselected after a second refusal'
+          status: pass
+      open_questions:
+        - Unit tests passed against the fix only after the fake catalogue was changed to raise ProviderUnavailableError for an uncredentialed provider, as the real ProviderCatalogue does through get_provider. Evaluator may want to confirm that fidelity.
+        - docs/voice-selection.md is outside the write set and already states the required behaviour; not edited.
+      prose: |
+        SelectionStore.load now drops an entry whose provider has no credentials
+        or whose roster fetch the provider gate refuses, records it as lost in
+        LoadedSelection, and the selector saves the dropped book, reselects, and
+        reports reselected on the first reply. A roster outage that is neither
+        stays a fault (test_roster_fetch_fault_on_load_keeps_the_stored_choice
+        still passes). Commit f85f6356 on refactor/oo-improve-30, local only.

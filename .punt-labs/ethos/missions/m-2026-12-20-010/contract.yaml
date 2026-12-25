@@ -1,0 +1,36 @@
+mission_id: m-2026-12-20-010
+status: closed
+type: implement
+created_at: "2026-12-20T13:15:15Z"
+updated_at: "2026-12-20T13:44:49Z"
+closed_at: "2026-12-20T13:44:49Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-20T13:15:15Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/daemon/
+    - src/punt_vox/testing/
+    - tests/
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+success_criteria:
+    - '`uv run oo-ratchet design check --base-ref origin/main` exits 0 on refactor/pl-786-pr6-daemon. Today it fails with 12 added stateless-single-method findings that the daemon move re-keyed: CallComposition, CheckpointOrdering, PlayerEventCodec, TransportFaults, RecordingHandlers, SystemRoutes, CallAudio, SeedText, WorkerContext, DarwinProcessTable, OwnCheckout, DaemonApp.'
+    - 'Each of the 12 is fixed for real, the way ratchet batches 10 and 11 (#900, #901) did it: the class holds the input its one method used to take, established in __new__ (PY-CC-1, PY-CC-2), and its callers construct it with that input; or, when the class is a namespace for one function with no state worth holding, the behaviour moves onto the class that owns the data. Never a metric nudge, a dummy attribute, a second throwaway method, or a suppression.'
+    - The design allowance in [tool.oo-ratchet.goal.*] and its ceiling in tests/test_ratchet_workflow.py are lowered in the same commit by exactly the number of findings that commit clears, so `make check-goal` passes with the allowance equal to the new count.
+    - Every changed class keeps its tests green, and each class whose constructor changed gains or updates a test that builds it the new way. Test count does not drop.
+    - OO, coupling, suppressions and layers ratchets pass; run `make update-oo` (and `make update-coupling` if coupling moved) and stage the baselines with the code.
+    - 'Full `make check` exits 0 at handoff; quote its tail. Note: tests/test_pcm_stream.py::TestPcmStreamRaces has two tests that take about 100 s each (each round''s close waits a 0.5 s drain timeout). They pass; they are slow, not hung. Do not kill the run for them, and do not change them in this mission.'
+    - Commit after every three or four classes; first commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: PL-786 PR 6, the daemon move, is committed at 9078ef41 on refactor/pl-786-pr6-daemon in <repo>/.claude/worktrees/pl-786-pr6. The move gave 12 existing stateless-single-method findings new module paths, so the design gate counts them as added. The gate has no rebaseline; the fix is to pay them down. Get each finding's text and location from `uv run oo-ratchet design check --base-ref origin/main` and `uv run oo-ratchet design list` filtered to stateless-single-method. Time box 60 minutes.

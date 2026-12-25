@@ -1,0 +1,90 @@
+results:
+    - mission: m-2026-12-22-026
+      round: 1
+      created_at: "2026-12-22T21:46:44Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 1
+          removed: 15
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 12
+          removed: 32
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 0
+          removed: 2
+        - path: docs/design/package-structure.csv
+          added: 0
+          removed: 2
+        - path: pyproject.toml
+          added: 1
+          removed: 3
+        - path: src/punt_vox/core/cascade.py
+          added: 0
+          removed: 150
+        - path: src/punt_vox/core/config_writer.py
+          added: 0
+          removed: 13
+        - path: src/punt_vox/core/voice_roster.py
+          added: 0
+          removed: 82
+        - path: src/punt_vox/core/voice_target.py
+          added: 0
+          removed: 23
+        - path: src/punt_vox/mcp/session_config.py
+          added: 0
+          removed: 13
+        - path: src/punt_vox/mcp/switches.py
+          added: 14
+          removed: 2
+        - path: tests/layer_map.json
+          added: 0
+          removed: 2
+        - path: tests/test_mcp_selection_tools.py
+          added: 15
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 1
+          removed: 1
+        - path: tests/test_server.py
+          added: 0
+          removed: 10
+        - path: tests/test_voice_roster.py
+          added: 0
+          removed: 70
+      evidence:
+        - name: 'make check at commit c126a081 under nice -n 19: exit status 0; tail: goal met for layers 0/0, design 0/0, design-advisory 328/328, oo 0/0, coupling 89/89, suppressions 57/57; 15743 passed, 2 skipped; coupling PASS no regressions'
+          status: pass
+        - name: 'pytest tests/test_voice_selection_subprocess.py tests/test_voice_selection_cli_subprocess.py tests/test_voice_selection_mcp_subprocess.py -m subprocess: 9 passed in 91.04s'
+          status: pass
+        - name: 'Test count: 15745 collected after (15743 passed, 2 skipped). Before about 15752, reconstructed from the first make test run (15737 passed, 2 skipped, 6 failed) plus 5 removed voice_roster tests and 2 removed set_voice tests; a one-test gap is unexplained, so the before figure is approximate'
+          status: pass
+        - name: 'Deleted test file tests/test_voice_roster.py: VoiceRoster no longer exists; its featured behavior is now covered by 2 new tests in tests/test_mcp_selection_tools.py through VoiceTool.dispatch. Deleted 2 SessionConfig.set_voice tests in tests/test_server.py: set_voice had no caller outside them. No test deleted to make something pass'
+          status: pass
+        - name: 'Deletions proven by grep across src and tests plus vulture: core.cascade, VoiceRoster.fetch/selection_error/selection_check, VoiceTarget.require_current/require_current_model, ConfigWriter.write_voice, SessionConfig.set_voice had no source callers'
+          status: pass
+        - name: 'design-advisory ends at 328: allow in pyproject.toml and ALLOWANCE_CEILING in tests/test_ratchet_workflow.py lowered from 330 to 328 in the same commit'
+          status: pass
+        - name: 'oo baseline: update-oo reports 1 file removed; coupling check PASS with core/voice_roster.py public_names IMPROVED and voice_target.py efferent_coupling 1 to 0; baselines written by make update-oo, update-coupling, update-layers'
+          status: pass
+      open_questions:
+        - make update-coupling refused four files I did not touch (core/types/voice_selection.py, core/voice_catalogue.py, core/voice_choice.py public_names; daemon/voice_selection/selector.py max_lcom and avg_lcom) from earlier missions. It still wrote the baseline and make check-coupling passes. The refused entries were not rebaselined.
+      prose: |
+        Removed core/cascade.py and core/voice_roster.py, the VoiceTarget write guards,
+        ConfigWriter.write_voice and SessionConfig.set_voice. The one live method,
+        featured, moved into VoiceTool as a private static method because the design
+        gate rejected a stateless one-method VoiceRoster class. The daemon cascade in
+        daemon/voice_selection/ is now the only cascade. The voices listing RPC and the
+        clients' roster listing are unchanged. Commit c126a081 on refactor/oo-improve-30,
+        not pushed.

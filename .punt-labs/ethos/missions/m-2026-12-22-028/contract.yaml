@@ -1,0 +1,42 @@
+mission_id: m-2026-12-22-028
+status: closed
+type: implement
+created_at: "2026-12-22T22:27:37Z"
+updated_at: "2026-12-23T01:10:08Z"
+closed_at: "2026-12-23T01:10:08Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-22T22:27:37Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs: {}
+write_set:
+    - src/punt_vox/
+    - tests/
+    - docs/design/
+    - docs/voice-selection.md
+    - CHANGELOG.md
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'Qodo finding on PR 958 (correctness, action required), reproduced by reading the code: switching provider, model or voice now changes only the daemon-held selection, but speech is still prepared from repository config. mcp/unmute_tool.py passes voice=self.voice from SessionConfig, which is seeded from vox.md, and `vox say`, the hook speech paths and mic:status read config the same way. So after a successful `vox voice X` or the MCP voice tool, `mic:unmute` without an explicit voice, `vox say` and hook speech can speak the old voice, or fail when the config names no provider. The point of the feature (Jim''s direction: the choice lives in the daemon and everything speaks from it) is unmet until speech reads the selection.'
+    - 'Make the daemon the source of provider, model and voice for speech. When a synthesis or chime request names no provider, model or voice, the daemon fills them from the selection held for the request''s repo (the machine default when the repo has none), through the same code that answers select_voice, so one rule decides. An explicit provider, model or voice in the request still wins for that request and does not change the held selection. The clients stop injecting provider, model and voice from config: the MCP session config loses its provider, model and voice fields, `vox say` and the hooks send none, and `mic:status`, `vox status` and `vox voice` with no argument report the daemon''s selection. Language, rate, vibe and notify are not part of this change. You decide what to create, split or extract; the write set is the permitted area, not a plan.'
+    - 'Delete what this leaves unused: the config-to-voice seeding paths, SessionConfig fields and their tests. No migration, shim or compatibility code; vox.md keys for voice, provider and model are simply no longer read for speech (say so in docs/voice-selection.md).'
+    - 'Tests first, each failing on the current code: (1) the Beadle-shaped case from the finding, where the repo config names voice george and the held selection is another voice: speech without an explicit voice uses the held one; (2) config with no provider at all: speech uses the held selection or default, no fault; (3) explicit voice in the request wins and leaves the held selection unchanged; (4) a repo with no choice speaks with the machine default. Put (1) to (4) in the subprocess tier against a real voxd with a fake or silent provider (see how tests/test_voice_selection_subprocess.py starts one) and run it; also unit tests per client path. Quote failing and passing output.'
+    - 'OO ratchet: no metric regresses on a touched file and at least one genuinely improves; no hand edits of baselines; no rebaseline; no suppression. Lower the design-advisory allowance in pyproject.toml and ALLOWANCE_CEILING in tests/test_ratchet_workflow.py in the same commit if it ends below its current value, never raise it. Update CHANGELOG.md. Full make check exits 0 under nice -n 19: read and report its numeric exit status and quote its tail.'
+    - 'Also close two minor findings from the credentials-fix review in the daemon voice-selection code you will already be touching: (1) VoiceSelector clears its dropped-choices record after the first successful reply (selector.py about line 70), so the reselected flag from a load-time drop reaches only the first requester, whatever repo it came from; make each repo see reselected once for its own lost choice, or state in docs/voice-selection.md and the tests why one flag for the whole daemon is the rule; (2) the _Unmet adapter exists once in daemon/voice_selection/stored_choices.py and once in tests/_voice_catalogue.py: keep one copy.'
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Stage by explicit path. Commit locally only; never push, never create branches, never start, stop or restart the installed voxd.
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 3348cf8ee778e568e34738faa9e82bdc
+          round: 1
+          created_at: "2026-12-22T23:32:51Z"
+          author: bwk
+          recommendation: stop
+context: 'Closes the gap in PR 958 (branch refactor/oo-improve-30): the selection is held and switchable but nothing speaks from it. Work in <repo>/.claude/worktrees/oo-improve-2. Time box 180 minutes.'

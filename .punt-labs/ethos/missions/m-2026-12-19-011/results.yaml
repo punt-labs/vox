@@ -1,0 +1,140 @@
+results:
+    - mission: m-2026-12-19-011
+      round: 1
+      created_at: "2026-12-19T16:58:21Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 4
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 18
+          removed: 8
+        - path: pyproject.toml
+          added: 1
+          removed: 0
+        - path: src/punt_vox/voxd/programs/catalog.py
+          added: 56
+          removed: 16
+        - path: src/punt_vox/voxd/programs/catalog_rescan.py
+          added: 197
+          removed: 0
+        - path: src/punt_vox/voxd/programs/filesystem_store.py
+          added: 13
+          removed: 0
+        - path: src/punt_vox/voxd/programs/library_handlers.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/voxd/programs/wiring.py
+          added: 3
+          removed: 0
+        - path: tests/programs/test_renamed_album.py
+          added: 344
+          removed: 0
+      evidence:
+        - name: 'commit 68620362: staged round-1 work plus catalog_rescan in [tool.oo-ratchet.layers]'
+          status: pass
+        - name: 'before fix (unfixed tree via git archive HEAD): 3 failed in TestRenamedWhilePlaying - rotate after rename gives playing None; music_remove replies removed and deletes the renamed folder of the playing album; locate gives [] instead of night-drive-a3f1c9/002.mp3'
+          status: pass
+        - name: 'after fix: tests/programs/test_renamed_album.py 19 passed'
+          status: pass
+        - name: tests/programs + tests/test_voxd_fetch_handler.py all passed; full default tier pytest -n auto exit 0
+          status: pass
+        - name: 'ruff check, ruff format --check, ERA001, check_python_docs comments/docstrings/api, ruff D, shellcheck, check-plugin-surface, check-logging-sources: all clean'
+          status: pass
+        - name: 'mypy src tests / tools / scripts: no issues; pyright: 0 errors (24 sounddevice source warnings from the environment)'
+          status: pass
+        - name: oo check PASS; coupling check PASS (catalog.py max_lcom 0.419 to 0.382, avg_lcom 0.349 to 0.280; filesystem_store lcom improved); suppressions unchanged 62; layers PASS; design check --base-ref origin/main neutral; goal met
+          status: pass
+        - name: 'mkdocs build --strict passed; markdownlint (make docs) not run by the worker: no markdown changed, needs the repo cwd'
+          status: pass
+      open_questions:
+        - 'During the one track already playing at the rename, transport next/prev stall and status shows no Part N of M: the playing part''s identity embeds the folder name (SelectedPart.playable in selection.py, owned by another mission). Keying it by album id closes this; the next track restores both today.'
+      prose: |
+        Commit 68620362 is the accepted round-1 design plus the layers entry.
+        Commit 694c0f61 closes the playing-album gap. An Album now delegates
+        its folder to AlbumHome (catalog_rescan.py): on AlbumNotFoundError it
+        lists the root, takes folders ending in -<id>, confirms by manifest id,
+        and moves there. The catalog rescan moves known albums in place, so the
+        catalog and the playing selection share one object. Album eq/hash are by
+        id. music remove resolves the album before computing the blocked
+        folders, which fixes a data-loss case the new test found: removing the
+        playing album after a rename deleted its renamed folder.
+        Not run by the worker: make check as one target (leader), markdownlint.
+    - mission: m-2026-12-19-011
+      round: 2
+      created_at: "2026-12-19T17:31:19Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 16
+          removed: 16
+        - path: src/punt_vox/voxd/programs/album_list_reader.py
+          added: 11
+          removed: 7
+        - path: src/punt_vox/voxd/programs/catalog.py
+          added: 109
+          removed: 11
+        - path: src/punt_vox/voxd/programs/catalog_rescan.py
+          added: 172
+          removed: 47
+        - path: src/punt_vox/voxd/programs/filesystem_store.py
+          added: 92
+          removed: 14
+        - path: src/punt_vox/voxd/programs/library.py
+          added: 46
+          removed: 26
+        - path: src/punt_vox/voxd/programs/selection_shelf.py
+          added: 22
+          removed: 7
+        - path: tests/programs/test_catalog.py
+          added: 79
+          removed: 1
+        - path: tests/programs/test_renamed_album.py
+          added: 319
+          removed: 18
+        - path: tests/programs/test_selection_shelf.py
+          added: 18
+          removed: 0
+      evidence:
+        - name: 'Before fix: 15 new regression tests failed on unfixed code (A-J; full list and assertion lines in commit e189da15 message)'
+          status: pass
+        - name: 'After fix: tests/programs + tests/test_voxd_fetch_handler.py all passed (pytest -n auto)'
+          status: pass
+        - name: 'Reviewer probes test_bwk_probe, test_bwk_probe2, sfh/test_sync_add, sfh/test_sync_more: 7 passed'
+          status: pass
+        - name: 'make check at e189da15: exit 0, 15333 passed, 2 skipped; check-oo, check-coupling, suppressions, layers, design, goal all PASS'
+          status: pass
+        - name: 'Coupling: catalog max_lcom 0.419 to 0.405; filesystem_store avg_lcom 0.486 to 0.306; library lcom 0.618 to 0.600; selection_shelf 0.179 to 0.139'
+          status: pass
+      open_questions:
+        - 'B (second half) not done: keying UnreadableLog by album id breaks tests/programs/test_unreadable_log.py (clear(''album-a1'') after report(''a1'', ...)), which is outside the write set. Add that test file to the write set to finish it.'
+      prose: |
+        Commit e189da15 on fix/pl-2243-renamed-album-rescan fixes review items A-J
+        except the UnreadableLog half of B (see open question).
+
+        A: change detection is by manifest stamp (mtime_ns, size, inode; None for no
+        manifest) from FilesystemProgramStore.manifest_stamps. A folder synced before
+        its manifest or a torn manifest rescans when the manifest changes. A known
+        album that did not scan settles in its own folder or the first folder named
+        for its id (AlbumHome.settle) and its read error shows in list. .stfolder
+        costs one rescan (guard test passes). B: overlays keyed by album id. C:
+        post-read check is Catalog.holds, no disk; one root listing per list. D:
+        mint_id refreshes. E: Catalog.minting() mints and holds the id
+        (AlbumsInFlight) through music new; not listed, remove refused. F: the
+        store's scan (AlbumCopies) and AlbumHome._reopen both pick the first folder
+        named for the id, _reopen skips copies that fail to open, one ERROR per
+        conflict set. G: remove blocks by the -<id> suffix of blocked locators.
+        H: WARNING on first fault, INFO on recovery. I: a shelf that has played and
+        then finds its album gone reports "album <id> is gone: ..."; an album never
+        read still only logs the skip warning, because two tests outside the write
+        set (test_album_tag_matches, test_select_handler) pin that select-time
+        behavior. J: AlbumHome.delete follows the album after each delete (2 tries)
+        and refuses if it keeps moving.

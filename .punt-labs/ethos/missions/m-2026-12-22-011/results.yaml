@@ -1,0 +1,67 @@
+results:
+    - mission: m-2026-12-22-011
+      round: 1
+      created_at: "2026-12-22T15:51:51Z"
+      author: jms
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/z-spec/voice-selection.tex
+          added: 293
+          removed: 0
+        - path: docs/voice-selection.md
+          added: 202
+          removed: 0
+      evidence:
+        - name: fuzz -t docs/z-spec/voice-selection.tex (exit 0, all schemas listed)
+          status: pass
+        - name: 'probcli -model_check: 7 states, 103 transitions, ALL OPERATIONS COVERED, no counter example'
+          status: pass
+        - name: committed locally as af6f7885 on refactor/oo-improve-30
+          status: pass
+      open_questions:
+        - 'Same-model request: keep the voice (model recommendation) or reset it as today?'
+        - 'Empty roster: refuse the selection (recommendation) or keep writing an empty voice?'
+      prose: |
+        Model: one Daemon state holding at most one Triple, invariants in the
+        Coherent schema. Operations SetProvider, SetModel, SetVoice, Default, Read,
+        each with ok, no-op and refusal schemas. ProB exposed that the first draft
+        reset the voice on a same-provider request; fixed with SetProviderSame and
+        SetModelSame. Static catalogue limit (credentials changing at runtime) is
+        handled in the design as a re-check on load. ProB animation showed ok,
+        noCredentials, unknownModel, unknownVoice; emptyRoster and nothingUsable
+        were not exhibited in that run. probcli is not run on commit hooks.
+    - mission: m-2026-12-22-011
+      round: 2
+      created_at: "2026-12-22T15:59:37Z"
+      author: jms
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/z-spec/voice-selection.tex
+          added: 330
+          removed: 120
+        - path: docs/voice-selection.md
+          added: 100
+          removed: 20
+      evidence:
+        - name: 'fuzz -t docs/z-spec/voice-selection.tex: lists all schemas, no error output; the harness reports a non-zero exit and reported none (exit 0)'
+          status: pass
+        - name: 'probcli -model_check (MAX_INITIALISATIONS 40, MAX_OPERATIONS 2000): 113 states, 11835 transitions, ALL OPERATIONS COVERED, no counter example, ALL states visited'
+          status: pass
+        - name: committed locally as bd8ee5a5; coverage counts Default 112, Read 80, ReadEmpty 32, SetCredentials 3584, SetModel 2362, SetProvider 2300, SetVoice 3220
+          status: pass
+      prose: |
+        Finding 1: creds is now state with SetCredentials; openai holds credentials
+        but its first-model roster is empty, so SetProviderEmptyRoster is
+        satisfiable; DefaultNothingUsable is reached through creds with nothing
+        usable. Graph export shows emptyRoster from SetProvider and SetModel,
+        reselected, nothingUsable (SetCredentials). nothingUsable from Default and
+        Set requests, and nothingStored, are state-preserving and not shown by the
+        dot export, so are not individually confirmed. Finding 2: language and rate
+        stated outside VoiceChoice. Finding 3: finding 2 and counts rewritten
+        against the instance (112 + constants state). Finding 4: Current resolves
+        Default on an empty store; design states it. Finding 5: nothingStored used
+        by ReadEmpty. Finding 6: tests added. Same-model keeps voice and empty
+        roster refused are marked decided. make check was not run (docs only; rg
+        absent from sandbox PATH).

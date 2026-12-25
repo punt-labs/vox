@@ -1,0 +1,28 @@
+mission_id: m-2026-12-18-021
+status: closed
+type: design
+created_at: "2026-12-18T15:52:23Z"
+updated_at: "2026-12-19T01:56:33Z"
+closed_at: "2026-12-19T01:56:33Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-12-18T15:52:23Z"
+    hash: e73d0dbb0889122c8930f6055db81deaa117ec0c6dce5085495ea44de8431780
+inputs:
+    ticket: PL-2140
+write_set:
+    - docs/z-spec/lux-window-lifecycle.tex
+success_criteria:
+    - docs/z-spec/lux-window-lifecycle.tex type-checks with fuzz -t (exit 0), with a state schema whose predicate holds the invariants and one operation schema per listed transition with preconditions, postconditions and framing.
+    - A short findings section lists every transition where an invariant needs a precondition or ordering the code must enforce, phrased as a test name the implementation's tests should carry (e.g. 'a stale end never closes a reopened window').
+    - Never wrap commands in bash -c or sh -c; one command per Bash call. Commit the .tex alone with biff plan set first; do not touch any other file.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Formal spec stage for PL-2140, added late because the work is a state machine (formal pipeline). voxd shows two Lux windows (the Music window, scene vox.music; the Vox panel) as owner-ended frames (punt-lux 0.36: end_action=owner, lifetime=owned; lux keeps an owned frame 300 s across an owner restart; ends carry a frame generation and an owed end is redelivered on the owner''s next handshake). Jim''s UX rules: only the user''s menu click ever opens a window; a close with x keeps it closed through every state change, restart and reconnect; a docked window stays docked and keeps updating; a window lux still shows must never freeze (voxd must not believe it closed while it is on screen); a voxd restart adopts a frame lux kept and keeps updating it but never opens one. Model the lifecycle as a Z state machine: voxd''s belief (closed, open with known base, open with unknown base) against lux''s actual frame (absent, shown, docked) and a generation counter. Operations: MenuClick, InstallOk, InstallUnknown (timeout after apply), UserClose/EndDelivered (with generation, including stale and owed ends), StateChange (patch), PatchRefusedNotFound, PatchRefusedOther, LuxRestart, VoxdRestartAdopt, HubOutage, CancelDuringApply. Invariants: never (belief=closed and frame shown); no operation except MenuClick takes the frame from absent to shown; a stale end never closes a newer showing. Do not read or change implementation code; the implementation is being fixed in parallel by another mission in the same worktree.'

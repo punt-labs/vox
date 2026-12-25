@@ -1,0 +1,65 @@
+results:
+    - mission: m-2026-12-20-008
+      round: 1
+      created_at: "2026-12-20T13:04:12Z"
+      author: rmh
+      verdict: escalate
+      confidence: 0.85
+      files_changed:
+        - path: pyproject.toml
+          added: 281
+          removed: 305
+        - path: docs/design/package-structure.csv
+          added: 478
+          removed: 475
+        - path: tests/layer_map.json
+          added: 478
+          removed: 475
+        - path: src/punt_vox/daemon/programs/__init__.py
+          added: 27
+          removed: 0
+        - path: src/punt_vox/daemon/programs/creation/creations.py
+          added: 227
+          removed: 0
+        - path: src/punt_vox/daemon/programs/creation/track_recovery.py
+          added: 98
+          removed: 0
+        - path: src/punt_vox/daemon/voice_call/handoff_report.py
+          added: 103
+          removed: 0
+        - path: src/punt_vox/daemon/speech/__init__.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/testing/__init__.py
+          added: 5
+          removed: 0
+        - path: tests/programs/test_track_recovery.py
+          added: 60
+          removed: 0
+      evidence:
+        - name: 'commit 9078ef41: 475 daemon modules + app_factory moved by CSV-driven script; commit hook passed'
+          status: pass
+        - name: make check-oo, check-coupling, check-suppressions (61 -> 61), check-layers (0) pass
+          status: pass
+        - name: every moved module keeps its layer (scripted compare of old vs new layer_map)
+          status: pass
+        - name: make install; voxd --help prints usage from punt_vox.daemon.daemon:entrypoint
+          status: pass
+        - name: 'vox doctor: 18 passed, 0 failed, Daemon running on port 8421 (live daemon not restarted, still old code)'
+          status: pass
+        - name: 'check-design: 12 stateless-single-method findings re-keyed by the move read as added'
+          status: fail
+        - name: 'make check: lint, format, mypy, pyright, mkdocs strict pass; pytest hung in tests/test_pcm_stream.py::TestPcmStreamRaces, which also hangs on origin/main 8ff83e43'
+          status: fail
+        - name: 'make test before the paydown: 15328 passed; the 11 failures (stale paths in tests and baselines) fixed and re-run green'
+          status: pass
+      open_questions:
+        - 'check-design fails: the move re-keys 12 existing stateless-single-method findings (CallComposition, CheckpointOrdering, PlayerEventCodec, TransportFaults, RecordingHandlers, SystemRoutes, CallAudio, SeedText, WorkerContext, DarwinProcessTable, OwnCheckout, DaemonApp). Each needs a real paydown; not done within the time box. Recommend a follow-up mission per batch of 3-4 classes on this branch.'
+      prose: |
+        The move, the import rewrite, the voxd script target, the dropped
+        forwards, the regenerated layer tables and the re-keyed baselines are
+        in one commit. Two coupling rows were stale on origin/main (Creations
+        0.561 vs 0.436, HandoffReport 0.583 vs 0.571) and over the 0.5 cap,
+        so the rebaseline refused them; both were paid down (TrackRecovery
+        extracted; notes grouped by kind at construction). make check does not
+        pass: [redacted-secret] reports 12 re-keyed stateless-single-method findings.

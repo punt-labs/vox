@@ -1,0 +1,216 @@
+results:
+    - mission: m-2026-12-22-028
+      round: 1
+      created_at: "2026-12-22T23:22:10Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 46
+          removed: 25
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 86
+          removed: 66
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 3
+          removed: 1
+        - path: CHANGELOG.md
+          added: 3
+          removed: 0
+        - path: docs/design/package-structure.csv
+          added: 3
+          removed: 1
+        - path: docs/voice-selection.md
+          added: 28
+          removed: 0
+        - path: pyproject.toml
+          added: 2
+          removed: 2
+        - path: src/punt_vox/cli/status.py
+          added: 32
+          removed: 2
+        - path: src/punt_vox/cli/synthesis.py
+          added: 12
+          removed: 17
+        - path: src/punt_vox/core/session_spec.py
+          added: 32
+          removed: 152
+        - path: src/punt_vox/core/session_state.py
+          added: 0
+          removed: 42
+        - path: src/punt_vox/core/types/no_voice_error.py
+          added: 15
+          removed: 0
+        - path: src/punt_vox/core/types/provider.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/core/types/provider_errors.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/core/types/synthesis.py
+          added: 4
+          removed: 0
+        - path: src/punt_vox/core/types/synthesis_errors.py
+          added: 0
+          removed: 33
+        - path: src/punt_vox/core/types/voice_selection.py
+          added: 10
+          removed: 0
+        - path: src/punt_vox/daemon/handler_registry.py
+          added: 14
+          removed: 8
+        - path: src/punt_vox/daemon/record_handler.py
+          added: 13
+          removed: 4
+        - path: src/punt_vox/daemon/recording_handlers.py
+          added: 8
+          removed: 2
+        - path: src/punt_vox/daemon/speech_request.py
+          added: 14
+          removed: 7
+        - path: src/punt_vox/daemon/synthesize_handler.py
+          added: 36
+          removed: 8
+        - path: src/punt_vox/daemon/system_routes.py
+          added: 30
+          removed: 3
+        - path: src/punt_vox/daemon/voice_selection/handler.py
+          added: 2
+          removed: 11
+        - path: src/punt_vox/daemon/voice_selection/selector.py
+          added: 21
+          removed: 5
+        - path: src/punt_vox/daemon/voice_selection/speech_defaults.py
+          added: 76
+          removed: 0
+        - path: src/punt_vox/daemon/voice_selection/stored_choices.py
+          added: 28
+          removed: 9
+        - path: src/punt_vox/mcp/audio_tools.py
+          added: 7
+          removed: 31
+        - path: src/punt_vox/mcp/held_provider.py
+          added: 111
+          removed: 0
+        - path: src/punt_vox/mcp/session_config.py
+          added: 10
+          removed: 96
+        - path: src/punt_vox/mcp/status.py
+          added: 2
+          removed: 62
+        - path: src/punt_vox/mcp/unmute_tool.py
+          added: 3
+          removed: 14
+        - path: src/punt_vox/plugins/claude_code/hook_speech.py
+          added: 8
+          removed: 26
+        - path: tests/_speech_defaults.py
+          added: 74
+          removed: 0
+        - path: tests/_voice_catalogue.py
+          added: 2
+          removed: 18
+        - path: tests/layer_map.json
+          added: 3
+          removed: 1
+        - path: tests/test_call_line_drops.py
+          added: 6
+          removed: 0
+        - path: tests/test_cli.py
+          added: 23
+          removed: 69
+        - path: tests/test_cli_rec.py
+          added: 6
+          removed: 90
+        - path: tests/test_cli_text_input.py
+          added: 2
+          removed: 2
+        - path: tests/test_hook_speech.py
+          added: 24
+          removed: 1
+        - path: tests/test_ratchet_workflow.py
+          added: 2
+          removed: 2
+        - path: tests/test_recording_handlers.py
+          added: 1
+          removed: 1
+        - path: tests/test_server.py
+          added: 66
+          removed: 245
+        - path: tests/test_server_partition.py
+          added: 7
+          removed: 27
+        - path: tests/test_server_rec_music.py
+          added: 1
+          removed: 7
+        - path: tests/test_server_status.py
+          added: 44
+          removed: 23
+        - path: tests/test_session_config.py
+          added: 2
+          removed: 15
+        - path: tests/test_session_spec.py
+          added: 17
+          removed: 521
+        - path: tests/test_session_state.py
+          added: 0
+          removed: 121
+        - path: tests/test_speech_defaults.py
+          added: 80
+          removed: 0
+        - path: tests/test_speech_selection_subprocess.py
+          added: 98
+          removed: 0
+        - path: tests/test_system_routes.py
+          added: 53
+          removed: 39
+        - path: tests/test_voice_selection.py
+          added: 22
+          removed: 0
+        - path: tests/test_voxd_record_handler.py
+          added: 24
+          removed: 9
+        - path: tests/test_voxd_router.py
+          added: 7
+          removed: 1
+        - path: tests/test_voxd_synthesis.py
+          added: 9
+          removed: 0
+        - path: tests/test_voxd_synthesize_handler.py
+          added: 6
+          removed: 1
+        - path: tests/voxd/test_ws_session.py
+          added: 1
+          removed: 1
+      evidence:
+        - name: 'failing first, daemon (subprocess, real voxd): test_speech_selection_subprocess case 1 FAILED on unfixed code with VoxdRejectionError: Unknown provider'
+          status: pass
+        - name: 'failing first, clients: 14 new client tests FAILED on commit 3fc72b7b source (test_hook_speech x2, test_session_spec x6, test_cli say, test_cli_rec, test_server unmute, test_server_status x3)'
+          status: pass
+        - name: 'passing: pytest -m subprocess tests/test_speech_selection_subprocess.py tests/test_voice_selection_subprocess.py -> 8 passed'
+          status: pass
+        - name: 'make check under nice -n 19: numeric exit status 0; tail: 15667 passed, 2 skipped; check-oo no regressions, one improved; coupling no regressions; suppressions unchanged; layers 0 violations; goal met (design-advisory 327/327, coupling 88/88)'
+          status: pass
+      prose: |
+        Speech now uses the selection voxd holds. Two local commits on refactor/oo-improve-30: 3fc72b7b (daemon) and fef9eec1 (clients). Nothing pushed.
+
+        Daemon: SpeechDefaults fills an unset provider, model or voice from the choice held for the request's repo (machine default when none), through VoiceSelector.held_for, the same code that answers select_voice. Explicit fields win and change nothing held. A held model and voice are inherited only by the held provider. No usable provider rejects the request (NoVoiceAvailableError, a ValueError). Chimes carry no provider or voice (bundled assets) and are unchanged; docs say so.
+
+        Clients: mic:unmute, mic:rec new, vox say, vox rec new and hook speech send no provider, model or voice, only the repo root. SessionConfig lost voice/provider/model; SessionState and ProviderNotConfiguredError are deleted with their tests. mic:status (new HeldProvider class) and vox status report the daemon's selection; vox voice with no argument already did. docs/voice-selection.md and CHANGELOG.md updated.
+
+        Minor findings: each repo is now told of dropped choices once (LoadedSelection.told/lost_for, test_each_repo_is_told_once_of_a_choice_lost_before_the_load). One UnmetCredentials adapter, imported by tests/_voice_catalogue.py.
+
+        Failing first: the daemon subprocess case 1 failed on unfixed code with VoxdRejectionError: Unknown provider ''. Only that case was captured (run with -x); cases 2-4 were not captured failing. The per-repo reselected test was written after its fix, so no failing run was captured for it. For the client commit, 14 new client tests failed on commit 1's source (test_hook_speech x2, test_session_spec x6, test_cli say, test_cli_rec, test_server unmute, test_server_status x3) and pass now.
+
+        Subprocess tier (real voxd, fake espeak): tests/test_speech_selection_subprocess.py 4 passed (held voice speaks; no provider/voice/repo gives no fault; explicit voice wins and held choice stays; repo with no choice speaks machine default). With tests/test_voice_selection_subprocess.py: 8 passed.
+
+        Full gate: nice -n 19 make check exit status 0. Tail: 15667 passed, 2 skipped; check-oo "at least one metric improved, no regressions"; coupling no regressions; suppressions unchanged; layers 887 modules 0 violations; goal: design-advisory 327 gaps/327 allowed, coupling 88/88 (both lowered by 1, with ALLOWANCE_CEILING in tests/test_ratchet_workflow.py), others met.
+
+        Caveats: update-coupling refuses to record 4 files (selector.py LCOM from the new held_for method; public_names on three untouched core files); check-coupling still passes. Both commits' hooks passed. The new client path was exercised through mocked clients and the subprocess voxd tier, not through the installed binary: I did not run make install or restart the installed voxd, per instruction.

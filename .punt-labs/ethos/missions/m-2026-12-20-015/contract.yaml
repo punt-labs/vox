@@ -1,0 +1,46 @@
+mission_id: m-2026-12-20-015
+status: closed
+type: implement
+created_at: "2026-12-20T17:40:10Z"
+updated_at: "2026-12-20T20:42:33Z"
+closed_at: "2026-12-20T20:42:33Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-20T17:40:10Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - docs/api-reference/
+    - plugin/
+    - scripts/
+    - tools/
+    - Makefile
+success_criteria:
+    - 'Every module whose docs/design/package-structure.csv row has component `cli` moves with `git mv` to its CSV target path under src/punt_vox/cli/ (cli_*.py drop the `cli_` prefix, commands/ becomes cli/commands/, per the CSV and design doc row 10). New package __init__.py files carry a docstring, `from __future__ import annotations` and `__all__: list[str] = []`. Modules that are not CSV `cli` rows (e.g. __main__.py if the CSV keeps it at the package root) do not move.'
+    - Every importer, mock.patch / monkeypatch string target, logger name, per-file ignore, Typer/console-script entry point in pyproject.toml ([project.scripts]), `-m` target and `import_module` string is rewritten. No shim, alias, re-export or compat module. A `git grep` of src, tests, scripts, tools, plugin, Makefile, pyproject.toml, .github, .githooks for each old dotted and slash path returns nothing. Do not rewrite the Typer context keys `punt_vox.speech.settings`, `punt_vox.speech.key_resolver`, `punt_vox.voice_call.flags`.
+    - Layer tables, rings.toml and tests/layer_map.json regenerated from the CSV with `uv run python tools/layer_policy.py tables` and `rings`; `make check-layers` passes with 0. Baselines re-keyed only by their tools (`make update-oo`; `uv run oo-ratchet coupling rebaseline --file <f> --base-ref origin/main` then `make update-coupling`; `make update-suppressions` if needed). Never hand-edit oo-baseline.json.
+    - '`uv run oo-ratchet design check --base-ref origin/main` exits 0. A move re-keys existing findings and the design gate has no rebaseline: pay down each re-keyed gate-capable finding for real (e.g. a class holds its input in `__new__`, PY-CC-1), with a test, and lower the design allowance and its ceiling in tests/test_ratchet_workflow.py to the new count. Any other check that ends below its allowance gets its allowance and ceiling lowered in the same commit. No allowance rises.'
+    - 'The installed entry points still work: `uv run vox --help`, `uv run vox doctor` and `uv run vox hook --help` from the worktree exit 0; tests/e2e and the subprocess tier pass.'
+    - Full `make check` exits 0 at handoff; quote its tail. Two TestPcmStreamRaces tests take about 100 s each and pass; do not kill the run.
+    - First commit within 30 minutes. One command per Bash call; never bash -c, pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches. Never start, stop or restart voxd. Docstrings carry no ticket ids.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 20086b33f958804879b23822c9efcfd3
+          round: 1
+          created_at: "2026-12-20T20:42:07Z"
+          author: mdm
+          recommendation: stop
+context: 'PR 10 of the PL-786 package-structure plan: move the cli component into src/punt_vox/cli/ (docs/design/package-structure.md row 10). PRs 4-9 did the same kind of move; the PR 9 mover script can be adapted. Time box 60 minutes.'

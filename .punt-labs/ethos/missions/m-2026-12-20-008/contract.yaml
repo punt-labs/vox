@@ -1,0 +1,48 @@
+mission_id: m-2026-12-20-008
+status: closed
+type: implement
+created_at: "2026-12-20T12:41:51Z"
+updated_at: "2026-12-20T13:15:13Z"
+closed_at: "2026-12-20T13:15:13Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-20T12:41:51Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - scripts/
+    - docs/api-reference/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+    - .pr_agent.toml
+    - install.sh
+    - Makefile
+    - .github/
+    - plugin/
+success_criteria:
+    - Every module whose docs/design/package-structure.csv row has component `daemon` is moved with `git mv` to its CSV `target_path` under src/punt_vox/daemon/ (voxd/, providers/, tts_client.py, cache.py -> daemon/quip_cache.py, _audio.py, the speech and currency modules, normalize, process_env and every other daemon row), and voxd/app_factory.py moves to its `testing` target_path under src/punt_vox/testing/. The CSV is the authority; generate the move list from it with a script, never by hand. No daemon or testing module is left at its old path.
+    - Every importer in src/, tests/, scripts/, tools/, plugin/, .github/ and docs/api-reference/ names the new path, including string module names (mock.patch targets, import_module strings, logger names if a test pins them) found by grep for the quoted punt_vox. prefix. The three non-module strings punt_vox.speech.settings, punt_vox.speech.key_resolver and punt_vox.voice_call.flags are not renamed. No alias, re-export, forwarding module or shim. Comments, docstrings, .pr_agent.toml, install.sh and Makefile text naming an old daemon path are updated too.
+    - The seven names voxd/programs/__init__.py forwards from types_programs (design doc lines 242 and 257) are dropped; their importers import each name from the module that defines it.
+    - '[project.scripts] voxd becomes punt_vox.daemon.daemon:entrypoint in the same commit as the move; `make install` then `voxd --help` (or the equivalent non-starting invocation) runs from the installed wheel, and `vox doctor` reports the daemon without an import error. Quote both outputs.'
+    - Every new package __init__.py has a docstring, `from __future__ import annotations` and `__all__`, and re-exports nothing it does not define. No new package shadows an existing module (design doc 'No package may shadow a module').
+    - The moved modules' prefixes in [tool.oo-ratchet.layers.*], .punt-labs/oo-ratchet/rings.toml and tests/layer_map.json are regenerated with `uv run python tools/layer_policy.py tables` (and `rings`), each module's layer unchanged.
+    - 'Path-keyed ratchet baselines are re-keyed with the tools, never by hand: `make update-oo` for OO; `oo-ratchet coupling rebaseline --file ... --base-ref origin/main` for coupling with the --file list generated from the CSV; `oo-ratchet suppressions rebaseline` with total unchanged at 61; any other baseline keyed by path (suppression-relax.json, layers) re-keyed by its tool. No stale key remains in any baseline.'
+    - The layers count stays 0 (`make check-layers`, without --allow-config-change) and no goal allowance or ceiling rises.
+    - The OO and coupling ratchets pass with at least one genuine, medium-scale improvement inside the daemon component (a stateless-function-bag, split-cohesion or thick-entry entry from `uv run oo-ratchet design list src/punt_vox/`), not a bare rebaseline and not a relocation that only nudges a metric. If the improvement clears a design finding, lower the design allowance and its ceiling in tests/test_ratchet_workflow.py in the same commit.
+    - Full `make check` exits 0 at handoff; quote its tail. If commits come out empty because of oo-ratchet bug PL-2322, run `LAYERS_BASE=--allow-config-change git hook run pre-commit` by hand, commit with --no-verify, and say so in the message.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call, no pipes, && or ;. Run biff plan before committing. Commit locally only; never push or create branches.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PR 6 of the PL-786 package-structure plan, the daemon move (about 473 files, the largest). Read docs/design/package-structure.md sections Migration, Every move PR, The pull requests (row 6), Entry points (the voxd script and the service units) and No package may shadow a module. Worktree <repo>/.claude/worktrees/pl-786-pr6, branch refactor/pl-786-pr6-daemon, on origin/main after PR 5 (client move, #921) merged. PR 4 (d83fcf8e) and PR 5 are worked examples; reuse <repo>/.tmp/pr5_client_move.py. Move-only: modules keep their names unless the CSV renames them and keep their layers, plus the one paydown the ratchet requires. Script the moves and the import rewrite from the CSV, then read the rewritten lines in git diff. Time box 60 minutes.'

@@ -1,0 +1,100 @@
+results:
+    - mission: m-2026-12-20-006
+      round: 1
+      created_at: "2026-12-20T10:20:35Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 113
+          removed: 111
+        - path: docs/design/package-structure.csv
+          added: 113
+          removed: 111
+        - path: pyproject.toml
+          added: 48
+          removed: 94
+        - path: src/punt_vox/client.py
+          added: 12
+          removed: 19
+        - path: src/punt_vox/client_recordings.py
+          added: 17
+          removed: 9
+        - path: src/punt_vox/core/__init__.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/core/types/__init__.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/desktop_config.py
+          added: 9
+          removed: 8
+        - path: src/punt_vox/voxd/programs/creation/__init__.py
+          added: 0
+          removed: 3
+        - path: tests/layer_map.json
+          added: 113
+          removed: 111
+        - path: tests/test_cli_desktop.py
+          added: 15
+          removed: 0
+        - path: tests/test_client_recordings.py
+          added: 14
+          removed: 4
+        - path: tests/test_new_file_mode.py
+          added: 9
+          removed: 2
+        - path: tests/test_ratchet_workflow.py
+          added: 2
+          removed: 2
+        - path: tests/test_repo_config.py
+          added: 30
+          removed: 4
+        - path: tests/test_speak_mode_logging.py
+          added: 8
+          removed: 1
+      evidence:
+        - name: 'commit 4f24917f refactor(core): move the core component into punt_vox.core (PL-786), made through the normal commit hook, no --no-verify'
+          status: pass
+        - name: 'make check exit 0: 15445 passed, 2 skipped; check-oo PASS at least one metric improved; check-coupling PASS no regressions; check-suppressions 61 -> 61; check-layers 839 modules, 0 violations; design 23 of 23 allowed'
+          status: pass
+        - name: 111 core modules moved with git mv from the CSV by script; no core module at its old path; old names remain only in synthetic test_layer_policy fixtures, audit logs, design docs and CHANGELOG
+          status: pass
+        - name: the three protected strings (speech.settings, speech.key_resolver, voice_call.flags) are untouched; zero hits for any core-prefixed form of them in the diff
+          status: pass
+        - name: HealthStatus forward dropped from core.types.programs; callers import core.types.health
+          status: pass
+        - name: 'baselines re-keyed: make update-oo; coupling rebaseline --file list from the CSV (113 files); suppressions rebaseline total 61 -> 61; test_every_baseline_key_names_an_existing_file passes for all four'
+          status: pass
+        - name: 'new tests fail before the fix and pass after: NewFileMode and SpeakMode enum tests (TypeError type object is not iterable before), RecordingWire.fetch_request, RepoConfig.read_what_a_write_starts_from, desktop unmakeable workspace'
+          status: pass
+        - name: 'make install, vox daemon restart and make test-e2e from the design doc''s Every move PR list were not run: they replace the shared installed vox and restart the live daemon, which is the leader''s verification step'
+          status: skip
+      open_questions:
+        - 'check-design-advisory stands at 573 against an advisory allow of 513: the new core package turns same-package imports into concrete-cross-package-import findings. Advisory only; no allowance was raised.'
+        - 'One scoped coupling rebaseline: creation_start.py public_names 1 -> 2. On origin/main __all__ already exports AlbumTally and CreationStart, so the row was stale there. Moving AlbumTally to its own module was tried and reverted: check-layers judges new edges under origin/main''s table, where any new module in voxd/programs/creation is application, so creation_start (domain) cannot import it.'
+      prose: |
+        Paydown made in the same commit:
+        - core/keys.py: parse_keys_env moves its line parsing into a generator.
+          OO max_complexity 6 -> 5, avg_complexity 6 -> 3 (IMPROVED).
+        - core/repo_config.py: the duplicate _read_before_write is folded into
+          read_what_a_write_starts_from. LCOM 0.778 -> 0.714 and the
+          split-cohesion finding is gone.
+        - desktop_config.py: the workspace step became _create_workspace.
+          LCOM 0.267 -> 0.238; check-coupling passes without relaxing the row.
+        - core/new_file_mode.py: NewFileMode is an IntEnum. core/config.py:
+          SpeakMode is a StrEnum. Together these clear two stateless-single-method
+          findings that the move would otherwise have counted as new under
+          check-design. The design allow and its ceiling drop 25 -> 23.
+        - client_recordings.py: RecordingWire holds the fetch request and the
+          listing read, so client.py stays at 10 efferent edges after it imports
+          HealthStatus directly.
+        - creation/__init__.py no longer re-exports ATTEMPTS and PartAttempts
+          (public_names 5 -> 4).
+        - hooks.py and server.py import names from core.usage, which avoids an
+          extra efferent edge to the core package.
+        check-design-rings reports domain-io on core.types.programs.wire as
+        added. wire.py is a 100% rename. The base tree is scored against this
+        PR's rings.toml, where the old name matches no ring, so the finding
+        cannot appear as removed. The check is advisory and passes.

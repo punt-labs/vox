@@ -1,0 +1,54 @@
+results:
+    - mission: m-2026-12-23-002
+      round: 1
+      created_at: "2026-12-23T02:30:06Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 5
+          removed: 5
+        - path: src/punt_vox/daemon/speech_request.py
+          added: 60
+          removed: 8
+        - path: src/punt_vox/daemon/synthesize_handler.py
+          added: 12
+          removed: 36
+        - path: tests/test_call_line_drops.py
+          added: 21
+          removed: 0
+        - path: tests/test_voxd_speech_request.py
+          added: 80
+          removed: 0
+      evidence:
+        - name: 'FAILING FIRST, call tier in the worktree at 10e242c2, test_a_chime_and_speech_requested_mid_call_are_dropped_and_logged: TimeoutError: vox.log did not contain ''Dropped speech'' within 10s (1 failed, 2 passed in test_call_quiet_e2e.py)'
+          status: pass
+        - name: 'FAILING FIRST, unit test_speech_during_a_call_is_dropped_when_no_provider_is_usable: got {''type'': ''error'', ''message'': ''no provider is usable''}, wanted {''type'': ''done'', ''dropped'': ''voice_call'', ''provider'': ''espeak''}'
+          status: pass
+        - name: 'PASSING after fix: that unit test plus test_call_line_drops, test_voxd_synthesize_handler, test_voxd_router, all passed'
+          status: pass
+        - name: 'make test-call-e2e at 950d07e9: 41 passed, 0 failed'
+          status: pass
+        - name: 'pytest -m subprocess at 950d07e9: 1 failure, tests/workers/test_retire_safety.py::test_a_retire_that_failed_with_no_caller_left_is_logged (log-capture timing in worker code not touched); passes alone; not rerun after fd206535'
+          status: fail
+        - name: 'make check-goal at 4a3b5a8e: layers 0/0, design 0/0, design-advisory 327/327, oo 0/0, coupling 88/88, suppressions 57/57 (design-advisory was 329 at 950d07e9; fd206535 folded the intake module into SpeechRequest and returned it to 327)'
+          status: pass
+        - name: 'tests added in 4a3b5a8e, non-integer once on synthesize (error frame) and on record (now rejected by from_msg): 10 passed in tests/test_voxd_speech_request.py; ruff check, ruff format --check and mypy clean on the file'
+          status: pass
+        - name: 'full make check at fd206535: exit 2, 2 failed 15682 passed; tests/test_worker_steering.py::test_receipt_wait_releases_hook_ingest_lock[True] and [False] (timeout/cancel in worker steering code not touched); the file passes alone, 51 passed; a rerun was stopped at the lead''s request; no make check exit 0 is claimed'
+          status: fail
+      open_questions:
+        - 'make check has not exited 0 from me: two worker-steering tests failed once under load at fd206535 and pass alone. The lead''s own make check run is the deciding result.'
+        - 'Behaviour change: record now rejects a non-integer once (it was ignored before once moved onto SpeechRequest).'
+      prose: |
+        Cause confirmed: SynthesizeHandler filled provider, model and voice from the held
+        choice before the call line decided to drop the request, so a host with nothing
+        usable faulted first. The handler now parses, asks the call line, and fills defaults
+        only for a request that will be played. Parse (SpeechRequest.parsed), fill
+        (SpeechRequest.filled), the once window and the admitted log line are methods on
+        SpeechRequest. Commits: 950d07e9 fix, fd206535 fold intake into SpeechRequest,
+        4a3b5a8e tests. The 1011 close code did not recur: all call-tier tests pass.

@@ -1,0 +1,152 @@
+results:
+    - mission: m-2026-12-18-009
+      round: 1
+      created_at: "2026-12-18T15:27:32Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 10
+          removed: 10
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 29
+          removed: 32
+        - path: pyproject.toml
+          added: 1
+          removed: 1
+        - path: src/punt_vox/lux_common/live_scene.py
+          added: 61
+          removed: 38
+        - path: src/punt_vox/lux_common/scene_patch.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/lux_common/scene_push.py
+          added: 9
+          removed: 19
+        - path: src/punt_vox/panel/leg.py
+          added: 16
+          removed: 1
+        - path: src/punt_vox/panel/panel_guard.py
+          added: 4
+          removed: 6
+        - path: src/punt_vox/panel/panel_push.py
+          added: 47
+          removed: 32
+        - path: src/punt_vox/panel/panel_runner.py
+          added: 12
+          removed: 2
+        - path: src/punt_vox/panel/panel_scene.py
+          added: 3
+          removed: 1
+        - path: src/punt_vox/panel/service.py
+          added: 10
+          removed: 7
+        - path: src/punt_vox/voxd/music_player/composition.py
+          added: 20
+          removed: 14
+        - path: src/punt_vox/voxd/music_player/hub_ports.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/voxd/music_player/lux_clients.py
+          added: 20
+          removed: 5
+        - path: src/punt_vox/voxd/music_player/lux_scene_publisher.py
+          added: 69
+          removed: 38
+        - path: src/punt_vox/voxd/music_player/lux_subscription.py
+          added: 17
+          removed: 19
+        - path: src/punt_vox/voxd/music_player/player.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/ports.py
+          added: 2
+          removed: 3
+        - path: src/punt_vox/voxd/music_player/presenter_ports.py
+          added: 5
+          removed: 6
+        - path: src/punt_vox/voxd/music_player/scene.py
+          added: 9
+          removed: 2
+        - path: src/punt_vox/voxd/music_player/scene_mailbox.py
+          added: 12
+          removed: 7
+        - path: tests/music_player/test_closed_window.py
+          added: 458
+          removed: 0
+        - path: tests/music_player/test_composition.py
+          added: 60
+          removed: 27
+        - path: tests/music_player/test_lux_clients.py
+          added: 19
+          removed: 1
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 49
+          removed: 38
+        - path: tests/music_player/test_lux_subscription.py
+          added: 13
+          removed: 24
+        - path: tests/music_player/test_presenter_ports.py
+          added: 6
+          removed: 7
+        - path: tests/music_player/test_scene.py
+          added: 1
+          removed: 1
+        - path: tests/panel/doubles.py
+          added: 5
+          removed: 1
+        - path: tests/panel/test_applet.py
+          added: 1
+          removed: 1
+        - path: tests/panel/test_leg.py
+          added: 24
+          removed: 0
+        - path: tests/panel/test_panel_push.py
+          added: 56
+          removed: 36
+        - path: tests/panel/test_runner_service_seam.py
+          added: 14
+          removed: 12
+        - path: tests/panel/test_service.py
+          added: 86
+          removed: 32
+        - path: tests/test_lux_common/test_live_scene.py
+          added: 52
+          removed: 24
+        - path: tests/test_lux_common/test_scene_push.py
+          added: 8
+          removed: 12
+        - path: tests/test_ratchet_workflow.py
+          added: 1
+          removed: 1
+        - path: tests/test_voxd_daemon.py
+          added: 5
+          removed: 0
+      evidence:
+        - name: 'commit e9974f2c: failing test, AssertionError: assert ''vox.music'' not in {''vox.music''} plus the luxd refused patch, re-installing warning'
+          status: pass
+        - name: 'tests/music_player/test_closed_window.py: 13 passed after the fix (af984478)'
+          status: pass
+        - name: 'panel, music_player, test_lux_common, test_voxd_daemon suites: all passed, random order, -n 8'
+          status: pass
+        - name: 'make check in the worktree: exit 0 (lint, mypy, pyright, tests, oo, coupling, suppressions, layers, design, goal)'
+          status: pass
+        - name: 'check-oo: live_scene max_complexity 5 to 4 improved, no regression; check-coupling: LCOM improved in leg, panel_runner, service, lux_scene_publisher, scene_mailbox, none regressed; coupling goal 98 to 96'
+          status: pass
+      open_questions:
+        - 'Not exercised through the real entry point (make install, vox daemon restart, close the window in lux): leader demo step.'
+        - 'Not run: the hook''s main-checkout make check, because the contract forbids touching the main checkout; the worktree make check passed instead.'
+      prose: |
+        Adjusted to Jim's ruling: no handshake or restart installs; only the menu
+        click opens; a refused push closes the window. The Music window and the
+        Vox panel are owner-ended frames; the x relays an end that closes the
+        LiveScene and removes the frame. PatchScene never falls back to install.
+        An outage steps back to the last confirmed render. Commits: e9974f2c
+        (failing test), af984478 (fix), 5374985f (coupling allowance 96).

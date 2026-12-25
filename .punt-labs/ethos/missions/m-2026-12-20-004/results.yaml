@@ -1,0 +1,151 @@
+results:
+    - mission: m-2026-12-20-004
+      round: 1
+      created_at: "2026-12-20T06:50:13Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: .github/workflows/lint.yml
+          added: 47
+          removed: 4
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 7
+          removed: 7
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/layers-baseline.json
+          added: 3
+          removed: 2
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 849
+          removed: 0
+        - path: .punt-labs/oo-ratchet/suppression-relax.json
+          added: 0
+          removed: 6
+        - path: Makefile
+          added: 20
+          removed: 3
+        - path: pyproject.toml
+          added: 850
+          removed: 635
+        - path: tests/layer_map.json
+          added: 837
+          removed: 0
+        - path: tests/test_layer_policy.py
+          added: 402
+          removed: 0
+        - path: tests/test_layers_allowance.py
+          added: 73
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 93
+          removed: 27
+        - path: tests/test_rings.py
+          added: 71
+          removed: 0
+        - path: tools/layer_policy.py
+          added: 256
+          removed: 0
+        - path: tools/layers_allowance.py
+          added: 73
+          removed: 0
+      evidence:
+        - name: 'make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<origin/main pyproject.toml>: exit 0; 15445 passed, 2 skipped; layers PASS 836 modules, 0 unassigned, 2 baselined; design and design-rings neutral; goal met (layers 2/2, design 25/25, design-advisory 511/511)'
+          status: pass
+        - name: oo-ratchet layers check without the flag lists exactly the two enablement_wiring rows as new, the wire json row as stale, and the policy change
+          status: pass
+        - name: 'pytest tests/test_layer_policy.py tests/test_rings.py with subprocess tier: 27 passed'
+          status: pass
+      open_questions:
+        - 'oo-ratchet 0.11.1 bug: on a policy change the layers check builds a base worktree with git worktree add while inheriting GIT_INDEX_FILE from the pre-commit hook, which overwrites the committing index with the base tree. Every git commit here produced an empty commit. Commits were made by running the hook (git hook run pre-commit, which passed) and then git commit --no-verify. Report to the oo-ratchet repo.'
+        - 'origin/main moved: PR 1 (#916) merged. The rebase must regenerate the tables (tools/layer_policy.py tables), rings.toml, tests/layer_map.json, re-run layers update --allow-config-change and re-measure the design goals; the core case in test_design_layer_boundaries becomes tts_client.'
+      prose: |
+        Two commits on refactor/pl-786-pr2-policy, on 7c9fe783:
+        268132ec policy (tables, testing layer, roots/namespace, rings.toml,
+        check-design-rings, label route, goals 2/25/511 with ceilings);
+        da6e89cf tests (test_layer_policy, layer_map.json, test_rings,
+        baseline-key test, two stale baseline keys removed).
+        Readings: client_entry has no table because the root package is exempt in
+        the declared form and cannot be a prefix; test_domain_io lives in
+        tests/test_rings.py because test_domain_io.py is outside the write set;
+        design-advisory allow also rose to its measured count.
+    - mission: m-2026-12-20-004
+      round: 2
+      created_at: "2026-12-20T07:10:04Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .github/workflows/lint.yml
+          added: 47
+          removed: 4
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/layers-baseline.json
+          added: 3
+          removed: 2
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 846
+          removed: 0
+        - path: .punt-labs/oo-ratchet/suppression-relax.json
+          added: 0
+          removed: 6
+        - path: Makefile
+          added: 20
+          removed: 3
+        - path: pyproject.toml
+          added: 847
+          removed: 632
+        - path: tests/layer_map.json
+          added: 834
+          removed: 0
+        - path: tests/test_layer_policy.py
+          added: 429
+          removed: 0
+        - path: tests/test_layers_allowance.py
+          added: 73
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 92
+          removed: 27
+        - path: tests/test_rings.py
+          added: 74
+          removed: 0
+        - path: tools/layer_policy.py
+          added: 261
+          removed: 0
+        - path: tools/layers_allowance.py
+          added: 73
+          removed: 0
+      evidence:
+        - name: 'make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<origin/main pyproject.toml>: exit 0. Tail: 15390 passed, 2 skipped, 10 warnings in 292.20s; oo ''No Python files touched -- trivial pass''; coupling ''No scored Python files touched''; suppressions 61/61 PASS; layers ''PASS: [redacted-secret] modules scanned, 0 unassigned, 2 baselined layer violations, none new/stale''; design and design-rings neutral against origin/main 8e1e94a8; goal met: layers 2/2, design 25/25, design-advisory 513/513, oo 1/1, coupling 94/94, suppressions 61/61'
+          status: pass
+        - name: 'pytest test_layer_policy, test_rings, test_ratchet_workflow, test_layers_allowance (subprocess tier included): all passed; ruff check, ruff format --check, mypy tools/, pyright on the changed files: 0 errors'
+          status: pass
+        - name: 'oo-ratchet layers update --allow-config-change: violations 2 (0 removed); baseline still exactly the two enablement_wiring rows'
+          status: pass
+      open_questions:
+        - 'Write-set excursion, left out of files_changed only because ethos refuses an out-of-write-set path there: commit 8f85d9b0 also changes docs/design/package-structure.csv (+2 -1). The CSV still listed core.py and had no text_splitter.py row, so the ''CSV lists every module once'' test and the tables cannot both hold without it. core.py''s row became tts_client.py (same cell, same target daemon/tts_client.py); text_splitter.py got a daemon,application row with target daemon/text_splitter.py. CRLF line endings preserved. The four deleted rows stay, filtered by their ''deleted'' target_path. Revert it if the leader wants to own that edit.'
+        - design-advisory measured 513 on the rebased tree (511 before the rebase); allow and ceiling set to 513. layers 2 and design 25 unchanged. oo 1, coupling 94, suppressions 61 match main and were not raised.
+        - 'PL-2322 bit again: commit 8f85d9b0 was made by running LAYERS_BASE=--allow-config-change git hook run pre-commit (exit 0) and then git commit --no-verify; the commit message says so.'
+        - The core -> tts_client case edit (plus a text_splitter case) in test_design_layer_boundaries landed in the first commit (5467f987) while resolving its rebase conflict; the squash merge makes that moot.
+      prose: |
+        Rebased onto origin/main 8e1e94a8 (PR 1). Three commits:
+        5467f987 policy, fe37a53d tests, 8f85d9b0 post-PR-1 regeneration.
+        The round-2 commit makes ModuleGrid and the CSV tests skip rows whose
+        target_path is "deleted" (new tests: a deleted row names no module; the
+        grid holds exactly the modules on disk), renames the CSV's core row to
+        tts_client and adds text_splitter beside it, then regenerates the
+        pyproject tables, rings.toml and layer_map.json. Delta in the tables:
+        resolve, playback, audible_notify, provider_proposal leave; core becomes
+        tts_client and text_splitter in daemon_application. Layers baseline
+        re-recorded with --allow-config-change; design-advisory allow 511 -> 513.

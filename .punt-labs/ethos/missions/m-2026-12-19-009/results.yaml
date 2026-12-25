@@ -1,0 +1,46 @@
+results:
+    - mission: m-2026-12-19-009
+      round: 1
+      created_at: "2026-12-19T16:33:24Z"
+      author: gvr
+      verdict: escalate
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/cli_music.py
+          added: 11
+          removed: 21
+        - path: src/punt_vox/server_music_tool.py
+          added: 13
+          removed: 4
+        - path: tests/test_auto_album_name.py
+          added: 194
+          removed: 0
+        - path: tests/test_cli_music.py
+          added: 18
+          removed: 7
+        - path: tests/test_server_music_tool.py
+          added: 12
+          removed: 2
+      evidence:
+        - name: 'tests/test_auto_album_name.py on unfixed code: 5 failed, 1 passed; name minted was two-clean-rounds-after-the-holiday-20261219-1631'
+          status: fail
+        - name: 'tests/test_auto_album_name.py after fix: 6 passed'
+          status: pass
+        - name: 'tests/test_cli_music.py and tests/test_server_music_tool.py after fix: all pass'
+          status: pass
+        - name: 'tests/test_music_surface_parity.py (outside write set): 17 fail, TypeError on MusicCli vibe_source kwarg'
+          status: fail
+        - name: 'commit hook: check-coupling REGRESSED max_lcom/avg_lcom on server_music_tool.py (0.703 to 0.714); check-oo says baseline out of date, needs make update-oo'
+          status: fail
+      open_questions:
+        - 'Expand write set: tests/test_music_surface_parity.py line 106 passes vibe_source=lambda: None to MusicCli, which no longer takes it.'
+        - 'Expand write set to remove the session from MusicTool: src/punt_vox/server.py (MusicTool construction), src/punt_vox/music_session.py (delete; its only user is MusicTool), tests/test_music_surface_parity.py. This is the honest fix for the LCOM regression.'
+        - check-oo fails with 'baseline out of date -- run make update-oo' because cli_music.py improved; the contract forbids me running make update-oo.
+      prose: |
+        Root cause: both surfaces filled the album's vibe from the session's
+        stored mood (MCP session.vibe, CLI config vibe). The fix makes the
+        album's mood the vibe passed with the call: the MCP tool's existing
+        vibe argument and a new --vibe option on vox music on. With none, the
+        album is tagged and named from its style alone. Changes are staged but
+        not committed; the commit hook refused (coupling regression, oo
+        baseline). No migration of existing names.

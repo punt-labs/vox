@@ -1,0 +1,49 @@
+mission_id: m-2026-12-20-004
+status: closed
+type: implement
+created_at: "2026-12-20T03:48:50Z"
+updated_at: "2026-12-20T08:02:34Z"
+closed_at: "2026-12-20T08:02:34Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T03:48:50Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - pyproject.toml
+    - Makefile
+    - .punt-labs/oo-ratchet/
+    - .github/workflows/
+    - tools/
+    - tests/test_ratchet_workflow.py
+    - tests/test_layer_policy.py
+    - tests/layer_map.json
+    - tests/test_layers_allowance.py
+    - tests/test_design_layer_boundaries.py
+    - tests/test_rings.py
+success_criteria:
+    - Implements PR 2 exactly as docs/design/package-structure.md specifies (the PR table, 'PR 2 lands alone', 'What the declared form stops checking, and rings.toml', enforcement), with docs/design/package-structure.csv as the module map. No file under src/ changes.
+    - pyproject [tool.oo-ratchet.layers.*] become per-cell <component>_<ring> tables with today's module names as prefixes, per the CSV; a testing layer; [tool.oo-ratchet] roots and namespace. The design's component import table is the policy.
+    - make check-layers passes with exactly 2 baseline rows (enablement_wiring -> claude_md, enablement_wiring -> settings_registration), recorded with --allow-config-change; the types_programs/wire.py json row leaves. [tool.oo-ratchet.goal.layers] allow and the layers ceiling in tests/test_ratchet_workflow.py rise 1 -> 2 in the same commit.
+    - The layers-policy-change label route is ported from biff (~/Coding/punt-labs/biff/tools/layers_allowance.py, its workflow wiring and its tests); tests/test_ratchet_workflow.py matches the new route.
+    - 'tests/layer_map.json and tests/test_layer_policy.py follow biff''s (~/Coding/punt-labs/biff/tests/layer_map.json and its test): every module maps to exactly one layer, and a test proves a forbidden import fails the policy (a fixture import, never one in src).'
+    - .punt-labs/oo-ratchet/rings.toml plus make check-design-rings ('oo-ratchet design check src/punt_vox --layers .punt-labs/oo-ratchet/rings.toml'), wired into make check; a test keeps rings.toml equal to the CSV's ring column.
+    - 'test_design_layer_boundaries resolves a module''s layer by longest matching prefix, with the design''s cases: cli_music -> cli_entry, client -> client_adapters, client_errors -> core_domain, tts_client -> daemon_application, voxd.app_factory -> testing, an undeclared name -> none.'
+    - make check exits 0 at handoff; quote its tail in the result. Test count does not drop. No hand edit of oo-baseline.json.
+    - First commit within 30 minutes. One command per Bash call, never bash -c or sh -c. Run biff plan before committing. Commit locally only; never push, never open a PR, never run vox daemon restart.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 23568ee811e04b0da368d08a99249c4a
+          round: 1
+          created_at: "2026-12-20T06:51:30Z"
+          author: claude
+          recommendation: continue
+context: 'PR 2 of the PL-786 package-structure plan, merged on main in #915 (docs/design/package-structure.md and .csv). Policy and tests only. Build on origin/main as it is now; PR 1 (core.py -> tts_client.py, four dead modules deleted) is on an unmerged branch, so core.py still exists here: map it as the CSV maps tts_client.py, and the leader rebases after PR 1 merges. PR 3 later removes the two enablement_wiring rows and lowers the allowance to 0. oo-ratchet 0.11.1: layers check has no --layers option and reads the repo-wide layers-baseline.json; design check --layers FILE exists; the declared per-cell form turns off the domain-io and thick-entry checks, which is why rings.toml and check-design-rings exist; tests/test_domain_io.py keeps the domain ring IO-free. Work in <repo>/.claude/worktrees/pl-786-pr2 on branch refactor/pl-786-pr2-policy. Time box 60 minutes.'

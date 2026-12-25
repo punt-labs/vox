@@ -1,0 +1,41 @@
+mission_id: m-2026-12-20-006
+status: closed
+type: implement
+created_at: "2026-12-20T09:45:10Z"
+updated_at: "2026-12-20T10:32:34Z"
+closed_at: "2026-12-20T10:32:34Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-20T09:45:10Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - scripts/
+    - docs/api-reference/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+success_criteria:
+    - Every module whose docs/design/package-structure.csv row has component `core` is moved with `git mv` to its CSV `target_path` under src/punt_vox/core/. The CSV is the authority; generate the move list from it with a script, never by hand. No core module is left at its old path.
+    - Every importer in src/, tests/, scripts/, tools/ and docs/api-reference/ names the new path, including string module names (mock.patch targets, import_module strings) found with `grep -rn '"punt_vox\.' src tests`. The three non-module strings the design doc names ("punt_vox.speech.settings", "punt_vox.speech.key_resolver", "punt_vox.voice_call.flags") are not renamed. No alias, re-export, forwarding module or shim. The `HealthStatus` forward from types_programs is dropped and its callers import it from its own module.
+    - src/punt_vox/core/__init__.py (and any new package __init__) has a docstring, `from __future__ import annotations` and `__all__`.
+    - The moved modules' prefixes in [tool.oo-ratchet.layers.*], rings.toml and tests/layer_map.json are regenerated with tools/layer_policy.py, each module's layer unchanged. Update the CSV only where a test requires it.
+    - Path-keyed ratchet baselines are re-keyed without hand edits, per docs/design/package-structure.md "Every move PR" - `make update-oo` for the OO baseline (tested to drop old keys), `oo-ratchet coupling rebaseline --file ... --base-ref origin/main` for coupling with the --file list generated from the CSV, `oo-ratchet suppressions rebaseline` with `total` unchanged. No stale key remains in any baseline.
+    - The layers count stays 0 (`make check-layers`) and no goal allowance or ceiling rises.
+    - The OO and coupling ratchets pass with at least one genuine improvement, not a bare rebaseline - pay down one real finding inside core (a stateless-function-bag or split-cohesion entry from `uv run oo-ratchet design list src/punt_vox/`). desktop_config.py, whose import changes here, measures LCOM 0.48 against a stale coupling baseline of 0.267; improve that class's cohesion until check-coupling passes rather than relaxing it.
+    - Full `make check` exits 0 at handoff; quote its tail. If commits come out empty because of oo-ratchet bug PL-2322, run `git hook run pre-commit` by hand, commit with --no-verify, and say so in the message.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c; one command per Bash call. Run biff plan before committing. Commit locally only; never push.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PR 4 of the PL-786 package-structure plan, the core move. Read docs/design/package-structure.md sections "Migration", "Every move PR", "The pull requests" (row 4) and "No package may shadow a module". Worktree <repo>/.claude/worktrees/pl-786-pr4, branch refactor/pl-786-pr4-core, on origin/main after PR 3 merged; the layers baseline is empty. Move-only: modules keep their names and layers and change only directory, plus the one paydown the ratchet requires. Script the moves and the import rewrite from the CSV, then read every rewritten line in git diff. Time box 60 minutes.'

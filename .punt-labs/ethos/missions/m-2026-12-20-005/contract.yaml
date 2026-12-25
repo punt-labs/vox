@@ -1,0 +1,37 @@
+mission_id: m-2026-12-20-005
+status: closed
+type: implement
+created_at: "2026-12-20T08:04:43Z"
+updated_at: "2026-12-20T08:44:30Z"
+closed_at: "2026-12-20T08:44:30Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: rmh
+    pinned_at: "2026-12-20T08:04:43Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-786
+write_set:
+    - src/punt_vox/
+    - tests/
+    - tools/
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - docs/design/package-structure.csv
+success_criteria:
+    - punt_vox.enablement_wiring imports neither punt_vox.claude_md nor punt_vox.settings_registration, directly, lazily, or under TYPE_CHECKING. An Installer protocol (write, remove and check what one AI tool needs in a repo) lives in the setup component. A Claude Code implementation of it, which uses claude_md and settings_registration, lives in the plugins_claude_code component. cli_entry builds the registry and hands it to enablement, for both `vox enable`/`vox disable` and the mic:enablement MCP tool, which reaches it through `vox mcp`'s start-up. Enablement looks an installer up by name and never imports one. The worker decides the module names and files.
+    - Every new module has a row in docs/design/package-structure.csv. The pyproject layer tables, rings.toml and tests/layer_map.json are regenerated with tools/layer_policy.py, and tests/test_layer_policy.py and tests/test_rings.py pass.
+    - .punt-labs/oo-ratchet/layers-baseline.json is empty ({}) after `make update-layers`. The layers goal allow and its ceiling in tests/test_ratchet_workflow.py drop from 2 to 0. No other goal allowance rises. The OO ratchet holds, with at least one metric improved.
+    - Behaviour is unchanged. `vox enable` and `vox disable` (local and project scope) write and remove the same files as before, and the mic:enablement tool does the same. A test drives each path through the registry, including the case of an unknown installer name, which must fail loudly rather than skip silently. No shim, alias or forwarding module.
+    - A test fails if enablement_wiring (or any setup module) imports a plugins_claude_code module. Show it failing on a fixture that adds the import back.
+    - Full `make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<a copy of origin/main's pyproject.toml>` exits 0 at handoff; quote its tail. If commits come out empty because of oo-ratchet bug PL-2322, run `LAYERS_BASE=--allow-config-change git hook run pre-commit` by hand, commit with --no-verify, and say so in the message.
+    - First commit within 30 minutes. Never wrap commands in bash -c or sh -c, and make one command per Bash call. Run biff plan before committing. Commit locally only; never push.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PR 3 of the PL-786 package-structure plan. Read docs/design/package-structure.md, section "Imports that break the rule today" and the Migration table, row 3. The worktree is <repo>/.claude/worktrees/pl-786-pr3, on branch refactor/pl-786-pr3-installer. That branch is built on PR 2 (refactor/pl-786-pr2-policy, open as #918), which installs the per-cell component x ring layer tables; the layers baseline today holds exactly the two enablement_wiring rows this PR removes. No module moves in this PR: new modules may live wherever the CSV places them, and existing modules stay where they are. biff solved the same problem with a plugin contract; see ~/Coding/punt-labs/biff for its plugin_contract and registry. The OO rules in .claude/rules/python-*.md apply: an Installer is an object with methods, not a dict of callables. Time box 60 minutes.'

@@ -1,0 +1,73 @@
+results:
+    - mission: m-2026-12-20-011
+      round: 1
+      created_at: "2026-12-20T14:38:41Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/setup/__init__.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/setup/service/service_cgroup.py
+          added: 63
+          removed: 0
+        - path: src/punt_vox/setup/service/daemon_probe.py
+          added: 353
+          removed: 0
+        - path: src/punt_vox/setup/guide_stamp.py
+          added: 124
+          removed: 0
+        - path: src/punt_vox/setup/doctor.py
+          added: 324
+          removed: 0
+        - path: tests/test_plugin_boundary.py
+          added: 3
+          removed: 3
+        - path: tests/test_service_service_cgroup.py
+          added: 4
+          removed: 4
+        - path: tests/test_ratchet_workflow.py
+          added: 2
+          removed: 2
+        - path: pyproject.toml
+          added: 89
+          removed: 90
+        - path: docs/design/package-structure.csv
+          added: 86
+          removed: 85
+        - path: .punt-labs/oo-ratchet/suppression-relax.json
+          added: 2
+          removed: 2
+        - path: tests/layer_map.json
+          added: 87
+          removed: 86
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 86
+          removed: 85
+      evidence:
+        - name: 'commit 04e3e903: git mv of 85 CSV setup rows into src/punt_vox/setup/, importers rewritten, baselines re-keyed by tools'
+          status: pass
+        - name: 'make check exit 0: 15359 passed, 2 skipped; check-oo, coupling, suppressions (61 -> 61), layers (844 modules, 0 violations) PASS'
+          status: pass
+        - name: 'make check-goal: layers 0/0, design 9/9, oo 0/0, coupling 91/91, suppressions 61/61'
+          status: pass
+        - name: oo-ratchet design check --base-ref origin/main exit 0 after ServiceCgroup holds its cgroup file in __new__
+          status: pass
+        - name: 'make install then vox doctor: 18 passed, 0 failed, 2 warnings; deposited guide up to date'
+          status: pass
+        - name: 'make test-e2e against installed wheel: 11 passed; voxd --help, vox daemon --help, vox enable --help run'
+          status: pass
+      open_questions:
+        - 'Leader-owned docs still name old setup paths: CLAUDE.md:94 and :274 (service/), docs/WORKFLOW-PR-LOOP.md:296 (service/*status*), docs/architecture.tex:126 and :293 (modpath service/), :215 (modpath doctor.py)'
+      prose: |
+        The move list came from the CSV via .tmp/pr7_setup_move.py (adapted from the
+        PR 6 mover). Two non-mechanical fixes: GuideStamp.for_packaged_asset now
+        reads assets/ from the punt_vox package root (parents[1]), since the module
+        moved one level down; and ServiceCgroup(pid).counts() replaces the
+        stateless classmethod, clearing the one gate-capable design finding the
+        move re-keyed. test_plugin_boundary names punt_vox.setup.enablement_wiring
+        and its relative-import case uses "from .." to still reach the plugin
+        module. Design allow 10 -> 9 and oo allow 1 -> 0, ceilings lowered with
+        them. No [project.scripts] or plugin hook target names a setup module, so
+        none changed.

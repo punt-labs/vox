@@ -1,0 +1,42 @@
+results:
+    - mission: m-2026-12-19-013
+      round: 1
+      created_at: "2026-12-19T17:16:48Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/voxd/music_player/command_ports.py
+          added: 2
+          removed: 1
+      evidence:
+        - name: 'bare-play test fails before 2dff7397: ''♪ radio mode — full crate'' != ''♪ Playing focus-beats.'''
+          status: pass
+        - name: 'uv run pytest tests/test_play_reply.py: 7 passed at ad55a59d'
+          status: pass
+        - name: 'mypy src/ tests/: no issues in 1700 files; pyright: 0 errors'
+          status: pass
+        - name: 'make check exit 0: 15302 passed, 2 skipped; oo, coupling, suppressions, layers, design, goal all pass'
+          status: pass
+      open_questions:
+        - ProgramSeam.replay_album returns object, not Album. Album is importable there (layers allow it), but -> Album broke 44 mypy/pyright checks in six test fakes outside the write set that return None. The receive leg never reads the value.
+      prose: |
+        Commit ad55a59d on fix/pl-2247-play-reply-radio, on top of 2dff7397.
+
+        The uncommitted last_album attempt was removed: select_handler.py,
+        service.py, tests/programs/test_service.py and the two oo-ratchet files
+        were rewritten to their HEAD contents with `git show HEAD:<path> > <path>`
+        (no checkout, reset, stash or clean).
+
+        PlayerCommands.replay_album in command_ports.py now declares `-> object`
+        with a comment saying why. `-> Album` was tried first; it made mypy report
+        44 errors in tests/music_player (test_player_events, test_player_event_codec,
+        test_composition, test_closed_window, test_lux_subscription and one more),
+        whose fakes return None. Those files are outside the write set, and
+        `object` accepts both the daemon's Album and the fakes' None.
+
+        The OO baseline was regenerated with `oo-ratchet oo update src/punt_vox/`
+        and staged with the commit (oo-baseline.json, oo-audit.jsonl). The update
+        dropped three not-applicable keys for command_ports.py (method_ratio,
+        classes_per_module, class_to_func_ratio); the scorer omits them for a
+        protocol-only module. check-oo passes.
