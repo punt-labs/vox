@@ -262,6 +262,10 @@ def test_malformed_registration_is_left_intact(
                     "tool_ids": tool_ids,
                     "credential_id": control.credential_id,
                     "configuration_hash": "test",
+                    "retired_agents": [],
+                    "retired_tools": [],
+                    "pending_agents": [],
+                    "pending_tools": [],
                 }
             )
         config.write_text(raw)
@@ -583,42 +587,21 @@ def test_removals_are_merged_into_the_latest_registration(
     assert stored["tool_ids"] == ["tool_clock"]
 
 
-def _legacy_registration(control: ConvAIControl) -> dict[str, object]:
-    return {
-        "agent_id": "agent_vox",
-        "tool_ids": ["tool_clock"],
-        "configuration_hash": "abc",
-        "credential_id": control.credential_id,
-    }
-
-
-def test_a_registration_without_the_retirement_fields_is_refused(
+def test_a_registration_missing_a_field_is_refused(
     tmp_path: Path, wire: Requests
 ) -> None:
     config = tmp_path / _COMPLETED_REGISTRATION
     with ConvAIControl(_API_KEY, base_url=wire.url) as control:
-        config.write_text(json.dumps(_legacy_registration(control)))
-        with pytest.raises(ConvAIError, match="vox call teardown") as caught:
+        partial = {
+            "agent_id": "agent_vox",
+            "tool_ids": ["tool_clock"],
+            "configuration_hash": "abc",
+            "credential_id": control.credential_id,
+        }
+        config.write_text(json.dumps(partial))
+        with pytest.raises(ConvAIError, match="Invalid Vox voice agent config"):
             VoiceAgent(control, path=config).connection((_CLOCK,))
-    assert "older build" in str(caught.value)
     assert wire.calls == []
-
-
-def test_teardown_still_removes_a_registration_without_the_retirement_fields(
-    tmp_path: Path, wire: Requests
-) -> None:
-    config = tmp_path / _COMPLETED_REGISTRATION
-    wire.delete_agent_status = wire.delete_tool_status = 200
-    with ConvAIControl(_API_KEY, base_url=wire.url) as control:
-        VoiceAgent(control, path=config).connection((_CLOCK,))
-        wire.calls.clear()
-        config.write_text(json.dumps(_legacy_registration(control)))
-        VoiceAgent(control, path=config).teardown()
-    assert not config.exists()
-    assert [(m, p) for m, p, _ in wire.calls] == [
-        ("DELETE", "/v1/convai/agents/agent_vox?force=true"),
-        ("DELETE", "/v1/convai/tools/tool_clock?force=true"),
-    ]
 
 
 def test_a_freshly_written_registration_reads_back_without_error(

@@ -89,14 +89,6 @@ class TestFindConfigDir:
         result = find_config_dir(tmp_path)
         assert result == config_dir
 
-    def test_no_legacy_fallback(self, tmp_path: Path) -> None:
-        legacy = tmp_path / ".vox" / "config.md"
-        legacy.parent.mkdir(parents=True)
-        legacy.write_text("---\nnotify: y\n---\n")
-        result = find_config_dir(tmp_path)
-        if result is not None:
-            assert not result.is_relative_to(tmp_path / ".vox")
-
     def test_returns_none_when_absent(self, tmp_path: Path) -> None:
         isolated = tmp_path / "isolated"
         isolated.mkdir()
@@ -139,13 +131,13 @@ class TestFindConfigDir:
         result = find_config_dir(child)
         assert result == child_config
 
-    def test_legacy_config_md_resolves_none(self, no_config_dir: Path) -> None:
-        # A dir with only legacy config.md (no vox.md/vox.local.md) resolves None.
+    def test_a_dir_with_no_config_file_resolves_none(self, no_config_dir: Path) -> None:
+        # A dir with neither vox.md nor vox.local.md resolves None.
         # no_config_dir has no ambient .punt-labs/vox above it, so the walk
         # cannot leak into the real repo config (fails under TMPDIR=.tmp).
-        legacy_dir = no_config_dir / ".punt-labs" / "vox"
-        legacy_dir.mkdir(parents=True)
-        (legacy_dir / "config.md").write_text("---\nnotify: y\n---\n")
+        other_dir = no_config_dir / ".punt-labs" / "vox"
+        other_dir.mkdir(parents=True)
+        (other_dir / "other.md").write_text("---\nnotify: y\n---\n")
         isolated = no_config_dir / "leaf"
         isolated.mkdir()
         result = find_config_dir(isolated)

@@ -114,25 +114,11 @@ class TestCreateAndScan:
         with pytest.raises(PermissionError, match="permission denied"):
             FilesystemProgramStore(tmp_path).scan()
 
-    def test_scan_skips_idless_legacy_dir(self, tmp_path: Path) -> None:
-        # A pre-change directory with no id in its manifest is invisible to scan.
-        legacy = tmp_path / "trance"
-        legacy.mkdir(parents=True)
-        (legacy / "manifest.json").write_text(
-            '{"name": "trance", "format": "playlist", '
-            '"subject": {"vibe": "trance", "style": "trance"}, "parts": []}',
-            encoding="utf-8",
-        )
-        # A valid id-bearing album alongside it is the only one scanned.
-        FilesystemProgramStore(tmp_path).create(_draft("a3f1c9", "lofi", "calm"))
-        albums = FilesystemProgramStore(tmp_path).scan()
-        assert [a.id.value for a in albums] == ["a3f1c9"]
-
     def test_scan_isolates_a_corrupt_manifest(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        # A truncated id-bearing manifest is a real fault, not an intentional skip:
-        # scan logs it at ERROR and drops that one album, keeping the rest of the
+        # A truncated manifest is a real fault, not an intentional skip: scan
+        # logs it at ERROR and drops that one album, keeping the rest of the
         # catalog -- and the daemon that scans at boot -- alive.
         broken = tmp_path / "corrupt-dir"
         broken.mkdir(parents=True)

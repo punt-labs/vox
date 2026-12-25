@@ -95,7 +95,7 @@ class CallFollower:
     def hang_up(self, call_id: str) -> CallStatusView:
         """Stop the named call and return its ended status."""
         try:
-            ended = self.run(self._control.request("stop_scoped", call_id=call_id))
+            ended = self.run(self._control.request("stop", call_id=call_id))
         except KeyboardInterrupt:
             typer.echo(
                 "\nInterrupted while hanging up; the call may still be live:"

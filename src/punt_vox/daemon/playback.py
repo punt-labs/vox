@@ -86,7 +86,7 @@ class PlaybackItem:
         """Release the item and complete any waiters."""
         try:
             # An item that never reached the player settles here: a good result
-            # means a fake or older path that skipped `claim`; a failure means
+            # means a player that never asked `claim`; a failure means
             # the player never ran, which no client may be told is "playing".
             if isinstance(result, PlaybackResult) and result.ok:
                 self.turn.settle("held")

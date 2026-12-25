@@ -35,8 +35,7 @@ def test_from_wire_ignores_unknown_fields() -> None:
     """Fields the schema no longer carries (``provider``) are dropped silently.
 
     The daemon has no provider of its own (design §3.6 / D4); per-provider
-    readiness is a separate wire op. A payload from an older daemon still
-    parses because :meth:`from_wire` ignores unknown keys.
+    readiness is a separate wire op.
     """
     status = HealthStatus.from_wire(
         {"status": "ok", "provider": "elevenlabs", "port": 42}

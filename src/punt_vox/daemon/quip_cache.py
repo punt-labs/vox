@@ -1,9 +1,8 @@
 """MP3 cache for quip phrases.
 
 Caches synthesized audio by text, voice, provider, and audio-affecting settings
-so repeated requests skip the TTS API. The versioned payload prevents serving
-legacy entries whose keys omitted settings or whose audio predates postprocessing
-changes.
+so repeated requests skip the TTS API. The payload carries a version, raised when
+postprocessing changes, so a cached file always matches what synthesis makes now.
 
 This is the anonymous cache, using ambient provider credentials from keys.env.
 Per-call credential overrides bypass lookup and store in
@@ -45,8 +44,7 @@ class CacheKey:
     """Content-addressed identity for an anonymous synthesis.
 
     Includes text, voice, provider, and all audio-affecting settings of the
-    spec, never its credential. The payload is versioned so legacy entries are
-    not served.
+    spec, never its credential. Its version changes with the postprocessing.
     """
 
     text: str

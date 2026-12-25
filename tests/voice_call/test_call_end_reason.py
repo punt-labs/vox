@@ -17,6 +17,7 @@ from punt_vox.daemon.voice_agent.trace import EventTrace
 from punt_vox.daemon.voice_call.active_call import ActiveCall
 from punt_vox.daemon.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 
+from ._call_rpc import call_rpc
 from .fakes import FakePlayback, FakeWorkers, LatePlayback
 from .test_call import (
     _END_CALL_ACK,
@@ -25,7 +26,6 @@ from .test_call import (
     _audio,
     _Connector,
     _handlers,
-    _rpc,
 )
 
 if TYPE_CHECKING:
@@ -69,10 +69,10 @@ async def _held_call(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
             opener=_LOOPBACK,
         )
-        started = await _rpc(
+        started = await call_rpc(
             handlers,
             {
-                "type": "call_start_scoped",
+                "type": "call_start",
                 "call_id": uuid4().hex,
                 "script": [{"pcm_path": str(pcm), "pause_s": 60}],
                 **start,
@@ -105,7 +105,8 @@ async def _until_end_line(
     while not _end_lines(caplog):
         await asyncio.sleep(0.01)
     return cast(
-        "dict[str, object]", (await _rpc(handlers, {"type": "call_status"}))["result"]
+        "dict[str, object]",
+        (await call_rpc(handlers, {"type": "call_status"}))["result"],
     )
 
 
@@ -142,7 +143,7 @@ async def test_a_stop_is_the_reason_when_the_caller_ends_the_call(
     ):
         stopped = cast(
             "dict[str, object]",
-            (await _rpc(handlers, {"type": "call_stop"}))["result"],
+            (await call_rpc(handlers, {"type": "call_stop"}))["result"],
         )
     (line,) = _end_lines(caplog)
     assert ", reason stop," in line, line
@@ -159,7 +160,7 @@ async def test_the_daemon_stopping_ends_a_live_call_with_that_reason(
         await asyncio.to_thread(handlers.end_for_shutdown)
         status = cast(
             "dict[str, object]",
-            (await _rpc(handlers, {"type": "call_status"}))["result"],
+            (await call_rpc(handlers, {"type": "call_status"}))["result"],
         )
     assert status["state"] == "ended"
     (line,) = _end_lines(caplog)
@@ -186,11 +187,11 @@ async def test_a_call_with_no_limit_keeps_running_until_it_is_stopped(
             await asyncio.sleep(0.5)
             status = cast(
                 "dict[str, object]",
-                (await _rpc(handlers, {"type": "call_status"}))["result"],
+                (await call_rpc(handlers, {"type": "call_status"}))["result"],
             )
             still_live = status["state"] == "live" and _end_lines(caplog) == []
         finally:
-            await _rpc(handlers, {"type": "call_stop"})
+            await call_rpc(handlers, {"type": "call_stop"})
         assert still_live, status
     (line,) = _end_lines(caplog)
     assert ", reason stop," in line, line
@@ -218,7 +219,7 @@ async def test_a_connect_timeout_is_the_reason_when_the_agent_never_answers(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
             opener=_LOOPBACK,
         )
-        reply = await _rpc(
+        reply = await call_rpc(
             handlers,
             {"type": "call_start", "script": [{"pcm_path": str(pcm)}]},
         )
@@ -255,7 +256,7 @@ async def test_an_agent_hanging_up_near_the_limit_keeps_the_real_end_and_departs
             connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
             opener=_LOOPBACK,
         )
-        await _rpc(
+        await call_rpc(
             handlers,
             {
                 "type": "call_start",
@@ -292,7 +293,7 @@ async def test_an_acknowledged_end_call_with_the_peer_open_still_hits_the_limit(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
             opener=_LOOPBACK,
         )
-        await _rpc(
+        await call_rpc(
             handlers,
             {
                 "type": "call_start",
@@ -340,7 +341,7 @@ async def test_shutdown_that_outlasts_its_wait_logs_the_call_and_returns(
         monkeypatch.setattr(ActiveCall, "cancel", slow)
         await asyncio.to_thread(handlers.end_for_shutdown)
         monkeypatch.undo()
-        await _rpc(handlers, {"type": "call_stop"})
+        await call_rpc(handlers, {"type": "call_stop"})
     assert f"Call {started['call_id']} did not end within" in caplog.text
     # Expiry stops the wait for good: nothing keeps ending the call behind the
     # daemon's teardown.
@@ -362,7 +363,7 @@ async def test_shutdown_never_raises_whatever_ending_the_call_does(
         monkeypatch.setattr(ActiveCall, "cancel", explode)
         await asyncio.to_thread(handlers.end_for_shutdown)
         monkeypatch.undo()
-        await _rpc(handlers, {"type": "call_stop"})
+        await call_rpc(handlers, {"type": "call_stop"})
     assert str(started["call_id"]) in caplog.text
 
 
@@ -371,11 +372,11 @@ async def test_a_call_cannot_start_once_shutdown_began(tmp_path: Path) -> None:
     pcm.write_bytes(bytes(640))
     handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path)
     await asyncio.to_thread(handlers.end_for_shutdown)
-    reply = await _rpc(
+    reply = await call_rpc(
         handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]}
     )
     assert "shutting down" in str(reply["message"]), reply
-    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
+    assert (await call_rpc(handlers, {"type": "call_status"}))["result"] == {
         "state": "idle"
     }
 
@@ -397,6 +398,6 @@ async def test_a_trace_that_cannot_take_the_summary_does_not_fail_the_ending(
 
     monkeypatch.setattr(EventTrace, "record", refuse)
     async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, _):
-        await _rpc(handlers, {"type": "call_stop"})
+        await call_rpc(handlers, {"type": "call_stop"})
     assert "Call trace summary not written (ValueError)" in caplog.text
     assert "Call task ended with" not in caplog.text

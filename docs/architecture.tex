@@ -532,8 +532,8 @@ asynchronously.  The agent never blocks on synthesis or playback.
 
 \begin{enumerate}
   \item \textbf{Session start.}  \hook{SessionStart} hook runs
-    \texttt{session-start.sh}: deploys slash commands, cleans
-    retired commands, auto-allows MCP tools.  No audio plays.
+    \texttt{session-start.sh}: deploys slash commands,
+    auto-allows MCP tools.  No audio plays.
   \item \textbf{User enables voice.}  \cmd{unmute} or \cmd{vox}
     sets \field{notify} to \texttt{"y"} or \texttt{"c"}.  This
     is the first moment audio becomes possible.
@@ -635,7 +635,7 @@ Models          & \texttt{tts-1} (default), \texttt{tts-1-hd}, \texttt{gpt-4o-mi
 Expressive tags & Not supported \\
 Max chars/call  & 4\,096 (hard API limit) \\
 Chunking        & Auto-split at 4\,096 chars, stitch \\
-Voices          & Legacy: alloy, ash, coral, echo, fable, nova, onyx, sage, shimmer \\
+Voices          & Base: alloy, ash, coral, echo, fable, nova, onyx, sage, shimmer \\
                 & \texttt{gpt-4o-mini-tts} also adds ballad, cedar, marin, verse \\
 Rate mapping    & CLI percentage $\to$ OpenAI speed float
   (0.25--4.0, direct linear: rate/100) \\
@@ -1356,7 +1356,7 @@ Vox integrates with Claude Code through a plugin manifest
 \midrule
 \endhead
 \hook{SessionStart}       & \texttt{session-start.sh} &
-  Deploy slash commands, clean retired commands, auto-allow MCP
+  Deploy slash commands, auto-allow MCP
   tools.  No audio. \\
 \hook{PostToolUse} (MCP)  & \texttt{suppress-output.sh} &
   Format MCP tool output as compact UI panel text. \\

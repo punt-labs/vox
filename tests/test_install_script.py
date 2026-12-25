@@ -181,12 +181,6 @@ class InstallSandbox:
             (self._bin / name).symlink_to(executable)
         self.stub("uname", f"echo {os_name}\n")
         self.stub("id", f"echo {uid}\n")
-        # A root-owned __pycache__ is reported for any `-user root` probe, so
-        # the cleanup step runs; every other call finds nothing.
-        self.stub(
-            "find",
-            'case "$*" in\n  *"-user root"*) echo "$1/x" ;;\nesac\nexit 0\n',
-        )
 
     def restore_mpv(self) -> None:
         """Put the stub ``mpv`` back after :meth:`strip_to_base` removed it."""
@@ -673,27 +667,6 @@ class TestPortAudioProvisioning:
         assert "PortAudio" not in result.stdout
 
 
-class TestNoLegacyConfigMigration:
-    """The installer carries no migration code: a legacy ``.vox/`` is left alone."""
-
-    def test_legacy_config_is_neither_moved_nor_mentioned(
-        self, sandbox: InstallSandbox
-    ) -> None:
-        legacy = sandbox.work / ".vox" / "config.md"
-        legacy.parent.mkdir()
-        legacy.write_text("notify: y\n", encoding="utf-8")
-        result = sandbox.run()
-        assert result.returncode == 0, result.stderr
-        assert legacy.read_text(encoding="utf-8") == "notify: y\n"
-        assert not (sandbox.work / ".punt-labs" / "vox" / "config.md").exists()
-        output = result.stdout + result.stderr
-        assert ".vox/config.md" not in output
-        assert "legacy migration" not in output
-
-    def test_installer_text_has_no_migration_block(self) -> None:
-        assert "_migrate_legacy_config" not in _INSTALL_SH.read_text(encoding="utf-8")
-
-
 class TestSystemDeps:
     """System packages vox needs are installed, or the install fails naming them.
 
@@ -712,30 +685,6 @@ class TestSystemDeps:
         ) in result.stdout
         assert not result.ran("uv tool install")
         assert not result.ran("vox daemon install")
-
-    def test_missing_sudo_with_root_owned_pycache_fails(
-        self, sandbox: InstallSandbox, tmp_path: Path
-    ) -> None:
-        sandbox.strip_to_base()
-        sandbox.restore_mpv()
-        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
-        result = sandbox.run(system_path=False)
-        assert result.returncode == 1
-        assert "Could not remove the root-owned __pycache__" in result.stdout
-        assert "sudo not found, and this user is not root" in result.stdout
-        assert not result.ran("uv tool install")
-
-    def test_sudo_cleans_a_root_owned_pycache(
-        self, sandbox: InstallSandbox, tmp_path: Path
-    ) -> None:
-        sandbox.strip_to_base()
-        sandbox.restore_mpv()
-        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
-        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
-        result = sandbox.run(system_path=False)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert result.ran("sudo find")
-        assert result.ran("uv tool install")
 
     @pytest.mark.parametrize("directory", ["plain", "with space"])
     def test_root_without_sudo_installs_mpv_directly(
@@ -1108,18 +1057,6 @@ class TestEverythingInstalledOrNamed:
         assert result.returncode == 0, result.stdout + result.stderr
         (detect,) = [line for line in result.log.splitlines() if "find_library" in line]
         assert "ctypes.CDLL(" in detect
-
-    def test_failed_pycache_cleanup_stops_the_run(
-        self, sandbox: InstallSandbox, tmp_path: Path
-    ) -> None:
-        sandbox.strip_to_base()
-        sandbox.restore_mpv()
-        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 1\n')
-        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
-        result = sandbox.run(system_path=False)
-        assert result.returncode == 1
-        assert "Could not remove the root-owned __pycache__" in result.stdout
-        assert not result.ran("uv tool install")
 
     @pytest.mark.parametrize(
         "phrase",

@@ -8,8 +8,9 @@ import pytest
 
 from punt_vox.daemon.voice_call.call_limit import CallLimit
 
+from ._call_rpc import call_rpc
 from .fakes import FakePlayback, FakeWorkers
-from .test_call import _handlers, _rpc
+from .test_call import _handlers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,10 +41,10 @@ async def test_an_unusable_max_duration_refuses_the_call(
     tmp_path: Path, bad: object
 ) -> None:
     handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path)
-    reply = await _rpc(
+    reply = await call_rpc(
         handlers, {"type": "call_start", "script": [], "max_duration": bad}
     )
     assert "max_duration" in str(reply["message"]), reply
-    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
+    assert (await call_rpc(handlers, {"type": "call_status"}))["result"] == {
         "state": "idle"
     }

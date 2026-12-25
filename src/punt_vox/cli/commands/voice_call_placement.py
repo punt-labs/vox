@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.cli.commands.voice_call_brief_guard import BriefGuard
 from punt_vox.cli.commands.voice_call_context import ContextNotice
 from punt_vox.cli.commands.voice_call_departure import Departure
 from punt_vox.cli.commands.voice_call_detach import (
@@ -33,8 +32,6 @@ if TYPE_CHECKING:
     from punt_vox.cli.commands.voice_call_status import CallStatusView
 
 __all__ = ["CallPlacement"]
-
-type _Placed = tuple[CallStatusView, CallStatusView | None]
 
 # These prove voxd never took the call; any other failure of the start request
 # is a lost reply to a call voxd may be running.
@@ -75,10 +72,9 @@ class CallPlacement:
         Raises:
             typer.Exit: When the call failed, was left, or could not be placed.
         """
-        guard = BriefGuard(fields)
-        work = self._place_and_follow(fields, guard, notice)
+        work = self._place_and_follow(fields, notice)
         try:
-            started, ended = CallFollower.run(self._signals.guard(work, self._left))
+            ended = CallFollower.run(self._signals.guard(work, self._left))
         except KeyboardInterrupt:
             self._interrupted()
         except DetachSignalError as error:
@@ -87,20 +83,21 @@ class CallPlacement:
             typer.echo(f"Call unavailable: {exc}", err=True)
             raise typer.Exit(1) from exc
         else:
-            self._conclude(started, ended, guard)
+            self._follower.finish(ended)
 
     async def _place_and_follow(
-        self, fields: dict[str, object], guard: BriefGuard, notice: str
-    ) -> _Placed:
-        """Return the accepted start and the call's end; None when not followed."""
+        self, fields: dict[str, object], notice: str
+    ) -> CallStatusView:
+        """Return the call's end, or the failed start when none was placed."""
         started = await self._started(fields)
         self._detach.placed(started)
-        if started.failed or guard.is_unbriefed(started):
-            return started, None
+        if started.failed:
+            typer.echo("Call unavailable", err=True)
+            return started
         notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
         if notices:
             typer.echo(notices)
-        return started, await self._followed(started)
+        return await self._followed(started)
 
     async def _started(self, fields: dict[str, object]) -> CallStatusView:
         """Return voxd's answer to the start request.
@@ -111,7 +108,7 @@ class CallPlacement:
         """
         try:
             return await self._control.request(
-                "start_scoped", **fields, call_id=self._detach.call_id
+                "start", **fields, call_id=self._detach.call_id
             )
         except _NOT_TAKEN:
             raise
@@ -136,7 +133,7 @@ class CallPlacement:
             except (VoxdConnectionError, VoxdProtocolError):
                 return ended  # The call ended; its report shows the handoff as read.
 
-    async def _left(self, error: DetachSignalError) -> _Placed:
+    async def _left(self, error: DetachSignalError) -> CallStatusView:
         """Handle the first stop signal: probe a call still being placed.
 
         A call that was being followed is left to voxd as it stands, and the
@@ -160,23 +157,6 @@ class CallPlacement:
             raise self._detach.recovery_interrupted(
                 None if arrived is None else DetachSignalError(arrived)
             ) from None
-
-    def _conclude(
-        self, started: CallStatusView, ended: CallStatusView | None, guard: BriefGuard
-    ) -> None:
-        """Report the outcome; a brief voxd ignored hangs the call up."""
-        if started.failed:
-            typer.echo("Call unavailable", err=True)
-            self._follower.finish(started)
-        elif ended is None:
-            # An old voxd ignores a brief: never a call the session waits on for
-            # answers that cannot come.
-            guard.announce()
-            self._follower.finish(self._follower.hang_up(self._detach.call_id))
-            raise typer.Exit(1)
-        else:
-            self._follower.finish(ended)
-            guard.require(ended)
 
     def _interrupted(self) -> None:
         if self._detach.placing:

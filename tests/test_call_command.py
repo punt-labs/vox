@@ -98,13 +98,6 @@ def test_the_command_example_names_the_per_session_file() -> None:
         assert "~/.punt-labs/vox/briefs/brief-<token>.json" in block, block
 
 
-def test_a_briefed_call_with_no_handoff_is_a_failure_to_report() -> None:
-    body = " ".join(_body().split())
-    assert "voxd did not accept the brief" in body
-    assert "restart voxd" in body
-    assert "failure" in body
-
-
 def test_a_recovery_read_that_exits_three_is_not_final() -> None:
     body = " ".join(_body().split())
     assert "exits 3" in body
@@ -118,21 +111,16 @@ def test_the_briefs_directory_is_created_private() -> None:
     assert "refuses a brief" in body
 
 
-def test_only_the_explicit_message_means_restart_voxd() -> None:
+def test_a_refused_brief_is_reported_as_a_mistake_in_the_brief() -> None:
     body = " ".join(_body().split())
-    assert "Only the message `voxd did not accept the brief; restart voxd`" in body
-    assert "Any other error before a handoff is reported as that error" in body
+    assert "refused by validation is a mistake in the brief" in body
+    assert "the message names the field" in body
 
 
 def test_a_successful_exit_with_no_handoff_is_recovered_by_call_id_first() -> None:
     body = " ".join(_body().split())
     assert "exited successfully with no `handoff` block" in body
     assert "recover it with `vox call handoff --call-id ID` first" in body
-
-
-def test_a_refused_brief_is_not_blamed_on_the_daemon() -> None:
-    body = " ".join(_body().split())
-    assert "a brief refused by validation is a mistake in the brief" in body
 
 
 def test_only_a_briefed_call_with_no_handoff_block_is_recovered_by_call_id() -> None:

@@ -97,7 +97,7 @@ def test_a_signal_while_placing_probes_under_the_same_guard(
     with pytest.raises(typer.Exit) as raised:
         _place(control)
     assert raised.value.exit_code == _TERM
-    assert control.sent == ["start_scoped", "status"]
+    assert control.sent == ["start", "status"]
     assert f"call {_ID} is still live" in capsys.readouterr().err
     assert guard.call_count == 1
 
@@ -123,7 +123,7 @@ def test_a_lost_connection_while_following_probes_under_the_same_guard(
     with pytest.raises(typer.Exit) as raised:
         _place(control)
     assert raised.value.exit_code == 3
-    assert control.sent == ["start_scoped", "status", "status"]
+    assert control.sent == ["start", "status", "status"]
     assert "status lost" in capsys.readouterr().err
     assert guard.call_count == 1
 
@@ -149,7 +149,7 @@ def test_a_refused_connection_while_placing_is_unavailable_not_probed(
     with pytest.raises(typer.Exit) as raised:
         _place(control)
     assert raised.value.exit_code == 1
-    assert control.sent == ["start_scoped"]
+    assert control.sent == ["start"]
     assert "Call unavailable: no voxd" in capsys.readouterr().err
 
 
@@ -198,7 +198,7 @@ def test_a_lost_start_reply_probes_and_reports_the_live_call(
     with pytest.raises(typer.Exit) as raised:
         _place(control)
     assert raised.value.exit_code == 3
-    assert control.sent == ["start_scoped", "status"]
+    assert control.sent == ["start", "status"]
     err = capsys.readouterr().err
     assert f"call {_ID} is still live" in err
     assert "Call unavailable" not in err
@@ -229,4 +229,4 @@ def test_a_status_lost_after_the_end_still_waits_for_the_handoff_to_seal(
     _place(control)
     out = capsys.readouterr().out
     assert "unsealed" not in out
-    assert control.sent == ["start_scoped", "status", "status", "status"]
+    assert control.sent == ["start", "status", "status", "status"]

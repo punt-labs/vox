@@ -145,7 +145,7 @@ def test_bare_call_with_a_script_starts_follows_and_reports(tmp_path: Path) -> N
         result = runner.invoke(CallCli().build_app(), ["--script", str(script)])
     assert result.exit_code == 0, result.output
     operation, fields = voxd.sent[0]
-    assert operation == "start_scoped"
+    assert operation == "start"
     assert UUID(str(fields.pop("call_id"))).version == 4
     assert fields == {
         "script": [{"pcm_path": str(tmp_path / "greet.pcm"), "pause_s": 2}]
@@ -163,7 +163,7 @@ def test_bare_call_without_a_script_starts_a_mic_call() -> None:
     with _voxd(voxd):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert [op for op, _ in voxd.sent] == ["start"]
     assert set(voxd.sent[0][1]) == {"call_id"}
 
 
@@ -200,7 +200,7 @@ def test_bare_call_forwards_echo_declaration(flag: str, mode: str) -> None:
         result = runner.invoke(CallCli().build_app(), [flag])
 
     assert result.exit_code == 0, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert [op for op, _ in voxd.sent] == ["start"]
     assert voxd.sent[0][1]["echo_control"] == mode
     bad = runner.invoke(CallCli().build_app(), [flag, "status"])
     assert bad.exit_code == 2
@@ -238,7 +238,7 @@ def test_ctrl_c_while_following_leaves_the_call_live() -> None:
     with _voxd(voxd), patch.object(CallFollower, "follow", follow):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 130, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert [op for op, _ in voxd.sent] == ["start"]
     assert _still_live_lines(result.output) == 1, result.output
     assert "`vox call status`" in result.output
     assert "`vox call stop`" in result.output
@@ -260,7 +260,7 @@ def test_a_stop_signal_while_following_leaves_the_call_live(
     with _voxd(voxd), patch.object(CallFollower, "follow", follow):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 128 + number, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert [op for op, _ in voxd.sent] == ["start"]
     assert _still_live_lines(result.output) == 1, result.output
     assert name in result.output
 
@@ -275,8 +275,8 @@ def test_ctrl_c_while_the_call_starts_hangs_it_up() -> None:
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert [c.args[0] for c in request.call_args_list] == [
-        "start_scoped",
-        "stop_scoped",
+        "start",
+        "stop",
     ]
     start, stop = request.await_args_list
     assert stop.kwargs["call_id"] == start.kwargs["call_id"]
@@ -308,7 +308,7 @@ def test_stop_hangs_up_the_running_call() -> None:
     assert result.exit_code == 0, result.output
     assert voxd.sent == [
         ("status", {}),
-        ("stop_scoped", {"call_id": _LIVE["call_id"]}),
+        ("stop", {"call_id": _LIVE["call_id"]}),
     ]
     assert "Stopping the call." in result.output
 
@@ -329,7 +329,7 @@ def test_stop_refuses_a_live_call_without_an_id() -> None:
         result = runner.invoke(CallCli().build_app(), ["stop"])
 
     assert result.exit_code == 1, result.output
-    assert "upgrade or restart voxd" in result.output
+    assert "Missing call ID in voxd status" in result.output
     assert voxd.sent == [("status", {})]
 
 
@@ -346,22 +346,9 @@ def test_stop_does_not_retry_when_the_call_was_replaced() -> None:
     assert "Call unavailable: the requested call is no longer current" in result.output
     assert [item.args[0] for item in request.await_args_list] == [
         "status",
-        "stop_scoped",
+        "stop",
     ]
     assert request.await_args_list[1].kwargs["call_id"] == _LIVE["call_id"]
-
-
-def test_start_refuses_an_old_daemon_without_dialing_a_legacy_call() -> None:
-    request = AsyncMock(
-        side_effect=VoxdRejectionError("unknown message type: call_start_scoped")
-    )
-    with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli().build_app(), [])
-    assert result.exit_code == 1
-    assert "upgrade or restart voxd" in result.output
-    request.assert_awaited_once()
-    assert request.await_args is not None
-    assert request.await_args.args == ("start_scoped",)
 
 
 def test_status_prints_the_line_and_transcript() -> None:
@@ -521,7 +508,7 @@ def _lost_then(*replies: object) -> tuple[_Voxd, AbstractContextManager[object]]
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         reply = await voxd.request(operation, timeout=timeout, **fields)
-        if operation == "start_scoped":
+        if operation == "start":
             placed.append(fields["call_id"])
         if isinstance(reply, BaseException):
             raise reply
@@ -539,7 +526,7 @@ def test_a_lost_status_with_the_call_still_live_says_so_and_exits_three() -> Non
     with patched:
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 3, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped", "status", "status"]
+    assert [op for op, _ in voxd.sent] == ["start", "status", "status"]
     assert _still_live_lines(result.output) == 1, result.output
     assert "status lost" in result.output
 
@@ -601,7 +588,7 @@ def test_a_stop_signal_while_the_call_starts_leaves_it_with_its_echoed_id(
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         del timeout
-        if operation == "start_scoped":
+        if operation == "start":
             placed.append(fields["call_id"])
             raise DetachSignalError(number)
         return {**_LIVE, "call_id": placed[0]}
@@ -622,7 +609,7 @@ def test_a_stop_signal_while_the_call_starts_claims_nothing_from_an_idle_voxd() 
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         del timeout
-        if operation == "start_scoped":
+        if operation == "start":
             placed.append(fields["call_id"])
             raise DetachSignalError(signal.SIGTERM)
         return answer
@@ -687,7 +674,7 @@ def test_one_event_loop_runs_the_start_and_the_follow() -> None:
 def test_a_stop_signal_arriving_as_the_start_is_accepted_leaves_the_call_live() -> None:
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         del timeout, fields
-        if operation == "start_scoped":
+        if operation == "start":
             os.kill(os.getpid(), signal.SIGTERM)  # Lands as the reply is returned.
         return _LIVE
 
@@ -741,7 +728,7 @@ def test_echo_refusal_does_not_read_a_previous_failed_call() -> None:
     assert "Live calls require echo protection" in result.output
     request.assert_awaited_once()
     assert request.await_args is not None
-    assert request.await_args.args == ("start_scoped",)
+    assert request.await_args.args == ("start",)
 
 
 @pytest.mark.parametrize(
@@ -768,7 +755,7 @@ def test_following_stops_when_voxd_reports_another_call() -> None:
     with _voxd(voxd):
         result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
-    assert [op for op, _ in voxd.sent] == ["start_scoped", "status"]
+    assert [op for op, _ in voxd.sent] == ["start", "status"]
     assert "trace: /scratch/first.jsonl" in result.output
     assert "second" not in result.output
 

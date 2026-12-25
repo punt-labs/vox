@@ -201,13 +201,14 @@ class DoctorCheck:
         """
         running = health.daemon_version
         wheel = installed_version()
-        if running and running != wheel:
+        if running != wheel:
             return CheckResult.warn(
                 f"Daemon: running on port {health.port} (version {running}"
                 f" — wheel has {wheel}, run 'vox daemon restart' to refresh)"
             )
-        version_note = f", version {running}" if running else ""
-        return CheckResult.ok(f"Daemon: running on port {health.port}{version_note}")
+        return CheckResult.ok(
+            f"Daemon: running on port {health.port}, version {running}"
+        )
 
     def check_provider_readiness(self) -> list[CheckResult]:
         """Report the daemon's readiness verdict for every registered provider.
