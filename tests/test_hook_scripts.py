@@ -139,11 +139,16 @@ class TestNameCallerHook:
         self, tmp_path: Path
     ) -> None:
         path = f"{Path(sys.executable).parent}{os.pathsep}/usr/bin{os.pathsep}/bin"
-        payload = json.dumps({"session_id": "s1", "tool_input": {"mood": "calm"}})
+        call = {"session_id": "s1", "cwd": "/work/a", "tool_input": {"mood": "calm"}}
+        payload = json.dumps(call)
         output = self._run(tmp_path, path, payload)
         assert output["updatedInput"] == {
             "mood": "calm",
-            "_caller": {"session_id": "s1", "agent_id": str(os.getpid())},
+            "_caller": {
+                "session_id": "s1",
+                "agent_id": str(os.getpid()),
+                "cwd": "/work/a",
+            },
         }
 
     @pytest.mark.subprocess

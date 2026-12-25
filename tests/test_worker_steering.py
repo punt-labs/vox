@@ -567,7 +567,9 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
     ws = AsyncMock(spec=WebSocket)
     handlers = WorkerHandlers.build(registry, store)
     hook_ws = AsyncMock(spec=WebSocket)
-    with patch.object(WorkerSteering, "TIMEOUT", 0.15):
+    # The hook's limit is under the steer's, so a wait that held the lock would
+    # fail it; both leave a loaded machine time to run the hook.
+    with patch.object(WorkerSteering, "TIMEOUT", 2.0):
         task = asyncio.create_task(
             handlers["worker_steer"](
                 {
@@ -593,8 +595,9 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
                 },
                 hook_ws,
             ),
-            timeout=0.1,
+            timeout=1.5,
         )
+        assert not task.done()
         if heard:
             registry.receipt.return_value = 5
         await task

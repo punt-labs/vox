@@ -161,7 +161,11 @@ class _Session:
 
     def stamped(self, **arguments: str) -> dict[str, object]:
         """Return *arguments* as the plugin's hook sends them on for this session."""
-        payload = {"session_id": self._id, "tool_input": arguments}
+        payload = {
+            "session_id": self._id,
+            "cwd": str(self._repo),
+            "tool_input": arguments,
+        }
         done = subprocess.run(
             ["/bin/bash", str(_NAME_CALLER)],
             input=json.dumps(payload),

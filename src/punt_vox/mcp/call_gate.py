@@ -17,10 +17,13 @@ from punt_vox.mcp.input_error import CallerInputError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from fastmcp.server.context import Context
     from fastmcp.server.middleware import CallNext, MiddlewareContext
     from mcp_types import CallToolRequestParams
+
+    from punt_vox.mcp.current_caller import CurrentCaller
 
 __all__ = ["MicCallGate", "UndeclaredArgumentError"]
 
@@ -55,13 +58,15 @@ class MicCallGate(Middleware):
     so a long call never stalls the event loop; they just never overlap.
     """
 
-    __slots__ = ("_lock",)
+    __slots__ = ("_caller", "_lock")
 
+    _caller: CurrentCaller
     _lock: asyncio.Lock
 
-    def __new__(cls) -> Self:
-        """Create a gate whose calls run one at a time."""
+    def __new__(cls, caller: CurrentCaller) -> Self:
+        """Create a gate for the calls *caller* notes, run one at a time."""
         self = super().__new__(cls)
+        self._caller = caller
         self._lock = asyncio.Lock()
         return self
 
@@ -73,18 +78,19 @@ class MicCallGate(Middleware):
     ) -> ToolResult:
         """Wait for the call before, then admit this call and run it."""
         async with self._lock:
-            return await self._call(context, call_next)
+            return await self._call(context, call_next, self._caller.directory)
 
     @staticmethod
     async def _call(
         context: MiddlewareContext[CallToolRequestParams],
         call_next: CallNext[CallToolRequestParams, ToolResult],
+        directory: Path,
     ) -> ToolResult:
         """Re-apply the log level, name the tool, admit the call, then run it."""
         name = context.message.name
         with usage.span("mcp", name):
             reapply_client_log_level()
-            reply = await MicCallGate._admit(context)
+            reply = await MicCallGate._admit(context, directory)
             result = (
                 await MicCallGate._run(context, call_next)
                 if reply is None
@@ -120,13 +126,14 @@ class MicCallGate(Middleware):
     @staticmethod
     async def _admit(
         context: MiddlewareContext[CallToolRequestParams],
+        directory: Path,
     ) -> str | None:  # None admits the call: run the tool
         """Check the arguments; answer the dormant reply, or None to run the tool."""
         name = context.message.name
         await MicCallGate._check_call(
             context.fastmcp_context, name, context.message.arguments or {}
         )
-        return EnablementTool.dormant_reply(name)
+        return EnablementTool.dormant_reply(name, directory)
 
     @staticmethod
     async def _check_call(

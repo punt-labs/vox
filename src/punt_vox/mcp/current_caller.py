@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from contextvars import ContextVar
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final, override
 
 from fastmcp.exceptions import ToolError
@@ -77,7 +78,7 @@ class CurrentCaller(Middleware):
         """Note who is calling, then pass the call on without that argument.
 
         Raises:
-            MalformedCallerError: If the caller is not a session and agent id.
+            MalformedCallerError: If the caller is not two ids and a directory.
         """
         message = context.message
         try:
@@ -92,7 +93,7 @@ class CurrentCaller(Middleware):
         """Take the caller off *arguments* and return the rest.
 
         Raises:
-            MalformedCallerError: If the caller is not a session and agent id.
+            MalformedCallerError: If the caller is not two ids and a directory.
         """
         rest = dict(arguments)
         named = rest.pop(CALLER_ARGUMENT, None)
@@ -110,9 +111,21 @@ class CurrentCaller(Middleware):
         return None if facts is None or self._sessionless else facts.session_id
 
     @property
+    def directory(self) -> Path:
+        """Return where the calling session works now.
+
+        A call that named no caller works where this server was started, and an
+        app with no sessions always does.
+        """
+        facts = self._facts.get()
+        if facts is None or self._sessionless:
+            return Path.cwd()
+        return Path(facts.cwd)
+
+    @property
     def unidentified(self) -> str | None:
         """Return why the call cannot act for its session; ``None`` when it can."""
-        known = self._sessionless or self.session is not None
+        known = self._sessionless or self._facts.get() is not None
         return None if known else _UNIDENTIFIED
 
     def require(self) -> str | None:

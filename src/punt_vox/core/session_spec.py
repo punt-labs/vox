@@ -10,6 +10,7 @@ vibe tags.
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Self, final
 
 from punt_vox.core.dirs import find_repo_root
@@ -40,7 +41,12 @@ class SessionSpec:
     @classmethod
     def for_cwd(cls, vibe_tags: str | None) -> Self:
         """Return a session spec for the repo the process runs in."""
-        root = find_repo_root()
+        return cls.working_in(Path.cwd(), vibe_tags)
+
+    @classmethod
+    def working_in(cls, directory: Path, vibe_tags: str | None) -> Self:
+        """Return a session spec for the repo enclosing *directory*."""
+        root = find_repo_root(directory)
         return cls(vibe_tags, None if root is None else str(root))
 
     def fill(self, override: SynthesisSpec) -> SynthesisSpec:

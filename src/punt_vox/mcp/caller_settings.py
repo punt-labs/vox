@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
@@ -64,7 +63,9 @@ class CallerSettings:
         ``None`` when voxd cannot say, which is logged. A call that names no
         session sees its directory's own settings.
         """
-        request = ViewRequest(repo=str(Path.cwd()), session=self._caller.session)
+        request = ViewRequest(
+            repo=str(self._caller.directory), session=self._caller.session
+        )
         try:
             return self._read(request)
         except self.FAULTS as exc:
@@ -91,4 +92,5 @@ class CallerSettings:
         directory's own vibe. Provider, model and voice are voxd's to fill.
         """
         view = self.view()
-        return SessionSpec.for_cwd(None if view is None else view.vibe.tags).fill(spec)
+        tags = None if view is None else view.vibe.tags
+        return SessionSpec.working_in(self._caller.directory, tags).fill(spec)

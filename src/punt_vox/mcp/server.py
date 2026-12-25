@@ -37,6 +37,7 @@ from punt_vox.setup.installer_registry import InstallerRegistry
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)
     from collections.abc import Callable
+    from pathlib import Path
 
     from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.core.program_gateway import ProgramGateway
@@ -67,7 +68,7 @@ mcp = FastMCP(
         "pop --index, with vox sessions stopped first."
     ),
     version=__version__,
-    middleware=[_caller_settings.caller, MicCallGate()],
+    middleware=[_caller_settings.caller, MicCallGate(_caller_settings.caller)],
 )
 
 # The genre playing now. The music tools keep it current on every playback
@@ -103,7 +104,9 @@ _rec_tool = RecTool(lambda: _voxd_client(), _caller_settings)
 # The one way settings changes reach the daemon, shared by the mode and vibe
 # tools: it holds the changes voxd has not taken yet, in the order they were
 # made.
-_settings = SettingsExchange.over(lambda: _voxd_client())
+_settings = SettingsExchange.over(
+    lambda: _voxd_client(), lambda: _caller_settings.caller.directory
+)
 
 _vibe_tool = VibeMcpTool(
     _caller_settings,
@@ -133,16 +136,25 @@ _music_tool = MusicTool(
 # is empty, so a call made before start-up answers an error naming the missing
 # installer and writes nothing -- it never enables half of vox.
 _installers = InstallerRegistry()
-_enablement_tool = EnablementTool.in_cwd(lambda: _installers)
+_enablement_tool = EnablementTool.working_in(
+    lambda: _caller_settings.caller.directory, lambda: _installers
+)
 
 
 # The three switch tools -- one MCP tool per engine capability (§4a). Each is a
 # thin client of the daemon's ``select_voice`` RPC and holds call-time providers
 # so a test patching the server's module globals is honoured on the next call.
 # ``mic:voice`` lists voices when called without an argument.
-_model_tool = ModelTool(lambda: _voxd_client(), find_repo_root)
-_provider_tool = ProviderTool(lambda: _voxd_client(), find_repo_root)
-_voice_tool = VoiceTool(lambda: _voxd_client(), find_repo_root)
+
+
+def _caller_repo() -> Path | None:
+    """Return the repo the calling session works in; ``None`` outside one."""
+    return find_repo_root(_caller_settings.caller.directory)
+
+
+_model_tool = ModelTool(lambda: _voxd_client(), _caller_repo)
+_provider_tool = ProviderTool(lambda: _voxd_client(), _caller_repo)
+_voice_tool = VoiceTool(lambda: _voxd_client(), _caller_repo)
 
 
 # The two mode tools. Like the switch tools they are thin clients of the daemon

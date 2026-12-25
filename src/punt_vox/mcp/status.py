@@ -83,8 +83,9 @@ class StatusTool:
             daemon-authoritative ``provider_status`` for the state-declared
             provider.
         """
+        where = self._settings.caller.directory
         payload: dict[str, object] = {
-            **HeldProvider(self._client).report(),
+            **HeldProvider(self._client, where).report(),
             **self._settings.fields(),
             "style": self._music_pref().style,
             "vibe_trace": VibeTraceLog.default().health(),
@@ -95,4 +96,5 @@ class StatusTool:
             view = MusicStateView.of(self._program().status())
         except _DAEMON_ERRORS as exc:
             view = MusicStateView.unavailable(str(exc))
-        return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())
+        enablement = EnablementTool.status_fields(where)
+        return json.dumps(enablement | payload | view.to_dict())

@@ -20,7 +20,11 @@ def _answer(payload: dict[str, object]) -> dict[str, object]:
     return cast("dict[str, object]", answer["hookSpecificOutput"])
 
 
-_CALL: dict[str, object] = {"session_id": "s1", "tool_input": {"mood": "calm"}}
+_CALL: dict[str, object] = {
+    "session_id": "s1",
+    "cwd": "/work/a",
+    "tool_input": {"mood": "calm"},
+}
 
 
 @pytest.mark.parametrize(
@@ -37,7 +41,7 @@ def test_it_names_the_session_and_the_agent(extra: dict[str, str], agent: str) -
         "hookEventName": "PreToolUse",
         "updatedInput": {
             "mood": "calm",
-            "_caller": {"session_id": "s1", "agent_id": agent},
+            "_caller": {"session_id": "s1", "agent_id": agent, "cwd": "/work/a"},
         },
     }
 
@@ -48,14 +52,23 @@ def test_a_caller_the_model_wrote_is_overwritten() -> None:
     assert cast("dict[str, object]", answer["updatedInput"])["_caller"] == {
         "session_id": "s1",
         "agent_id": "4242",
+        "cwd": "/work/a",
     }
 
 
 @pytest.mark.parametrize("session", [None, "", "a/b"])
 def test_with_no_usable_session_the_call_names_none(session: object) -> None:
     forged = {"_caller": {"session_id": "other", "agent_id": "1"}}
-    answer = _answer({"session_id": session, "tool_input": forged})
+    answer = _answer({"session_id": session, "cwd": "/work/a", "tool_input": forged})
     assert answer == {"hookEventName": "PreToolUse", "updatedInput": {}}
+
+
+@pytest.mark.parametrize("cwd", [None, "", "work/a", 3])
+def test_with_no_usable_directory_the_call_names_none(cwd: object) -> None:
+    assert _answer({**_CALL, "cwd": cwd}) == {
+        "hookEventName": "PreToolUse",
+        "updatedInput": {"mood": "calm"},
+    }
 
 
 def test_with_no_main_process_the_call_names_none() -> None:

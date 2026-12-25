@@ -25,16 +25,19 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.subprocess
 
-_VOX = Path(sys.executable).parent / "vox"
+
+def vox_command() -> Path:
+    """Return the ``vox`` command of the environment the tests run in."""
+    return Path(sys.executable).parent / "vox"
 
 
-def _repo(parent: Path, name: str, env: Mapping[str, str]) -> Path:
+def vox_repo(parent: Path, name: str, env: Mapping[str, str]) -> Path:
     """Make a git repo with vox enabled; the tools refuse a repo where it is off."""
     repo = parent / name
     repo.mkdir()
     subprocess.run([GIT, "init", "--quiet", str(repo)], env=dict(env), check=True)
     subprocess.run(
-        [str(_VOX), "enable"], env=dict(env), cwd=repo, check=True, timeout=60
+        [str(vox_command()), "enable"], env=dict(env), cwd=repo, check=True, timeout=60
     )
     return repo
 
@@ -49,19 +52,19 @@ async def _call(
     return cast("dict[str, object]", json.loads(block.text))
 
 
-def _server(env: Mapping[str, str], cwd: Path) -> StdioServerParameters:
+def mcp_server(env: Mapping[str, str], cwd: Path) -> StdioServerParameters:
     return StdioServerParameters(
-        command=str(_VOX), args=["mcp"], env=dict(env), cwd=cwd
+        command=str(vox_command()), args=["mcp"], env=dict(env), cwd=cwd
     )
 
 
-async def test_provider_model_voice_through_the_mcp_server(tmp_path: Path) -> None:
+async def test_provider_model_voice_through_the_mcpmcp_server(tmp_path: Path) -> None:
     """Each tool sends one partial request; the whole triple reads back from voxd."""
     env = espeak_env(tmp_path)
-    repo = _repo(tmp_path, "repo", env)
+    repo = vox_repo(tmp_path, "repo", env)
     with running_voxd(env):
         async with (
-            stdio_client(_server(env, repo)) as (rx, tx),
+            stdio_client(mcp_server(env, repo)) as (rx, tx),
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
@@ -98,10 +101,10 @@ async def test_a_refusal_carries_the_code_and_leaves_the_choice(
 ) -> None:
     """A provider with no credentials is refused with ``noCredentials``."""
     env = espeak_env(tmp_path)
-    repo = _repo(tmp_path, "repo", env)
+    repo = vox_repo(tmp_path, "repo", env)
     with running_voxd(env):
         async with (
-            stdio_client(_server(env, repo)) as (rx, tx),
+            stdio_client(mcp_server(env, repo)) as (rx, tx),
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
@@ -117,16 +120,16 @@ async def test_a_refusal_carries_the_code_and_leaves_the_choice(
 async def test_one_repos_choice_is_not_anothers(tmp_path: Path) -> None:
     """A voice set from one repo leaves a second repo on the machine default."""
     env = espeak_env(tmp_path)
-    first, second = _repo(tmp_path, "first", env), _repo(tmp_path, "second", env)
+    first, second = vox_repo(tmp_path, "first", env), vox_repo(tmp_path, "second", env)
     with running_voxd(env):
         async with (
-            stdio_client(_server(env, first)) as (rx, tx),
+            stdio_client(mcp_server(env, first)) as (rx, tx),
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
             await _call(session, "voice", {"name": "english"})
         async with (
-            stdio_client(_server(env, second)) as (rx, tx),
+            stdio_client(mcp_server(env, second)) as (rx, tx),
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()

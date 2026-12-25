@@ -13,6 +13,7 @@ from punt_vox.core.types.voice_request import SelectionRequest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.types.voice_selection import VoiceSelection
@@ -36,14 +37,16 @@ class HeldProvider:
     replaces its daemon client is honoured on the next call.
     """
 
-    __slots__ = ("_client",)
+    __slots__ = ("_client", "_directory")
 
     _client: Callable[[], SyncClient]
+    _directory: Path
 
-    def __new__(cls, client: Callable[[], SyncClient]) -> Self:
-        """Ask the daemon that *client* builds on each call."""
+    def __new__(cls, client: Callable[[], SyncClient], directory: Path) -> Self:
+        """Ask the daemon *client* builds for the choice of *directory*'s repo."""
         self = super().__new__(cls)
         self._client = client
+        self._directory = directory
         return self
 
     def report(self) -> dict[str, object]:
@@ -77,7 +80,7 @@ class HeldProvider:
     def _held(self) -> VoiceSelection | str:
         """Return the choice voxd holds for this repo, or the fault's text."""
         try:
-            root = dirs.find_repo_root()
+            root = dirs.find_repo_root(self._directory)
             return self._client().select_voice(
                 SelectionRequest(repo=None if root is None else str(root))
             )

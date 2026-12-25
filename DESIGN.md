@@ -4632,9 +4632,11 @@ made elsewhere, and all sessions in one repository shared one vibe.
    and speech, and reads them from the files `voxd` writes, so they stay visible
    with `voxd` down (DES-082 point 4). It sends its changes to `voxd`.
 4. **A hook names the caller.** An MCP server is not told which session called
-   it. A PreToolUse hook (`plugin/hooks/name-caller.sh`) adds the session's id to
-   each `mic` tool call as `_caller`, and the server removes it before the tool
-   runs. When the session cannot be established, the call goes on naming no one
+   it. A PreToolUse hook (`plugin/hooks/name-caller.sh`) adds the session's id
+   and the directory it works in to each `mic` tool call as `_caller`, and the
+   server removes it before the tool runs. A session can move to another
+   worktree while its server stays where it started, so every tool acts on the
+   repository of that directory, as the hooks do. When the session cannot be established, the call goes on naming no one
    and point 5 applies. When the hook command itself fails, or the call cannot
    be read, the hook refuses the call and says why.
    CLI commands read `CLAUDE_CODE_SESSION_ID`; a plain shell has no session.
@@ -4643,7 +4645,8 @@ made elsewhere, and all sessions in one repository shared one vibe.
    and `mic:rec new` still speak, in the default vibe. This departs from the
    caller-identity standard (section 3.2), which refuses every per-session tool:
    losing speech is worse than speaking in the default mood. Tools whose settings
-   are per repository or per machine need no caller. `mic:status` reports
+   are per repository or per machine need no caller; without one they act on the
+   repository the server was started in. `mic:status` reports
    `session_unidentified` with the reason.
 6. **Claude Desktop says it has no sessions.** It runs no hooks, so it could
    never name one. `vox desktop install` registers `vox mcp --sessionless`, and
@@ -4656,5 +4659,7 @@ made elsewhere, and all sessions in one repository shared one vibe.
 The [settings model](docs/z-spec/vibe-settings.tex) describes the transitions.
 `tests/test_vibe_subprocess.py` runs a real `voxd` and `vox mcp` with the real
 hook, and checks that two sessions' tool calls keep their own vibes.
+`tests/test_caller_directory_subprocess.py` does the same for a session that
+moved to another worktree: a mute lands there and not in the main checkout.
 `tests/test_hook_scripts.py` runs `name-caller.sh`, including the refusal when
 `vox` is missing.

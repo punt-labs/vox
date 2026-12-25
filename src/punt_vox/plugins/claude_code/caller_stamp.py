@@ -19,10 +19,11 @@ logger = logging.getLogger(__name__)
 class CallerStamp:
     """The answer to one PreToolUse event for a ``mic`` tool.
 
-    An MCP server is never told which session or agent is calling; only a hook
-    is. So the hook writes both into the call's arguments, over anything the
-    model put there. It decides nothing about permission, except that a call
-    whose payload it cannot read is denied: sent on, it would name no one.
+    An MCP server is never told which session or agent is calling, or where the
+    session works now; only a hook is. So the hook writes all three into the
+    call's arguments, over anything the model put there. It decides nothing
+    about permission, except that a call whose payload it cannot read is denied:
+    sent on, it would name no one.
     """
 
     __slots__ = ("_main_agent", "_payload")
@@ -66,14 +67,18 @@ class CallerStamp:
         """Return who is calling.
 
         Raises:
-            ValueError: If the payload names no usable session, or the main
+            ValueError: If the payload names no usable session or cwd, or the main
                 thread's process cannot be established.
             OSError: If the system cannot say what a process's parent is.
         """
         session, agent = self._payload.get("session_id"), self._payload.get("agent_id")
         # Claude Code names an agent only inside a subagent.
         return CallerFacts.from_argument(
-            {"session_id": session, "agent_id": agent or self._main_agent()}
+            {
+                "session_id": session,
+                "agent_id": agent or self._main_agent(),
+                "cwd": self._payload.get("cwd"),
+            }
         )
 
     @staticmethod
