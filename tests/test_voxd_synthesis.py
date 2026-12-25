@@ -305,7 +305,7 @@ class TestTryDirectPlay:
             for r in caplog.records
             if r.name == "punt_vox.daemon.synthesis" and r.levelno >= logging.ERROR
         ]
-        assert record.exc_info is not None
+        assert record.exc_info
         assert isinstance(record.exc_info[1], ValueError)
 
     def test_unexpected_failure_log_omits_raw_provider(

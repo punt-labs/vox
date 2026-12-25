@@ -82,7 +82,7 @@ class EnablementTool:
                 remove ``.punt-labs/vox/opt-out`` and enable.
         """
         try:
-            enablement = EnablementTool._open(self._source, action, scope)
+            enablement = self._source(scope)
         except (InstallerMissingError, ValueError) as exc:
             return self._error(str(exc))
         with SeedNotices.collected() as notices:
@@ -115,28 +115,6 @@ class EnablementTool:
             # warning line.
             reply["warning"] = "; ".join(notices)
         return json.dumps(reply)
-
-    @staticmethod
-    def _open(
-        source: Callable[[EnablementScope], RepoEnablement],
-        action: Literal["enable", "disable"],
-        scope: EnablementScope,
-    ) -> RepoEnablement:
-        """Return the scope's enablement machine once the request names real values.
-
-        Raises:
-            ValueError: If the action or scope is not one the tool accepts, or
-                the source cannot build the enablement for this checkout.
-            InstallerMissingError: If the source's registry holds no installer for the
-                AI tool.
-        """
-        if action not in ("enable", "disable"):
-            msg = f"invalid action '{action}'. Use enable or disable."
-            raise ValueError(msg)
-        if scope not in ("local", "project"):
-            msg = f"invalid scope '{scope}'. Use local or project."
-            raise ValueError(msg)
-        return source(scope)
 
     @staticmethod
     def _apply(
