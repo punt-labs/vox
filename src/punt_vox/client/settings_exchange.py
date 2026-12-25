@@ -37,9 +37,9 @@ class SettingsExchange:
     while voxd is down and keeps sending it until it lands, because the choice
     is still the user's; a shell command has no later to retry in.
 
-    A request carries the directory the process works in, not its repo's root:
+    A request carries the directory the caller works in, not its repo's root:
     a directory with settings of its own is read before the root's, so the
-    daemon has to look from where the process does.
+    daemon has to look from where the caller does.
     """
 
     __slots__ = ("_delivery", "_start_provider")
@@ -62,9 +62,17 @@ class SettingsExchange:
         return cls(Path.cwd, SettingsDelivery(VoxClientSync, patient=False))
 
     @classmethod
-    def over(cls, client_factory: Callable[[], SettingsSender]) -> Self:
-        """Return the exchange of a long-lived process, for its cwd."""
-        return cls(Path.cwd, SettingsDelivery(client_factory, patient=True))
+    def over(
+        cls,
+        client_factory: Callable[[], SettingsSender],
+        start_provider: Callable[[], Path] = Path.cwd,
+    ) -> Self:
+        """Return the exchange of a long-lived process.
+
+        A process that serves sessions names where each works through
+        *start_provider*; the default is the process's own cwd.
+        """
+        return cls(start_provider, SettingsDelivery(client_factory, patient=True))
 
     def send(self, setting: str, value: str) -> SettingsReply:
         """Ask the daemon to write *value* as the repo's *setting*.

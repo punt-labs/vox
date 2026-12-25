@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from _installers import INSTALLERS
 
@@ -21,7 +21,7 @@ def test_the_registry_from_start_up_enables_the_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
+        "punt_vox.setup.enablement_wiring.find_repo_root", Mock(return_value=tmp_path)
     )
     with (
         patch.object(server.mcp, "run"),
@@ -45,7 +45,7 @@ def test_a_call_before_start_up_fails_loudly(
     lookup fault; it never enables half of vox either.
     """
     monkeypatch.setattr(
-        "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
+        "punt_vox.setup.enablement_wiring.find_repo_root", Mock(return_value=tmp_path)
     )
     with patch.object(server, "_installers", InstallerRegistry()):
         reply = json.loads(server._enablement_tool.dispatch("enable", "project"))

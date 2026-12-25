@@ -40,6 +40,7 @@ from punt_vox.daemon.synthesis import SynthesisPipeline
 from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.mcp import server
 from punt_vox.mcp.call_gate import MicCallGate
+from punt_vox.mcp.current_caller import CurrentCaller
 from punt_vox.plugins.claude_code import hooks
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ async def _through_gate(reply: ToolResult | Exception) -> ToolResult:
         return reply
 
     context = MiddlewareContext(message=CallToolRequestParams(name="status"))
-    return await MicCallGate().on_call_tool(context, call_next)
+    return await MicCallGate(CurrentCaller()).on_call_tool(context, call_next)
 
 
 def _text_reply(text: str) -> ToolResult:

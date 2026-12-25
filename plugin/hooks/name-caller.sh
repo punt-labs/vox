@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse (mic tools): write the calling session into the call's arguments.
+# PreToolUse (mic tools): write the calling session and its directory into
+# the call's arguments.
 # Business logic lives in src/punt_vox/plugins/claude_code/caller_stamp.py.
 # This runs whether or not vox is on in the repo: the server decides that.
 # A failure denies the call, since sent on it would name no session.

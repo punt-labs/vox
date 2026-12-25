@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
 from punt_vox.core.client_errors import VoxdConnectionError
@@ -15,7 +14,8 @@ from punt_vox.mcp.current_caller import CurrentCaller
 
 def _named() -> CurrentCaller:
     caller = CurrentCaller()
-    caller.admit({"_caller": {"session_id": "s1", "agent_id": "42"}})
+    named = {"session_id": "s1", "agent_id": "42", "cwd": "/work/a"}
+    caller.admit({"_caller": named})
     return caller
 
 
@@ -25,10 +25,10 @@ def _holding(view: SessionView) -> MagicMock:
     return client
 
 
-def test_it_asks_for_the_calling_session_in_this_directory() -> None:
+def test_it_asks_for_the_calling_session_where_it_works() -> None:
     client = _holding(SessionView())
     CallerSettings(client.session_view, _named()).view()
-    client.session_view.assert_called_once_with(ViewRequest(str(Path.cwd()), "s1"))
+    client.session_view.assert_called_once_with(ViewRequest("/work/a", "s1"))
 
 
 def test_speech_takes_the_sessions_tags_unless_the_call_has_its_own() -> None:

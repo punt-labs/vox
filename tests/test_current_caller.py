@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("enabled_repo")
 
-_NAMED: dict[str, object] = {"session_id": "s1", "agent_id": "42"}
+_NAMED: dict[str, object] = {"session_id": "s1", "agent_id": "42", "cwd": "/work/a"}
 
 
 async def _call(caller: CurrentCaller, arguments: dict[str, object]) -> CallToolResult:
@@ -30,7 +31,7 @@ async def _call(caller: CurrentCaller, arguments: dict[str, object]) -> CallTool
         """Say which session *word* was said in."""
         return f"{word} for {caller.require()}"
 
-    server = FastMCP("gated", middleware=[caller, MicCallGate()])
+    server = FastMCP("gated", middleware=[caller, MicCallGate(caller)])
     server.tool(act, name="act")
     async with Client(server) as client:
         result: CallToolResult = await client.call_tool_mcp("act", arguments)
@@ -88,7 +89,9 @@ def test_admit_returns_the_other_arguments() -> None:
     caller = CurrentCaller()
     assert caller.admit({"a": 1, "_caller": dict(_NAMED)}) == {"a": 1}
     assert (caller.session, caller.unidentified) == ("s1", None)
+    assert caller.directory == Path("/work/a")
     assert caller.admit({"a": 1}) == {"a": 1}
+    assert caller.directory == Path.cwd()
     with pytest.raises(UnidentifiedCallerError):
         caller.require()
     with pytest.raises(MalformedCallerError):

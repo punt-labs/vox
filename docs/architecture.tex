@@ -1361,8 +1361,8 @@ Vox integrates with Claude Code through a plugin manifest
 \hook{PostToolUse} (MCP)  & \texttt{suppress-output.sh} &
   Format MCP tool output as compact UI panel text. \\
 \hook{PreToolUse} (MCP)   & \texttt{name-caller.sh} &
-  Add the calling session's id to the tool call; refuse the call
-  when the command fails. \\
+  Add the calling session's id and working directory to the tool
+  call; refuse the call when the command fails. \\
 \hook{UserPromptSubmit} (vibe) & \texttt{vibe-nudge.sh} &
   Remind the agent to set the session vibe from the conversation,
   every $N$th prompt in \field{vibe\_mode}=auto (synchronous,

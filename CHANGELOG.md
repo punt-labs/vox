@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The plugin hook that names the calling session on each `mic` call also names the directory the session works in.
 - A vibe belongs to the Claude Code session that set it. Before, all sessions in a repository shared one vibe, so setting it in one changed the voice of the others. `vox vibe` in a plain shell sets the repository's default, which a session uses until it sets its own. Ending a session keeps its vibe for when it resumes; `voxd` forgets a session unused for 30 days. The reminder count is per session too.
 - The MCP server and the hooks keep no settings and read none from the repository's files: they ask `voxd` on each call. A change made in the CLI or the panel takes effect in a running session at once. With `voxd` down, hooks stay silent and log a warning, and `mic:status` reports the settings as unknown.
 - A new plugin hook adds the calling session's id to each `mic` tool call. `mic:vibe` refuses a call that names no session and says why; speech still works, in the repository's default vibe. The plugin and the `vox` command must be updated together.
@@ -36,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `/mute`, `/unmute` and every other `mic` tool act on the repository the session works in now. Before, they used the one the MCP server was started in, so after a session moved to another worktree `/mute` said it had worked and speech carried on. The same applied to the notification level, provider, model, voice, status and enable or disable.
 - Changing the notification level in the panel or CLI preserves **Chimes only** and **Voice**, including when you select **Continuous**. `vox notify --json` reports only the notification setting it writes. The panel reads saved notification and mic settings even when `voxd` is unavailable.
 - The Vox panel and Music player retry lost Lux connections and missing menu registrations until recovery or shutdown. Delays double up to 30 seconds. A crashed panel listener logs the failure immediately and restarts while its session is active. Reconnecting leaves closed windows closed.
 - Closing the Music window or the Vox panel keeps it closed. Before, the next track change, play or pause brought the window back, and so did every voxd restart or reconnect to Lux. Only the menu entry opens a window, and it opens showing the current state. (PL-2140)

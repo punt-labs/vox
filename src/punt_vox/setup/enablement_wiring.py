@@ -11,6 +11,7 @@ the installer the registry holds for it.
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.dirs import find_repo_root
@@ -25,8 +26,6 @@ from punt_vox.setup.installer_registry import InstallerRegistry
 from punt_vox.setup.plugin_contract import InstallSite
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from punt_vox.core.enablement_status import EnablementScope
     from punt_vox.setup.plugin_contract import Installer, ToolFiles
 
@@ -59,11 +58,24 @@ class RepoEnablements:
     ) -> RepoEnablement:
         """Return the *scope* machine of the git repository enclosing cwd.
 
+        Raises as :meth:`enclosing` does.
+        """
+        return cls.enclosing(Path.cwd(), installers, scope)
+
+    @classmethod
+    def enclosing(
+        cls,
+        directory: Path,
+        installers: InstallerRegistry,
+        scope: EnablementScope = "local",
+    ) -> RepoEnablement:
+        """Return the *scope* machine of the git repository enclosing *directory*.
+
         Raises:
-            ValueError: If cwd is not inside a git repository.
+            ValueError: If *directory* is not inside a git repository.
             LookupError: *installers* holds no installer for the default tool.
         """
-        root = find_repo_root()
+        root = find_repo_root(directory)
         if root is None:
             msg = "not inside a git repository; run from inside a repo"
             raise ValueError(msg)

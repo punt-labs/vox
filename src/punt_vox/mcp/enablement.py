@@ -21,6 +21,7 @@ from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRe
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
 __all__ = ["EnablementTool"]
 
@@ -44,13 +45,19 @@ class EnablementTool:
         return self
 
     @classmethod
-    def in_cwd(cls, installers: Callable[[], InstallerRegistry]) -> Self:
-        """Create the tool that opens the repository enclosing the working directory.
+    def working_in(
+        cls,
+        directory: Callable[[], Path],
+        installers: Callable[[], InstallerRegistry],
+    ) -> Self:
+        """Create the tool that opens the repository enclosing the caller's directory.
 
-        *installers* is asked on every call, so the registry ``vox mcp`` hands
-        the server at start-up is the one each call looks the tool up in.
+        Both are asked on every call: a session can move to another worktree, and
+        the registry arrives from ``vox mcp`` only at start-up.
         """
-        return cls(lambda scope: RepoEnablements.for_cwd(installers(), scope))
+        return cls(
+            lambda scope: RepoEnablements.enclosing(directory(), installers(), scope)
+        )
 
     def dispatch(
         self,
@@ -146,15 +153,15 @@ class EnablementTool:
         return enablement.disable(opt_out=opt_out)
 
     @staticmethod
-    def dormant_reply(name: str) -> str | None:
-        """Return the JSON reply for tool *name* when vox is off in the current repo.
+    def dormant_reply(name: str, directory: Path) -> str | None:
+        """Return the JSON reply for tool *name* when vox is off in *directory*'s repo.
 
         ``None`` is the contract for "vox is on here (or this tool answers even
         when it is off)": the caller runs the tool as usual.
         """
         if name in ("enablement", "status"):
             return None
-        state = EnablementState.resolve_cwd()
+        state = EnablementState.resolve_cwd(directory)
         if state is None or state.on:
             return None
         return json.dumps(
@@ -170,9 +177,9 @@ class EnablementTool:
         )
 
     @staticmethod
-    def status_fields() -> dict[str, object]:
-        """Return effective enablement fields for ``mic:status`` (TED-24)."""
-        state = EnablementState.resolve_cwd()
+    def status_fields(directory: Path) -> dict[str, object]:
+        """Return the effective enablement of *directory*'s repo (TED-24)."""
+        state = EnablementState.resolve_cwd(directory)
         if state is None:
             return {
                 "enabled": None,

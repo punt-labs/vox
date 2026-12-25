@@ -22,6 +22,7 @@ from mcp_types import TextContent
 from punt_vox.core import logging_config, paths
 from punt_vox.core.config import ConfigStore
 from punt_vox.mcp.call_gate import MicCallGate
+from punt_vox.mcp.current_caller import CurrentCaller
 from punt_vox.mcp.enablement import EnablementTool
 from punt_vox.mcp.server import mcp
 
@@ -150,7 +151,7 @@ def _warnings(log: Path) -> list[str]:
 
 
 async def test_a_raising_tool_leaves_one_traceback_in_vox_log(vox_log: Path) -> None:
-    server = FastMCP("gated", middleware=[MicCallGate()])
+    server = FastMCP("gated", middleware=[MicCallGate(CurrentCaller())])
     server.tool(_boom, name="boom")
     async with Client(server) as client:
         await client.call_tool_mcp("boom", {})
@@ -160,7 +161,7 @@ async def test_a_raising_tool_leaves_one_traceback_in_vox_log(vox_log: Path) -> 
 
 
 async def test_a_raising_tool_leaves_its_reason_once(vox_log: Path) -> None:
-    server = FastMCP("gated", middleware=[MicCallGate()])
+    server = FastMCP("gated", middleware=[MicCallGate(CurrentCaller())])
     server.tool(_boom, name="boom")
     async with Client(server) as client:
         await client.call_tool_mcp("boom", {})
@@ -174,7 +175,7 @@ def _not_a_number() -> float:
 
 
 async def _call_not_a_number() -> CallToolResult:
-    server = FastMCP("gated", middleware=[MicCallGate()])
+    server = FastMCP("gated", middleware=[MicCallGate(CurrentCaller())])
     server.tool(_not_a_number, name="nan")
     async with Client(server) as client:
         result: CallToolResult = await client.call_tool_mcp("nan", {})
@@ -219,7 +220,7 @@ async def test_a_refused_argument_value_stays_out_of_vox_log(vox_log: Path) -> N
 async def test_a_failing_gate_step_leaves_one_traceback(
     vox_log: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(_name: str) -> NoReturn:
+    def broken(_name: str, _directory: Path) -> NoReturn:
         msg = "enablement state unreadable"
         raise OSError(msg)
 
@@ -311,7 +312,7 @@ def _meeting_tool(barrier: threading.Barrier) -> Callable[[], str]:
 
 
 async def test_two_calls_run_one_at_a_time() -> None:
-    server = FastMCP("gated", middleware=[MicCallGate()])
+    server = FastMCP("gated", middleware=[MicCallGate(CurrentCaller())])
     server.tool(_meeting_tool(threading.Barrier(2)), name="meet")
     async with Client(server) as client:
         replies = await asyncio.gather(
