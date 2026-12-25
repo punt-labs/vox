@@ -114,10 +114,13 @@ class CurrentCaller(Middleware):
     def directory(self) -> Path:
         """Return where the calling session works now.
 
-        A call that named no caller works where this server was started.
+        A call that named no caller works where this server was started, and an
+        app with no sessions always does.
         """
         facts = self._facts.get()
-        return Path.cwd() if facts is None else Path(facts.cwd)
+        if facts is None or self._sessionless:
+            return Path.cwd()
+        return Path(facts.cwd)
 
     @property
     def unidentified(self) -> str | None:

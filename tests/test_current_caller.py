@@ -96,3 +96,11 @@ def test_admit_returns_the_other_arguments() -> None:
         caller.require()
     with pytest.raises(MalformedCallerError):
         caller.admit({"_caller": 3})
+
+
+def test_a_sessionless_server_works_where_it_started_whatever_a_call_names() -> None:
+    caller = CurrentCaller()
+    caller.serve(sessionless=True)
+    assert caller.admit({"a": 1, "_caller": _NAMED}) == {"a": 1}
+    assert caller.session is None
+    assert caller.directory == Path.cwd()

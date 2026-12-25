@@ -5211,8 +5211,8 @@
     "efferent_coupling": 1.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.321,
-    "avg_lcom": 0.321
+    "max_lcom": 0.286,
+    "avg_lcom": 0.286
   },
   "src/punt_vox/mcp/enablement.py": {
     "efferent_coupling": 6.0,
