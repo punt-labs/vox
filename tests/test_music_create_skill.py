@@ -23,7 +23,10 @@ _SKILL_MD = _SKILL_DIR / "SKILL.md"
 _TEMPLATES = _SKILL_DIR / "templates"
 _MUSIC_MD = _PLUGIN / "commands" / "music.md"
 _VIBE_MD = _PLUGIN / "commands" / "vibe.md"
-_VIBE_DEV_MD = _PLUGIN / "commands" / "vibe-dev.md"
+# The release deletes the -dev copy, and its PR runs these tests, so the copy is
+# checked only where it exists; test_plugin_dev_commands.py requires it in the
+# dev state.
+_VIBE_DOCS = (_VIBE_MD, *_VIBE_MD.parent.glob("vibe-dev.md"))
 _GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
 
 _BOILERPLATE = (
@@ -174,7 +177,7 @@ def test_the_skill_passes_the_albums_own_mood_as_vibe() -> None:
 
 @pytest.mark.parametrize(
     "doc",
-    (_MUSIC_MD, _SKILL_MD, _GUIDE_MD, _VIBE_MD, _VIBE_DEV_MD),
+    (_MUSIC_MD, _SKILL_MD, _GUIDE_MD, *_VIBE_DOCS),
     ids=lambda p: p.stem,
 )
 def test_docs_say_the_auto_name_comes_from_the_vibe_passed_with_on(
@@ -185,7 +188,7 @@ def test_docs_say_the_auto_name_comes_from_the_vibe_passed_with_on(
     assert "make an album with the current vibe" not in text
 
 
-@pytest.mark.parametrize("doc", (_VIBE_MD, _VIBE_DEV_MD), ids=lambda p: p.stem)
+@pytest.mark.parametrize("doc", _VIBE_DOCS, ids=lambda p: p.stem)
 def test_vibe_command_repool_passes_the_new_mood_as_vibe(doc: Path) -> None:
     """The repool's ``on`` call carries the new mood, or the album has none.
 
