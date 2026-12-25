@@ -41,7 +41,7 @@ from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
-from ._call_rpc import call_rpc, call_status, send, start_scripted
+from ._call_rpc import call_rpc, call_status, run_to_end, send, start_scripted
 from .fakes import (
     FakePlayback,
     FakeSessions,
@@ -233,16 +233,7 @@ async def test_remote_hangup_ends_the_call(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await start_scripted(handlers, pcm)
-        while True:
-            status = await call_status(handlers)
-            if status["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        # The state reads "ended" while the last reply plays out and the
-        # departure is saved; stop joins the call's task, after which it has
-        # logged its end.
-        await call_rpc(handlers, {"type": "call_stop"})
+        status = await run_to_end(handlers, pcm)
     assert status["state"] == "ended"
     assert status["ended_by"] == "peer"
     messages = [r.message for r in caplog.records]
@@ -401,13 +392,7 @@ async def test_the_agent_ending_the_call_is_credited_to_the_agent(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await start_scripted(handlers, pcm)
-        while True:
-            status = await call_status(handlers)
-            if status["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        await call_rpc(handlers, {"type": "call_stop"})
+        status = await run_to_end(handlers, pcm)
     assert status["state"] == "ended"
     assert status["ended_by"] == "agent"
     assert status["error"] is None
@@ -448,13 +433,7 @@ async def test_an_end_call_the_agent_did_not_run_is_not_its_hang_up(
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await start_scripted(handlers, pcm)
-        while True:
-            status = await call_status(handlers)
-            if status["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
-        await call_rpc(handlers, {"type": "call_stop"})
+        status = await run_to_end(handlers, pcm)
     assert status["state"] == "ended"
     assert status["ended_by"] == "peer"
     (ended,) = [
@@ -1035,12 +1014,7 @@ async def test_correction_rewrites_the_interrupted_reply(tmp_path: Path) -> None
             connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
             opener=_LOOPBACK,
         )
-        await start_scripted(handlers, pcm)
-        while True:
-            status = await call_status(handlers)
-            if status["state"] != "live":
-                break
-            await asyncio.sleep(0.01)
+        status = await run_to_end(handlers, pcm)
     assert status["transcript"] == [
         {"role": "agent", "text": "On"},
         {"role": "agent", "text": "On it."},

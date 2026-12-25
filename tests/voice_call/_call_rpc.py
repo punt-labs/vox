@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -41,3 +42,16 @@ async def start_scripted(handlers: CallHandlers, pcm: Path) -> dict[str, object]
     """Start a call whose only spoken turn is *pcm* and return the reply."""
     script = [{"pcm_path": str(pcm)}]
     return await call_rpc(handlers, {"type": "call_start", "script": script})
+
+
+async def run_to_end(handlers: CallHandlers, pcm: Path) -> dict[str, object]:
+    """Run a scripted call until the far side ends it; return its status.
+
+    The state reads "ended" while the last reply plays out and the departure is
+    saved. The stop joins the call's task, after which it has logged its end.
+    """
+    await start_scripted(handlers, pcm)
+    while (status := await call_status(handlers))["state"] == "live":
+        await asyncio.sleep(0.01)
+    await call_rpc(handlers, {"type": "call_stop"})
+    return status
