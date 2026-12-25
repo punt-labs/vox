@@ -119,7 +119,7 @@ dev = [
     # Parses the workflow and dependabot configs that tests/ lint.
     "pyyaml>=6.0.1",
     "types-pyyaml>=6.0",
-    "punt-oo-ratchet==0.11.1",
+    "punt-oo-ratchet==0.13.0",
     "mypy>=1.18.1",
     "pyright>=1.1.400",
     "ruff>=0.13.0",
@@ -1070,37 +1070,35 @@ show_missing = true
 precision = 2
 
 # The goal is clean architecture and sound OO practice: zero gaps on every
-# check. Each allow is the gap count `oo-ratchet goal show` measured on
-# 2026-12-09, so the target is met today and an enforced check that grows past
-# its allow fails `make check-goal`. design-advisory is advisory: it reports
-# and never fails. Lower an allow by hand in the change that removes gaps; the
-# tool cannot force it, and `goal show --base-ref` only prints a WARNING when
-# a change raises one, which a reviewer must read.
+# check. Each allow is the gap count `oo-ratchet goal show` measures with the
+# pinned version, so an enforced check that grows past its allow fails
+# `make check-goal`. design-advisory is advisory: it reports and never fails.
+# Lower an allow by hand in the change that removes gaps; the tool cannot
+# force it, and `goal show --base-ref` only prints a WARNING when a change
+# raises one, which a reviewer must read.
 #
-# Two allows rose with the per-cell layer tables, an audited exception: design
-# and design-advisory to the counts measured under the declared form, which
-# drops oo-ratchet's ring exemptions (stateless single-method classes and
-# codecs in the adapters and entry rings now count). Layers is at zero: setup
-# reaches the Claude Code plugin only through the installer registry.
+# design and oo are above zero because oo-ratchet 0.12 and 0.13 measure more:
+# classes that are one function, classes with a single user, and the total
+# complexity above 5 in a module. Both are debt to pay back to zero.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
 allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 0
+allow = 164
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 0
+allow = 8
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 82
+allow = 29
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 50
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 327
+allow = 343

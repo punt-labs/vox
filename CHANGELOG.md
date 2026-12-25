@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.13.0`. It finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 29.
+
 ## [6.0.0] - 2026-12-24
 
 ### Removed

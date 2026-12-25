@@ -340,7 +340,7 @@ fails when an enforced check's gap count is over its `allow` in
 allowance, which does not fail. `tests/test_ratchet_workflow.py` pins a ceiling
 for each allowance, so raising one is a visible edit to a test.
 
-The dev dependency `punt-oo-ratchet==0.11.1` supplies all six gates through
+The dev dependency `punt-oo-ratchet==0.13.0` supplies all six gates through
 `oo-ratchet {oo,coupling,suppressions,layers,design,goal}`. Their implementation
 tests live in
 [`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet), not in
