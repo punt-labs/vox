@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -8,8 +8,6 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
-
-[manifest]
 
 [[manifest.dependency-metadata]]
 name = "cyclopts"
@@ -57,7 +55,7 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
 wheels = [
@@ -72,7 +70,7 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version >= '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -698,7 +696,7 @@ wheels = [
 
 [[package]]
 name = "elevenlabs"
-version = "2.85.0"
+version = "2.86.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -709,9 +707,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/b9/0495e1dc4e67528a13a27d5477f9b85b2e4a3930d491062807fde466b0c0/elevenlabs-2.85.0.tar.gz", hash = "sha256:738035ba4f59a48fd2eba598ebb0cf2d6affd580d3163f7635e12212e2702b40", size = 1245889, upload-time = "2026-12-17T14:34:54.631Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/41/4e0634666c3ab51431836f1ea429119b8c5987dc96e0be9935f45b0c408e/elevenlabs-2.86.0.tar.gz", hash = "sha256:a8d180814aecc65de7bf39e3d3a4f05840d5d6e5588e8383ee1e9d4c8bcce5b1", size = 1262889, upload-time = "2026-12-22T13:19:02.474Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/76/76ec51309b4408dc76ed453c66fdf5fe3c57b40eabc5192ef910951fc6cb/elevenlabs-2.85.0-py3-none-any.whl", hash = "sha256:210726b5c8065fb83d09df820fe6c4361e14db5bfad08c15ff998f8b311f045e", size = 3124611, upload-time = "2026-12-17T14:34:52.669Z" },
+    { url = "https://files.pythonhosted.org/packages/97/59/52d34687ece2a2fd53ec1d34be44acb7f3e346d2a1bf2bf6758f67de11f6/elevenlabs-2.86.0-py3-none-any.whl", hash = "sha256:e234102cc106d1194e41ae27f82003e6e3a33f0d103192c09370d8d8d9e6bb9a", size = 3156140, upload-time = "2026-12-22T13:18:59.778Z" },
 ]
 
 [[package]]
