@@ -8,14 +8,17 @@ from pathlib import Path
 import pytest
 from _git_sandbox import init_repo
 from _installers import INSTALLERS
+from fastmcp import Client
 from typer.testing import CliRunner
 
+import punt_vox.mcp.server as srv
 from punt_vox.__main__ import app
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.mcp.enablement import EnablementTool
 from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -152,12 +155,35 @@ def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:
     assert _IMPORT not in (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
 
 
-def test_invalid_action_is_a_clean_error_object(tmp_path: Path) -> None:
-    # The bool shape is retired (§2.14); an unknown action returns an error object,
-    # never raises across the tool boundary.
-    reply = json.loads(_tool(tmp_path).dispatch("true"))  # type: ignore[arg-type]
-    assert "error" in reply
-    assert not _marker(tmp_path).is_file()
+@pytest.mark.parametrize(
+    ("arguments", "accepted"),
+    [
+        ({"action": "true"}, "'enable' or 'disable'"),
+        ({"action": "enable", "scope": "global"}, "'project' or 'local'"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_value_outside_the_schema_is_refused_before_any_change(
+    arguments: dict[str, object], accepted: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Any action but "enable" runs disable, so the schema must refuse a bad one
+    # before the tool opens a repository.
+    opened: list[EnablementScope] = []
+
+    def record(
+        _directory: Path, _installers: InstallerRegistry, scope: EnablementScope
+    ) -> RepoEnablement:
+        opened.append(scope)
+        raise ValueError("the tool must not open a repository")
+
+    monkeypatch.setattr(RepoEnablements, "enclosing", record)
+    async with Client(srv.mcp) as client:
+        reply = await client.call_tool("enablement", arguments, raise_on_error=False)
+
+    text = " | ".join(getattr(part, "text", "") for part in reply.content)
+    assert reply.is_error
+    assert accepted in text
+    assert opened == []
 
 
 def test_outside_a_repo_is_a_clean_error_object() -> None:

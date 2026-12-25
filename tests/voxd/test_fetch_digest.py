@@ -99,5 +99,5 @@ async def test_discard_logs_abandoned_worker_failure(
 
     (record,) = caplog.records
     assert record.message == "Abandoned fetch measurement failed"
-    assert record.exc_info is not None
+    assert record.exc_info
     assert str(record.exc_info[1]) == "read failed"

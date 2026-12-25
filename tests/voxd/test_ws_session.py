@@ -484,5 +484,5 @@ async def test_fetch_teardown_failure_is_logged_on_disconnect(
     (record,) = [
         entry for entry in caplog.records if entry.message == "Fetch teardown failed"
     ]
-    assert record.exc_info is not None
+    assert record.exc_info
     assert str(record.exc_info[1]) == "digest teardown failed"

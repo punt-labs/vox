@@ -430,7 +430,7 @@ class TestVoicesHandler:
         assert any(
             r.levelno == logging.ERROR
             and r.name == "punt_vox.daemon.system_handlers"
-            and r.exc_info is not None
+            and r.exc_info
             and "unexpected vendor failure" in str(r.exc_info[1])
             for r in caplog.records
         )

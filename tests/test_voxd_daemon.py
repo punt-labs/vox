@@ -372,7 +372,7 @@ async def test_lifespan_logs_a_port_file_cleanup_failure(
     ]
     assert len(failures) == 1
     assert "serve.port" in failures[0].getMessage()
-    assert failures[0].exc_info is not None
+    assert failures[0].exc_info
     assert "run directory vanished" in str(failures[0].exc_info[1])
 
 
