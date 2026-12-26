@@ -34,7 +34,7 @@ Microphone input is out of scope.
 
 - `vox call` sends `call_start` with only `script` or `echo_control`
   (`commands/voice_call_options.py`). voxd builds the prompt and the spoken
-  opener for every call in `CallOpening.options` (`voice_call/opening.py`)
+  opener for every call in `ReturnBrief.options` (`voice_call/return_brief.py`)
   and sends both as a per-call override when the conversation opens
   (`voice_agent/session.py`, `Conversation._start`). The registered agent
   allows exactly that override: its prompt, tool list and first message
@@ -654,9 +654,9 @@ Derived by following the callers of the code that changes (`grep` over
   `test_research.py`, `test_call.py`,
   `test_call_events.py`, `test_cli_voice_call.py`, `test_worker_steering.py`,
   `tests/voice_agent/test_agent_settings.py` (which reads `CATALOG`).
-- `voice_call/seed.py`, `voice_call/opening.py`, `voice_call/greeting.py`: the
+- `voice_call/seed.py`, `voice_call/return_brief.py`, `voice_call/greeting.py`: the
   clarification block, the brief block outside the worker budget, the topic
-  opener. Callers: `return_brief.py` (`CallOpening(`), `test_seed.py`,
+  opener. Tests: `test_seed.py`,
   `test_opening.py`, `test_greeting.py`.
 - `voice_call/return_brief.py` and `voice_call/launcher.py`: pass the brief
   into `options`, construct `Handoff`, call `seal_handoff()` in the task body's

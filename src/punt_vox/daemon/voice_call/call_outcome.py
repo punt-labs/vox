@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.end_reason import EndReason
 
 __all__ = ["CallEnd", "CallOutcome", "CallState"]
+
+_HUNG_UP: Final = "the caller hung up before the agent closed the call"
 
 type CallState = Literal["connecting", "live", "ended", "failed"]
 
@@ -49,3 +51,22 @@ class CallOutcome:
     def reason_note(self) -> str:
         """Return ``, reason <reason>`` when the daemon ended the call, else nothing."""
         return "" if self.reason is None else f", reason {self.reason}"
+
+    def partial_reason(
+        self, unanswered: list[str], *, is_stored: bool = True
+    ) -> str | None:
+        """Return the first thing that makes a handoff partial; ``None``: complete.
+
+        Args:
+            unanswered: The asked questions nobody answered or postponed.
+            is_stored: Whether the handoff file holds the latest notes.
+        """
+        if self.state == "failed":
+            return f"the call failed: {self.error}"
+        if self.ended_by is not CallEnd.AGENT:
+            return _HUNG_UP
+        if unanswered:
+            return f"questions not answered: {', '.join(unanswered)}"
+        if not is_stored:
+            return "the handoff file could not be written, so its notes may be lost"
+        return None

@@ -6,21 +6,21 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.daemon.voice_call.call_id import CallId
+from punt_vox.daemon.voice_call.call_id import required_call_id
 
 
 def test_a_named_id_is_returned() -> None:
     call_id = uuid4()
-    assert CallId({"type": "call_stop", "call_id": str(call_id)}).required() == call_id
+    assert required_call_id({"type": "call_stop", "call_id": str(call_id)}) == call_id
 
 
 @pytest.mark.parametrize("kind", ["call_start", "call_stop", "call_handoff"])
 def test_a_request_must_name_an_id(kind: str) -> None:
     with pytest.raises(ValueError, match=f"call_id is required for {kind}"):
-        CallId({"type": kind}).required()
+        required_call_id({"type": kind})
 
 
 @pytest.mark.parametrize("value", [42, "not-a-uuid", None])
 def test_a_malformed_id_is_refused_not_ignored(value: object) -> None:
     with pytest.raises(ValueError, match="call_id must be a UUID string"):
-        CallId({"type": "call_stop", "call_id": value}).required()
+        required_call_id({"type": "call_stop", "call_id": value})

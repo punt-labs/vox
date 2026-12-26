@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.daemon.voice_call.capture_level`."""
+"""Tests for :class:`CaptureLevel`: the level of a capture's first second."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from array import array
 from typing import TYPE_CHECKING
 
 from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.daemon.voice_call.capture_level import CaptureLevel
+from punt_vox.daemon.voice_call.capture_probe import CaptureLevel
 
 if TYPE_CHECKING:
     import pytest
 
-_LOGGER = "punt_vox.daemon.voice_call.capture_level"
+_LOGGER = "punt_vox.daemon.voice_call.capture_probe"
 
 
 def _chunk(samples: array[int], duration_s: float) -> AudioChunk:

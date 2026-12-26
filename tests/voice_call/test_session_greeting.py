@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from punt_vox.daemon.voice_call.session_block import SessionBlock
-from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.voice_call.session_greeting import session_greeting
 
 from .fakes import snapshot
 
@@ -19,7 +19,7 @@ def _question(message: str) -> dict[str, object]:
 def _spoken(topic: str | None = None, **fields: object) -> str:
     block = SessionBlock.from_snapshot(snapshot(**fields))
     assert block is not None
-    return SessionGreeting(block, topic=topic).spoken()
+    return session_greeting(block, topic=topic)
 
 
 def test_the_opener_says_where_the_work_stands_from_the_last_reply() -> None:

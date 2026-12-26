@@ -36,6 +36,20 @@ class BriefQuestion:
     ask: str
     options: tuple[BriefOption, ...]
 
+    def require_offered(self, choice: str) -> None:
+        """Raise unless ``choice`` is an option's id, naming the valid ones.
+
+        Raises:
+            ValueError: When the question offers no choices, or not this one.
+        """
+        offered = [o.id for o in self.options]
+        if not offered:
+            raise ValueError(f"{self.id} offers no choices; give the answer in text")
+        if choice not in offered:
+            raise ValueError(
+                f"{self.id} offers the choices {', '.join(offered)}; not {choice}"
+            )
+
 
 @final
 class CallBrief:

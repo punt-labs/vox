@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.daemon.voice_agent.contracts import SessionOptions
 from punt_vox.daemon.voice_call.brief import CallBrief
-from punt_vox.daemon.voice_call.greeting import CallGreeting
-from punt_vox.daemon.voice_call.opening import CallOpening
+from punt_vox.daemon.voice_call.greeting import call_greeting
 from punt_vox.daemon.voice_call.return_brief import ReturnBrief
 from punt_vox.daemon.voice_call.seed import CallSeed
 from punt_vox.daemon.voice_call.seed_text import SeedText
 from punt_vox.daemon.voice_call.session_block import SessionBlock
-from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.voice_call.session_greeting import session_greeting
 
 from .fakes import payload, snapshot
 
@@ -24,6 +24,17 @@ def _session(**fields: object) -> SessionBlock:
     block = SessionBlock.from_snapshot(snapshot(**fields))
     assert block is not None
     return block
+
+
+def _opened(
+    folder: Path,
+    *,
+    brief: CallBrief | None = None,
+    session: SessionBlock | None = None,
+) -> SessionOptions:
+    """Return the options of a call to ``/repo`` with no worker and nothing away."""
+    opener = ReturnBrief(folder / "departure.json", brief=brief, session=session)
+    return opener.options([], ("/repo",), ())
 
 
 class TestPersona:
@@ -144,32 +155,34 @@ class TestBudget:
 
 class TestOpening:
     def test_a_session_call_opens_with_the_session_greeting_not_the_hello(
-        self,
+        self, tmp_path: Path
     ) -> None:
         session = _session()
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message == SessionGreeting(session).spoken()
+        options = _opened(tmp_path, session=session)
+        assert options.first_message == session_greeting(session)
 
-    def test_a_briefed_session_call_opens_with_the_brief_topic(self) -> None:
+    def test_a_briefed_session_call_opens_with_the_brief_topic(
+        self, tmp_path: Path
+    ) -> None:
         brief = CallBrief.from_wire({"topic": "the importer database"})
         session = _session()
-        options = CallOpening(("/repo",), [], brief=brief, session=session).options(
-            (), {}, ""
-        )
-        assert (
-            options.first_message
-            == SessionGreeting(session, topic=brief.topic).spoken()
-        )
+        options = _opened(tmp_path, brief=brief, session=session)
+        assert options.first_message == session_greeting(session, topic=brief.topic)
 
-    def test_the_away_text_still_follows_the_opening(self) -> None:
+    def test_the_away_text_still_follows_the_opening(self, tmp_path: Path) -> None:
         away = "While you were away, the worker in repo finished: Done."
-        options = CallOpening(("/repo",), [], session=_session()).options((), {}, away)
+        path = tmp_path / "departure.json"
+        path.write_text('{"worker": 1}')
+        worker = payload("worker", last_assistant_message="Done.", result_seq=3)
+        options = ReturnBrief(path, session=_session()).options(
+            [worker], ("/repo",), ()
+        )
         assert options.first_message is not None
         assert options.first_message.endswith(f" {away}")
 
-    def test_a_fresh_call_keeps_the_greeting_exactly(self) -> None:
-        options = CallOpening(("/repo",), []).options((), {}, "")
-        assert options.first_message == CallGreeting(("/repo",)).spoken()
+    def test_a_fresh_call_keeps_the_greeting_exactly(self, tmp_path: Path) -> None:
+        options = _opened(tmp_path)
+        assert options.first_message == call_greeting(("/repo",))
 
 
 class TestReturnBrief:
@@ -187,8 +200,9 @@ class TestReturnBrief:
 
 @pytest.mark.parametrize("projects", [(), ("/repo",)])
 def test_the_session_opener_gives_no_allowlist_hint_in_either_case(
-    projects: tuple[str, ...],
+    projects: tuple[str, ...], tmp_path: Path
 ) -> None:
-    options = CallOpening(projects, [], session=_session()).options((), {}, "")
+    brief = ReturnBrief(tmp_path / "departure.json", session=_session())
+    options = brief.options([], projects, ())
     assert options.first_message is not None
     assert "worker allow" not in options.first_message

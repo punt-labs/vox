@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from punt_vox.daemon.hook_exchanges import Exchange
 from punt_vox.daemon.voice_call.session_block import SessionBlock
-from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.voice_call.session_greeting import session_greeting
 
 from .fakes import snapshot
 
@@ -75,7 +75,7 @@ def test_the_newest_prompt_holding_a_credential_is_a_withheld_focus() -> None:
 def test_a_withheld_focus_or_reply_is_never_spoken_by_the_opener() -> None:
     block = _block((Exchange(f"use {_KEY}", f"here {_KEY}", 1),))
     assert (block.focus, block.reply) == ("", "")
-    spoken = SessionGreeting(block).spoken()
+    spoken = session_greeting(block)
     assert "withheld" not in spoken
     assert _KEY not in spoken
 
@@ -126,7 +126,7 @@ def test_a_git_sha_in_an_exchange_is_not_taken_for_a_secret() -> None:
 def test_a_goal_holding_a_credential_is_withheld_and_never_spoken() -> None:
     block = _block(goal=f"deploy with {_KEY}", last_assistant_message="ok")
     assert block.focus == ""
-    spoken = SessionGreeting(block).spoken()
+    spoken = session_greeting(block)
     assert _KEY not in spoken
     assert "withheld" not in spoken
     assert _notes(block)["current_focus"] == "[withheld]"
@@ -142,11 +142,11 @@ def test_a_question_holding_a_credential_is_withheld_and_never_spoken() -> None:
         }
     )
     assert block.decision == ""
-    assert _KEY not in SessionGreeting(block).spoken()
+    assert _KEY not in session_greeting(block)
 
 
 def test_a_withheld_exchange_never_reaches_the_opener() -> None:
     block = _block((Exchange(f"use {_KEY}", f"ok {_KEY}"),))
-    spoken = SessionGreeting(block).spoken()
+    spoken = session_greeting(block)
     assert _KEY not in spoken
     assert "withheld" not in spoken

@@ -10,7 +10,7 @@ from punt_vox.daemon.voice_call.active_call import ActiveCall
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 from punt_vox.daemon.voice_call.brief import CallBrief
 from punt_vox.daemon.voice_call.call_assembly import CallAssembly
-from punt_vox.daemon.voice_call.call_audio import CallAudio
+from punt_vox.daemon.voice_call.call_audio import call_input
 from punt_vox.daemon.voice_call.call_context import CallContext
 from punt_vox.daemon.voice_call.call_limit import CallLimit
 from punt_vox.daemon.voice_call.call_log import CallLog
@@ -102,7 +102,7 @@ class CallLauncher:
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
         limit = CallLimit.from_wire(msg)
         context = CallContext.for_request(msg, self._services.sessions)
-        audio = await CallAudio(msg).call_input()
+        audio = await call_input(msg)
         with CallLog.starting(msg, context):  # A start line always gets an end line.
             await self._operations.prepare()
             await asyncio.to_thread(self._assembly.prepare)
