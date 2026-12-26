@@ -16,7 +16,7 @@ from punt_vox.core.config_target import (
 from punt_vox.core.config_text import ConfigText
 from punt_vox.core.config_values import ConfigValues
 from punt_vox.core.git_checkout import GitCheckout
-from punt_vox.core.music_directory import MusicDirectory
+from punt_vox.core.music_directory import music_directory
 from punt_vox.core.paths import config_dir as _global_config_dir
 
 if TYPE_CHECKING:
@@ -181,4 +181,4 @@ def default_output_dir() -> Path:
     2. ~/Music/vox/ (platform-standard)
     """
     env_dir = os.environ.get("VOX_OUTPUT_DIR")
-    return Path(env_dir) if env_dir else MusicDirectory.resolve() / "vox"
+    return Path(env_dir) if env_dir else music_directory() / "vox"

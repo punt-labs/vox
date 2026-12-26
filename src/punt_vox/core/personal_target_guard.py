@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.gitignore_entry import VoxGitignore
 from punt_vox.core.path_containment import Containment
 from punt_vox.core.rooted_git import RootedGit
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import report_notice
 from punt_vox.core.tracked_paths import TrackedPaths, TrackedSpellingError
 
 if TYPE_CHECKING:
@@ -218,7 +218,7 @@ class PersonalTargetGuard:
         """Log that *lock* stays uncovered and hand it to a collecting caller."""
         notice = f"{lock} is not gitignored and cannot be: {reason}"
         logger.warning("%s", notice)
-        SeedNotices.report(notice)
+        report_notice(notice)
 
     def _own(self, rel: Path) -> str:
         """Return *rel* for a git question, refusing a path in a nested repository.

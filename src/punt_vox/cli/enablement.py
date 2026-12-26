@@ -19,7 +19,7 @@ from punt_vox.cli.output_command import OutputCommand
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.config import SpeakMode
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.core.types.session_settings import SettingsReply
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
@@ -125,7 +125,7 @@ class EnablementCli:
         tracked ``vox.md``. Never runs git.
         """
         parsed_scope = self._parse_scope(scope)
-        with SeedNotices.collected() as notices:
+        with collected_notices() as notices:
             enablement, state = self._transition(
                 self._installers,
                 parsed_scope,

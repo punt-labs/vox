@@ -15,7 +15,7 @@ from punt_vox.core.config_values import ConfigValues
 from punt_vox.core.frontmatter import Frontmatter
 from punt_vox.core.local_state_ignore import ensure_local_state_ignored
 from punt_vox.core.main_checkout_config import MainCheckoutConfig
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import report_notice
 from punt_vox.core.tracked_paths import TrackedSpellingError
 
 __all__ = [
@@ -79,7 +79,7 @@ class InheritedConfig:
           not edit (a symlink, or not UTF-8), or when the rules are there but
           another rule re-includes the file.  The config is still seeded, so
           a setting can be changed in a repository whose git is broken.  The
-          reason is logged and reported through :class:`SeedNotices`.
+          reason is logged and reported through :func:`report_notice`.
         * Seeding aborts on any ``OSError``: another process holding the
           ``.gitignore`` lock (``TimeoutError``, the caller should retry), or
           a ``.gitignore`` or directory that cannot be created, read or
@@ -113,7 +113,7 @@ class InheritedConfig:
         except ValueError as exc:
             notice = f"vox.local.md left trackable: {exc}"
             logger.warning("%s", notice)
-            SeedNotices.report(notice)
+            report_notice(notice)
 
     def _copy_inherited(self, own: Path) -> None:
         """Stage the inherited files that exist and move them into *own*."""

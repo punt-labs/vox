@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core.pinned_directory import PinnedDirectory
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.setup.deposited_files import DepositedGuide
 from punt_vox.setup.vendored_subtree import VendoredSubtree
 
@@ -97,7 +97,7 @@ def test_plain_bootstrap_keeps_a_differing_guide_and_says_refresh_replaces_it(
     guide = directory / "CLAUDE.md"
     guide.write_text("# written by hand\n", encoding="utf-8")
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         subtree.plan(refresh=False).apply()
 
     assert notices == [
@@ -114,7 +114,7 @@ def test_refresh_bootstrap_replaces_a_differing_guide_naming_it(
     guide = directory / "CLAUDE.md"
     guide.write_text("# written by hand\n", encoding="utf-8")
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         subtree.plan(refresh=True).apply()
 
     assert notices == [f"replacing {guide}, which differs from the shipped copy"]
@@ -289,7 +289,7 @@ def test_a_refresh_reports_each_file_it_removes(tmp_path: Path) -> None:
     retired.write_text("retired\n", encoding="utf-8")
     (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         subtree.plan(refresh=True).apply()
 
     assert notices == [f"removed {retired}, no longer shipped"]
@@ -303,7 +303,7 @@ def test_a_listed_directory_is_left_alone_and_reported(tmp_path: Path) -> None:
     (listed / "keep.md").write_text("kept\n", encoding="utf-8")
     (directory / _MANIFEST).write_text(f"{_SHIPPED}notes\n", encoding="utf-8")
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         subtree.plan(refresh=True).apply()
 
     assert notices == [

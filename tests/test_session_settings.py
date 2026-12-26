@@ -12,7 +12,7 @@ import pytest
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.paths import user_state_dir
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import report_notice
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.core.types.session_settings import (
     InvalidSettingsRequestError,
@@ -118,7 +118,7 @@ class TestApply:
         self, hermetic_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def noticing(_start: Path | None = None) -> Path:
-            SeedNotices.report("vox.local.md left trackable: git said why")
+            report_notice("vox.local.md left trackable: git said why")
             return hermetic_config
 
         monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", noticing)

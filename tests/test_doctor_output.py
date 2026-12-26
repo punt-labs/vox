@@ -67,7 +67,7 @@ class TestMusicDir:
     @staticmethod
     def _check(music_dir: Path) -> list[CheckResult]:
         with patch(
-            "punt_vox.core.music_directory.MusicDirectory.resolve",
+            "punt_vox.daemon.output_health.music_directory",
             return_value=music_dir,
         ):
             return _check_output(music_dir / "vox")[:-1]
@@ -101,7 +101,7 @@ class TestMusicDir:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with patch(
-            "punt_vox.core.music_directory.MusicDirectory.resolve",
+            "punt_vox.daemon.output_health.music_directory",
             side_effect=RuntimeError,
         ):
             results = _check_output(tmp_path)

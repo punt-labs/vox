@@ -11,7 +11,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from enum import StrEnum
 from importlib import import_module
-from typing import TYPE_CHECKING, Literal, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, cast
 
 from typer.exceptions import Exit
 
@@ -27,7 +27,6 @@ _SIGNALS = {
     "cli": ("vox.cli.command", "command"),
     "daemon": ("vox.daemon.synthesize", "provider"),
 }
-_REGISTRIES: dict[str, Callable[[], Iterable[str]]] = {}
 _failed: ContextVar[bool] = ContextVar("vox_usage_failed", default=False)
 
 
@@ -50,6 +49,8 @@ class McpTool(StrEnum):
 class Usage:
     """Open one private telemetry provider only when a process emits a signal."""
 
+    # Entry points register before any observer opens, so observers share this.
+    _registries: ClassVar[dict[str, Callable[[], Iterable[str]]]] = {}
     _config: TelemetryConfig | None
     _telemetry: Telemetry | None
     _choices: dict[str, tuple[str, ...]]
@@ -67,7 +68,7 @@ class Usage:
     def schemas(self) -> tuple[SignalSchema, ...]:
         """Declare the four version-one signals from active process registries."""
         registries: dict[str, Callable[[], Iterable[str]]] = {
-            **_REGISTRIES,
+            **Usage._registries,
             "mcp": lambda: tuple(map(str, McpTool)),
             "daemon": lambda: tuple(map(str, AudioProviderId)),
         }
@@ -141,7 +142,7 @@ class Usage:
     @staticmethod
     def register(surface: Surface, choices: Callable[[], Iterable[str]]) -> None:
         """Bind an entry point's live registry before its first observation."""
-        _REGISTRIES[surface] = choices
+        Usage._registries[surface] = choices
 
     @staticmethod
     @contextmanager
