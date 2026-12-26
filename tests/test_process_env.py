@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.daemon.process_env import ProcessEnv
+from punt_vox.daemon.process_env import child_environment
 
 _PARENT = {
     "PATH": "/usr/bin",
@@ -15,7 +15,7 @@ _PARENT = {
 
 
 def test_only_the_base_variables_pass() -> None:
-    assert ProcessEnv(_PARENT).admitted() == {
+    assert child_environment(_PARENT) == {
         "PATH": "/usr/bin",
         "HOME": "/home/u",
         "LC_ALL": "C.UTF-8",
@@ -24,11 +24,11 @@ def test_only_the_base_variables_pass() -> None:
 
 
 def test_named_extras_pass_and_nothing_else_does() -> None:
-    admitted = ProcessEnv(_PARENT, also=frozenset({"ANTHROPIC_API_KEY"})).admitted()
+    admitted = child_environment(_PARENT, also=frozenset({"ANTHROPIC_API_KEY"}))
 
     assert admitted["ANTHROPIC_API_KEY"] == "secret"
     assert "OPENAI_API_KEY" not in admitted
 
 
 def test_a_prefix_must_lead_the_name() -> None:
-    assert ProcessEnv({"MY_LC_X": "1", "NOT_XDG_Y": "2"}).admitted() == {}
+    assert child_environment({"MY_LC_X": "1", "NOT_XDG_Y": "2"}) == {}

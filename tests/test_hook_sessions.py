@@ -8,11 +8,11 @@ import pytest
 
 from punt_vox.core.hook_context_event import MAX_SEQUENCE
 from punt_vox.daemon.hook_session_context import SessionContext
-from punt_vox.daemon.hook_sessions import HookContextStore, HookSessions
+from punt_vox.daemon.hook_sessions import HookContextStore, _HookSessions
 
 
 def test_worker_context_only_ages_out_after_release() -> None:
-    sessions = HookSessions()
+    sessions = _HookSessions()
     worker = SessionContext()
     sessions.pin("worker", worker)
     for index in range(sessions.LIMIT + 1):
@@ -27,7 +27,7 @@ def test_worker_context_only_ages_out_after_release() -> None:
 
 
 def test_an_evicted_session_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    sessions = HookSessions()
+    sessions = _HookSessions()
     with caplog.at_level(logging.INFO):
         for index in range(sessions.LIMIT + 1):
             sessions.remember(f"session-{index:03d}", SessionContext())

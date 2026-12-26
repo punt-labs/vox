@@ -20,7 +20,7 @@ from punt_vox.core.client_errors import (
     VoxdProtocolError,
     VoxdRefusedError,
 )
-from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_composition import call_routes
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.hook_gaps import HookGaps
@@ -1190,11 +1190,11 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
                 "punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path
             ),
         ):
-            handlers = CallComposition(
+            handlers = call_routes(
                 PlaybackQueue(SystemPlaybackHost()),
                 hold_music=nullcontext,
                 call_line=CallLine(),
-            ).routes()
+            )
         socket = AsyncMock()
         await handlers["hook_event"](
             {

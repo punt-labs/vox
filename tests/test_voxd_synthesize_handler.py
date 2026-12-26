@@ -515,7 +515,7 @@ class TestHandleSynthesizeOnceFlag:
             ]
         )
         monkeypatch.setattr(
-            "punt_vox.daemon.audio_context.AudioFile.player_command",
+            "punt_vox.daemon.system_playback_host.player_command",
             player_command,
         )
         playback = PlaybackQueue(SystemPlaybackHost())

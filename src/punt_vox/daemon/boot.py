@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import ExitStack
-from typing import Self, final
 
 from punt_vox.core.logging_config import configure_daemon_logging
 from punt_vox.core.paths import ensure_user_dirs
@@ -27,88 +26,74 @@ from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["DaemonBoot"]
+__all__ = ["boot_daemon"]
 
 
-@final
-class DaemonBoot:
-    """Bring voxd up in the one order that keeps every failure visible."""
+def boot_daemon(bind: BindAddress) -> None:
+    """Bring voxd up on *bind*, in the order that keeps every failure visible."""
+    config = _prepare_logging_and_config()
+    daemon = _compose(config, bind)
+    logger.info("Starting voxd on %s", bind.label())
+    asyncio.run(daemon.run(bind))
 
-    __slots__ = ("_bind",)
-    _bind: BindAddress
 
-    def __new__(cls, bind: BindAddress) -> Self:
-        """Create a daemon boot that serves on *bind*."""
-        self = super().__new__(cls)
-        self._bind = bind
-        return self
+def _prepare_logging_and_config() -> DaemonConfig:
+    """Install crash sinks, configure logging, load keys; answer the config.
 
-    def run(self) -> None:
-        """Boot the daemon and serve until shutdown."""
-        config = self._prepare_logging_and_config()
-        daemon = self._compose(config)
-        logger.info("Starting voxd on %s", self._bind.label())
-        asyncio.run(daemon.run(self._bind))
+    The bootstrap excepthook goes in FIRST, before anything can raise and
+    before the file handler exists: it writes with raw os syscalls, so a
+    crash inside ``ensure_user_dirs`` or ``configure_daemon_logging`` itself
+    lands in ``vox-boot.log`` instead of vanishing -- the daemon has no
+    stderr to fall back on.
+    """
+    crash = CrashLogger(logger)
+    boot_log = DaemonConfig.user_log_dir() / "vox-boot.log"
+    crash.install_bootstrap_excepthook(boot_log)
 
-    @staticmethod
-    def _prepare_logging_and_config() -> DaemonConfig:
-        """Install crash sinks, configure logging, load keys; answer the config.
+    ensure_user_dirs()
+    config = DaemonConfig.for_user()
 
-        The bootstrap excepthook goes in FIRST, before anything can raise and
-        before the file handler exists: it writes with raw os syscalls, so a
-        crash inside ``ensure_user_dirs`` or ``configure_daemon_logging`` itself
-        lands in ``vox-boot.log`` instead of vanishing -- the daemon has no
-        stderr to fall back on.
-        """
-        crash = CrashLogger(logger)
-        boot_log = DaemonConfig.user_log_dir() / "vox-boot.log"
-        crash.install_bootstrap_excepthook(boot_log)
+    configure_daemon_logging()
+    # The file handler is live now: upgrade from the bootstrap sink so the
+    # rest of startup, and any asyncio.run crash, lands in vox.log beside
+    # everything else.
+    crash.install_excepthook()
+    config.log_environment()
 
-        ensure_user_dirs()
-        config = DaemonConfig.for_user()
-
-        configure_daemon_logging()
-        # The file handler is live now: upgrade from the bootstrap sink so the
-        # rest of startup, and any asyncio.run crash, lands in vox.log beside
-        # everything else.
-        crash.install_excepthook()
-        config.log_environment()
-
-        loaded = config.load_keys()
-        if loaded:
-            logger.info(
-                "Loaded provider keys from %s: %s", config.config_dir, sorted(loaded)
-            )
-        else:
-            logger.info("No provider keys loaded from %s", config.config_dir)
-        return config
-
-    def _compose(self, config: DaemonConfig) -> VoxDaemon:
-        """Wire the subsystems and answer the daemon that owns them."""
-        # The playback host validates every test-only call switch as it is
-        # built, so a malformed one stops the boot here, naming the variable.
-        playback = PlaybackQueue(SystemPlaybackHost())
-        auth_token = config.read_or_create_token()
-        programs = VoxDaemon.build_programs()
-        synthesis = VoxDaemon.build_synthesis(playback)
-
-        # Health needs the router's client_count and the router needs health, so
-        # the count is read through a lambda that resolves after both exist.
-        health = DaemonHealth(playback, lambda: router.client_count, self._bind.port)
-        lifetime = ExitStack()
-        router = WebSocketRouter(
-            handlers=HandlerRegistry(
-                synthesis=synthesis,
-                playback=playback,
-                programs=programs,
-                health=health,
-            ).build(lifetime),
-            auth_token=auth_token,
+    loaded = config.load_keys()
+    if loaded:
+        logger.info(
+            "Loaded provider keys from %s: %s", config.config_dir, sorted(loaded)
         )
-        return VoxDaemon(
+    else:
+        logger.info("No provider keys loaded from %s", config.config_dir)
+    return config
+
+
+def _compose(config: DaemonConfig, bind: BindAddress) -> VoxDaemon:
+    """Wire the subsystems and answer the daemon that owns them."""
+    # The playback host validates every test-only call switch as it is
+    # built, so a malformed one stops the boot here, naming the variable.
+    playback = PlaybackQueue(SystemPlaybackHost())
+    auth_token = config.read_or_create_token()
+    programs = VoxDaemon.build_programs()
+    synthesis = VoxDaemon.build_synthesis(playback)
+
+    # Health needs the router's client_count and the router needs health, so
+    # the count is read through a lambda that resolves after both exist.
+    health = DaemonHealth(playback, lambda: router.client_count, bind.port)
+    lifetime = ExitStack()
+    router = WebSocketRouter(
+        handlers=HandlerRegistry(
+            synthesis=synthesis,
+            playback=playback,
+            programs=programs,
             health=health,
-            router=router,
-            lifetime=VoxDaemon.build_lifetime(
-                playback, programs, config.run_dir, lifetime
-            ),
-        )
+        ).build(lifetime),
+        auth_token=auth_token,
+    )
+    return VoxDaemon(
+        health=health,
+        router=router,
+        lifetime=VoxDaemon.build_lifetime(playback, programs, config.run_dir, lifetime),
+    )

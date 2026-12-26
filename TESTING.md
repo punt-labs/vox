@@ -127,7 +127,7 @@ tests/
   test_config_isolation.py   # Config-dir isolation between repos/global
   test_frontmatter.py        # YAML frontmatter I/O: read/write/validate, OSError degradation
   test_markdown_doc.py       # Markdown-with-frontmatter document model
-  test_private_state.py      # Ephemeral private-state file handling
+  test_private_state.py      # Private directories above a state file
   test_atomic_file.py        # Atomic file writes
   test_tool_owned_file.py    # Daemon-owned file ownership guard
   test_dirs.py               # Data/config directory resolution
@@ -281,7 +281,7 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 15,979 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 15,980 |
 | `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 771 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | Installed-wheel CLI and MCP packaging smoke, not live audio | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 11 |
@@ -296,13 +296,13 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-15,979 default / 16,868 collected across all markers. Cross-cutting markers
+15,980 default / 16,869 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (15,979 of 16,868 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (15,980 of 16,869 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test_tts_client.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`

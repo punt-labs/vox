@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Self, final
 
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.daemon.process_env import ProcessEnv
+from punt_vox.daemon.process_env import child_environment
 from punt_vox.daemon.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.daemon.workers.startup_probes import StartupProbes
 
@@ -42,7 +42,7 @@ class WorkerCommand:
     ) -> subprocess.CompletedProcess[str]:
         """Run a client; service scopes require systemd 254+ and a user manager."""
         argv = ["tmux", "-L", "vox-workers", "-f", "/dev/null", *self._args]
-        environment = ProcessEnv(os.environ).admitted()
+        environment = child_environment(os.environ)
         scoped = self._scoped()
         try:
             if scoped:

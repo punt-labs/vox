@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.daemon.hook_slash_command import SlashCommand
+from punt_vox.daemon.hook_prompt_text import PromptText
 
 
 @pytest.mark.parametrize(
@@ -12,7 +12,7 @@ from punt_vox.daemon.hook_slash_command import SlashCommand
     ["/vox:call", "/vox:call --headset", "/clear", "  /review the importer", "/call"],
 )
 def test_a_slash_command_is_typed(prompt: str) -> None:
-    assert SlashCommand(prompt).is_typed()
+    assert PromptText(prompt).is_command
 
 
 @pytest.mark.parametrize(
@@ -30,4 +30,4 @@ def test_a_slash_command_is_typed(prompt: str) -> None:
 def test_a_prompt_that_starts_with_a_path_or_mentions_a_command_is_a_goal(
     prompt: str,
 ) -> None:
-    assert not SlashCommand(prompt).is_typed()
+    assert not PromptText(prompt).is_command

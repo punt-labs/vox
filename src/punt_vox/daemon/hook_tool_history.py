@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import chain
 from typing import Self, TypedDict, final
 
 from punt_vox.core.hook_context_projection import (
@@ -10,7 +11,6 @@ from punt_vox.core.hook_context_projection import (
     ToolUpdate,
 )
 from punt_vox.daemon.hook_failures import HookFailures
-from punt_vox.daemon.hook_tool_flight import ToolFlight
 
 
 class ToolHistoryCheckpoint(TypedDict):
@@ -57,7 +57,24 @@ class HookToolHistory:
 
     def in_flight(self, since: int) -> str | None:  # None when no tool is running.
         """Return the newest tool begun after ``since`` whose completion is unseen."""
-        return ToolFlight(self._tools).running_after(since)
+        running = self._unsettled(since)
+        return self._tools[max(running)].tool if running else None
+
+    def _unsettled(self, since: int) -> list[int]:
+        """Return the starts after ``since`` that no completion has settled.
+
+        Identical parallel calls share a tool and subject, so each completion
+        settles the oldest unsettled start, not every start before it.
+        """
+        waiting: dict[tuple[str, str], list[int]] = {}
+        for sequence in sorted(seq for seq in self._tools if seq > since):
+            update = self._tools[sequence]
+            starts = waiting.setdefault(update.identity, [])
+            if not update.completed:
+                starts.append(sequence)
+            elif starts:
+                starts.pop(0)
+        return list(chain.from_iterable(waiting.values()))
 
     def newest(self) -> int:
         """Return the sequence of the newest tool event, 0 when there is none."""

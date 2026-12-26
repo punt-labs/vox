@@ -26,7 +26,7 @@ __all__ = ["DaemonApp"]
 class DaemonApp:
     """Build the daemon's Starlette app, filling in what a test leaves out.
 
-    The production daemon is composed by :class:`DaemonBoot`; this composes the
+    The production daemon is composed by :mod:`~punt_vox.daemon.boot`; this composes the
     same subsystems for a test that wants the real routes and handlers without
     a port, a token file or a boot sequence.
     """

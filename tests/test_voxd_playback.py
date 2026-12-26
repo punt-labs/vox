@@ -7,12 +7,16 @@ import asyncio
 import contextlib
 import logging
 import os
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
+from punt_vox.daemon import audio_context
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.playback import (
     _PLAYBACK_TIMEOUT_DEFAULT_S,
@@ -21,6 +25,9 @@ from punt_vox.daemon.playback import (
 )
 from punt_vox.daemon.playback_result import PlaybackResult
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def _make_playback_queue() -> PlaybackQueue:
@@ -318,35 +325,35 @@ class TestPlayAudioObservability:
 
 
 class TestProbeDuration:
-    """``AudioFile.duration`` extracts audio duration via ffprobe."""
+    """``audio_duration`` extracts audio duration via ffprobe."""
 
     def test_returns_duration_for_valid_audio(self, tmp_path: Path) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
-        duration = asyncio.run(AudioFile.duration(audio))
+        duration = asyncio.run(audio_duration(audio))
         assert duration is not None
         assert duration > 0.0
 
     def test_returns_none_for_missing_file(self, tmp_path: Path) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         missing = tmp_path / "nonexistent.mp3"
-        duration = asyncio.run(AudioFile.duration(missing))
+        duration = asyncio.run(audio_duration(missing))
         assert duration is None
 
     def test_returns_none_for_bad_format(self, tmp_path: Path) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         bad = tmp_path / "garbage.mp3"
         bad.write_bytes(b"not audio data at all")
-        duration = asyncio.run(AudioFile.duration(bad))
+        duration = asyncio.run(audio_duration(bad))
         # ffprobe may return None or an error; either way, no crash
         assert duration is None or isinstance(duration, float)
 
     def test_returns_none_when_ffprobe_missing(self, tmp_path: Path) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
@@ -354,11 +361,11 @@ class TestProbeDuration:
             "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
             AsyncMock(side_effect=FileNotFoundError("ffprobe")),
         ):
-            duration = asyncio.run(AudioFile.duration(audio))
+            duration = asyncio.run(audio_duration(audio))
         assert duration is None
 
     def test_returns_none_on_timeout(self, tmp_path: Path) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
@@ -368,18 +375,18 @@ class TestProbeDuration:
             "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
             AsyncMock(return_value=proc),
         ):
-            duration = asyncio.run(AudioFile.duration(audio))
+            duration = asyncio.run(audio_duration(audio))
         assert duration is None
 
     def test_logs_duration_at_debug(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import audio_duration
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
         with caplog.at_level(logging.DEBUG, logger="punt_vox.daemon"):
-            duration = asyncio.run(AudioFile.duration(audio))
+            duration = asyncio.run(audio_duration(audio))
         if duration is not None:
             assert "Probed duration" in caplog.text
 
@@ -404,7 +411,7 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.daemon.audio_context.AudioFile.duration",
+                "punt_vox.daemon.system_playback_host.audio_duration",
                 AsyncMock(return_value=150.0),
             ),
             patch(
@@ -441,7 +448,7 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.daemon.audio_context.AudioFile.duration",
+                "punt_vox.daemon.system_playback_host.audio_duration",
                 AsyncMock(return_value=None),
             ),
             patch(
@@ -479,7 +486,7 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.daemon.audio_context.AudioFile.duration",
+                "punt_vox.daemon.system_playback_host.audio_duration",
                 AsyncMock(return_value=5.0),
             ),
             patch(
@@ -507,18 +514,18 @@ class TestPlayerCommandVolume:
     two-tier static rebalance."""
 
     def test_afplay_carries_the_voice_volume_flag(self) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import player_command
 
         with patch("punt_vox.daemon.audio_context._is_darwin", return_value=True):
-            cmd = AudioFile.player_command(Path("/scratch/clip.mp3"))
+            cmd = player_command(Path("/scratch/clip.mp3"))
 
         assert cmd == ["afplay", "-v", "0.8", "/scratch/clip.mp3"]
 
     def test_ffplay_carries_the_voice_volume_flag(self) -> None:
-        from punt_vox.daemon.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import player_command
 
         with patch("punt_vox.daemon.audio_context._is_darwin", return_value=False):
-            cmd = AudioFile.player_command(Path("/scratch/clip.mp3"))
+            cmd = player_command(Path("/scratch/clip.mp3"))
 
         assert cmd == [
             "ffplay",
@@ -541,83 +548,62 @@ class TestAudioContext:
     session where CoreAudio access is granted.
     """
 
+    @pytest.fixture(autouse=True)
+    def _forget_the_manager(self) -> Iterator[None]:
+        """Drop the per-process manager answer before and after each test."""
+        audio_context._launchctl_manager.cache_clear()
+        yield
+        audio_context._launchctl_manager.cache_clear()
+
+    @staticmethod
+    def _on_macos(
+        monkeypatch: pytest.MonkeyPatch, *answers: str | Exception
+    ) -> list[list[str]]:
+        """Pretend to be macOS; launchctl gives *answers* in turn. Return its calls."""
+        calls: list[list[str]] = []
+        pending = iter(answers)
+
+        def run(argv: list[str], **_kwargs: object) -> SimpleNamespace:
+            calls.append(argv)
+            answer = next(pending)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(stdout=answer)
+
+        monkeypatch.setattr(audio_context, "_is_darwin", lambda: True)
+        monkeypatch.setattr(subprocess, "run", run)
+        return calls
+
     def test_macos_snapshot_records_session_facts(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.daemon.audio_context import AudioContext
+        """Only the macOS facts: none of the Linux audio-backend keys."""
+        calls = self._on_macos(monkeypatch, "Aqua\n")
 
-        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
-        # Reset the per-process manager cache so a stubbed managername runs.
-        monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
-        monkeypatch.setattr(
-            AudioContext,
-            "_probe_launchctl_manager",
-            staticmethod(lambda: "Aqua"),
-        )
-        snap = AudioContext().snapshot()
-
-        assert snap == {
+        assert audio_context.audio_snapshot() == {
             "mgr": "Aqua",
             "ppid": str(os.getppid()),
             "sid": str(os.getsid(0)),
         }
+        assert calls == [["/bin/launchctl", "managername"]]
 
     def test_macos_snapshot_records_unhealthy_manager(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A Background/System manager is the operator-visible failure signal."""
-        from punt_vox.daemon.audio_context import AudioContext
+        self._on_macos(monkeypatch, "Background\n")
 
-        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
-        monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
-        monkeypatch.setattr(
-            AudioContext,
-            "_probe_launchctl_manager",
-            staticmethod(lambda: "Background"),
-        )
-        snap = AudioContext().snapshot()
-
-        assert snap["mgr"] == "Background"
-
-    def test_macos_snapshot_omits_useless_linux_env_keys(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The macOS branch must NOT include the Linux audio-backend keys.
-
-        macOS diagnostics omit Linux-only XDG_RUNTIME_DIR, PULSE_SERVER, and
-        DBUS_SESSION_BUS_ADDRESS keys to keep the log relevant.
-        """
-        from punt_vox.daemon.audio_context import AudioContext
-
-        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
-        monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
-        monkeypatch.setattr(
-            AudioContext,
-            "_probe_launchctl_manager",
-            staticmethod(lambda: "Aqua"),
-        )
-        snap = AudioContext().snapshot()
-
-        for linux_only in (
-            "XDG_RUNTIME_DIR",
-            "PULSE_SERVER",
-            "DBUS_SESSION_BUS_ADDRESS",
-            "DISPLAY",
-            "WAYLAND_DISPLAY",
-        ):
-            assert linux_only not in snap
+        assert audio_context.audio_snapshot()["mgr"] == "Background"
 
     def test_linux_snapshot_still_captures_audio_env(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Linux keeps the audio-socket env vars ffplay needs."""
-        from punt_vox.daemon.audio_context import AudioContext
-
-        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: False)
+        monkeypatch.setattr(audio_context, "_is_darwin", lambda: False)
         monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
         monkeypatch.setenv("PULSE_SERVER", "unix:/run/user/1000/pulse/native")
         monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
-        snap = AudioContext().snapshot()
+        snap = audio_context.audio_snapshot()
 
         assert snap["XDG_RUNTIME_DIR"] == "/run/user/1000"
         assert snap["PULSE_SERVER"] == "unix:/run/user/1000/pulse/native"
@@ -630,83 +616,34 @@ class TestAudioContext:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The manager cannot change without re-bootstrap; probe once, cache."""
-        from punt_vox.daemon.audio_context import AudioContext
+        calls = self._on_macos(monkeypatch, "Aqua\n")
 
-        monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
-        calls: list[int] = []
+        managers = [audio_context.audio_snapshot()["mgr"] for _ in range(3)]
 
-        def _fake_probe() -> str:
-            calls.append(1)
-            return "Aqua"
+        assert managers == ["Aqua"] * 3
+        assert len(calls) == 1
 
-        monkeypatch.setattr(
-            AudioContext, "_probe_launchctl_manager", staticmethod(_fake_probe)
-        )
-        AudioContext()._launchctl_manager()
-        AudioContext()._launchctl_manager()
-        AudioContext()._launchctl_manager()
-
-        assert calls == [1]
-
-    def test_launchctl_failed_probe_is_not_cached(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            FileNotFoundError("no launchctl"),
+            subprocess.TimeoutExpired("launchctl", 2.0),
+            "\n",
+        ],
+    )
+    def test_a_failed_probe_reads_unknown_and_is_asked_again(
+        self, monkeypatch: pytest.MonkeyPatch, failure: str | Exception
     ) -> None:
-        """A failed probe must not poison the cache -- retry on the next call.
+        """A missing, hung or silent launchctl never raises and never sticks.
 
         Caching ``"unknown"`` would conflate "I asked and the manager is X" with
-        "I could not ask" -- one transient launchctl hiccup would permanently
-        blind the diagnostic for the daemon's lifetime, the same
-        signal-that-stops-reporting failure mode this diagnostic exists to
-        catch.  A subsequent probe that succeeds must supersede the failure.
+        "I could not ask": one transient launchctl hiccup would blind the
+        diagnostic for the daemon's lifetime. The next good answer supersedes
+        the failure, and that one is cached.
         """
-        from punt_vox.daemon.audio_context import AudioContext
+        calls = self._on_macos(monkeypatch, failure, "Aqua\n")
 
-        monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
-        results = iter(["unknown", "Aqua"])
+        managers = [audio_context.audio_snapshot()["mgr"] for _ in range(3)]
 
-        def _fake_probe() -> str:
-            return next(results)
-
-        monkeypatch.setattr(
-            AudioContext, "_probe_launchctl_manager", staticmethod(_fake_probe)
-        )
-
-        # First call: probe returns "unknown" (transient failure).
-        assert AudioContext()._launchctl_manager() == "unknown"
-        # Second call: probe MUST re-run and return the healthy value; a cache
-        # that pinned "unknown" would return "unknown" here.
-        assert AudioContext()._launchctl_manager() == "Aqua"
-        # Third call: the successful result IS cached, so the probe is not
-        # rerun a third time (results iterator would raise StopIteration).
-        assert AudioContext()._launchctl_manager() == "Aqua"
-
-    def test_launchctl_probe_returns_unknown_on_missing_binary(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A missing launchctl must never raise from the diagnostic path."""
-        import subprocess
-
-        from punt_vox.daemon.audio_context import AudioContext
-
-        def _raise_oserror(*_args: object, **_kwargs: object) -> object:
-            raise FileNotFoundError("no launchctl")
-
-        monkeypatch.setattr(subprocess, "run", _raise_oserror)
-        assert AudioContext._probe_launchctl_manager() == "unknown"
-
-    def test_launchctl_probe_returns_unknown_on_empty_output(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An empty stdout stripped to nothing surfaces as ``unknown``."""
-        import subprocess
-
-        from punt_vox.daemon.audio_context import AudioContext
-
-        class _Result:
-            stdout = "\n"
-
-        def _fake_run(*_a: object, **_kw: object) -> _Result:
-            return _Result()
-
-        monkeypatch.setattr(subprocess, "run", _fake_run)
-        assert AudioContext._probe_launchctl_manager() == "unknown"
+        assert managers == ["unknown", "Aqua", "Aqua"]
+        assert len(calls) == 2

@@ -14,7 +14,7 @@ from punt_vox.daemon.call_line import CallDroppedError
 from punt_vox.daemon.direct_play import DirectPlayInvocation, DirectPlayResult
 from punt_vox.daemon.speech_preparation import SYNTHESIS_REJECTIONS, SpeechPreparation
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
-from punt_vox.daemon.temp_synthesis import TempFileSynthesis
+from punt_vox.daemon.temp_synthesis import synthesize_to_temp
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -162,10 +162,10 @@ class SynthesisPipeline:
                     return cached
                 with backend.key_scope(name, spec.api_key).applied():
                     provider = backend.provider(name, spec.model)
-                    temp = TempFileSynthesis(
+                    path = await synthesize_to_temp(
                         provider, request, len(text), self._discards
                     )
-                    outcome = SynthesisOutcome(path=await temp.run(), cached=False)
+                    outcome = SynthesisOutcome(path=path, cached=False)
                     # ``store`` removes the audio itself when it fails or is cancelled.
                     suffix = ", cached" if await lookup.store(outcome) else ""
                     logger.info("synthesized %d chars%s", len(text), suffix)

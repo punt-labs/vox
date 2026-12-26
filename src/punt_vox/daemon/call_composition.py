@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.call_services import CallServices
     from punt_vox.daemon.voice_call.progress import ProgressEvents
 
-__all__ = ["CallComposition", "ProductionLaunchers"]
+__all__ = ["ProductionLaunchers", "call_routes"]
 
 
 @final
@@ -57,31 +57,14 @@ class ProductionLaunchers:
         return f"ProductionLaunchers({self._hold_music!r})"
 
 
-@final
-class CallComposition:
-    """Route workers, hooks and calls, calls launched by the production factory."""
-
-    __slots__ = ("_context",)
-    _context: WorkerContext
-
-    def __new__(
-        cls,
-        playback: PlaybackQueue,
-        *,
-        hold_music: Callable[[], AbstractContextManager[None]],
-        call_line: CallLine,
-    ) -> Self:
-        """Compose the worker context over the production launcher factory."""
-        self = super().__new__(cls)
-        self._context = WorkerContext(
-            playback, launchers=ProductionLaunchers(hold_music), call_line=call_line
-        )
-        return self
-
-    def routes(
-        self,
-        lifetime: ExitStack
-        | None = None,  # PY-TS-14: standalone routes lack a lifespan.
-    ) -> dict[str, MessageHandler]:
-        """Return the worker, hook and call routes over the production launcher."""
-        return self._context.handlers(lifetime)
+def call_routes(
+    playback: PlaybackQueue,
+    lifetime: ExitStack | None = None,  # PY-TS-14: standalone routes lack a lifespan.
+    *,
+    hold_music: Callable[[], AbstractContextManager[None]],
+    call_line: CallLine,
+) -> dict[str, MessageHandler]:
+    """Return the worker, hook and call routes over the production launcher."""
+    launchers = ProductionLaunchers(hold_music)
+    context = WorkerContext(playback, launchers=launchers, call_line=call_line)
+    return context.handlers(lifetime)

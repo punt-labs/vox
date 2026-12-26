@@ -17,8 +17,7 @@ from punt_vox.daemon import recording_handlers
 from punt_vox.daemon.fetch_digest import FetchDigest
 from punt_vox.daemon.record_store import RecordingEntry, RecordStore
 from punt_vox.daemon.recording_handlers import RecordingHandlers
-from punt_vox.daemon.router import WebSocketRouter
-from punt_vox.daemon.ws_session import WebSocketSession
+from punt_vox.daemon.router import WebSocketRouter, WebSocketSession
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

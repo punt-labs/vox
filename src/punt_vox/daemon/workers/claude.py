@@ -8,7 +8,7 @@ from typing import Self, final
 
 from punt_vox.core.hook_context_projection import HookText
 from punt_vox.daemon.hook_sessions import HookContextStore
-from punt_vox.daemon.process_env import ProcessEnv
+from punt_vox.daemon.process_env import child_environment
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 from punt_vox.daemon.workers.trust import ClaudeTrust
@@ -44,7 +44,7 @@ class ClaudeProfile:
     @classmethod
     def environment(cls, parent: Mapping[str, str]) -> dict[str, str]:
         """Admit base process variables and explicitly named Claude credentials."""
-        environment = ProcessEnv(parent, also=cls.ENV_NAMES).admitted()
+        environment = child_environment(parent, also=cls.ENV_NAMES)
         if directory := environment.get("CLAUDE_CONFIG_DIR"):
             environment["CLAUDE_CONFIG_DIR"] = str(Path(directory).resolve())
         return environment

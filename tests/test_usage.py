@@ -399,7 +399,7 @@ async def test_synthesis_signals(
         patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"),
         patch("punt_vox.daemon.synthesis_backend.get_provider"),
         patch(
-            "punt_vox.daemon.synthesis.TempFileSynthesis.run",
+            "punt_vox.daemon.synthesis.synthesize_to_temp",
             AsyncMock(return_value=source),
         ),
     ):

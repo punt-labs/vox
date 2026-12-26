@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.daemon.hook_decisions import HookDecisions
+from punt_vox.daemon.hook_session_context import HookDecisions
 
 
 def test_empty_state_and_irrelevant_notification() -> None:

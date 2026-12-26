@@ -5,7 +5,11 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon.audio_context import AudioContext, AudioFile
+from punt_vox.daemon.audio_context import (
+    audio_duration,
+    audio_snapshot,
+    player_command,
+)
 from punt_vox.daemon.conversation_mode.counted_output import CountedOutput
 from punt_vox.daemon.conversation_mode.device_table import DeviceTable
 from punt_vox.daemon.pcm_stream import PcmStreamSink
@@ -59,14 +63,14 @@ class SystemPlaybackHost:
     @staticmethod
     def player_command(path: Path) -> list[str]:
         """Return this platform's argv for playing *path*."""
-        return AudioFile.player_command(path)
+        return player_command(path)
 
     @staticmethod
     def environment() -> dict[str, str]:
         """Return this platform's audio diagnostics."""
-        return AudioContext().snapshot()
+        return audio_snapshot()
 
     @staticmethod
     async def duration(path: Path) -> float | None:  # None: ffprobe failed.
         """Return the length of *path* in seconds, as ffprobe measures it."""
-        return await AudioFile.duration(path)
+        return await audio_duration(path)
