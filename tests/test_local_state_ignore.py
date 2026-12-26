@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from _git_sandbox import break_head, commit_all, git, git_failure, init_repo
 
-from punt_vox.core.local_state_ignore import LocalStateIgnore
+from punt_vox.core.local_state_ignore import ensure_local_state_ignored
 from punt_vox.core.rooted_git import GitError
 
 pytestmark = pytest.mark.subprocess
@@ -26,20 +26,20 @@ def _own(base: Path) -> Path:
 
 
 def test_adds_the_rules_when_git_says_the_state_is_not_ignored(repo: Path) -> None:
-    LocalStateIgnore(repo, _own(repo)).ensure()
+    ensure_local_state_ignored(repo, _own(repo))
     assert _RULE in (repo / ".gitignore").read_text().splitlines()
 
 
 def test_writes_nothing_when_git_already_ignores_the_state(repo: Path) -> None:
     (repo / ".gitignore").write_text("*.local.*\n")
-    LocalStateIgnore(repo, _own(repo)).ensure()
+    ensure_local_state_ignored(repo, _own(repo))
     assert (repo / ".gitignore").read_text() == "*.local.*\n"
 
 
 def test_rules_for_a_config_below_the_top_land_beside_that_config(repo: Path) -> None:
     app = repo / "packages" / "app"
     app.mkdir(parents=True)
-    LocalStateIgnore(repo, _own(app)).ensure()
+    ensure_local_state_ignored(repo, _own(app))
     assert _RULE in (app / ".gitignore").read_text().splitlines()
     assert not (repo / ".gitignore").exists()
 
@@ -47,7 +47,7 @@ def test_rules_for_a_config_below_the_top_land_beside_that_config(repo: Path) ->
 def test_a_repository_git_cannot_read_raises_and_gets_no_rule(repo: Path) -> None:
     break_head(repo)
     with pytest.raises(GitError, match=git_failure(repo, "check-ignore")):
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
     assert not (repo / ".gitignore").exists()
 
 
@@ -58,7 +58,7 @@ def test_a_rule_that_re_includes_the_state_raises_naming_both_files(
     deeper.parent.mkdir()
     deeper.write_text("!vox.local.md\n")
     with pytest.raises(ValueError, match="still not ignored") as failure:
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
     assert str(_own(repo) / "vox.local.md") in str(failure.value)
     assert str(repo / ".gitignore") in str(failure.value)
 
@@ -68,7 +68,7 @@ def test_a_gitignore_that_cannot_be_edited_raises_naming_it(
 ) -> None:
     (repo / ".gitignore").symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError, match="symlink") as failure:
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
     assert str(repo / ".gitignore") in str(failure.value)
 
 
@@ -82,8 +82,8 @@ def test_a_committed_local_state_file_gets_no_rule_and_no_complaint(
     commit_all(repo)
 
     with caplog.at_level(logging.INFO, logger="punt_vox.core.local_state_ignore"):
-        LocalStateIgnore(repo, _own(repo)).ensure()
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
+        ensure_local_state_ignored(repo, _own(repo))
 
     assert not (repo / ".gitignore").exists()
     assert git(repo, "status", "--short", "-uall") == ""
@@ -99,8 +99,8 @@ def test_adding_the_rules_is_logged_with_the_file_that_changed(
     commit_all(repo)
 
     with caplog.at_level(logging.INFO, logger="punt_vox.core.local_state_ignore"):
-        LocalStateIgnore(repo, _own(repo)).ensure()
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
+        ensure_local_state_ignored(repo, _own(repo))
 
     assert git(repo, "status", "--short") == " M .gitignore\n"
     (record,) = caplog.records
@@ -119,7 +119,7 @@ def test_a_bracketed_directory_is_not_mistaken_for_a_tracked_neighbour(
     bracketed = repo / "packages" / "app[1]"
     bracketed.mkdir()
 
-    LocalStateIgnore(repo, _own(bracketed)).ensure()
+    ensure_local_state_ignored(repo, _own(bracketed))
 
     assert _RULE in (bracketed / ".gitignore").read_text().splitlines()
     ignored = git(repo, "status", "--short", "--ignored", "-uall")
@@ -132,5 +132,5 @@ def test_a_tracked_case_variant_of_the_state_is_refused_naming_it(repo: Path) ->
     variant = ".punt-labs/vox/VOX.local.md"
     git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{variant}")
     with pytest.raises(ValueError, match=f"tracked in git as '{variant}'"):
-        LocalStateIgnore(repo, _own(repo)).ensure()
+        ensure_local_state_ignored(repo, _own(repo))
     assert not (repo / ".gitignore").exists()

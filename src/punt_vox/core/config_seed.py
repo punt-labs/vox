@@ -12,7 +12,7 @@ from typing import Self, final
 
 from punt_vox.core.config_values import ConfigValues
 from punt_vox.core.frontmatter import Frontmatter
-from punt_vox.core.local_state_ignore import LocalStateIgnore
+from punt_vox.core.local_state_ignore import ensure_local_state_ignored
 from punt_vox.core.main_checkout_config import MainCheckoutConfig
 from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.core.tracked_paths import TrackedSpellingError
@@ -98,7 +98,7 @@ class InheritedConfig:
             TrackedSpellingError: As for :meth:`seed`; a refusal, never a notice.
         """
         try:
-            LocalStateIgnore(checkout, own).ensure()
+            ensure_local_state_ignored(checkout, own)
         except TrackedSpellingError:
             raise
         except ValueError as exc:

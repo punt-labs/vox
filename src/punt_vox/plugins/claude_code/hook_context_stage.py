@@ -8,7 +8,7 @@ import secrets
 from typing import TYPE_CHECKING, cast
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.core.hook_context_event import HookRedaction
+from punt_vox.core.hook_context_event import redacted
 from punt_vox.core.hook_context_projection import (
     HOOK_TOOL_EVENTS,
     HookText,
@@ -31,7 +31,7 @@ class HookContextStage:
         cls, identity: HookIdentity, payload: dict[str, object], sequence_dir: Path
     ) -> dict[str, object]:
         """Redact recursively and project oversized hooks before delivery."""
-        staged = HookRedaction(payload).cleaned()
+        staged = redacted(payload)
         staged.pop("relay_tool_subject", None)
         if identity.event in HOOK_TOOL_EVENTS:
             key = None

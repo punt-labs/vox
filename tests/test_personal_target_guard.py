@@ -26,9 +26,10 @@ from _vox_repos import (
     repo_with_tracked_local_state,
 )
 
+from punt_vox.core import gitignore_entry
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.gitignore_entry import VoxGitignore
-from punt_vox.core.ignore_text import IgnoreText
+from punt_vox.core.ignore_text import with_ignore_rules
 from punt_vox.core.personal_target_guard import PersonalTargetGuard
 from punt_vox.core.regular_text_file import RegularTextFile
 from punt_vox.core.rooted_git import GitError, RootedGit
@@ -201,15 +202,14 @@ class TestExcludeWrite:
         outside.write_text("not vox's file\n", encoding="utf-8")
         exclude.parent.mkdir()
         exclude.write_text("*.log\n", encoding="utf-8")
-        with_rules = IgnoreText.with_rules
 
-        def plant_then_merge(text: IgnoreText, rules: tuple[str, ...]) -> str:
+        def plant_then_merge(text: str, rules: tuple[str, ...]) -> str:
             exclude.unlink()
             exclude.symlink_to(outside)
-            return with_rules(text, rules)
+            return with_ignore_rules(text, rules)
 
         with (
-            patch.object(IgnoreText, "with_rules", plant_then_merge),
+            patch.object(gitignore_entry, "with_ignore_rules", plant_then_merge),
             pytest.raises(ValueError, match="symlink") as refusal,
         ):
             self._add_rules(tmp_path)

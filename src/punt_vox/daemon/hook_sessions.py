@@ -12,7 +12,7 @@ from collections import OrderedDict
 from threading import Lock
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.hook_context_event import MAX_SEQUENCE, HookIdentity, HookRedaction
+from punt_vox.core.hook_context_event import MAX_SEQUENCE, HookIdentity, redacted
 from punt_vox.daemon.hook_session_context import SessionContext
 
 if TYPE_CHECKING:
@@ -116,7 +116,7 @@ class HookContextStore:
         """Fold one payload into its session's context and return both."""
         identity = HookIdentity.parse(payload)
         sequence = self._sequence(payload)
-        sanitized = HookRedaction(payload).cleaned()
+        sanitized = redacted(payload)
         context = self._sessions.get(identity.session)
         if context is None:
             context = SessionContext()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.ignore_text import IgnoreText
+from punt_vox.core.ignore_text import with_ignore_rules
 from punt_vox.core.lock_site import LockSite
 from punt_vox.core.regular_text_file import RegularTextFile
 from punt_vox.core.sibling_lock import SiblingLock
@@ -167,7 +167,7 @@ class VoxGitignore:
         with self._site.holding():
             existed = self._file.path.exists(follow_symlinks=False)
             text = self._file.read()
-            merged = IgnoreText(text).with_rules(self._rules)
+            merged = with_ignore_rules(text, self._rules)
             if merged == text:
                 return False
             self._file.replace(merged)
