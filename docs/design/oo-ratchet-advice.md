@@ -1,6 +1,7 @@
 # When oo-ratchet gives good advice
 
-Notes from clearing `src/punt_vox/core` with oo-ratchet, judged against the
+Notes from clearing `src/punt_vox/core`, then the small classes of
+`src/punt_vox/daemon`, with oo-ratchet, judged against the
 [code smells of Beck and Fowler](https://edinburgh-napier.github.io/SET09102/notes/unit1_code_quality/code_smells.html).
 That page makes the point these notes rest on: a smell does not always indicate
 a problem.
@@ -109,6 +110,16 @@ layers.
 command line imports the module and `boto3` is slow to load; catching any error
 the AWS SDK raises while looking for credentials; and running git from a path
 chosen at run time.
+
+**`misplaced-class` beside a module already over the size target.** Wrong for
+now. `DeviceWatch` and `StreamRelease` are used only by `PcmStreamSink`, and git
+shows they change together. Their user's file is 447 lines, so moving them in
+would make it 628. Shorten `pcm_stream.py` first, then move them.
+
+**`hollow-class` on a value checked early.** Wrong. `TextSplitter` refuses a
+character limit below 1 when it is built, and `ChunkedSynthesis` keeps it for
+its lifetime. As `split_text(text, max_chars)` a bad limit is accepted at
+construction and fails only at the first request.
 
 ## Where the tool works against itself
 

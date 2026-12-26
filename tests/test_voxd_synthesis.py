@@ -146,7 +146,7 @@ def test_cache_isolates_synthesis_settings(
             patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"),
             patch("punt_vox.daemon.synthesis_backend.get_provider"),
             patch(
-                "punt_vox.daemon.synthesis.TempFileSynthesis.run",
+                "punt_vox.daemon.synthesis.synthesize_to_temp",
                 new_callable=AsyncMock,
                 return_value=source,
             ) as synthesize,
@@ -1283,7 +1283,7 @@ class TestSynthesizeCacheObservability:
             started = asyncio.Event()
             release = asyncio.Event()
 
-            async def synthesize() -> Path:
+            async def synthesize(*_args: object) -> Path:
                 started.set()
                 await release.wait()
                 output = tmp_path / "output.mp3"
@@ -1293,7 +1293,7 @@ class TestSynthesizeCacheObservability:
             with (
                 patch("punt_vox.daemon.synthesis_backend.get_provider") as provider,
                 patch(
-                    "punt_vox.daemon.synthesis.TempFileSynthesis.run",
+                    "punt_vox.daemon.synthesis.synthesize_to_temp",
                     side_effect=synthesize,
                 ) as synth,
             ):

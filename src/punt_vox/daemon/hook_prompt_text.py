@@ -7,12 +7,16 @@ import re
 from typing import Final, Self, final
 
 from punt_vox.core.hook_context_projection import HookText
-from punt_vox.daemon.hook_slash_command import SlashCommand
 
 __all__ = ["PASTE_NOTE", "PromptText"]
 
 logger = logging.getLogger(__name__)
 
+# A path such as `/usr/bin/python` or `/README.md` has a slash or a dot inside its
+# first word, so it is a task that mentions a path, not a command. A prompt like
+# "/etc is broken" is read as a command because text alone cannot tell it from
+# "/clear"; the cost is that the previous goal stays.
+_COMMAND: Final = re.compile(r"\s*/[\w:-]+(\s|$)")
 # A closed paste runs from the nearest opening tag before its closing tag, so a
 # typed mention of the tag earlier in the prompt is not swallowed with it.
 _CLOSED_PASTE: Final = re.compile(
@@ -80,8 +84,11 @@ class PromptText:
 
     @property
     def is_command(self) -> bool:
-        """Return whether the prompt is a slash command, not a task."""
-        return SlashCommand(self._raw).is_typed()
+        """Return whether the person typed a slash command, which is never a goal.
+
+        ``/vox:call`` is what places a call, so it must not be what it opens on.
+        """
+        return _COMMAND.match(self._raw) is not None
 
     @staticmethod
     def _cut_paste_noted(text: str) -> str:

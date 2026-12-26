@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Self, TypedDict, final
+from typing import TypedDict
 
 from punt_vox.core.hook_context_projection import HookToolResult
 from punt_vox.daemon.hook_decision_types import PendingDecision
@@ -37,31 +37,15 @@ class WorkerHookCheckpoint(HookContextSnapshot):
     tool_history_checkpoint: ToolHistoryCheckpoint
 
 
-@final
-class CheckpointOrdering:
-    """One checkpoint's durable ordering fields, checked before it becomes live."""
-
-    __slots__ = ("_highest_seen", "_sequences")
-    _sequences: tuple[int, ...]
-    _highest_seen: int
-
-    def __new__(cls, checkpoint: WorkerHookCheckpoint) -> Self:
-        """Hold the checkpoint's sequence fields and the highest one it observed."""
-        self = super().__new__(cls)
-        self._sequences = (
-            checkpoint["worker_seq"],
-            checkpoint["prompt_epoch"],
-            checkpoint["result_seq"],
-            checkpoint["goal_seq"],
-            checkpoint["prompt_seq"],
-        )
-        self._highest_seen = checkpoint["gaps"]["highest_seen"]
-        return self
-
-    def validate(self) -> None:
-        """Refuse invalid sequence values without mutating the projection."""
-        if not all(
-            type(seq) is int and 0 <= seq <= self._highest_seen
-            for seq in self._sequences
-        ):
-            raise ValueError("Invalid worker hook checkpoint ordering")
+def require_checkpoint_order(checkpoint: WorkerHookCheckpoint) -> None:
+    """Refuse a checkpoint whose sequence fields go past the highest one observed."""
+    sequences = (
+        checkpoint["worker_seq"],
+        checkpoint["prompt_epoch"],
+        checkpoint["result_seq"],
+        checkpoint["goal_seq"],
+        checkpoint["prompt_seq"],
+    )
+    highest = checkpoint["gaps"]["highest_seen"]
+    if not all(type(seq) is int and 0 <= seq <= highest for seq in sequences):
+        raise ValueError("Invalid worker hook checkpoint ordering")

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.daemon.private_state import PrivateState
+from punt_vox.daemon.private_state import ensure_private_tree
 from punt_vox.daemon.voice_agent.contracts import Registration
 from punt_vox.daemon.voice_agent.fault import ConvAIError
 from punt_vox.daemon.voice_agent.reply import Reply
@@ -41,7 +41,7 @@ class RegistrationFile:
     @contextmanager
     def locked(self) -> Generator[None]:
         """Hold the registration lock for provisioning, teardown or a merge."""
-        PrivateState(self._file.path).ensure_private_tree()
+        ensure_private_tree(self._file.path)
         with ExitStack() as stack:
             try:
                 stack.enter_context(self._lock.held())

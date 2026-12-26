@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.daemon.hook_input_history import HookInputHistory
+from punt_vox.daemon.hook_session_context import HookInputHistory
 
 
 def test_empty_history_has_no_receipts() -> None:

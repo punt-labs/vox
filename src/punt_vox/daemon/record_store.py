@@ -22,15 +22,16 @@ from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.bare_name import BareName
+from punt_vox.core.types.provider_protocols import generate_filename
 from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.path_status import PathStatus
 from punt_vox.daemon.record_target import RecordTarget, RecordWrite
-from punt_vox.daemon.recording_name import RecordingName
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-__all__ = ["RecordStore", "RecordWrite"]
+__all__ = ["RecordStore", "RecordWrite", "take_id"]
 
 _NAME_LABEL = "recording name"
 _SCAN_BATCH_SIZE = 128
@@ -43,6 +44,24 @@ class RecordingEntry:
 
     name: str
     byte_count: int
+
+
+def take_id(name: str | None, text: str) -> str:  # None: the client named nothing.
+    """Return the id a new take is stored under: *name*, or the default for *text*.
+
+    Only ``None`` content-addresses; an explicit ``""`` is an invalid name. A
+    blank id would list as an empty row no one can read or retype. This governs
+    naming a new take only: a reference to an existing recording is judged by
+    ``BareName`` alone, so a blank-named take recorded earlier stays reachable.
+
+    Raises:
+        ValueError: If the name is empty or whitespace-only, or is not a bare
+            filename.
+    """
+    chosen = generate_filename(text) if name is None else name
+    if not chosen.strip():
+        raise ValueError(f"{_NAME_LABEL} must not be empty or whitespace")
+    return BareName(chosen, _NAME_LABEL).value
 
 
 @final
@@ -73,7 +92,7 @@ class RecordStore:
     def resolve(self, name: str | None, text: str) -> Path:
         """Resolve the destination for a record write, contained in the root.
 
-        A client-supplied *name* is validated as a :class:`RecordingName`; only
+        A client-supplied *name* is validated by :func:`take_id`; only
         ``None`` (absent) content-addresses by *text* -- the canonical name every
         other vox MP3 uses. An explicit empty or whitespace-only string is an
         invalid name, not "absent", so it is rejected (``ValueError``), as are
@@ -84,7 +103,7 @@ class RecordStore:
 
     def _resolve_target(self, name: str | None, text: str) -> RecordTarget:
         """Return a contained, filesystem-checked target for a new recording."""
-        dest = self._containment.resolve(RecordingName.for_take(name, text).value)
+        dest = self._containment.resolve(take_id(name, text))
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         target = RecordTarget(dest)
         target.check_name()

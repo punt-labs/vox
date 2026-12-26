@@ -76,7 +76,7 @@ def test_boot_daemon_role(configured: MagicMock) -> None:
         patch.object(DaemonConfig, "for_user"),
         patch.object(boot, "CrashLogger"),
     ):
-        boot.DaemonBoot._prepare_logging_and_config()
+        boot._prepare_logging_and_config()
     assert configured.call_args.args == ("vox", "daemon")
 
 
@@ -119,7 +119,7 @@ def test_voxd_boot_routes_fastmcp_into_vox_log(
         patch.object(DaemonConfig, "for_user"),
         patch.object(boot, "CrashLogger"),
     ):
-        boot.DaemonBoot._prepare_logging_and_config()
+        boot._prepare_logging_and_config()
     assert _routed_to_vox_log(fastmcp_logger) == ([], True, logging.NOTSET)
 
 

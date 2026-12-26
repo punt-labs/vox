@@ -186,9 +186,9 @@ def main(
     """Start the voxd audio server daemon."""
     # Imported here, not at module scope: boot imports this module for the
     # class it composes, so a top-level import back would be a cycle.
-    from punt_vox.daemon.boot import DaemonBoot
+    from punt_vox.daemon.boot import boot_daemon
 
-    DaemonBoot(BindAddress(host, port)).run()
+    boot_daemon(BindAddress(host, port))
 
 
 if __name__ == "__main__":

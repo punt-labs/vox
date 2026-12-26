@@ -270,18 +270,14 @@ src/punt_vox/daemon/health.py,daemon,adapters,src/punt_vox/daemon/health.py
 src/punt_vox/daemon/hook_context_handlers.py,daemon,adapters,src/punt_vox/daemon/hook_context_handlers.py
 src/punt_vox/daemon/hook_context_types.py,daemon,domain,src/punt_vox/daemon/hook_context_types.py
 src/punt_vox/daemon/hook_decision_types.py,daemon,domain,src/punt_vox/daemon/hook_decision_types.py
-src/punt_vox/daemon/hook_decisions.py,daemon,adapters,src/punt_vox/daemon/hook_decisions.py
 src/punt_vox/daemon/hook_exchanges/__init__.py,daemon,domain,src/punt_vox/daemon/hook_exchanges/__init__.py
 src/punt_vox/daemon/hook_exchanges/utterance.py,daemon,domain,src/punt_vox/daemon/hook_exchanges/utterance.py
 src/punt_vox/daemon/hook_failures.py,daemon,domain,src/punt_vox/daemon/hook_failures.py
 src/punt_vox/daemon/hook_gaps.py,daemon,domain,src/punt_vox/daemon/hook_gaps.py
-src/punt_vox/daemon/hook_input_history.py,daemon,adapters,src/punt_vox/daemon/hook_input_history.py
 src/punt_vox/daemon/hook_prompt_text.py,daemon,adapters,src/punt_vox/daemon/hook_prompt_text.py
 src/punt_vox/daemon/hook_session_context.py,daemon,adapters,src/punt_vox/daemon/hook_session_context.py
 src/punt_vox/daemon/hook_sessions.py,daemon,adapters,src/punt_vox/daemon/hook_sessions.py
-src/punt_vox/daemon/hook_slash_command.py,daemon,domain,src/punt_vox/daemon/hook_slash_command.py
 src/punt_vox/daemon/hook_snapshot.py,daemon,adapters,src/punt_vox/daemon/hook_snapshot.py
-src/punt_vox/daemon/hook_tool_flight.py,daemon,adapters,src/punt_vox/daemon/hook_tool_flight.py
 src/punt_vox/daemon/hook_tool_history.py,daemon,adapters,src/punt_vox/daemon/hook_tool_history.py
 src/punt_vox/daemon/hook_turns.py,daemon,adapters,src/punt_vox/daemon/hook_turns.py
 src/punt_vox/daemon/log_level_handler.py,daemon,adapters,src/punt_vox/daemon/log_level_handler.py
@@ -480,7 +476,6 @@ src/punt_vox/daemon/record_handler.py,daemon,adapters,src/punt_vox/daemon/record
 src/punt_vox/daemon/record_store.py,daemon,adapters,src/punt_vox/daemon/record_store.py
 src/punt_vox/daemon/record_target.py,daemon,adapters,src/punt_vox/daemon/record_target.py
 src/punt_vox/daemon/recording_handlers.py,daemon,adapters,src/punt_vox/daemon/recording_handlers.py
-src/punt_vox/daemon/recording_name.py,daemon,adapters,src/punt_vox/daemon/recording_name.py
 src/punt_vox/daemon/rejection_reason.py,daemon,domain,src/punt_vox/daemon/rejection_reason.py
 src/punt_vox/daemon/reply_channel.py,daemon,domain,src/punt_vox/daemon/reply_channel.py
 src/punt_vox/daemon/repo_spellings.py,daemon,adapters,src/punt_vox/daemon/repo_spellings.py
@@ -715,7 +710,6 @@ src/punt_vox/daemon/workers/unsaved_work.py,daemon,adapters,src/punt_vox/daemon/
 src/punt_vox/daemon/workers/wiring.py,daemon,adapters,src/punt_vox/daemon/workers/wiring.py
 src/punt_vox/daemon/workers/worker_checkout.py,daemon,domain,src/punt_vox/daemon/workers/worker_checkout.py
 src/punt_vox/daemon/workers/worktrees.py,daemon,adapters,src/punt_vox/daemon/workers/worktrees.py
-src/punt_vox/daemon/ws_session.py,daemon,adapters,src/punt_vox/daemon/ws_session.py
 src/punt_vox/mcp/__init__.py,mcp,entry,src/punt_vox/mcp/__init__.py
 src/punt_vox/mcp/audio_tools.py,mcp,entry,src/punt_vox/mcp/audio_tools.py
 src/punt_vox/mcp/call_gate.py,mcp,entry,src/punt_vox/mcp/call_gate.py

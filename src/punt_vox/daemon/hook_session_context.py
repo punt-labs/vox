@@ -2,22 +2,147 @@
 
 from __future__ import annotations
 
+from collections import deque
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.core.hook_context_projection import HOOK_TOOL_EVENTS
-from punt_vox.daemon.hook_decisions import HookDecisions
+from punt_vox.core.hook_context_projection import HOOK_TOOL_EVENTS, HookText
 from punt_vox.daemon.hook_exchanges import Exchange
 from punt_vox.daemon.hook_gaps import HookGaps
-from punt_vox.daemon.hook_input_history import HookInputHistory
-from punt_vox.daemon.hook_snapshot import CheckpointOrdering
+from punt_vox.daemon.hook_snapshot import require_checkpoint_order
 from punt_vox.daemon.hook_tool_history import HookToolHistory
 from punt_vox.daemon.hook_turns import HookTurns
 
 if TYPE_CHECKING:
+    from punt_vox.daemon.hook_decision_types import PendingDecision
     from punt_vox.daemon.hook_snapshot import HookContextSnapshot, WorkerHookCheckpoint
 
+__all__ = ["HookDecisions", "HookInputHistory", "SessionContext"]
 
 _TEXT_EVENTS: Final = frozenset({"UserPromptSubmit", "Stop"})
+
+
+@final
+class HookInputHistory:
+    """Retain the newest submitted inputs independently of turn completion."""
+
+    __slots__ = ("_inputs",)
+    _inputs: dict[int, str]
+    LIMIT = 32
+
+    def __new__(cls) -> Self:
+        """Create an empty receipt window."""
+        self = super().__new__(cls)
+        self._inputs = {}
+        return self
+
+    def ingest(self, sequence: int, prompt: object) -> None:
+        """Keep the first observation of each retained sequence."""
+        self._inputs.setdefault(sequence, HookText(prompt).clip())
+        if len(self._inputs) > self.LIMIT:
+            del self._inputs[min(self._inputs)]
+
+    def last(self) -> tuple[int, str]:
+        """Return a zero cursor until any input has been observed."""
+        sequence = max(self._inputs, default=0)
+        return sequence, self._inputs.get(sequence, "")
+
+    def since(self, baseline: int) -> list[tuple[int, str]]:
+        """Return retained receipts strictly newer than the caller's cursor."""
+        return [
+            (seq, text) for seq, text in sorted(self._inputs.items()) if seq > baseline
+        ]
+
+
+@final
+class HookDecisions:
+    """Ignore stale events when tracking a worker's outstanding question."""
+
+    __slots__ = ("_epoch", "_high", "_pending", "_receipts")
+    _epoch: int
+    _high: int
+    _pending: PendingDecision | None  # None when no decision is outstanding.
+    _receipts: deque[tuple[int, int]]
+
+    def __new__(cls) -> Self:
+        """Create an empty question and acknowledgement window."""
+        self = super().__new__(cls)
+        self._epoch = 0
+        self._high = 0
+        self._pending = None
+        self._receipts = deque(maxlen=64)
+        return self
+
+    def notification(self, seq: int, payload: dict[str, object]) -> None:
+        """Fold a Notification hook: a permission or idle prompt is a question."""
+        if not self._admit(seq):
+            return
+        kind = payload.get("notification_type")
+        if kind in {"permission_prompt", "idle_prompt"}:
+            self._epoch = seq
+            self._pending = {
+                "notification_type": str(kind),
+                "message": HookText(payload.get("message")).clip(),
+                "seq": seq,
+            }
+
+    def stop(self, seq: int) -> None:
+        """Fold a Stop hook: it answers any question and starts a prompt epoch."""
+        if self._admit(seq):
+            self._pending = None
+            self._epoch = seq
+
+    def progress(self, seq: int) -> None:
+        """Fold any other worker hook: it answers any outstanding question."""
+        if self._admit(seq):
+            self._pending = None
+
+    def _admit(self, seq: int) -> bool:
+        """Take a newer hook as the high-water mark; it acknowledges a permission.
+
+        Return False for a stale hook, which changes nothing.
+        """
+        if seq <= self._high:
+            return False
+        self._high = seq
+        if (
+            self._pending is not None
+            and self._pending["notification_type"] == "permission_prompt"
+        ):
+            self._receipts.append((self._pending["seq"], seq))
+        return True
+
+    def pending(self) -> PendingDecision | None:
+        """Return a detached view, or None when the worker can proceed."""
+        return self._pending.copy() if self._pending is not None else None
+
+    def restore(self, checkpoint: WorkerHookCheckpoint) -> None:
+        """Resume the last decision without manufacturing an input receipt."""
+        self._high = checkpoint["worker_seq"]
+        self._epoch = checkpoint["prompt_epoch"]
+        self._pending = checkpoint["pending_decision"]
+
+    @property
+    def latest(self) -> int:
+        """Return the newest admitted worker hook, even without a pending question."""
+        return self._high
+
+    @property
+    def prompt_epoch(self) -> int:
+        """Keep one identity until the next admitted result or decision prompt."""
+        return self._epoch
+
+    def baseline(self) -> int:
+        """Return the newest event only while waiting for a permission choice."""
+        return (
+            self._high
+            if self._pending is not None
+            and self._pending["notification_type"] == "permission_prompt"
+            else 0
+        )
+
+    def receipts(self, baseline: int) -> list[int]:
+        """Only accept progress from a question already present at delivery."""
+        return [seq for question, seq in self._receipts if question <= baseline < seq]
 
 
 @final
@@ -142,7 +267,7 @@ class SessionContext:
 
     def restore(self, checkpoint: WorkerHookCheckpoint) -> None:
         """Restore the most recent report and decision before admitting new hooks."""
-        CheckpointOrdering(checkpoint).validate()
+        require_checkpoint_order(checkpoint)
         self._started = checkpoint["session_started"]
         self._turns.restore(
             (checkpoint["result_seq"], checkpoint["last_assistant_message"] or ""),

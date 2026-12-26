@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.logging_config import apply_log_level
 from punt_vox.daemon.cache_handlers import CacheHandler
-from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_composition import call_routes
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.log_level_handler import LogLevelHandler
 from punt_vox.daemon.provider_status_handler import ProviderStatusHandler
@@ -90,10 +90,11 @@ class HandlerRegistry:
             "set_log_level": LogLevelHandler(apply_log_level),
             **system.handlers(),
             "provider_status": ProviderStatusHandler(env_lock=self._synthesis.env_lock),
-            **CallComposition(
+            **call_routes(
                 self._playback,
+                lifetime,
                 hold_music=self._programs.service.hold_music_for_call,
                 call_line=line,
-            ).routes(lifetime),
+            ),
             **self._programs.handlers(),
         }

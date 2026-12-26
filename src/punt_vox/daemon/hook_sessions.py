@@ -1,6 +1,6 @@
 """Daemon-local rolling hook context, isolated and retained by session.
 
-:class:`HookSessions` decides how long each session's context lives;
+:class:`_HookSessions` decides how long each session's context lives;
 :class:`HookContextStore` folds live hook events into those contexts.
 """
 
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 @final
-class HookSessions:
+class _HookSessions:
     """Pin managed contexts until their workers exit; bound all other contexts."""
 
     __slots__ = ("_lock", "_ordinary", "_workers")
@@ -91,13 +91,13 @@ class HookContextStore:
 
     __slots__ = ("_clock", "_sessions")
     _clock: Callable[[], float]
-    _sessions: HookSessions
+    _sessions: _HookSessions
 
     def __new__(cls, clock: Callable[[], float] = time.time) -> Self:
         """Initialize an empty store; ``clock`` stamps each event's arrival."""
         self = super().__new__(cls)
         self._clock = clock
-        self._sessions = HookSessions()
+        self._sessions = _HookSessions()
         return self
 
     def ingest(self, payload: dict[str, object]) -> None:

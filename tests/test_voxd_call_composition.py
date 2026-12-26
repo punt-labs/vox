@@ -1,4 +1,4 @@
-"""Tests for :class:`CallComposition` -- the production call launcher factory."""
+"""Tests for :func:`call_routes` -- the production call launcher factory."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from contextlib import ExitStack, nullcontext
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
-from punt_vox.daemon.call_composition import CallComposition, ProductionLaunchers
+from punt_vox.daemon.call_composition import ProductionLaunchers, call_routes
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
@@ -32,22 +32,22 @@ def test_the_factory_builds_a_production_launcher(
 
 
 def test_routes_carry_every_call_route() -> None:
-    routes = CallComposition(
-        PlaybackQueue(SystemPlaybackHost()),
-        hold_music=nullcontext,
-        call_line=CallLine(),
-    ).routes()
-    assert set(CallHandlers.ROUTES) <= routes.keys()
-
-
-def test_routes_with_a_lifetime_register_the_shutdown_callbacks() -> None:
-    composition = CallComposition(
+    routes = call_routes(
         PlaybackQueue(SystemPlaybackHost()),
         hold_music=nullcontext,
         call_line=CallLine(),
     )
+    assert set(CallHandlers.ROUTES) <= routes.keys()
+
+
+def test_routes_with_a_lifetime_register_the_shutdown_callbacks() -> None:
     lifetime = Mock(spec=ExitStack)
-    composition.routes(lifetime)
+    call_routes(
+        PlaybackQueue(SystemPlaybackHost()),
+        lifetime,
+        hold_music=nullcontext,
+        call_line=CallLine(),
+    )
     assert lifetime.callback.call_count == 2
 
 

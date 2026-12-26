@@ -22,7 +22,7 @@ from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.hook_sessions import HookContextStore
-from punt_vox.daemon.process_env import ProcessEnv
+from punt_vox.daemon.process_env import child_environment
 from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.allowlist_handlers import AllowlistHandlers
 from punt_vox.daemon.workers.claude import ClaudeProfile
@@ -108,7 +108,7 @@ class TrivialProfile:
         ]
 
     def environment(self, parent: Mapping[str, str]) -> dict[str, str]:
-        return ProcessEnv(parent).admitted()
+        return child_environment(parent)
 
     def prepare(self, worktree: Path) -> None:
         pass

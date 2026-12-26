@@ -507,13 +507,10 @@ prefixes = [
     "daemon.fetch_handler",
     "daemon.health",
     "daemon.hook_context_handlers",
-    "daemon.hook_decisions",
-    "daemon.hook_input_history",
     "daemon.hook_prompt_text",
     "daemon.hook_session_context",
     "daemon.hook_sessions",
     "daemon.hook_snapshot",
-    "daemon.hook_tool_flight",
     "daemon.hook_tool_history",
     "daemon.hook_turns",
     "daemon.log_level_handler",
@@ -564,7 +561,6 @@ prefixes = [
     "daemon.record_store",
     "daemon.record_target",
     "daemon.recording_handlers",
-    "daemon.recording_name",
     "daemon.repo_spellings",
     "daemon.router",
     "daemon.server",
@@ -699,7 +695,6 @@ prefixes = [
     "daemon.workers.unsaved_work",
     "daemon.workers.wiring",
     "daemon.workers.worktrees",
-    "daemon.ws_session",
 ]
 imports = [
     "core_adapters",
@@ -745,7 +740,6 @@ prefixes = [
     "daemon.hook_exchanges",
     "daemon.hook_failures",
     "daemon.hook_gaps",
-    "daemon.hook_slash_command",
     "daemon.log_text",
     "daemon.pcm_audio",
     "daemon.pcm_device",
@@ -1082,7 +1076,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 155
+allow = 142
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

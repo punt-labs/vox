@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.daemon.boot import DaemonBoot
+from punt_vox.daemon import boot
 from punt_vox.daemon.config import BindAddress
 from punt_vox.daemon.pcm_output import sounddevice_output_stream
 from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
@@ -37,10 +37,11 @@ def test_boot_stops_on_a_malformed_switch_naming_it(
     for switch in ("VOX_CONVAI_BASE_URL", "VOX_CALL_ALLOW_LOOPBACK", "VOX_PCM_OUTPUT"):
         monkeypatch.delenv(switch, raising=False)
     monkeypatch.setenv(name, value)
-    boot = DaemonBoot(BindAddress("127.0.0.1", 0))
     # The config is a stand-in: a correct boot fails before it is touched.
     with pytest.raises(ValueError, match=name):
-        boot._compose(cast("DaemonConfig", _UntouchedConfig()))
+        boot._compose(
+            cast("DaemonConfig", _UntouchedConfig()), BindAddress("127.0.0.1", 0)
+        )
 
 
 def test_check_passes_with_every_switch_unset(monkeypatch: pytest.MonkeyPatch) -> None:

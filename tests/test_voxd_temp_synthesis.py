@@ -1,7 +1,7 @@
 """Tests for punt_vox.daemon.temp_synthesis -- a temp file no failure strands.
 
 The cancel paths run through the pipeline in ``test_voxd_synthesis.py``; these
-drive the class directly.
+drive the function directly.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from punt_vox.daemon.output_discard import OutputDiscard
-from punt_vox.daemon.temp_synthesis import TempFileSynthesis
+from punt_vox.daemon.temp_synthesis import synthesize_to_temp
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,22 +29,24 @@ def temp_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def _synthesis(write: bytes, voice: str = "matilda") -> TempFileSynthesis:
-    """Return a synthesis whose client writes *write* to the output file."""
+async def _synthesis(write: bytes, voice: str = "matilda") -> Path:
+    """Synthesize with a client that writes *write* to the output file."""
 
     def synthesize(_request: object, path: Path) -> None:
         path.write_bytes(write)
 
-    return _synthesis_running(synthesize, voice)
+    return await _synthesis_running(synthesize, voice)
 
 
-def _synthesis_running(
+async def _synthesis_running(
     synthesize: Callable[[object, Path], None], voice: str = "matilda"
-) -> TempFileSynthesis:
-    """Return a synthesis whose client runs *synthesize* in the worker thread."""
+) -> Path:
+    """Synthesize with a client that runs *synthesize* in the worker thread."""
     with patch("punt_vox.daemon.temp_synthesis.TTSClient") as client_cls:
         client_cls.return_value.synthesize.side_effect = synthesize
-        return TempFileSynthesis(MagicMock(), MagicMock(voice=voice), 5, OutputDiscard)
+        return await synthesize_to_temp(
+            MagicMock(), MagicMock(voice=voice), 5, OutputDiscard
+        )
 
 
 class _UnprintableError(Exception):
@@ -56,28 +58,39 @@ class _UnprintableError(Exception):
 
 
 def test_returns_the_written_file() -> None:
-    path = asyncio.run(_synthesis(b"mp3 bytes").run())
+    path = asyncio.run(_synthesis(b"mp3 bytes"))
 
     assert path.read_bytes() == b"mp3 bytes"
+
+
+def test_a_provider_failure_propagates_and_leaves_no_file(temp_dir: Path) -> None:
+    def synthesize(_request: object, path: Path) -> None:
+        path.write_bytes(b"half a file")
+        raise ConnectionError("provider hung up")
+
+    with pytest.raises(ConnectionError, match="provider hung up"):
+        asyncio.run(_synthesis_running(synthesize))
+
+    assert list(temp_dir.iterdir()) == []
 
 
 def test_empty_output_raises_and_leaves_no_file(temp_dir: Path) -> None:
     """Caching an empty file would poison every identical request."""
     with pytest.raises(RuntimeError, match="missing or empty output file"):
-        asyncio.run(_synthesis(b"").run())
+        asyncio.run(_synthesis(b""))
 
     assert list(temp_dir.iterdir()) == []
 
 
 def test_empty_output_names_the_caller_s_length() -> None:
     with pytest.raises(RuntimeError, match=r"size=0, chars_in=5"):
-        asyncio.run(_synthesis(b"").run())
+        asyncio.run(_synthesis(b""))
 
 
 def test_empty_output_error_omits_private_voice() -> None:
     """The error the daemon logs must not include the caller's voice."""
     with pytest.raises(RuntimeError) as caught:
-        asyncio.run(_synthesis(b"", voice="x\nERROR forged record\ry").run())
+        asyncio.run(_synthesis(b"", voice="x\nERROR forged record\ry"))
 
     message = str(caught.value)
     assert "\n" not in message
@@ -101,7 +114,7 @@ def test_cancelled_then_unprintable_failure_leaves_no_file(
         raise _UnprintableError
 
     async def _drive() -> None:
-        task = asyncio.create_task(_synthesis_running(synthesize).run())
+        task = asyncio.create_task(_synthesis_running(synthesize))
         await asyncio.to_thread(entered.wait, 5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
