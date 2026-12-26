@@ -1179,32 +1179,12 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/core/config_lock.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.33,
-    "max_complexity": 3.0,
-    "complexity_excess": 0.0,
-    "module_size": 25.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/punt_vox/core/config_seed.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 1.44,
-    "max_complexity": 3.0,
-    "complexity_excess": 0.0,
-    "module_size": 87.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
   "src/punt_vox/core/config_target.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 1.25,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 34.0,
+    "module_size": 120.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1301,10 +1281,10 @@
   },
   "src/punt_vox/core/frontmatter.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.06,
+    "avg_params": 0.95,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 104.0,
+    "module_size": 123.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1341,10 +1321,10 @@
   },
   "src/punt_vox/core/gitignore_entry.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.9,
-    "max_complexity": 2.0,
+    "avg_params": 0.79,
+    "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 95.0,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1445,16 +1425,6 @@
     "max_complexity": 6.0,
     "complexity_excess": 1.0,
     "module_size": 30.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/punt_vox/core/lock_site.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
-    "max_complexity": 3.0,
-    "complexity_excess": 0.0,
-    "module_size": 41.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

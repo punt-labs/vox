@@ -35,12 +35,12 @@ from punt_vox.core.client_errors import (
     VoxdRejectionError,
 )
 from punt_vox.core.config import ConfigStore
-from punt_vox.core.config_lock import ConfigLock
 from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     find_repo_root,
     writable_config_dir as real_writable_config_dir,
 )
+from punt_vox.core.frontmatter import ConfigLock
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_request import SelectionRequest

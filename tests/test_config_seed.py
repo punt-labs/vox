@@ -1,4 +1,4 @@
-"""Tests for punt_vox.core.config_seed -- seeding a nested repo's own config."""
+"""Tests for punt_vox.core.config_target -- seeding a nested repo's own config."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from _git_sandbox import break_head, git, git_failure, init_repo, stale_gitfile
 
-from punt_vox.core.config_seed import InheritedConfig
+from punt_vox.core.config_target import InheritedConfig
 from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.core.sibling_lock import SiblingLock
 
@@ -132,7 +132,7 @@ class TestSeed:
             return real_copy(src, dst)
 
         with (
-            patch("punt_vox.core.config_seed.shutil.copy2", copy_then_fail),
+            patch("punt_vox.core.config_target.shutil.copy2", copy_then_fail),
             pytest.raises(OSError, match="No space"),
         ):
             InheritedConfig(inherited).seed(repo, _own(repo))
