@@ -153,7 +153,7 @@ async def test_mic_logs_the_capture_level_of_the_first_second(
     loud = b"\x00\x40" * 320  # every sample 16384
     mic = _mic([loud] * 50 + [_FRAME] * 10)
     with caplog.at_level(
-        logging.INFO, logger="punt_vox.daemon.voice_call.capture_level"
+        logging.INFO, logger="punt_vox.daemon.voice_call.capture_probe"
     ):
         async for _ in mic.chunks():
             pass

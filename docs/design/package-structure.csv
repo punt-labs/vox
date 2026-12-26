@@ -550,14 +550,12 @@ src/punt_vox/daemon/voice_call/__init__.py,daemon,domain,src/punt_vox/daemon/voi
 src/punt_vox/daemon/voice_call/active_call.py,daemon,adapters,src/punt_vox/daemon/voice_call/active_call.py
 src/punt_vox/daemon/voice_call/agent_link.py,daemon,adapters,src/punt_vox/daemon/voice_call/agent_link.py
 src/punt_vox/daemon/voice_call/agent_operations.py,daemon,adapters,src/punt_vox/daemon/voice_call/agent_operations.py
-src/punt_vox/daemon/voice_call/away_report.py,daemon,adapters,src/punt_vox/daemon/voice_call/away_report.py
 src/punt_vox/daemon/voice_call/boss_tools.py,daemon,adapters,src/punt_vox/daemon/voice_call/boss_tools.py
 src/punt_vox/daemon/voice_call/brief.py,daemon,adapters,src/punt_vox/daemon/voice_call/brief.py
 src/punt_vox/daemon/voice_call/brief_screen.py,daemon,domain,src/punt_vox/daemon/voice_call/brief_screen.py
 src/punt_vox/daemon/voice_call/call.py,daemon,adapters,src/punt_vox/daemon/voice_call/call.py
 src/punt_vox/daemon/voice_call/call_assembly.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_assembly.py
 src/punt_vox/daemon/voice_call/call_audio.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_audio.py
-src/punt_vox/daemon/voice_call/call_clock.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_clock.py
 src/punt_vox/daemon/voice_call/call_context.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_context.py
 src/punt_vox/daemon/voice_call/call_ending.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_ending.py
 src/punt_vox/daemon/voice_call/call_id.py,daemon,domain,src/punt_vox/daemon/voice_call/call_id.py
@@ -570,7 +568,6 @@ src/punt_vox/daemon/voice_call/call_task.py,daemon,adapters,src/punt_vox/daemon/
 src/punt_vox/daemon/voice_call/call_trace.py,daemon,adapters,src/punt_vox/daemon/voice_call/call_trace.py
 src/punt_vox/daemon/voice_call/caller_tools.py,daemon,adapters,src/punt_vox/daemon/voice_call/caller_tools.py
 src/punt_vox/daemon/voice_call/caller_voice.py,daemon,domain,src/punt_vox/daemon/voice_call/caller_voice.py
-src/punt_vox/daemon/voice_call/capture_level.py,daemon,domain,src/punt_vox/daemon/voice_call/capture_level.py
 src/punt_vox/daemon/voice_call/capture_probe.py,daemon,domain,src/punt_vox/daemon/voice_call/capture_probe.py
 src/punt_vox/daemon/voice_call/connector.py,daemon,adapters,src/punt_vox/daemon/voice_call/connector.py
 src/punt_vox/daemon/voice_call/contracts.py,daemon,adapters,src/punt_vox/daemon/voice_call/contracts.py
@@ -589,10 +586,8 @@ src/punt_vox/daemon/voice_call/handlers.py,daemon,adapters,src/punt_vox/daemon/v
 src/punt_vox/daemon/voice_call/handoff.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff.py
 src/punt_vox/daemon/voice_call/handoff_file.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff_file.py
 src/punt_vox/daemon/voice_call/handoff_note.py,daemon,domain,src/punt_vox/daemon/voice_call/handoff_note.py
-src/punt_vox/daemon/voice_call/handoff_report.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff_report.py
 src/punt_vox/daemon/voice_call/handoff_tool.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff_tool.py
 src/punt_vox/daemon/voice_call/handoff_tool_spec.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff_tool_spec.py
-src/punt_vox/daemon/voice_call/handoff_writer.py,daemon,adapters,src/punt_vox/daemon/voice_call/handoff_writer.py
 src/punt_vox/daemon/voice_call/heard_call.py,daemon,adapters,src/punt_vox/daemon/voice_call/heard_call.py
 src/punt_vox/daemon/voice_call/inputs.py,daemon,adapters,src/punt_vox/daemon/voice_call/inputs.py
 src/punt_vox/daemon/voice_call/launcher.py,daemon,entry,src/punt_vox/daemon/voice_call/launcher.py
@@ -606,9 +601,6 @@ src/punt_vox/daemon/voice_call/no_echo_watch.py,daemon,domain,src/punt_vox/daemo
 src/punt_vox/daemon/voice_call/note_ledger.py,daemon,domain,src/punt_vox/daemon/voice_call/note_ledger.py
 src/punt_vox/daemon/voice_call/note_rules.py,daemon,adapters,src/punt_vox/daemon/voice_call/note_rules.py
 src/punt_vox/daemon/voice_call/note_supersession.py,daemon,domain,src/punt_vox/daemon/voice_call/note_supersession.py
-src/punt_vox/daemon/voice_call/opening.py,daemon,adapters,src/punt_vox/daemon/voice_call/opening.py
-src/punt_vox/daemon/voice_call/partial_reason.py,daemon,domain,src/punt_vox/daemon/voice_call/partial_reason.py
-src/punt_vox/daemon/voice_call/plain_text.py,daemon,domain,src/punt_vox/daemon/voice_call/plain_text.py
 src/punt_vox/daemon/voice_call/progress.py,daemon,adapters,src/punt_vox/daemon/voice_call/progress.py
 src/punt_vox/daemon/voice_call/progress_types.py,daemon,domain,src/punt_vox/daemon/voice_call/progress_types.py
 src/punt_vox/daemon/voice_call/prompt_notes.py,daemon,adapters,src/punt_vox/daemon/voice_call/prompt_notes.py
@@ -633,8 +625,6 @@ src/punt_vox/daemon/voice_call/tool_reply.py,daemon,adapters,src/punt_vox/daemon
 src/punt_vox/daemon/voice_call/tool_trace.py,daemon,adapters,src/punt_vox/daemon/voice_call/tool_trace.py
 src/punt_vox/daemon/voice_call/transcript.py,daemon,adapters,src/punt_vox/daemon/voice_call/transcript.py
 src/punt_vox/daemon/voice_call/utterance_breaks.py,daemon,domain,src/punt_vox/daemon/voice_call/utterance_breaks.py
-src/punt_vox/daemon/voice_call/word_slip.py,daemon,domain,src/punt_vox/daemon/voice_call/word_slip.py
-src/punt_vox/daemon/voice_call/worker_activity.py,daemon,domain,src/punt_vox/daemon/voice_call/worker_activity.py
 src/punt_vox/daemon/voice_call/worker_brief.py,daemon,domain,src/punt_vox/daemon/voice_call/worker_brief.py
 src/punt_vox/daemon/voice_call/worker_directory.py,daemon,adapters,src/punt_vox/daemon/voice_call/worker_directory.py
 src/punt_vox/daemon/voice_selection/__init__.py,daemon,application,src/punt_vox/daemon/voice_selection/__init__.py

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
 _LOGGER = "punt_vox.daemon.voice_call.capture_probe"
-_LEVEL_LOGGER = "punt_vox.daemon.voice_call.capture_level"
+_LEVEL_LOGGER = "punt_vox.daemon.voice_call.capture_probe"
 _FRAME_S = 0.02
 _SILENCE = bytes(640)  # 20 ms of 16 kHz mono S16LE zeros
 _VOICE = b"\x10\x00" * 320  # 20 ms at sample value 16

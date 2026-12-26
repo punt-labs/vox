@@ -578,13 +578,11 @@ prefixes = [
     "daemon.voice_call.active_call",
     "daemon.voice_call.agent_link",
     "daemon.voice_call.agent_operations",
-    "daemon.voice_call.away_report",
     "daemon.voice_call.boss_tools",
     "daemon.voice_call.brief",
     "daemon.voice_call.call",
     "daemon.voice_call.call_assembly",
     "daemon.voice_call.call_audio",
-    "daemon.voice_call.call_clock",
     "daemon.voice_call.call_context",
     "daemon.voice_call.call_ending",
     "daemon.voice_call.call_launch",
@@ -602,10 +600,8 @@ prefixes = [
     "daemon.voice_call.handlers",
     "daemon.voice_call.handoff",
     "daemon.voice_call.handoff_file",
-    "daemon.voice_call.handoff_report",
     "daemon.voice_call.handoff_tool",
     "daemon.voice_call.handoff_tool_spec",
-    "daemon.voice_call.handoff_writer",
     "daemon.voice_call.heard_call",
     "daemon.voice_call.inputs",
     "daemon.voice_call.lookup.docs_lookup",
@@ -613,7 +609,6 @@ prefixes = [
     "daemon.voice_call.lookup.web_search",
     "daemon.voice_call.mic_input",
     "daemon.voice_call.note_rules",
-    "daemon.voice_call.opening",
     "daemon.voice_call.progress",
     "daemon.voice_call.prompt_notes",
     "daemon.voice_call.result_cache",
@@ -1076,11 +1071,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 142
+allow = 127
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 7
+allow = 6
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"

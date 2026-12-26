@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from punt_vox.daemon.voice_agent.fault import ConvAIError
 from punt_vox.daemon.voice_call.active_call import ActiveCall
-from punt_vox.daemon.voice_call.call_id import CallId
+from punt_vox.daemon.voice_call.call_id import required_call_id
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -72,11 +72,11 @@ class CallHandlers:
                     status = await self._start(msg)
                 case "call_stop":
                     async with self._lock:
-                        status = await self._stop(CallId(msg).required())
+                        status = await self._stop(required_call_id(msg))
                 case "call_teardown":
                     status = await self._teardown()
                 case "call_handoff":
-                    status = self._handoff(CallId(msg).required())
+                    status = self._handoff(required_call_id(msg))
                 case _:
                     status = self._status()
         except (ValueError, OSError, ConvAIError) as exc:
@@ -156,7 +156,7 @@ class CallHandlers:
         if self._closed:
             raise ValueError("voxd is shutting down; no call can start")
         self._require_idle()
-        call_id = CallId(msg).required()
+        call_id = required_call_id(msg)
         self._active = await self._launcher.launch(call_id, msg)
         self._line.attach(self._active)
         return self._active

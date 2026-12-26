@@ -1,7 +1,7 @@
 # When oo-ratchet gives good advice
 
 Notes from clearing `src/punt_vox/core`, then the small classes of
-`src/punt_vox/daemon`, with oo-ratchet, judged against the
+`src/punt_vox/daemon`, and `src/punt_vox/daemon/voice_call`, with oo-ratchet, judged against the
 [code smells of Beck and Fowler](https://edinburgh-napier.github.io/SET09102/notes/unit1_code_quality/code_smells.html).
 That page makes the point these notes rest on: a smell does not always indicate
 a problem.
@@ -115,6 +115,9 @@ chosen at run time.
 now. `DeviceWatch` and `StreamRelease` are used only by `PcmStreamSink`, and git
 shows they change together. Their user's file is 447 lines, so moving them in
 would make it 628. Shorten `pcm_stream.py` first, then move them.
+
+`SessionNotes` is the same case: it is 307 lines, and `SessionBlock`, its only
+user, would grow from 92 lines to about 390.
 
 **`hollow-class` on a value checked early.** Wrong. `TextSplitter` refuses a
 character limit below 1 when it is built, and `ChunkedSynthesis` keeps it for

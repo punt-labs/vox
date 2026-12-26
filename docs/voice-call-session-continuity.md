@@ -41,7 +41,7 @@ Each was run or read in the code, not assumed.
 3. **The store keeps one prompt and one assistant message.** `goal` is the
    latest nonempty prompt; `last_assistant_message` is the latest Stop text.
    There is no earlier exchange.
-4. **The call prompt is built in voxd** (`CallOpening.options`, `CallSeed`)
+4. **The call prompt is built in voxd** (`ReturnBrief.options`, `CallSeed`)
    and is size-limited; a brief is added on top of the base budget.
 5. **The gap report over-counts after a daemon restart.** A snapshot of this
    session reported 16,763 missing events, everything before the first event

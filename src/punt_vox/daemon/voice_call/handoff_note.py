@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import ClassVar, Self
-
-from punt_vox.daemon.voice_call.plain_text import PlainText
+from typing import ClassVar, Final, Self
 
 __all__ = ["HandoffNote", "NoteFields", "NoteKind"]
+
+# Control (Cc), line separator (Zl) and paragraph separator (Zp): the characters
+# that end a line or move a terminal, whichever way a reader splits text.
+_BREAKING: Final = frozenset({"Cc", "Zl", "Zp"})
 
 
 class NoteKind(StrEnum):
@@ -51,7 +54,7 @@ class NoteFields:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text must be a non-empty string")
         cls._no_brackets("text", text)
-        PlainText(text.strip()).require("text")
+        cls._one_line("text", text.strip())
         if len(text) > cls.TEXT_CHARS:
             raise ValueError(
                 f"text is {len(text)} characters; the limit is {cls.TEXT_CHARS}"
@@ -89,6 +92,19 @@ class NoteFields:
         if "[" in value or "]" in value:
             raise ValueError(f"{field} must not contain brackets")
 
+    @staticmethod
+    def _one_line(field: str, value: str) -> None:
+        """Refuse a character that breaks a line or controls a terminal.
+
+        Notes carry the person's words into a block of ``handoff ...`` lines the
+        session acts on, so one that holds a line break could print a line that
+        looks like an instruction of its own.
+        """
+        if any(unicodedata.category(c) in _BREAKING for c in value):
+            raise ValueError(
+                f"{field} must be one line, with no control or line-break characters"
+            )
+
     @classmethod
     def _optional_text(cls, arguments: dict[str, object], field: str) -> str | None:
         value = arguments.get(field)
@@ -99,7 +115,8 @@ class NoteFields:
         if len(value) > cls.ID_CHARS:
             raise ValueError(f"{field} is longer than {cls.ID_CHARS} characters")
         cls._no_brackets(field, value)
-        return PlainText(value).require(field)
+        cls._one_line(field, value)
+        return value
 
     @staticmethod
     def _optional_number(arguments: dict[str, object]) -> int | None:

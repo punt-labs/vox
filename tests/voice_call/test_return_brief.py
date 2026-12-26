@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from punt_vox.daemon.voice_call.brief import CallBrief
-from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.greeting import call_greeting
 from punt_vox.daemon.voice_call.return_brief import ReturnBrief
 
 from .fakes import payload
@@ -11,7 +11,7 @@ from .fakes import payload
 if TYPE_CHECKING:
     from pathlib import Path
 
-_GREETING = CallGreeting(("/repo",)).spoken()
+_GREETING = call_greeting(("/repo",))
 
 
 def test_return_result_is_not_repeated_once_saved_at_departure(tmp_path: Path) -> None:
@@ -47,7 +47,7 @@ def test_fresh_call_without_repositories_greets_with_the_allow_command(
 ) -> None:
     options = ReturnBrief(tmp_path / "departure.json").options([], (), ())
 
-    assert options.first_message == CallGreeting(()).spoken()
+    assert options.first_message == call_greeting(())
     assert options.first_message is not None
     assert "vox worker allow followed by the repository path" in options.first_message
 
@@ -60,9 +60,7 @@ def test_greeting_precedes_unchanged_away_updates(tmp_path: Path) -> None:
     options = brief.options([worker], ("/a/alpha", "/b/beta"), ())
 
     away = "While you were away, the worker in repo finished: Done."
-    assert options.first_message == (
-        f"{CallGreeting(('/a/alpha', '/b/beta')).spoken()} {away}"
-    )
+    assert options.first_message == (f"{call_greeting(('/a/alpha', '/b/beta'))} {away}")
 
 
 def test_a_briefed_call_opens_on_the_topic_and_its_prompt_carries_the_notes(

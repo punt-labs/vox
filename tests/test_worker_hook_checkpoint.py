@@ -28,7 +28,7 @@ from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.hook_snapshot import WorkerHookCheckpoint
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
-from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.greeting import call_greeting
 from punt_vox.daemon.voice_call.progress import ProgressEvents
 from punt_vox.daemon.voice_call.return_brief import ReturnBrief
 from punt_vox.daemon.workers.actor import WorkerActor
@@ -655,7 +655,7 @@ async def test_quarantined_progress_retries_before_return_opener(
         opener = ReturnBrief(cursor).options(
             await actor.workers(), (str(tmp_path),), ()
         )
-        assert opener.first_message == CallGreeting((str(tmp_path),)).spoken()
+        assert opener.first_message == call_greeting((str(tmp_path),))
         wait.assert_awaited_once()
     assert records.load()[0].last_report["worker_seq"] == 3
 

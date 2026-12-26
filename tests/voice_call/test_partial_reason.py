@@ -1,18 +1,17 @@
-"""Tests for :class:`PartialReason`: what keeps a handoff from being complete."""
+"""Tests for what keeps a handoff from being complete."""
 
 from __future__ import annotations
 
 import pytest
 
 from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.daemon.voice_call.partial_reason import PartialReason
 
 
 def _text(
     outcome: CallOutcome,
     unanswered: list[str] | None = None,
 ) -> str | None:
-    return PartialReason(outcome, unanswered or []).text()
+    return outcome.partial_reason(unanswered or [])
 
 
 def test_a_failed_call_names_its_error() -> None:
@@ -41,5 +40,5 @@ def test_a_handoff_that_could_not_be_written_is_partial_when_all_else_is_settled
     None
 ):
     outcome = CallOutcome("ended", None, 0, CallEnd.AGENT)
-    reason = PartialReason(outcome, [], is_stored=False).text()
+    reason = outcome.partial_reason([], is_stored=False)
     assert reason == "the handoff file could not be written, so its notes may be lost"

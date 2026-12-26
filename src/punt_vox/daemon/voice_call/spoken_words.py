@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from typing import Final, Self, final
 
-from punt_vox.daemon.voice_call.word_slip import WordSlip
-
-__all__ = ["SpokenWords", "Utterance"]
+__all__ = ["SpokenWords", "Utterance", "is_slip"]
 
 # A sign before a number is part of its word: "-20" is not "20".
 _WORD: Final = re.compile(r"(?:(?<!\w)[-+](?=\d))?[\w']+")
@@ -19,6 +18,46 @@ _MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
 _ALIGNED: Final = 0.75  # Share of heard words that must be the agent's, in place.
 _FUZZY_WORDS: Final = 8  # Phrases at least this long may have a wrong word.
 _CUT_SLACK: Final = 2  # Words heard past a cut reply's recorded text.
+_SHORT_WORD: Final = 5  # Words this short or shorter must look more alike.
+_SHORT_BAR: Final = 0.8
+_LONG_BAR: Final = 0.7
+# Words whose change alters no instruction; any other differing word is content.
+_FUNCTION_WORDS: Final = frozenset(
+    {"a", "an", "the", "to", "of", "in", "on", "at", "as", "and", "or", "so"}
+    | {"is", "it", "that", "this", "for", "with", "but"}
+)
+# Words that name a value: swapping one for another changes what was asked, however
+# alike they are spelled.
+_VALUES: Final = frozenset(
+    {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+    | {"january", "february", "march", "april", "may", "june", "july", "august"}
+    | {"september", "october", "november", "december"}
+    | {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight"}
+    | {"nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"}
+    | {"sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty"}
+    | {"fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand"}
+)
+
+
+def is_slip(said: str, heard: str) -> bool:
+    """Return whether the *heard* word is the *said* word, garbled.
+
+    A digit anywhere, or two different names of a day, month or number,
+    is a changed value: never a slip, however close the spelling. Other
+    words must be spelled alike, and a short word more alike than a long.
+    """
+    if said == heard or {said, heard} <= _FUNCTION_WORDS:
+        return True
+    if _is_changed_value(said, heard):
+        return False
+    bar = _SHORT_BAR if min(len(said), len(heard)) <= _SHORT_WORD else _LONG_BAR
+    return SequenceMatcher(None, said, heard).ratio() >= bar
+
+
+def _is_changed_value(said: str, heard: str) -> bool:
+    """Return whether the two words differ in a digit or in a named value."""
+    has_digit = any(c.isdigit() for c in said + heard)
+    return has_digit or (said in _VALUES and heard in _VALUES)
 
 
 @final
@@ -124,7 +163,7 @@ class SpokenWords:
     def _differs_by_noise(self, said: SpokenWords) -> bool:
         """Return whether every word that differs is a recognizer's slip."""
         pairs = zip(self._words, said._words, strict=False)
-        return all(WordSlip(b, a).is_noise() for a, b in pairs)
+        return all(is_slip(b, a) for a, b in pairs)
 
 
 @dataclass(frozen=True, slots=True)

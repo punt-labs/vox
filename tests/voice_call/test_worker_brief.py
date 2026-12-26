@@ -1,11 +1,11 @@
-"""A worker's spoken state and activity come from its checkpointed hook report."""
+"""A worker's brief and activity come from its checkpointed hook report."""
 
 from __future__ import annotations
 
 import pytest
 
 from punt_vox.daemon.hook_session_context import SessionContext
-from punt_vox.daemon.voice_call.worker_activity import WorkerActivity
+from punt_vox.daemon.voice_call.worker_brief import WorkerActivity, WorkerBrief
 from punt_vox.daemon.workers.model import WorkerState
 
 from .fakes import payload
@@ -154,3 +154,36 @@ def test_a_worker_with_a_lifecycle_error_shows_no_tool_in_flight(error: str) -> 
     worker = payload("w", in_flight_tool="Bash", **{error: "OSError"})
     assert WorkerActivity(worker).state == "finished"
     assert "tool_in_flight" not in WorkerActivity(worker).detail(now=1.0)
+
+
+def test_detail_drops_an_active_file_that_is_not_text() -> None:
+    worker = payload("w", active_files=["/repo/a.py", 3, None])
+    assert WorkerActivity(worker).detail(now=1.0) == {"files": ["/repo/a.py"]}
+
+
+def test_a_brief_summary_gives_the_spoken_state_beside_the_launch_phase() -> None:
+    worker = payload("w", task="fix it", pending_decision=_PERMISSION, worker_seq=5)
+    assert WorkerBrief(worker).summary() == {
+        "worker_id": "w",
+        "task": "fix it",
+        "project": "/repo",
+        "state": "blocked",
+        "lifecycle": "ready",
+        "decision_choices": ["approve", "deny"],
+    }
+
+
+def test_a_brief_clips_a_long_task_and_message_to_400_characters() -> None:
+    worker = payload("w", task="t" * 401, last_assistant_message="m" * 400)
+    snapshot = WorkerBrief(worker).snapshot()
+    assert snapshot["task"] == "t" * 399 + "…"
+    assert snapshot["progress"] == {"last_assistant_message": "m" * 400}
+
+
+def test_a_brief_detail_says_an_open_failure_once_under_the_activity() -> None:
+    failure = {"tool": "Bash", "result": "exit 2"}
+    worker = payload("w", goal="ship", open_failure=failure, relay_seq=3)
+    detail = WorkerBrief(worker).detail(now=1.0)
+    assert detail["branch"] == "vox/w"
+    assert detail["progress"] == {"goal": "ship"}
+    assert detail["activity"] == {"files": [], "open_failure": failure}

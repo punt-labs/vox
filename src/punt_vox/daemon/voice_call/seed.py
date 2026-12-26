@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import TYPE_CHECKING, Final, Self, final
+from zoneinfo import ZoneInfo
 
-from punt_vox.daemon.voice_call.call_clock import CallClock
+from punt_vox.daemon.voice_agent.host_zone import HostZone
 from punt_vox.daemon.voice_call.prompt_notes import PromptNotes
 from punt_vox.daemon.voice_call.seed_text import SeedText
 from punt_vox.daemon.voice_call.worker_brief import WorkerBrief
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from punt_vox.daemon.voice_call.brief import CallBrief
     from punt_vox.daemon.voice_call.session_block import SessionBlock
     from punt_vox.daemon.workers.types import WorkerPayload
@@ -27,7 +27,7 @@ class CallSeed:
     __slots__ = ("_clock", "_notes", "_projects", "_workers")
     _projects: tuple[str, ...]
     _workers: list[WorkerPayload]
-    _clock: CallClock
+    _clock: str  # One sentence: when the call started, in the host's zone.
     _notes: PromptNotes
     LIMIT: Final = 10_000  # bytes, UTF-8: the role, clock, repositories and workers
     # The base budget plus the clarification and the largest brief the session
@@ -46,10 +46,29 @@ class CallSeed:
         """Bind the allowlisted repositories, the registry snapshot and the clock."""
         self = super().__new__(cls)
         self._notes = PromptNotes(brief, session)
-        self._clock = CallClock(now)
+        self._clock = self._clock_line(
+            datetime.now(ZoneInfo(HostZone().name())) if now is None else now
+        )
         self._projects = projects
         self._workers = sorted(workers, key=lambda w: w["created_at"], reverse=True)
         return self
+
+    @staticmethod
+    def _clock_line(now: datetime) -> str:
+        """Name the weekday, date, time, zone and UTC offset of ``now``.
+
+        The agent's own timezone setting is a provision-time guess that goes stale
+        when the host travels, so each call states the time itself.
+        """
+        zone = now.tzinfo.key if isinstance(now.tzinfo, ZoneInfo) else "UTC"
+        offset = now.utcoffset()
+        minutes = 0 if offset is None else int(offset.total_seconds() // 60)
+        sign = "+" if minutes >= 0 else "-"
+        hours, rest = divmod(abs(minutes), 60)
+        return (
+            f"At the start of this call it is {now:%A %Y-%m-%d %H:%M} "
+            f"({zone}, UTC{sign}{hours:02d}:{rest:02d})."
+        )
 
     @staticmethod
     def baseline() -> str:
@@ -97,7 +116,7 @@ class CallSeed:
         lines = [
             self._notes.role(),
             *([notes] if notes else []),
-            self._clock.line(),
+            self._clock,
             f"Repositories a worker may use: {projects}",
         ]
         if len(self._projects) == 1:

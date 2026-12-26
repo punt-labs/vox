@@ -27,7 +27,7 @@ from punt_vox.daemon.voice_call.agent_operations import AgentOperations
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 from punt_vox.daemon.voice_call.call_services import CallServices
 from punt_vox.daemon.voice_call.connector import CallConnector
-from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.greeting import call_greeting
 from punt_vox.daemon.voice_call.handlers import CallHandlers
 from punt_vox.daemon.voice_call.launcher import CallLauncher
 from punt_vox.daemon.voice_call.progress import ProgressEvents
@@ -72,7 +72,7 @@ _METADATA = {
     },
 }
 _LOOPBACK = functools.partial(Conversation.open, allow_loopback=True)
-_GREETING = CallGreeting(("/repo",)).spoken()
+_GREETING = call_greeting(("/repo",))
 
 
 @pytest.fixture(autouse=True)
@@ -624,7 +624,7 @@ async def test_return_call_opens_with_recovered_worker_result(
             release.set()
             actor.shutdown()
     expected = (
-        f"{CallGreeting(policy.repos()).spoken()} "
+        f"{call_greeting(policy.repos())} "
         f"While you were away, the worker in {tmp_path.name} finished: "
         "Finished the tests."
     )
@@ -754,7 +754,7 @@ def test_return_opener_numbers_case_equivalent_projects_together(
     options = brief.options([first, second], (), ())
 
     assert options.first_message == (
-        f"{CallGreeting(()).spoken()} While you were away, "
+        f"{call_greeting(())} While you were away, "
         "worker 1 in Repo finished: Second result. "
         "Worker 2 in repo finished: First result."
     )

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.daemon.voice_call.away_report import AwayReport
 from punt_vox.daemon.voice_call.departure_cursor import DepartureCursor
+from punt_vox.daemon.voice_call.return_brief import AwayReport
 
 from .fakes import payload
 
