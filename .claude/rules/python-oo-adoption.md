@@ -51,10 +51,13 @@ It requires Python 3.13+ and has no runtime dependencies. Do not copy its
 implementation into the consumer's `tools/` directory. Existing baseline
 and audit filenames are compatible with the extracted package.
 
-Install the PyPI release (source: [`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet)):
+A repository that already pins the package keeps its pin; an upgrade is a
+reviewed change of its own. To adopt the package, add the newest PyPI release
+(source: [`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet))
+with an exact pin:
 
 ```bash
-uv add --dev "punt-oo-ratchet==0.11.1"   # exact reviewed release
+uv add --dev --bounds exact punt-oo-ratchet
 ```
 
 Commit `pyproject.toml` and `uv.lock`; CI installs with `uv sync --frozen`.
@@ -148,7 +151,7 @@ lack their baseline, even with `--require-base`; an unresolvable base fails.
 Once main has baselines, a pre-adoption branch must rebase instead of
 bootstrapping. `--tripwire` handles the one-time adoption merge on main.
 Suppression comparisons already work on pre-adoption source via a live rescan.
-See punt-kit's [workflow](../../.github/workflows/ratchet.yml) for a complete
+See punt-kit's [workflow](https://github.com/punt-labs/punt-kit/blob/main/.github/workflows/ratchet.yml) for a complete
 consumer configuration and the package README for gate-specific flags.
 
 **Metrics and thresholds**:
