@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import require_session_id
 from punt_vox.core.types.repo_root import RepoRoot
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ class NudgeRequest:
 
     def __post_init__(self) -> None:
         RepoRoot(self.repo)
-        SessionId(self.session).require("vibe_nudge")
+        require_session_id(self.session, "vibe_nudge")
 
     @property
     def root(self) -> str:

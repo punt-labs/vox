@@ -2,34 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Final, Self, final
+from typing import Final
 
-__all__ = ["SessionId"]
+__all__ = ["require_session_id"]
 
 _MAX_CHARS: Final = 256
 
 
-@final
-class SessionId:
-    """A Claude Code session ID as voxd receives it, not yet trusted."""
+def require_session_id(value: object, where: str) -> str:
+    """Return *value*, a raw ``session_id`` from the wire, once it is usable.
 
-    __slots__ = ("_value",)
-    _value: object
-
-    def __new__(cls, value: object) -> Self:
-        """Wrap *value*, the raw ``session_id`` field from the wire."""
-        self = super().__new__(cls)
-        self._value = value
-        return self
-
-    def require(self, where: str) -> str:
-        """Return the ID, or raise naming ``where`` when it is not usable.
-
-        Raises:
-            ValueError: When it is not a string, is blank, or is over 256
-                characters.
-        """
-        value = self._value
-        if not isinstance(value, str) or not value.strip() or len(value) > _MAX_CHARS:
-            raise ValueError(f"{where} requires a valid session_id")
-        return value
+    Raises:
+        ValueError: When it is not a string, is blank, or is over 256
+            characters. The message names *where* it came from.
+    """
+    if not isinstance(value, str) or not value.strip() or len(value) > _MAX_CHARS:
+        raise ValueError(f"{where} requires a valid session_id")
+    return value
