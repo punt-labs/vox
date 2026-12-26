@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Self, final
 
-from punt_vox.core.types.synthesis_errors import ModelNotAvailableError
+from punt_vox.core.types.errors import ModelNotAvailableError
 
 __all__ = [
     "MODEL_TABLE",
@@ -65,7 +65,7 @@ class ProviderModels:
             ModelNotAvailableError: The provider does not offer the model.
         """
         if name not in self.full:
-            raise ModelNotAvailableError(name, self.provider, list(self.full))
+            raise ModelNotAvailableError(name, self.provider, tuple(self.full))
 
 
 _EMPTY_SHORTHANDS: Final[MappingProxyType[str, str]] = MappingProxyType({})

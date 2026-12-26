@@ -4,7 +4,7 @@
 returns one transcript, so each request yields one final transcript event.
 Vox calls stream directly to ElevenLabs Conversational AI instead.
 
-Kept out of ``elevenlabs.py`` (PY-OO-2's class-per-module limit): that module
+Kept out of ``elevenlabs.py``: that module
 already houses :class:`~punt_vox.daemon.providers.elevenlabs.ElevenLabsProvider`
 (text-to-speech) plus its private helpers, and speech-to-text is a distinct
 concern with its own SDK surface and its own confidence semantics. What the two

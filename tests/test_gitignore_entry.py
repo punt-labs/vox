@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.core import gitignore_entry
 from punt_vox.core.gitignore_entry import VoxGitignore
-from punt_vox.core.ignore_text import IgnoreText
+from punt_vox.core.ignore_text import with_ignore_rules
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -116,15 +117,14 @@ def test_ensure_never_writes_through_a_link_planted_after_the_read(
     repo = tmp_path / "repo"
     repo.mkdir()
     _host(repo).write_text("dist/\n")
-    with_rules = IgnoreText.with_rules
 
-    def plant_then_merge(text: IgnoreText, rules: tuple[str, ...]) -> str:
+    def plant_then_merge(text: str, rules: tuple[str, ...]) -> str:
         _host(repo).unlink()
         _host(repo).symlink_to(outside)
-        return with_rules(text, rules)
+        return with_ignore_rules(text, rules)
 
     with (
-        patch.object(IgnoreText, "with_rules", plant_then_merge),
+        patch.object(gitignore_entry, "with_ignore_rules", plant_then_merge),
         pytest.raises(ValueError, match="symlink"),
     ):
         VoxGitignore(repo).ensure()

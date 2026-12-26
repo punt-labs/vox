@@ -1,12 +1,11 @@
 """Per-provider "is this credential present here" checks.
 
 The three concrete :class:`~punt_vox.core.provider_credentials.CredentialRequirement`
-implementations live here so the interface and its facade (in
-:mod:`~punt_vox.core.provider_credentials`) stay under the PY-OO-2 module-class
-limit. Each requirement answers cheaply, never raises, and returns a
-prefix-free message when unmet -- the message crosses the wire, and an
-absolute path in the message would defeat what :class:`SafeFault` exists
-to prevent.
+implementations live here, apart from the interface and its facade in
+:mod:`~punt_vox.core.provider_credentials`. Each requirement answers cheaply,
+never raises, and returns a prefix-free message when unmet -- the message
+crosses the wire, and an absolute path in the message would defeat what
+:class:`SafeFault` exists to prevent.
 """
 
 from __future__ import annotations
@@ -95,14 +94,12 @@ class AwsRequirement:
     def satisfied(self) -> bool:
         """Return True when boto3 can resolve some credential chain.
 
-        The boto3 import is inline because it is an optional heavy
-        dep at the daemon boundary -- a base-only install (no boto3)
-        answers "no credentials to boto3" without an ImportError at
-        module scope, matching the pattern the rest of the codebase
-        uses for provider-SDK imports.
+        The boto3 import is inline because boto3 is slow to load and the
+        CLI imports this module: a command that finds an ElevenLabs or
+        OpenAI key never needs it.
         """
         try:
-            import boto3  # noqa: PLC0415 -- optional heavy dep, see docstring
+            import boto3  # noqa: PLC0415 -- slow to load, see docstring
         except ImportError:
             return False
         try:

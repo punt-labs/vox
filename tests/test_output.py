@@ -21,7 +21,7 @@ class TestDefaultOutputDir:
         with (
             patch.dict("os.environ", {}, clear=False),
             patch(
-                "punt_vox.core.music_directory.MusicDirectory.resolve",
+                "punt_vox.core.dirs.music_directory",
                 return_value=music,
             ),
         ):

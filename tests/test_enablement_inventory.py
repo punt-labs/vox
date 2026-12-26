@@ -21,7 +21,7 @@ from _installers import INSTALLERS
 from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.setup.deposited_files import DepositedGuide
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
@@ -216,7 +216,7 @@ def test_bootstrap_refresh_warns_by_name_for_a_differing_guide(
     (repo / subtree / _MANIFEST).unlink()
     guide.write_text("# an older guide\n", encoding="utf-8")
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         enablement.enable(refresh=True)
 
     assert notices == [f"replacing {guide}, which differs from the shipped copy"]
@@ -233,7 +233,7 @@ def test_bootstrap_with_an_identical_guide_warns_nothing(
     enablement.enable()
     (repo / subtree / _MANIFEST).unlink()
 
-    with SeedNotices.collected() as notices:
+    with collected_notices() as notices:
         enablement.enable(refresh=True)
 
     assert notices == []

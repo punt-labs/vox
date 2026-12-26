@@ -150,7 +150,7 @@ class OpenAIProvider(TTSProvider):
         roster = self.list_voices()
         if key in roster:
             return key
-        raise VoiceNotFoundError(name, roster)
+        raise VoiceNotFoundError(name, tuple(roster))
 
     def check_health(self) -> list[HealthCheck]:
         """Check the OpenAI API key, then the configured model's access."""

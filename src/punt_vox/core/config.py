@@ -303,19 +303,15 @@ class ConfigStore:
 
     def _is_repo_enabled(self) -> bool:
         """Return whether this config dir belongs to an enabled repository."""
-        if self._repo_name is not None:
-            owner = self._dir.parent.parent
-            if EnablementState.resolve(owner).on:
-                return True
-            start = self._start or Path.cwd()
-            if start.resolve().is_relative_to(owner.resolve()):
-                state = EnablementState.resolve_cwd(start)
-                return state is not None and state.on
-            return False
-        if self._dir == _global_config_dir():
-            state = EnablementState.resolve_cwd(self._start)
-            return state is not None and state.on
-        return False
+        if self._repo_name is None:
+            is_global = self._dir == _global_config_dir()
+            return is_global and self.enabled_dir(self._start) is not None
+        owner = self._dir.parent.parent
+        if EnablementState.resolve(owner).on:
+            return True
+        start = self._start or Path.cwd()
+        works_inside = start.resolve().is_relative_to(owner.resolve())
+        return works_inside and self.enabled_dir(start) is not None
 
     def read_field(self, field: str, *, strict: bool = False) -> str | None:
         """Read a single config field from the appropriate layer.
@@ -342,17 +338,18 @@ class ConfigStore:
         only), then this tree's own ``vox.local.md``.  Each layer drops its
         own invalid values, so the next layer applies.
         """
+        wanted = ALLOWED_CONFIG_KEYS if field is None else {field}
         merged: dict[str, str] = {}
-        if field is None or field in _DURABLE_READ_KEYS:
+        if wanted & _DURABLE_READ_KEYS:
             tracked_file = self._durable.source(strict=strict, problems=problems)
             tracked = tracked_file.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged,
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
-        if field is None or field in PERSONAL_KEYS:
+        if wanted & PERSONAL_KEYS:
             ConfigValues.overlay(merged, self._main.personal(problems))
-        if field is None or field in local_keys:
+        if wanted & local_keys:
             own = self._ephemeral.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
@@ -466,20 +463,21 @@ class ConfigStore:
             self._reject_unknown(key)
             Frontmatter.validate_value(value)
 
-        if check is not None and not (
-            updates.keys() <= _LOCAL_WRITE_KEYS or updates.keys() <= DURABLE_KEYS
-        ):
+        durable = self._only(updates, DURABLE_KEYS)
+        local = self._only(updates, _LOCAL_WRITE_KEYS)
+        if check is not None and durable and local:
             msg = "A checked config write must target one file."
             raise ValueError(msg)
+        if durable:
+            self._durable.own.write_fields(durable, check=check)
+        if local:
+            layered = None if check is None else self._layered_check(check)
+            self._ephemeral.write_fields(local, check=layered)
 
-        routes = (
-            (self._durable.own, DURABLE_KEYS),
-            (self._ephemeral, _LOCAL_WRITE_KEYS),
-        )
-        for store, keys in routes:
-            subset = {k: v for k, v in updates.items() if k in keys}
-            if subset:
-                store.write_fields(subset, check=self._resolve_check(check, store))
+    @staticmethod
+    def _only(updates: dict[str, str], keys: frozenset[str]) -> dict[str, str]:
+        """Return the entries of *updates* whose key is one of *keys*."""
+        return {k: v for k, v in updates.items() if k in keys}
 
     @staticmethod
     def _reject_unknown(key: str) -> None:

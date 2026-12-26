@@ -31,6 +31,15 @@ class HostRule:
     # applied, so building the rule runs no git. None means there are none.
     asked_files: Callable[[], tuple[Path, ...]] | None = None
 
+    def owned_files(self) -> tuple[Path, ...]:
+        """Return every file vox owns, asking git again on each call.
+
+        A file staged while a lock was awaited is then among them.
+        """
+        if self.asked_files is None:
+            return self.files
+        return (*self.files, *self.asked_files())
+
 
 # The rule that adds no check; frozen, so one instance serves every writer.
 NO_RULE = HostRule()

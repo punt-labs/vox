@@ -5,7 +5,7 @@ A write can raise :class:`OSError` (unwritable disk, permission denied) or
 client, so every fault becomes a reason in the reply, never an exception.
 
 A write can land and still leave something for the user to fix (see
-:class:`~punt_vox.core.seed_notices.SeedNotices`).  :class:`Written` carries
+:mod:`punt_vox.core.seed_notices`).  :class:`Written` carries
 those notices beside the outcome; the caller passes them on and decides nothing.
 """
 
@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.config_text import ConfigEncodingError
 from punt_vox.core.config_unreadable_error import ConfigUnreadableError
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.core.tracked_paths import TrackedSpellingError
 from punt_vox.core.types.errors import ConfigValueError
 
@@ -41,7 +41,7 @@ class Written:
     @classmethod
     def attempted(cls, action: Callable[[], None]) -> Self:
         """Run the write *action*, keeping any notice it raised beside its outcome."""
-        with SeedNotices.collected() as notices:
+        with collected_notices() as notices:
             fault = cls._fault(action)
         return cls(fault, tuple(notices))
 

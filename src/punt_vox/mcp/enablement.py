@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
@@ -85,7 +85,7 @@ class EnablementTool:
             enablement = self._source(scope)
         except (InstallerMissingError, ValueError) as exc:
             return self._error(str(exc))
-        with SeedNotices.collected() as notices:
+        with collected_notices() as notices:
             try:
                 state = self._apply(
                     enablement,

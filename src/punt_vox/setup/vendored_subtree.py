@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.folded_name import FoldedName
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import report_notice
 from punt_vox.setup.tool_owned_file import ToolOwnedFile
 from punt_vox.setup.vendored_collision import (
     VendoredCollisionError,
@@ -89,7 +89,7 @@ class VendoredDeposit:
     def _report(notice: str) -> None:
         """Give *notice* to the log and to the caller's reply."""
         logger.warning("%s", notice)
-        SeedNotices.report(notice)
+        report_notice(notice)
 
 
 @final

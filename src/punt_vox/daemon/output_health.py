@@ -9,7 +9,7 @@ from concurrent.futures import Future
 from threading import Thread
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.music_directory import MusicDirectory
+from punt_vox.core.music_directory import music_directory
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,7 +81,7 @@ class OutputHealth:
     @staticmethod
     def _music_dir_missing(root: Path) -> bool:
         try:
-            music = MusicDirectory.resolve()
+            music = music_directory()
             return (
                 root.resolve().is_relative_to(music.resolve())
                 and OutputHealth._existing_ancestor(music) != music

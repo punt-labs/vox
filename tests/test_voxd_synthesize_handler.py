@@ -128,7 +128,7 @@ class TestHandleSynthesizeShortCircuit:
             ),
             (ProviderAuthError.rejected("espeak", 401), "provider_auth"),
             (UnknownProviderError.unknown("espeak", ["say"]), "unknown_provider"),
-            (VoiceNotFoundError("missing", ["en"]), "voice_not_found"),
+            (VoiceNotFoundError("missing", ("en",)), "voice_not_found"),
             (CaBundleError("unusable CA bundle"), "ca_bundle"),
             (ProviderConfigError("invalid provider configuration"), "provider_config"),
             (UnsendableHeaderError("header cannot be sent"), "provider_config"),
@@ -980,7 +980,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         # The voice-not-found reason and available voices must cross the wire verbatim,
         # not become a generic operation-failed fault.
         handler, _ = self._handler_that_raises(
-            VoiceNotFoundError("bella", ["alloy", "ash", "ballad"])
+            VoiceNotFoundError("bella", ("alloy", "ash", "ballad"))
         )
 
         sent = await self._drive(handler)
@@ -1019,7 +1019,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         "rejection",
         [
             ProviderAuthError.rejected("elevenlabs", 401),
-            VoiceNotFoundError("bella", ["alloy"]),
+            VoiceNotFoundError("bella", ("alloy",)),
         ],
     )
     async def test_synthesis_rejection_logs_once(
@@ -1079,7 +1079,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         handler, _ = self._handler_that_raises(
-            VoiceNotFoundError("b\nFATAL forged audit line", ["alloy"])
+            VoiceNotFoundError("b\nFATAL forged audit line", ("alloy",))
         )
 
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):

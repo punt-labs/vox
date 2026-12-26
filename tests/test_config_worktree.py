@@ -901,7 +901,7 @@ def test_seeding_leaves_no_lock_file_behind(
 def test_the_main_read_does_not_wait_behind_a_writers_lock(
     trees: tuple[Path, Path],
 ) -> None:
-    from punt_vox.core.config_lock import ConfigLock
+    from punt_vox.core.frontmatter import ConfigLock
 
     main, work = trees
     _write(main, "vox.local.md", _fields(notify="n"))
@@ -963,7 +963,7 @@ def test_seeding_names_the_real_reason_a_copy_is_not_merged(
 ) -> None:
     def reason(raw: bytes) -> str:
         caplog.clear()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_seed"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_target"):
             _seed_from_worktree(trees, monkeypatch, raw)
         found = [
             r.getMessage() for r in caplog.records if "Not merging" in r.getMessage()

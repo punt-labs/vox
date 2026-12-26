@@ -766,7 +766,7 @@ def test_local_refresh_on_project_enabled_repo_raises(tmp_path: Path) -> None:
 @pytest.mark.subprocess
 def test_personal_write_skips_gitignore_when_already_ignored(tmp_path: Path) -> None:
     """Personal setting write does not dirty .gitignore if exclude covers it."""
-    from punt_vox.core.config_seed import InheritedConfig
+    from punt_vox.core.config_target import InheritedConfig
 
     repo = tmp_path / "repo"
     repo.mkdir()

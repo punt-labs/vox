@@ -230,7 +230,7 @@ class TestEspeakProviderResolveVoice:
         ):
             espeak_provider.resolve_voice("nonexistent")
 
-        assert exc_info.value.available == ["en", "en-us"]
+        assert list(exc_info.value.available) == ["en", "en-us"]
 
     def test_matching_language(
         self,

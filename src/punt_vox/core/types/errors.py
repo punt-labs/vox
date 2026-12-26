@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Self
+from dataclasses import dataclass
 
 __all__ = [
     "ConfigValueError",
+    "ModelNotAvailableError",
     "VoiceNotFoundError",
 ]
 
@@ -22,47 +23,35 @@ class ConfigValueError(ValueError):
     """
 
 
+@dataclass(eq=False, repr=False)
 class VoiceNotFoundError(ValueError):
-    """Raised when a voice name cannot be resolved by a provider.
+    """Raised when a voice name cannot be resolved by a provider."""
 
-    Renders as ``"Unknown voice '<name>'. Available: ['<a>', '<b>', ...]"``
-    via :meth:`__str__`.
-    ``__str__`` is the load-bearing override: ``BaseException.__init__``
-    runs after ``__new__`` and overwrites ``args`` with the constructor's
-    original positional arguments, so a message stashed in
-    ``super().__new__(cls, msg)`` would round-trip out as the tuple repr
-    ``"('name', ['a', 'b'])"`` -- what every ``str(exc)`` caller on this
-    branch would see. The structured fields stay on ``args`` (useful to
-    programmatic callers) while ``__str__`` renders the sentence.
-    """
-
-    _name: str
-    _available: tuple[str, ...]
-
-    def __new__(cls, name: str, available: list[str]) -> Self:  # pyright: ignore[reportInconsistentConstructor]
-        """Create the exception with its structured failure details."""
-        self = super().__new__(cls, name, available)
-        self._name = name
-        # Tuple-copy in __new__ so the stored field is immutable outright:
-        # a caller that mutates its list after raising cannot change
-        # ``str(exc)`` or ``exc.available``. The outbound ``list()`` copy
-        # on the property is not enough on its own -- it defends the
-        # caller who reads from the exception but not the exception
-        # itself. Both halves matter: the frozen snapshot here plus the
-        # defensive copy on read.
-        self._available = tuple(available)
-        return self
+    voice_name: str
+    available: tuple[str, ...]
 
     def __str__(self) -> str:
         """Render the message so ``str(exc)`` is user-facing, not a tuple repr."""
-        return f"Unknown voice {self._name!r}. Available: {list(self._available)!r}"
+        return f"Unknown voice {self.voice_name!r}. Available: {list(self.available)!r}"
 
-    @property
-    def voice_name(self) -> str:
-        """Return the voice name that was not found."""
-        return self._name
 
-    @property
-    def available(self) -> list[str]:
-        """Return a copy of the available voice names."""
-        return list(self._available)
+@dataclass(eq=False, repr=False)
+class ModelNotAvailableError(ValueError):
+    """Raised when state pairs a provider with a model the provider does not offer.
+
+    Rejected rather than silently substituted for the provider's default: the
+    caller must see the pair the state actually holds. Empty state
+    ``model: ""`` is not this case; it means "no model declared", which is a
+    permanent and legitimate state for polly, say, and espeak.
+    """
+
+    model: str
+    provider: str
+    available: tuple[str, ...]
+
+    def __str__(self) -> str:
+        """Render the message so ``str(exc)`` is user-facing, not a tuple repr."""
+        return (
+            f"model {self.model!r} is not available for provider "
+            f"{self.provider!r} (available: {', '.join(self.available)})"
+        )

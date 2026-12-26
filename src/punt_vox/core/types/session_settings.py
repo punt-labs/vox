@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import require_session_id
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.types.repo_root import RepoRoot
 from punt_vox.core.vibe import VibeChange
@@ -65,7 +65,7 @@ class SettingsRequest:
         """Raise ``ValueError`` when a session is named wrongly or for no vibe."""
         if self.session is None:
             return
-        SessionId(self.session).require("session_settings")
+        require_session_id(self.session, "session_settings")
         if self.vibe is None:
             msg = f"{self.setting} is set for a repo, not for one session"
             raise ValueError(msg)

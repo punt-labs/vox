@@ -10,7 +10,7 @@ import pytest
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_writer import Written
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import report_notice
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,7 +31,7 @@ def test_a_notice_raised_while_resolving_the_directory_is_kept(
     tmp_path: Path,
 ) -> None:
     def finder() -> Path:
-        SeedNotices.report("vox.local.md left trackable: git said why")
+        report_notice("vox.local.md left trackable: git said why")
         return tmp_path
 
     written = _write(finder, {"notify": "c"})
@@ -61,7 +61,7 @@ def test_a_notice_raised_before_the_write_failed_is_kept_with_the_error(
     """A warning is not lost because the write it came with was rejected."""
 
     def finder() -> Path:
-        SeedNotices.report("vox.local.md left trackable: git said why")
+        report_notice("vox.local.md left trackable: git said why")
         return tmp_path
 
     written = _write(finder, {"vibe": "two\nlines"})

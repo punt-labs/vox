@@ -6,6 +6,8 @@ paths:
 
 # Build System Standards
 
+**Updated:** 2026-12-08
+
 ## PY-BS-1: All Checks Must Be in the Makefile
 
 **Statement**: Every quality check tool must have a corresponding Make target.
@@ -54,7 +56,7 @@ baseline measurement before refactoring and for end-of-session summaries.
 
 **Required report sections** (each prints a labeled header):
 
-1. OO Score (tools/oo_score.py --threshold)
+1. OO Score (`uv run oo-ratchet oo show --per-file $(SRC)`)
 2. Type Safety (mypy --strict)
 3. Formatting (ruff format --check)
 4. Lint (ruff with OO-relevant rules)
@@ -98,33 +100,38 @@ make report SRC=src/<package>/          # scoped diagnostics
 
 ## PY-BS-5: Enforcement Tools Must Pass Their Own Checks
 
-**Statement**: Any custom tool that enforces coding standards (e.g.,
-`tools/oo_score.py`) must itself pass `make check`. A tool that fails its own
-rules has no authority to enforce them on other code.
+**Statement**: Enforcement tooling must pass its own `make check` in its
+own repository. For OO, coupling/cohesion, and suppression gates, that is
+[`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet), which
+dogfoods all three gates on `src/oo_ratchet/`. Consumers depend on the
+PyPI `punt-oo-ratchet` dev package; they do not embed its implementation
+under `tools/` or score a vendored copy.
 
 **Criterion**:
 
-- Pass: `python tools/oo_score.py tools/` exits 0
-- Fail: enforcement tool has OO score violations
+- Pass: `make check` exits 0 in the enforcement package repository
+- Fail: the package's own lint, type, test, or ratchet gates fail
 
 **Tooling**:
 
-- `make check SRC=tools/` — must pass before committing tool changes
+- In the `python-oo-ratchet` checkout: `make check` before committing tool changes
+- In a consumer checkout: `make check` runs the installed package's gates
 
 ## PY-BS-6: Every Module Must Have Tests
 
 **Statement**: Untested code is unfinished code. Every source module must have a
-corresponding test file. Tests mirror source structure.
+corresponding test file. For unit and component tests, follow
+[PL-TT-8](python-testing.md#pl-tt-8-lay-out-tests-by-kind).
 
-**Naming**: `src/package/core.py` → `tests/test_core.py`.
+**Naming**: for a unit test, `src/package/core.py` → `tests/unit/package/test_core.py`.
 
 **Criterion**:
 
-- Pass: every `.py` module in `src/` has a corresponding `test_*.py` in `tests/`
+- Pass: every `.py` module in `src/` has a corresponding `test_*.py` under `tests/`
 - Fail: source module with no test file
 
 **Tooling**:
 
-- Shell check: for each `src/**/*.py`, verify `tests/test_*.py` exists
+- Shell check: for each `src/**/*.py`, verify it has a corresponding test file
 - `make test` target must exist and run the test suite
 - pytest: `pytest --co -q` lists collected tests (zero = fail)

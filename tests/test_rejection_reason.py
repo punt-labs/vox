@@ -39,7 +39,7 @@ def test_each_typed_rejection_has_its_own_code(cause: Exception, reason: str) ->
 
 
 def test_a_missing_voice_is_voice_not_found() -> None:
-    cause = VoiceNotFoundError("nobody", ["alice"])
+    cause = VoiceNotFoundError("nobody", ("alice",))
     assert RejectionReason.for_exception(cause) == RejectionReason.VOICE_NOT_FOUND
 
 

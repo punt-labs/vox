@@ -128,9 +128,9 @@ class TestElevenLabsProviderResolveVoice:
         with pytest.raises(VoiceNotFoundError) as exc_info:
             elevenlabs_provider.resolve_voice("nonexistent")
         assert exc_info.value.voice_name == "nonexistent"
-        assert isinstance(exc_info.value.available, list)
+        assert isinstance(exc_info.value.available, tuple)
         assert len(exc_info.value.available) > 0
-        assert exc_info.value.available == ["drew", "matilda"]
+        assert list(exc_info.value.available) == ["drew", "matilda"]
 
     def test_unknown_voice_keeps_distinct_voices_with_the_same_short_name(
         self, mock_elevenlabs_client: MagicMock, tmp_path: Path
@@ -151,7 +151,7 @@ class TestElevenLabsProviderResolveVoice:
             "drew - eloquent, calm": "29vD33N1CtxCmqQRPOHJ",
             "matilda": "XrExE9yKIg1WjnnlVkGX",
         }
-        assert exc_info.value.available == list(expected)
+        assert list(exc_info.value.available) == list(expected)
         rendered = str(exc_info.value).split(". Available: ", 1)[1]
         assert ast.literal_eval(rendered) == list(expected)
 
@@ -178,7 +178,7 @@ class TestElevenLabsProviderResolveVoice:
             provider.resolve_voice("nonexistent")
 
         suggestion = "abcdefghijklmnopqrst - bright, calm"
-        assert exc_info.value.available == [suggestion, "drew"]
+        assert list(exc_info.value.available) == [suggestion, "drew"]
         provider.synthesize(
             AudioRequest(text="Hello", voice=suggestion), tmp_path / "voice.mp3"
         )
@@ -200,7 +200,7 @@ class TestElevenLabsProviderResolveVoice:
         with pytest.raises(VoiceNotFoundError) as exc_info:
             provider.resolve_voice("nonexistent")
 
-        assert exc_info.value.available == ["drew", "drew - baritone", "matilda"]
+        assert list(exc_info.value.available) == ["drew", "drew - baritone", "matilda"]
 
     @staticmethod
     def _voice_catalog(*entries: tuple[str, str]) -> SimpleNamespace:

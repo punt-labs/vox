@@ -1,22 +1,16 @@
 {
-  "total": 50,
+  "total": 48,
   "by_category": {
     "noqa": 6,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 5,
+    "pyright_ignore": 3,
     "file_level": 0,
     "per_file_ignores": 39
   },
   "by_file": {
     "src/punt_vox/core/provider_credential_requirements.py": {
       "noqa": 2
-    },
-    "src/punt_vox/core/types/errors.py": {
-      "pyright_ignore": 1
-    },
-    "src/punt_vox/core/types/synthesis_errors.py": {
-      "pyright_ignore": 1
     },
     "src/punt_vox/daemon/_audio.py": {
       "noqa": 1
@@ -118,5 +112,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-23T20:05:08Z"
+  "updated_at": "2026-12-26T00:49:12Z"
 }

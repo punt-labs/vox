@@ -44,7 +44,7 @@ class TestOpenAIProviderResolveVoice:
         with pytest.raises(VoiceNotFoundError) as exc_info:
             provider.resolve_voice("nonexistent")
         assert exc_info.value.voice_name == "nonexistent"
-        assert isinstance(exc_info.value.available, list)
+        assert isinstance(exc_info.value.available, tuple)
         assert len(exc_info.value.available) > 0
 
     def test_error_lists_available(self) -> None:
@@ -74,7 +74,7 @@ class TestOpenAIProviderResolveVoice:
             assert provider.resolve_voice(name.upper()) == name
         with pytest.raises(VoiceNotFoundError) as exc_info:
             provider.resolve_voice("marni")
-        assert exc_info.value.available == expected
+        assert list(exc_info.value.available) == expected
 
     @pytest.mark.parametrize("model", ["tts-1", "tts-1-hd"])
     @pytest.mark.parametrize("voice", ["ballad", "cedar", "marin", "verse"])

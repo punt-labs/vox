@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.core.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import require_session_id
 from punt_vox.daemon.hook_prompt_text import PromptText
 from punt_vox.daemon.voice_call.session_block import SessionBlock
 from punt_vox.daemon.voice_call.session_history import NO_HISTORY, SessionHistory
@@ -56,7 +56,7 @@ class CallContext:
         """
         if "session_id" not in msg:
             return cls("fresh:no-session-id", None, "")
-        session = SessionId(msg["session_id"]).require("call_start")
+        session = require_session_id(msg["session_id"], "call_start")
         short = session[:_SHORT_ID_CHARS]
         try:
             snapshot = sessions.snapshot(session)

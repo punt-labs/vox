@@ -48,20 +48,9 @@ class VibeCadence:
         mode = held.vibe.mode
         if reset:
             return NudgeReply(mode=mode, before=turns, turns=0)
-        if not self._counts(held):
+        if not held.heeds_reminders:
             return NudgeReply(mode=mode, before=turns, turns=turns)
         due = turns + 1 >= self._threshold
         return NudgeReply(
             mode=mode, before=turns, turns=0 if due else turns + 1, due=due
         )
-
-    @staticmethod
-    def _counts(held: SessionView) -> bool:
-        """Return whether a reminder could matter to a session with *held* settings.
-
-        The user owns the vibe in ``manual`` and there is none in ``off``. The
-        mood only colours synthesized speech, so with notifications or speech
-        off nobody would hear it. A directory with no vox settings is silent.
-        """
-        audible = held.configured and "n" not in (held.notify, held.speak)
-        return audible and held.vibe.mode == "auto"

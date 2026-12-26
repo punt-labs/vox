@@ -1,4 +1,4 @@
-"""Tests for punt_vox.core.config_lock -- where a config file's lock lives."""
+"""Tests for ConfigLock in punt_vox.core.frontmatter -- where a config's lock lives."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.core.config_lock import ConfigLock
+from punt_vox.core.frontmatter import ConfigLock
 from punt_vox.core.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:

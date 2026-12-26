@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.ignore_text import IgnoreText
-from punt_vox.core.lock_site import LockSite
+from punt_vox.core.ignore_text import with_ignore_rules
+from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.regular_text_file import RegularTextFile
 from punt_vox.core.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
-__all__ = ["VoxGitignore"]
+__all__ = ["LockSite", "VoxGitignore"]
 
 # The standard's rule for the sibling lock every punt tool takes beside a file.
 _LOCK_RULE = ".*.punt-import.lock"
@@ -23,6 +25,60 @@ _LOCAL_IGNORES = (
     ".claude/settings.local.json",
     _LOCK_RULE,
 )
+
+
+@final
+class LockSite:
+    """The directory of a lock: a trusted *root* and the names below it.
+
+    Taking a lock by path would make its directories wherever a link on the way
+    leads, and a directory swapped for a link after a check would be entered.
+    :meth:`holding` makes and opens each name through its parent's descriptor
+    without following a link, and takes the lock inside the last one.
+    """
+
+    __slots__ = ("_lock", "_parts", "_root")
+
+    _lock: SiblingLock
+    _root: Path
+    _parts: tuple[str, ...]
+
+    def __new__(cls, root: Path, lock: SiblingLock) -> Self:
+        """Bind *lock* and the trusted *root* above the directory it lives in."""
+        self = super().__new__(cls)
+        self._lock = lock
+        self._root = root
+        self._parts = lock.path.parent.relative_to(root).parts
+        return self
+
+    @property
+    def lock_path(self) -> Path:
+        """Return the lock file's path."""
+        return self._lock.path
+
+    def refuse_links(self) -> None:
+        """Raise ``ValueError`` if a directory from the root down is a symlink.
+
+        Says so before anything is created, naming the link.
+        """
+        ancestor = self._root
+        for part in self._parts:
+            ancestor = ancestor / part
+            if ancestor.is_symlink():
+                msg = (
+                    f"refusing to take the lock under {self._root}: {ancestor} "
+                    "is a symlink that would put it outside the repository"
+                )
+                raise ValueError(msg)
+
+    @contextlib.contextmanager
+    def holding(self) -> Generator[None]:
+        """Hold the lock, opened inside this directory and never by path."""
+        with (
+            PinnedDirectory.walked(self._root.resolve(), self._parts) as directory,
+            self._lock.held(dir_fd=directory.fd),
+        ):
+            yield
 
 
 @final
@@ -167,7 +223,7 @@ class VoxGitignore:
         with self._site.holding():
             existed = self._file.path.exists(follow_symlinks=False)
             text = self._file.read()
-            merged = IgnoreText(text).with_rules(self._rules)
+            merged = with_ignore_rules(text, self._rules)
             if merged == text:
                 return False
             self._file.replace(merged)

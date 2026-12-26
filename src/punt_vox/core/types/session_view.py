@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import require_session_id
 from punt_vox.core.types.repo_root import RepoRoot
 from punt_vox.core.vibe_state import VibeState
 
@@ -31,7 +31,7 @@ class ViewRequest:
     def __post_init__(self) -> None:
         RepoRoot(self.repo)
         if self.session is not None:
-            SessionId(self.session).require("session_view")
+            require_session_id(self.session, "session_view")
 
     @property
     def root(self) -> str:
@@ -67,6 +67,17 @@ class SessionView:
     configured: bool = True
     # The file passed over because it could not be read; None when all were read.
     unreadable: str | None = None
+
+    @property
+    def heeds_reminders(self) -> bool:
+        """Return whether a reminder to look at the mood could matter here.
+
+        The user owns the vibe in ``manual`` and there is none in ``off``. The
+        mood only colours synthesized speech, so with notifications or speech
+        off nobody would hear it. A directory with no vox settings is silent.
+        """
+        audible = self.configured and "n" not in (self.notify, self.speak)
+        return audible and self.vibe.mode == "auto"
 
     @classmethod
     def from_wire(cls, frame: JsonObject) -> Self:

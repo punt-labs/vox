@@ -21,7 +21,7 @@ from punt_vox.core.dirs import (
     writable_config_dir,
 )
 from punt_vox.core.rooted_git import RootedGit
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices
 from punt_vox.core.types.vibe_nudge import NudgeRequest
 from punt_vox.daemon.session_settings.settings import SessionSettings
 
@@ -511,14 +511,14 @@ class TestWritableConfigDir:
         repo = break_head(init_repo(no_config_dir))
         own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
 
-        with SeedNotices.collected() as first:
+        with collected_notices() as first:
             ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "calm"})
         assert (own / "vox.local.md").is_file()
         assert not (repo / ".gitignore").exists()
         assert len(first) == 1
 
         (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-        with SeedNotices.collected() as second:
+        with collected_notices() as second:
             ConfigStore(writable_config_dir(repo)).write_fields({"vibe": "focused"})
 
         assert second == []
@@ -536,7 +536,7 @@ class TestWritableConfigDir:
         commit_all(repo)
 
         for mood in ("calm", "focused"):
-            with SeedNotices.collected() as notices:
+            with collected_notices() as notices:
                 ConfigStore(writable_config_dir(repo)).write_fields({"vibe": mood})
             assert notices == []
 
@@ -643,7 +643,7 @@ class TestDefaultOutputDir:
 
     def test_platform_default(self, tmp_path: Path) -> None:
         with patch(
-            "punt_vox.core.music_directory.MusicDirectory.resolve",
+            "punt_vox.core.dirs.music_directory",
             return_value=tmp_path / "Music",
         ):
             import os

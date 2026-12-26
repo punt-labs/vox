@@ -17,11 +17,8 @@ Both shapes read the same
 gate calls, so status and behaviour cannot drift (§3.4): ``require`` and
 ``report`` are one function called two ways.
 
-Kept in its own module rather than added to
-:mod:`punt_vox.daemon.system_handlers` because that module already holds
-three classes (``ChimeHandler``, ``VoicesHandler``, ``HealthHandler``)
-and PY-OO-2 caps a module at three.  Adding a fourth would breach the
-cap for a class that has one clear domain concern of its own.
+Kept apart from :mod:`punt_vox.daemon.system_handlers`, whose handlers report
+on the daemon itself; this one reports on provider credentials.
 """
 
 from __future__ import annotations

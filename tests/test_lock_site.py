@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.core.lock_site import LockSite
+from punt_vox.core.gitignore_entry import LockSite
 from punt_vox.core.sibling_lock import SiblingLock
 
 

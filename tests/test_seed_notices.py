@@ -2,27 +2,27 @@
 
 from __future__ import annotations
 
-from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import collected_notices, report_notice
 
 
 def test_a_report_reaches_the_caller_that_is_collecting() -> None:
-    with SeedNotices.collected() as notices:
-        SeedNotices.report("vox.local.md left trackable: reason")
+    with collected_notices() as notices:
+        report_notice("vox.local.md left trackable: reason")
     assert notices == ["vox.local.md left trackable: reason"]
 
 
 def test_a_report_with_nobody_collecting_goes_nowhere() -> None:
-    SeedNotices.report("nobody asked")
-    with SeedNotices.collected() as notices:
+    report_notice("nobody asked")
+    with collected_notices() as notices:
         pass
     assert notices == []
 
 
 def test_an_inner_collector_keeps_its_reports_from_the_outer_one() -> None:
-    with SeedNotices.collected() as outer:
-        SeedNotices.report("first")
-        with SeedNotices.collected() as inner:
-            SeedNotices.report("second")
-        SeedNotices.report("third")
+    with collected_notices() as outer:
+        report_notice("first")
+        with collected_notices() as inner:
+            report_notice("second")
+        report_notice("third")
     assert inner == ["second"]
     assert outer == ["first", "third"]
