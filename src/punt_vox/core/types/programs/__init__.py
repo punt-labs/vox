@@ -19,10 +19,8 @@ from punt_vox.core.types.programs.control import (
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import PartRef, ProgramName, Reason
 from punt_vox.core.types.programs.mode import Mode
-from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.prompts import POOL_SIZE, PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = [
@@ -31,10 +29,7 @@ __all__ = [
     "Format",
     "JsonObject",
     "Mode",
-    "NowPlaying",
     "PartRef",
-    "PlaybackFault",
-    "PlaybackFaultKind",
     "ProgramName",
     "ProgramStatus",
     "ProgramSummary",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import pytest
@@ -257,7 +258,7 @@ class TestVoiceNotFoundError:
     """
 
     def test_str_renders_the_f5_sentence(self) -> None:
-        exc = VoiceNotFoundError("bella", ["alloy", "ash", "ballad"])
+        exc = VoiceNotFoundError("bella", ("alloy", "ash", "ballad"))
 
         assert (
             str(exc) == "Unknown voice 'bella'. Available: ['alloy', 'ash', 'ballad']"
@@ -266,49 +267,33 @@ class TestVoiceNotFoundError:
     def test_str_is_not_the_tuple_repr(self) -> None:
         """Regression: without ``__str__`` this would render as the args tuple.
 
-        The defect this test guards against: ``BaseException.__init__`` runs
-        after ``__new__`` and overwrites ``args`` with the constructor's
-        original positional arguments, so a message stashed in
-        ``super().__new__(cls, msg)`` round-trips out as
-        ``"('bella', ['alloy', ...])"``. The ``__str__`` override is the fix;
-        this test names the wrong shape so a future edit removing the
-        override fails visibly.
+        ``BaseException`` keeps the constructor's arguments in ``args`` and
+        renders them, so ``str`` would give ``"('bella', ('alloy', ...))"``.
         """
-        rendered = str(VoiceNotFoundError("bella", ["alloy"]))
+        rendered = str(VoiceNotFoundError("bella", ("alloy",)))
 
         assert not rendered.startswith("(")
         assert "'bella'" in rendered
         assert "Available:" in rendered
 
     def test_properties_expose_the_structured_fields(self) -> None:
-        exc = VoiceNotFoundError("bella", ["alloy", "ash"])
+        exc = VoiceNotFoundError("bella", ("alloy", "ash"))
 
         assert exc.voice_name == "bella"
-        assert exc.available == ["alloy", "ash"]
+        assert exc.available == ("alloy", "ash")
 
-    def test_available_returns_a_copy(self) -> None:
-        """The property returns a copy so a caller cannot mutate the error's state."""
-        available = ["alloy"]
-        exc = VoiceNotFoundError("bella", available)
+    def test_a_copy_of_the_error_keeps_its_fields(self) -> None:
+        exc = VoiceNotFoundError("bella", ("alloy", "ash"))
 
-        got = exc.available
-        got.append("mutation")
-        assert exc.available == ["alloy"]
+        twin = copy.copy(exc)
 
-    def test_mutating_the_original_list_does_not_change_str(self) -> None:
-        """Regression: the exception snapshots ``available`` at construction.
+        assert (twin.voice_name, twin.available) == ("bella", ("alloy", "ash"))
+        assert str(twin) == str(exc)
 
-        Two half-defences are needed for the immutability contract: the
-        property returns an outbound copy (already tested) AND the internal
-        field is stored as a copy at construction time. Without the second,
-        a caller that mutates its list after raising changes ``str(exc)``
-        and ``exc.available``. Test the whole invariant, not one half.
-        """
-        available = ["alloy", "ash"]
-        exc = VoiceNotFoundError("bella", available)
+    def test_two_errors_with_equal_fields_stay_distinct(self) -> None:
+        """An exception is an event, not a value: identity, not fields, compares."""
+        first = VoiceNotFoundError("bella", ("alloy",))
+        second = VoiceNotFoundError("bella", ("alloy",))
 
-        available.append("added-after-raise")
-        available[0] = "MUTATED"
-
-        assert str(exc) == "Unknown voice 'bella'. Available: ['alloy', 'ash']"
-        assert exc.available == ["alloy", "ash"]
+        assert first != second
+        assert len({first, second}) == 2

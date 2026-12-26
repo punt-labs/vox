@@ -14,7 +14,7 @@ from types import MappingProxyType
 import pytest
 
 from punt_vox.core.models import MODEL_TABLE, ModelTable, ProviderModels
-from punt_vox.core.types.synthesis_errors import ModelNotAvailableError
+from punt_vox.core.types.errors import ModelNotAvailableError
 
 _EMPTY: MappingProxyType[str, str] = MappingProxyType({})
 

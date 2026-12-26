@@ -426,7 +426,6 @@ prefixes = [
     "assets",
     "core.atomic_file",
     "core.config",
-    "core.config_file",
     "core.config_target",
     "core.config_text",
     "core.config_unreadable_error",
@@ -1083,19 +1082,19 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 164
+allow = 155
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 8
+allow = 7
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 29
+allow = 28
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 50
+allow = 48
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 343
+allow = 342

@@ -91,7 +91,7 @@ placements differ from the proposed grouping or needed a reason:
 | `daemon_control` | `client` | A short-lived voxd control request built on `client_transport` |
 | `client_errors` | `core` | `cascade`, `install_incomplete` and `synthesis_batch` raise and catch the voxd errors; they are wire types, not client code |
 | `keys` | `core` | `voxd.config` and `setup` both read the keys file |
-| `settings_problems` | `core` | `config`, `config_file`, `frontmatter`, `main_checkout_config` and `tracked_config` report through it |
+| `settings_problems` | `core` | `config`, `frontmatter`, `main_checkout_config` and `tracked_config` report through it |
 | `enablement_state`, `enablement_status` | `core` | `config` reads the enablement marker to gate itself |
 | `gitignore_entry` | `core` | `local_state_ignore` and `personal_target_guard`, both `core`, write ignore lines |
 | `hook_log_context`, `hook_envelope` | `core` | `logging_config` stamps the hook context on every log line |

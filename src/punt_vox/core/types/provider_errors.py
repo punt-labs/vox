@@ -1,11 +1,8 @@
 """Typed errors raised at the daemon's provider-resolution boundary.
 
-Distinct from :mod:`punt_vox.core.types.synthesis_errors` (the errors a
-synthesis request raises) and from
-:mod:`punt_vox.core.types.errors` (long-standing shared errors like
-``VoiceNotFoundError`` and ``ConfigValueError``) so each module stays
-under PY-OO-2's class-per-module limit and each concern lives with
-its own kin. This file houses the two errors the daemon raises when
+Distinct from :mod:`punt_vox.core.types.errors`, which holds the errors a
+bad config value, voice or model raises. This file houses the errors the
+daemon raises when
 state names a provider it cannot honour: :class:`ProviderUnavailableError`
 for missing credentials (F2), :class:`ProviderAuthError` for a
 credential the provider rejects on the wire (F3).

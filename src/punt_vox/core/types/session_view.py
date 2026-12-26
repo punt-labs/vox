@@ -68,6 +68,17 @@ class SessionView:
     # The file passed over because it could not be read; None when all were read.
     unreadable: str | None = None
 
+    @property
+    def heeds_reminders(self) -> bool:
+        """Return whether a reminder to look at the mood could matter here.
+
+        The user owns the vibe in ``manual`` and there is none in ``off``. The
+        mood only colours synthesized speech, so with notifications or speech
+        off nobody would hear it. A directory with no vox settings is silent.
+        """
+        audible = self.configured and "n" not in (self.notify, self.speak)
+        return audible and self.vibe.mode == "auto"
+
     @classmethod
     def from_wire(cls, frame: JsonObject) -> Self:
         """Read a reply frame; a missing or mistyped field raises ``ValueError``."""

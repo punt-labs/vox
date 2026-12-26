@@ -1,4 +1,4 @@
-"""Tests for punt_vox.core.config_file -- one config file's bytes on disk."""
+"""Tests for ConfigFile in punt_vox.core.frontmatter -- one config file on disk."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.core.config_file import ConfigFile
+from punt_vox.core.frontmatter import ConfigFile
 from punt_vox.core.frontmatter_block import FrontmatterBlock
 
 _FENCED = '---\nvoice: "charlie"\n---\n'
@@ -39,7 +39,7 @@ def test_the_lenient_read_warns_and_reads_as_no_block(
 ) -> None:
     path = tmp_path / "vox.md"
     path.write_bytes(b'---\nvoice: "\xff"\n---\n')
-    with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_file"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
         assert ConfigFile(path).readable_block() is None
     assert any(str(path) in r.getMessage() for r in caplog.records)
 

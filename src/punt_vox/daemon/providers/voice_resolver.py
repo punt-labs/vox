@@ -83,7 +83,7 @@ class VoiceResolver[V: Hashable]:
             if self._default_key in self._cache:
                 return self._cache[self._default_key]
 
-        raise VoiceNotFoundError(name, self._available_names())
+        raise VoiceNotFoundError(name, tuple(self._available_names()))
 
     def list_all(self) -> list[str]:
         """Return sorted voice names."""

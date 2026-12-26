@@ -17,9 +17,8 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.core.config_file import ConfigFile
 from punt_vox.core.config_text import ConfigText
-from punt_vox.core.frontmatter import Frontmatter
+from punt_vox.core.frontmatter import ConfigFile, Frontmatter
 from punt_vox.core.frontmatter_block import FrontmatterBlock
 from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.core.types.errors import ConfigValueError
@@ -150,7 +149,7 @@ class TestRead:
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
         monkeypatch.setattr(ConfigText, "read", _boom)
-        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_file"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
             assert Frontmatter(path).read_fields() == {}
         messages = [r.getMessage() for r in caplog.records]
         assert any("unreadable" in m and str(path) in m for m in messages)
@@ -164,7 +163,7 @@ class TestRead:
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
         monkeypatch.setattr(ConfigText, "read", _boom)
-        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_file"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
             assert Frontmatter(path).read_field("voice") is None
         assert any(str(path) in r.getMessage() for r in caplog.records)
 

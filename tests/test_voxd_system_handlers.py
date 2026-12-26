@@ -576,7 +576,7 @@ class TestVoicesHandler:
         from punt_vox.core.types.errors import VoiceNotFoundError
 
         def list_voices() -> list[str]:
-            raise VoiceNotFoundError("bella", ["alloy", "ash", "ballad"])
+            raise VoiceNotFoundError("bella", ("alloy", "ash", "ballad"))
 
         provider = type(
             "_StubProvider", (), {"list_voices": staticmethod(list_voices)}
