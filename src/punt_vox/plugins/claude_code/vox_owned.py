@@ -43,13 +43,8 @@ class VoxOwned:
 
     @classmethod
     def of(cls, host: Path, rule: HostRule) -> Self:
-        """Return what *rule* says vox owns, asked again for each call.
-
-        The files only git can name are asked each time, so a file staged while
-        a lock was awaited is the one refused.
-        """
-        asked = rule.asked_files() if rule.asked_files is not None else ()
-        return cls(host, rule.directories, (*rule.files, *asked))
+        """Return what *rule* says vox owns, asked again for each call."""
+        return cls(host, rule.directories, rule.owned_files())
 
     def refuse_path(self, target: Path) -> None:
         """Raise ``ValueError`` if *target* is owned or lies in an owned directory."""

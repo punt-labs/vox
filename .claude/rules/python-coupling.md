@@ -5,6 +5,8 @@ paths:
 
 # Module Coupling Standards
 
+**Updated:** 2026-11-19
+
 ## PL-CU-1: Efferent Coupling (Fan-Out)
 
 **Statement**: A module should not import from too many other internal
