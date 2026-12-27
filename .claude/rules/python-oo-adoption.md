@@ -161,8 +161,8 @@ consumer configuration and the package README for gate-specific flags.
 | encapsulation_ratio | == 1.0 | Public attributes (missing _ prefix) |
 | avg_params | <= 4.0 | Parameter bloat (should be an object) |
 | max_complexity | <= 10 | God functions (worst single function) |
-| avg_complexity | <= 5.0 | Sustained complexity (many moderately-complex functions) |
-| module_size | <= 300 | God modules |
+| complexity_excess | <= 5 | Sustained complexity (the sum, over a module's functions, of complexity above 5) |
+| module_size | <= 400 | God modules (code lines) |
 | init_violations | == 0 | **init** used instead of **new** |
 | public_attr_violations | == 0 | self.name without underscore |
 | future_annotations | == 1 | Missing from **future** import annotations |
@@ -170,6 +170,10 @@ consumer configuration and the package README for gate-specific flags.
 `oo show --json` also reports `method_ratio`, `class_to_func_ratio` and
 `classes_per_module`. They describe a module's shape and have no target: a
 target on them pays for wrapping functions in classes (PY-OO-7).
+
+`avg_params`, `max_complexity`, `complexity_excess` and `module_size` are
+ceilings: a value at or under its target is neither a regression nor an
+improvement. Never split a cohesive module to make a file smaller.
 
 **Criterion**:
 
