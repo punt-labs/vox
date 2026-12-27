@@ -81,10 +81,10 @@ class _SlowTmux:
 
 
 _ANSWER_S = 0.5
-# The budget test keeps the production cleanup budget, which is below the stall
-# of the recorded-worker probes, so it needs answers quick enough to fit it.
+# The budget test needs a cleanup budget below the stall of the recorded-worker
+# probes, or a cleanup that waited for them would still finish in time.
 _QUICK_ANSWER_S = 0.05
-_STALL_S = 10.0
+_STALL_S = 120.0
 # What the production per-command limit must leave above a half-second answer.
 _MARGIN_S = 0.1
 # Time a loaded runner may spend starting the fake tmux (fork, exec, the
@@ -148,7 +148,7 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     assert started.cleanup.finished()
 
 
-@pytest.mark.usefixtures("wide_command_limit")
+@pytest.mark.usefixtures("loaded_runner_limits")
 def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

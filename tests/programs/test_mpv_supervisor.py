@@ -285,11 +285,11 @@ async def test_an_mpv_ended_by_a_service_stop_is_not_reported_as_a_crash(
         caplog.clear()
         readers[0].feed_eof()
         await _wait_until(lambda: sleeper.asleep)
-        assert supervisor.state is MpvState.CRASHED  # status still shows it at once
+        crashed = supervisor.state  # status still shows the lost mpv at once
         await _cancel(run)
 
     assert [r.getMessage() for r in caplog.records] == []
-    assert supervisor.state is MpvState.DOWN
+    assert [crashed, supervisor.state] == [MpvState.CRASHED, MpvState.DOWN]
 
 
 async def test_crash_closes_the_dead_clients_socket(
