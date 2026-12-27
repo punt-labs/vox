@@ -254,16 +254,16 @@ async def test_crash_then_reconnect_recovers(
 class _ParkedSleeper:
     """A sleeper whose backoff never ends, as when a stop arrives during it."""
 
-    __slots__ = ("asleep",)
-    asleep: bool
+    __slots__ = ("waits",)
+    waits: list[float]
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
-        self.asleep = False
+        self.waits = []
         return self
 
-    async def sleep(self, _seconds: float) -> None:
-        self.asleep = True
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
         await asyncio.Event().wait()
 
 
@@ -284,7 +284,7 @@ async def test_an_mpv_ended_by_a_service_stop_is_not_reported_as_a_crash(
     with caplog.at_level(logging.INFO):
         caplog.clear()
         readers[0].feed_eof()
-        await _wait_until(lambda: sleeper.asleep)
+        await _wait_until(lambda: bool(sleeper.waits))
         crashed = supervisor.state  # status still shows the lost mpv at once
         await _cancel(run)
 
