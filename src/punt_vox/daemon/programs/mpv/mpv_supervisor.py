@@ -204,7 +204,8 @@ class MpvSupervisor:
             self._record_bring_up_failure()
             return False
         self._proc = proc
-        client = await self._launcher.connect(self._on_reader_eof)
+        # The client's reader calls this on socket EOF, which wakes _supervise.
+        client = await self._launcher.connect(self._crashed.set)
         if client is None:
             self._discard_proc()
             self._record_bring_up_failure()
@@ -313,10 +314,6 @@ class MpvSupervisor:
         self._ready.clear()
         self._state = MpvState.FAILED
         self._fault = PlaybackFault.process_level(reason, kind)
-
-    def _on_reader_eof(self) -> None:
-        """Wake the supervise loop on socket EOF (the client's crash callback)."""
-        self._crashed.set()
 
     async def _teardown(self) -> None:
         """Quit mpv gracefully then hard-kill the process (graceful, then fallback).

@@ -4061,10 +4061,10 @@
   },
   "src/punt_vox/daemon/programs/mpv/mpv_supervisor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.15,
+    "avg_params": 0.16,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 218.0,
+    "module_size": 216.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
