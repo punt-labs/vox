@@ -787,7 +787,6 @@ src/punt_vox/setup/doctor_desktop.py,setup,application,src/punt_vox/setup/doctor
 src/punt_vox/setup/doctor_guide.py,setup,application,src/punt_vox/setup/doctor_guide.py
 src/punt_vox/setup/doctor_guide_files.py,setup,adapters,src/punt_vox/setup/doctor_guide_files.py
 src/punt_vox/setup/doctor_guide_row.py,setup,application,src/punt_vox/setup/doctor_guide_row.py
-src/punt_vox/setup/doctor_import_line.py,setup,application,src/punt_vox/setup/doctor_import_line.py
 src/punt_vox/setup/doctor_mpv.py,setup,application,src/punt_vox/setup/doctor_mpv.py
 src/punt_vox/setup/doctor_output.py,setup,application,src/punt_vox/setup/doctor_output.py
 src/punt_vox/setup/doctor_result.py,setup,domain,src/punt_vox/setup/doctor_result.py

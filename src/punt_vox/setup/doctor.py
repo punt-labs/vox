@@ -26,7 +26,7 @@ from punt_vox.core.client_errors import (
 from punt_vox.core.paths import installed_version
 from punt_vox.core.types.provider_status_view import ProviderStatusView
 from punt_vox.setup.desktop_install import DesktopInstaller
-from punt_vox.setup.doctor_call import CallChecks
+from punt_vox.setup.doctor_call import call_checks
 from punt_vox.setup.doctor_guide_files import GuideFiles
 from punt_vox.setup.doctor_mpv import MpvCheck
 from punt_vox.setup.doctor_output import OutputDirCheck
@@ -99,7 +99,7 @@ class DoctorCheck:
         results.append(self.check_uvx())
         results.extend(self.check_claude_desktop())
         results.extend(self.check_deposited_guide())
-        results.extend(CallChecks().run())
+        results.extend(call_checks())
         return CheckResults(results)
 
     # -- individual checks -------------------------------------------------

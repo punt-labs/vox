@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.15.0`. Since 0.12 it finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 24.
 - Update dependencies: elevenlabs 2.86.0, openai 3.75.0, markdown-it-py 4.4.0, mypy 2.5.0, types-markdown 3.11.4.20261217 and the AWS credentials action 6.3.3.
 
+### Fixed
+
+- Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
+
 ## [6.0.0] - 2026-12-24
 
 ### Removed

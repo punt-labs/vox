@@ -3,7 +3,7 @@
 Nothing between the frame and the row is patched: a websocket server on
 loopback answers ``mic_probe`` with the frame voxd sends, and the doctor reads
 it through the real transport, :class:`DaemonControl` and
-:class:`MicCaptureCheck`. The ``incomplete_install`` flag is what turns the
+:func:`mic_capture_check`. The ``incomplete_install`` flag is what turns the
 row from a warning about the device into a failure naming the missing part.
 """
 
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from websockets.sync.server import serve
 
-from punt_vox.setup.doctor_call_daemon import MicCaptureCheck
+from punt_vox.setup.doctor_call_daemon import mic_capture_check
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -63,7 +63,7 @@ def daemon(
 
 @pytest.mark.parametrize("daemon", [{"incomplete_install": True}], indirect=True)
 def test_an_incomplete_install_frame_fails_the_row(daemon: _ErrorDaemon) -> None:
-    result = MicCaptureCheck().run()
+    result = mic_capture_check()
     assert [r["type"] for r in daemon.requests] == ["mic_probe"]
     assert result.status_kind == "fail"
     assert result.message == f"Microphone (voxd): {_MISSING}"
@@ -71,5 +71,5 @@ def test_an_incomplete_install_frame_fails_the_row(daemon: _ErrorDaemon) -> None
 
 @pytest.mark.parametrize("daemon", [{}], indirect=True)
 def test_the_same_frame_without_the_flag_only_warns(daemon: _ErrorDaemon) -> None:
-    result = MicCaptureCheck().run()
+    result = mic_capture_check()
     assert result.status_kind == "warn"

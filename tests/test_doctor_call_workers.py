@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.setup.doctor_call_workers import CallWorkerChecks
+from punt_vox.setup.doctor_call_workers import call_worker_checks
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,7 @@ def test_call_checks_report_systemd_worker_requirement(
         ) as probe,
     ):
         path.return_value.is_dir.return_value = systemd_booted
-        results = CallWorkerChecks().run()
+        results = call_worker_checks()
 
     rows = [
         result
@@ -74,7 +74,7 @@ def test_missing_systemd_run_is_advisory() -> None:
         patch("subprocess.run") as probe,
     ):
         path.return_value.is_dir.return_value = True
-        results = CallWorkerChecks().run()
+        results = call_worker_checks()
 
     probe.assert_not_called()
     (result,) = [row for row in results if row.message.startswith("systemd-run:")]
@@ -112,7 +112,7 @@ def test_systemd_probe_errors_are_advisory(
         ),
     ):
         path.return_value.is_dir.return_value = True
-        results = CallWorkerChecks().run()
+        results = call_worker_checks()
 
     (result,) = [row for row in results if row.message.startswith("systemd version:")]
     assert result.status_kind == "warn"

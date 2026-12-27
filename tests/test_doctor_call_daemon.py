@@ -16,7 +16,7 @@ from punt_vox.core.client_errors import (
 from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 from punt_vox.core.types.capture import CaptureWindow
 from punt_vox.core.types.mic import MicProbeReport
-from punt_vox.setup.doctor_call_daemon import MicCaptureCheck, WorkerReposCheck
+from punt_vox.setup.doctor_call_daemon import mic_capture_check, worker_repos_check
 
 
 def _reply(
@@ -33,7 +33,7 @@ def _reply(
 
 def test_mic_check_passes_when_the_daemon_hears_signal() -> None:
     with patch.object(DaemonControl, "request", return_value=_reply(812)) as rpc:
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     rpc.assert_awaited_once()
     assert rpc.call_args.args == ("probe",)
@@ -49,7 +49,7 @@ def test_mic_check_passes_when_the_daemon_hears_signal() -> None:
 def test_mic_check_passes_but_shows_dropped_audio_when_callbacks_overflowed() -> None:
     """Overflowed callbacks dropped audio; the row says so and still passes."""
     with patch.object(DaemonControl, "request", return_value=_reply(812, overflows=3)):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "pass"
     assert "3 overflows, audio dropped" in result.message
@@ -63,7 +63,7 @@ def test_mic_check_warns_and_names_the_grant_when_every_sample_is_zero(
     with patch.object(
         DaemonControl, "request", return_value=_reply(0, platform="darwin")
     ):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert not result.required
@@ -82,7 +82,7 @@ def test_mic_check_names_the_audio_server_for_silence_off_macos(
     with patch.object(
         DaemonControl, "request", return_value=_reply(0, platform="linux")
     ):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert "the daemon captured silence" in result.message
@@ -93,7 +93,7 @@ def test_mic_check_names_the_audio_server_for_silence_off_macos(
 def test_mic_check_warns_without_grant_advice_when_no_audio_arrived() -> None:
     """Zero samples is the device delivering nothing; the grant is not the fix."""
     with patch.object(DaemonControl, "request", return_value=_reply(0, samples=0)):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert not result.required
@@ -118,7 +118,7 @@ def test_mic_check_warns_when_the_daemon_cannot_answer(
     error: Exception, expected: str
 ) -> None:
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert not result.required
@@ -133,7 +133,7 @@ def test_mic_check_fails_when_the_install_is_incomplete() -> None:
         "re-run install.sh"
     )
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.symbol == "✗"
     assert result.status_kind == "fail"
@@ -150,7 +150,7 @@ def test_mic_check_never_captures_in_the_doctor_process(
     monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
     monkeypatch.delitem(sys.modules, "punt_vox.daemon.mic_probe", raising=False)
     with patch.object(DaemonControl, "request", return_value=_reply(5)) as rpc:
-        MicCaptureCheck().run()
+        mic_capture_check()
 
     rpc.assert_awaited_once()
     assert "sounddevice" not in sys.modules
@@ -161,7 +161,7 @@ def test_mic_check_names_the_restart_when_the_daemon_predates_the_probe() -> Non
     """A daemon serving older code answers unknown message type; restart it."""
     error = VoxdProtocolError("unknown message type: mic_probe")
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert result.message.startswith("Microphone (voxd):")
@@ -171,7 +171,7 @@ def test_mic_check_names_the_restart_when_the_daemon_predates_the_probe() -> Non
 def test_repos_check_names_the_restart_when_the_daemon_predates_the_rpc() -> None:
     error = VoxdProtocolError("unknown message type: worker_repos")
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = WorkerReposCheck().run()
+        result = worker_repos_check()
 
     assert result.status_kind == "warn"
     assert "vox daemon restart" in result.message
@@ -180,7 +180,7 @@ def test_repos_check_names_the_restart_when_the_daemon_predates_the_rpc() -> Non
 def test_repos_check_reports_the_count_and_last_path_segments() -> None:
     repos = ["/Users/me/Coding/punt-labs/vox-demo", "/srv/lux"]
     with patch.object(DaemonControl, "request", return_value=repos) as rpc:
-        result = WorkerReposCheck().run()
+        result = worker_repos_check()
 
     assert rpc.call_args.args == ("repos",)
     assert result.status_kind == "pass"
@@ -190,7 +190,7 @@ def test_repos_check_reports_the_count_and_last_path_segments() -> None:
 
 def test_repos_check_warns_when_nothing_is_allowlisted() -> None:
     with patch.object(DaemonControl, "request", return_value=[]):
-        result = WorkerReposCheck().run()
+        result = worker_repos_check()
 
     assert result.status_kind == "warn"
     assert not result.required
@@ -212,7 +212,7 @@ def test_repos_check_warns_when_the_daemon_cannot_answer(
     error: Exception, expected: str
 ) -> None:
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = WorkerReposCheck().run()
+        result = worker_repos_check()
 
     assert result.status_kind == "warn"
     assert result.message.startswith("Worker repositories:")
@@ -222,7 +222,7 @@ def test_repos_check_warns_when_the_daemon_cannot_answer(
 def test_mic_check_warns_on_a_reply_that_is_not_a_report() -> None:
     """A daemon answer without the report's fields is a warning, not a crash."""
     with patch.object(DaemonControl, "request", return_value={"device": "mic"}):
-        result = MicCaptureCheck().run()
+        result = mic_capture_check()
 
     assert result.status_kind == "warn"
     assert result.message == (
@@ -235,7 +235,7 @@ def test_repos_check_warns_on_a_reply_that_is_not_a_list_of_paths(
     reply: object,
 ) -> None:
     with patch.object(DaemonControl, "request", return_value=reply):
-        result = WorkerReposCheck().run()
+        result = worker_repos_check()
 
     assert result.status_kind == "warn"
     assert result.message == (

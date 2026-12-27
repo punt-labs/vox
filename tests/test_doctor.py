@@ -36,7 +36,7 @@ _AUTH_VALUE = "wrong"
 
 @pytest.fixture(autouse=True)
 def _isolate_call_diagnostics() -> Iterator[None]:
-    with patch("punt_vox.setup.doctor.CallChecks.run", return_value=[]):
+    with patch("punt_vox.setup.doctor.call_checks", return_value=[]):
         yield
 
 

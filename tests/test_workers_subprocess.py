@@ -19,6 +19,7 @@ from punt_vox.__main__ import app
 from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.repo_spellings import RepoSpellings
+from punt_vox.daemon.workers.command import run_worker_tmux
 from punt_vox.daemon.workers.contracts import WorkerLaunch
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
@@ -30,26 +31,21 @@ pytestmark = pytest.mark.subprocess
 @pytest.mark.parametrize("words", ["x;", "x\\;", ";", "a ; b"])
 def test_real_tmux_steering_preserves_semicolons(tmp_path: Path, words: str) -> None:
     handle = f"vox-verbatim-{uuid4()}"
-    command = ["tmux", "-L", "vox-workers", "-f", "/dev/null"]
-    subprocess.run(
-        [
-            *command,
-            "new-session",
-            "-d",
-            "-s",
-            handle,
-            "-c",
-            str(tmp_path),
-            sys.executable,
-            "-c",
-            (
-                "import sys, time; from pathlib import Path; "
-                "Path('ready').write_text('ready'); "
-                "Path('received').write_text(sys.stdin.readline()); time.sleep(60)"
-            ),
-        ],
+    run_worker_tmux(
+        "new-session",
+        "-d",
+        "-s",
+        handle,
+        "-c",
+        str(tmp_path),
+        sys.executable,
+        "-c",
+        (
+            "import sys, time; from pathlib import Path; "
+            "Path('ready').write_text('ready'); "
+            "Path('received').write_text(sys.stdin.readline()); time.sleep(60)"
+        ),
         check=True,
-        capture_output=True,
     )
     try:
         _until_file(tmp_path / "ready", "ready")
@@ -58,7 +54,7 @@ def test_real_tmux_steering_preserves_semicolons(tmp_path: Path, words: str) -> 
         )
         assert _until_file(tmp_path / "received", "\n") == words + "\n"
     finally:
-        subprocess.run([*command, "kill-session", "-t", f"={handle}"], check=True)
+        run_worker_tmux("kill-session", "-t", f"={handle}", check=True)
 
 
 def test_policy_requires_allowlisted_top_level_and_creates_worktree(
@@ -173,6 +169,41 @@ def test_real_tmux_literal_steering_clean_env_and_stop(
     else:
         pytest.fail("worker pane process survived stop")
     provider.stop(handle)
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is required")
+def test_a_worker_starts_while_the_last_session_is_ending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """tmux refuses a new session while its server is shutting down.
+
+    The server exits with its last session, so a start that meets that exit
+    is refused once and succeeds when tried again.
+    """
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    refused = tmp_path / "refused"
+    wrapper = programs / "tmux"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f'if [ ! -e "{refused}" ]; then\n'
+        f'  : > "{refused}"\n'
+        '  echo "server exited unexpectedly" >&2\n'
+        "  exit 1\n"
+        "fi\n"
+        f'exec "{os.fspath(TMUX)}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
+    provider = TmuxWorkerProvider()
+    worker_id = str(uuid4())
+    handle = f"vox-test-{worker_id}"
+    provider.start(WorkerLaunch(handle, worker_id, tmp_path, "task"), TrivialProfile())
+    try:
+        assert refused.exists()
+        assert provider.status(handle)
+    finally:
+        provider.stop(handle)
 
 
 def test_allow_accepts_a_real_top_level_and_refuses_its_child(tmp_path: Path) -> None:

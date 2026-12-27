@@ -947,7 +947,6 @@ prefixes = [
     "setup.doctor_desktop",
     "setup.doctor_guide",
     "setup.doctor_guide_row",
-    "setup.doctor_import_line",
     "setup.doctor_mpv",
     "setup.doctor_output",
     "setup.enablement",
@@ -1059,11 +1058,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 108
+allow = 99
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 6
+allow = 5
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"

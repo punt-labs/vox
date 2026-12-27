@@ -8,7 +8,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from punt_vox.setup.doctor_call_scope import ConvAIKeyCheck
+from punt_vox.setup.doctor_call_scope import convai_key_check
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,7 +60,7 @@ def test_elevenlabs_scope_probe(
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
     response = httpx.Response(http_status, json={"detail": detail})
     with patch(f"{_SCOPE_CHECK}.httpx.get", return_value=response) as request:
-        result = ConvAIKeyCheck().run()
+        result = convai_key_check()
 
     request.assert_called_once_with(
         "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url",
@@ -81,7 +81,7 @@ def test_elevenlabs_connection_failure_is_inconclusive(
     with patch(
         f"{_SCOPE_CHECK}.httpx.get", side_effect=httpx.ConnectTimeout("secret detail")
     ):
-        result = ConvAIKeyCheck().run()
+        result = convai_key_check()
     assert "could not verify scope (ConnectTimeout)" in result.message
     assert "secret detail" not in result.message
 
@@ -93,7 +93,7 @@ def test_elevenlabs_unstructured_reply_is_inconclusive(
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
     response = httpx.Response(404, content=body)
     with patch(f"{_SCOPE_CHECK}.httpx.get", return_value=response):
-        result = ConvAIKeyCheck().run()
+        result = convai_key_check()
     assert "could not verify scope (HTTP 404)" in result.message
     assert result.status_kind == "warn"
 
@@ -103,7 +103,7 @@ def test_elevenlabs_missing_tls_certificate_is_inconclusive(
 ) -> None:
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
     monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))
-    result = ConvAIKeyCheck().run()
+    result = convai_key_check()
     assert "could not verify scope (FileNotFoundError)" in result.message
     assert result.status_kind == "warn"
     assert not result.required
@@ -111,7 +111,7 @@ def test_elevenlabs_missing_tls_certificate_is_inconclusive(
 
 def test_elevenlabs_non_ascii_key_is_invalid(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key”")
-    result = ConvAIKeyCheck().run()
+    result = convai_key_check()
     assert "invalid key: contains non-ASCII" in result.message
     assert "test-key" not in result.message
     assert result.status_kind == "warn"
@@ -126,7 +126,7 @@ def test_elevenlabs_probe_uses_the_configured_key_verbatim(
         f"{_SCOPE_CHECK}.httpx.get",
         side_effect=httpx.LocalProtocolError("secret detail"),
     ) as request:
-        result = ConvAIKeyCheck().run()
+        result = convai_key_check()
     assert request.call_args.kwargs["headers"] == {"xi-api-key": key}
     assert result.status_kind == "warn"
     assert key not in result.message

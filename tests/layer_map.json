@@ -807,7 +807,6 @@
   "punt_vox.setup.doctor_guide": "setup_application",
   "punt_vox.setup.doctor_guide_files": "setup_adapters",
   "punt_vox.setup.doctor_guide_row": "setup_application",
-  "punt_vox.setup.doctor_import_line": "setup_application",
   "punt_vox.setup.doctor_mpv": "setup_application",
   "punt_vox.setup.doctor_output": "setup_application",
   "punt_vox.setup.doctor_result": "setup_domain",
