@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.
+- voxd no longer starts mpv again and resumes the music while it is stopping. That happened when a spoken reply held the stop open for more than 2 seconds.
 
 ## [6.0.0] - 2026-12-24
 

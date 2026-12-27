@@ -29,7 +29,8 @@ class DaemonLifetime:
     """The background tasks and the run files that live as long as the server.
 
     The server's lifespan enters :meth:`lifespan`; the server's bind callback
-    calls :meth:`publish`. Both touch the same port file, so publishing and
+    calls :meth:`publish`, and it calls :meth:`begin_stop` when it is told to
+    stop. The first two touch the same port file, so publishing and
     unpublishing it sit together here rather than split between the server
     and its lifespan.
     """
@@ -76,6 +77,10 @@ class DaemonLifetime:
         """Advertise the port the server bound, for clients to find."""
         self._port_file.write(port)
 
+    def begin_stop(self) -> None:
+        """Prepare for the stop, before the server waits for open requests."""
+        self._programs.service.begin_stop()
+
     @asynccontextmanager
     async def lifespan(self, _app: Starlette) -> AsyncGenerator[None]:
         """Run the playback consumer, the control writer, and the playback loop.
@@ -89,7 +94,7 @@ class DaemonLifetime:
         """
         service = self._programs.service
         music = MusicPlayerSubsystem(service, service.changes, self._lux_clients)
-        # Two groups because ``service.shutdown()`` has to land BETWEEN them:
+        # Two groups because ``creator.shutdown()`` has to land BETWEEN them:
         # the producers stop, then the creations are cancelled, then the consumer
         # stops. Collapsing both into one group would cancel the consumer before
         # ``shutdown()`` and drop whatever draining enqueues.
@@ -120,6 +125,6 @@ class DaemonLifetime:
             await asyncio.to_thread(self._workers.close)
             # Reverse start order: scene, playback, supervisor, then the writer.
             await producers.stop_all()
-            service.shutdown()
+            service.creator.shutdown()
             await consumer.stop_all()
             logger.info("voxd stopped")

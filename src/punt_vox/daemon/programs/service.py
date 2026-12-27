@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.creation import Creations, CreationStart
-    from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.part_location import PartLocation
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
@@ -156,14 +155,9 @@ class ProgramService:
         """Apply exactly one queued command -- the test seam for the writer."""
         await self._channel.apply_next()
 
-    def shutdown(self) -> None:
-        """Tear down live work on daemon stop: cancel the running creations.
-
-        The daemon stopping is the one thing that ends a creation early. The
-        one mpv process is torn down by cancelling the supervisor task (its
-        ``run`` finally quits then kills mpv), so this only stops creation.
-        """
-        self._creator.shutdown()
+    def begin_stop(self) -> None:
+        """Tell the engine the daemon is stopping, before open requests finish."""
+        self._engine.begin_stop()
 
     # -- observation (authoritative, read per call, never cached) ----------
 
@@ -202,17 +196,10 @@ class ProgramService:
         """
         return self._channel.backing_locators() | self._creator.locators()
 
-    def held(self, locator: str) -> int:
-        """Return how many of the album's tracks creations are making now."""
-        return self._creator.held(locator)
-
-    def unmade(self, locator: str) -> dict[int, str]:
-        """Return the tracks an outage left unmade, with the last reason each."""
-        return self._creator.unmade(locator)
-
-    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
-        """Return the album's tracks whose outcome could not be written."""
-        return self._creator.unrecorded(locator)
+    @property
+    def creator(self) -> AlbumCreator:
+        """Return the creator, which knows what each album still lacks."""
+        return self._creator
 
     # -- creation (never touches playback) ---------------------------------
 

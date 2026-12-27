@@ -71,13 +71,17 @@ class VoxDaemon:
 
     async def run(self, bind: BindAddress) -> None:
         """Start uvicorn and serve until shutdown."""
-
-        def publish_bound_port(actual_port: int) -> None:
-            self._health.set_bound_port(actual_port)
-            self._lifetime.publish(actual_port)
-
         DaemonConfig.install_access_log_filter()
-        await DaemonServer(self.build_app(), bind, publish_bound_port).serve()
+        await DaemonServer(self.build_app(), bind, self).serve()
+
+    def publish(self, port: int) -> None:
+        """Advertise the *port* the server bound, in the health and to clients."""
+        self._health.set_bound_port(port)
+        self._lifetime.publish(port)
+
+    def begin_stop(self) -> None:
+        """Prepare for the stop, before the server waits for open requests."""
+        self._lifetime.begin_stop()
 
     @staticmethod
     def _programs_root() -> Path:

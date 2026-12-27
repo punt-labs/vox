@@ -79,6 +79,7 @@ class MpvSupervisor:
         "_reaper",
         "_sleeper",
         "_state",
+        "_stopping",
     )
     _sleeper: Sleeper
     _launcher: MpvLauncher
@@ -91,6 +92,7 @@ class MpvSupervisor:
     _state: MpvState
     _reaper: OrphanReaper
     _reaped: bool
+    _stopping: bool
 
     def __new__(cls, socket: Path, sleeper: Sleeper) -> Self:
         """Create a mpv supervisor."""
@@ -106,6 +108,7 @@ class MpvSupervisor:
         self._state = MpvState.DOWN
         self._reaper = OrphanReaper(socket)
         self._reaped = False
+        self._stopping = False
         return self
 
     @property
@@ -135,6 +138,15 @@ class MpvSupervisor:
         """Block until mpv is ready -- the loop's ``WaitReady`` step (I1)."""
         await self._ready.wait()
 
+    def begin_stop(self) -> None:
+        """Start no further mpv, and let none become ready: the daemon stops (I8).
+
+        The daemon finishes its open requests before it cancels :meth:`run`,
+        which can take many seconds. A service manager has ended mpv by then,
+        so an mpv lost from here on is neither a crash nor to be replaced.
+        """
+        self._stopping = True
+
     async def run(self) -> None:
         """Supervise mpv for the daemon's lifetime; tear it down on exit.
 
@@ -161,26 +173,27 @@ class MpvSupervisor:
                     await self._note_crash()
                     await self._report_crash()
                 elif not await self._restart_or_fail():
-                    await self._park_failed()  # blocks until shutdown cancels run
+                    await self._park()  # blocks until shutdown cancels run
         except Exception:
             logger.exception("mpv supervisor: unexpected error; standing failed")
             self._stand_failed(
                 "mpv supervisor failed unexpectedly", PlaybackFaultKind.PLAYER_FAILED
             )
-            await self._park_failed()
+            await self._park()
 
-    async def _park_failed(self) -> None:
-        """Hold the standing ``failed`` fault until the daemon cancels the task.
+    async def _park(self) -> None:
+        """Hold the current state until the daemon cancels the task.
 
-        The program tier is dead but the daemon (and the notification tier) stays
-        up. Parking -- rather than returning into teardown -- keeps ``state ==
-        failed`` observable until shutdown cancels ``run`` and drives the clean
-        ``down`` teardown.
+        The program tier is dead, for good at ``failed`` or because the daemon
+        is stopping, but the notification tier stays up. Parking -- rather than
+        returning into teardown -- keeps the state observable until shutdown
+        cancels ``run`` and drives the clean ``down`` teardown.
         """
         await asyncio.Event().wait()
 
     async def _bring_up(self) -> bool:
         """Spawn and connect mpv; on success reach ``ready`` and clear the counter."""
+        await self._hold_if_stopping()
         if not self._reap_orphan():
             self._record_bring_up_failure()
             return False
@@ -191,12 +204,15 @@ class MpvSupervisor:
             self._record_bring_up_failure()
             return False
         self._proc = proc
-        client = await self._launcher.connect(self._on_reader_eof)
+        # The client's reader calls this on socket EOF, which wakes _supervise.
+        client = await self._launcher.connect(self._crashed.set)
         if client is None:
             self._discard_proc()
             self._record_bring_up_failure()
             return False
-        self._reach_ready(client)
+        self._client = client  # the teardown quits it, ready or not
+        await self._hold_if_stopping()
+        self._reach_ready()
         return True
 
     def _reap_orphan(self) -> bool:
@@ -217,9 +233,8 @@ class MpvSupervisor:
         self._reaped = True
         return True
 
-    def _reach_ready(self, client: MpvClient) -> None:
+    def _reach_ready(self) -> None:
         """Enter ``ready``: healthy, counter cleared, the loop's gate opened."""
-        self._client = client
         self._state = MpvState.READY
         self._fault = None
         self._outage.ready()
@@ -233,7 +248,8 @@ class MpvSupervisor:
             "mpv could not be started or connected",
             PlaybackFaultKind.PLAYER_UNAVAILABLE,
         )
-        self._outage.bring_up_failed()
+        if not self._stopping:
+            self._outage.bring_up_failed()
 
     async def _note_crash(self) -> None:
         """Handle a detected crash: close the dead client, discard the process, fault.
@@ -255,10 +271,11 @@ class MpvSupervisor:
         """Wait out the backoff, then log the crash whose restart comes next.
 
         A service manager signals mpv together with voxd, so on a normal stop
-        mpv is gone before the daemon cancels this task. The cancellation lands
-        in the wait, and an mpv that voxd outlived is the only one reported.
+        mpv is gone before the daemon has begun to stop. The backoff gives
+        :meth:`begin_stop` time to arrive, so only an mpv that died under a
+        running daemon is reported.
         """
-        await self._sleeper.sleep(_SPAWN_BACKOFF_SECONDS)
+        await self._back_off()
         self._outage.crashed()
 
     async def _close_dead_client(self) -> None:
@@ -275,8 +292,18 @@ class MpvSupervisor:
         if not self._outage.may_restart():
             self._enter_failed()
             return False
-        await self._sleeper.sleep(_SPAWN_BACKOFF_SECONDS)
+        await self._back_off()
         return True
+
+    async def _back_off(self) -> None:
+        """Wait before a restart, for good when the daemon is stopping (I8)."""
+        await self._sleeper.sleep(_SPAWN_BACKOFF_SECONDS)
+        await self._hold_if_stopping()
+
+    async def _hold_if_stopping(self) -> None:
+        """Go no further towards a playing mpv once the daemon is stopping (I8)."""
+        if self._stopping:
+            await self._park()
 
     def _enter_failed(self) -> None:
         """Terminate at ``failed`` -- the cap is exceeded; the program tier is dead."""
@@ -287,10 +314,6 @@ class MpvSupervisor:
         self._ready.clear()
         self._state = MpvState.FAILED
         self._fault = PlaybackFault.process_level(reason, kind)
-
-    def _on_reader_eof(self) -> None:
-        """Wake the supervise loop on socket EOF (the client's crash callback)."""
-        self._crashed.set()
 
     async def _teardown(self) -> None:
         """Quit mpv gracefully then hard-kill the process (graceful, then fallback).
