@@ -12,7 +12,7 @@ import ipaddress
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.client.env import DaemonEnv
-from punt_vox.client.port import PortText
+from punt_vox.client.port import parse_port
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdNotPublishedError
 from punt_vox.core.paths import run_dir as _user_run_dir
 
@@ -38,7 +38,7 @@ class RunFiles:
         """
         port_file = _user_run_dir() / "serve.port"
         try:
-            return PortText(RunFiles._read(port_file)).number
+            return parse_port(RunFiles._read(port_file))
         except FileNotFoundError:
             return None
         except OSError as exc:

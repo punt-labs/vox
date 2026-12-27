@@ -26,7 +26,7 @@ always.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, final
 
 from punt_lux.wire.model import MarkdownElement, TextElement
 
@@ -47,38 +47,18 @@ _IDLE_TEXT = "Nothing playing"
 _MD_PUNCTUATION: frozenset[str] = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
 
-@final
-class MarkdownText:
-    """An untrusted string escaped so markdown paints it as inert literal text.
+def escape_markdown(raw: str) -> str:
+    """Return *raw* escaped so markdown paints it as inert literal text.
 
     The now-playing album name is agent/user-influenced. Interpolated raw into a
     ``### {name}`` heading it could inject markdown -- a forged heading via an
-    embedded newline, emphasis, a link, or raw HTML. Construction backslash-
-    escapes every CommonMark-escapable ASCII punctuation char and folds line
-    breaks to spaces, so the name renders under the heading with no markup of its
-    own while the ``### `` marker (added by the caller after escaping) keeps its
-    prominence.
+    embedded newline, emphasis, a link, or raw HTML. This folds line breaks to
+    spaces, then backslash-escapes every CommonMark-escapable ASCII punctuation
+    char, so the name renders under the heading with no markup of its own while
+    the ``### `` marker (added by the caller after escaping) keeps its prominence.
     """
-
-    __slots__ = ("_text",)
-    _text: str
-
-    def __new__(cls, raw: str) -> Self:
-        """Create a markdown text."""
-        self = super().__new__(cls)
-        self._text = cls._escaped(raw)
-        return self
-
-    @property
-    def text(self) -> str:
-        """Return the escaped text, safe to interpolate into a markdown heading."""
-        return self._text
-
-    @staticmethod
-    def _escaped(raw: str) -> str:
-        """Fold line breaks to spaces, then backslash-escape markdown punctuation."""
-        folded = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
-        return "".join(f"\\{ch}" if ch in _MD_PUNCTUATION else ch for ch in folded)
+    folded = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return "".join(f"\\{ch}" if ch in _MD_PUNCTUATION else ch for ch in folded)
 
 
 @final
@@ -97,10 +77,10 @@ class NowPlayingBlock:
         """Return the prominent heading slot, its text escaped inert (F#).
 
         The album name is untrusted (agent/user-influenced), so it is escaped
-        through :class:`MarkdownText` before it is interpolated into the heading:
+        through :func:`escape_markdown` before it is interpolated into the heading:
         the ``### `` marker keeps the prominence, the name cannot inject markup.
         """
-        heading = MarkdownText(self._heading()).text
+        heading = escape_markdown(self._heading())
         return MarkdownElement(id="music.now.album", content=f"### {heading}").to_dict()
 
     def _heading(self) -> str:

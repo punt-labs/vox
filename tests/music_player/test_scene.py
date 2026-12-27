@@ -21,7 +21,7 @@ from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.album_display import AlbumDisplay
 from punt_vox.daemon.music_player.album_roster import AlbumRoster
-from punt_vox.daemon.music_player.now_playing_block import MarkdownText
+from punt_vox.daemon.music_player.now_playing_block import escape_markdown
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
@@ -148,20 +148,20 @@ def test_now_playing_album_name_is_markdown_escaped(
     assert "\\#h" in content  # the name's # is escaped, not a heading
 
 
-class TestMarkdownText:
+class TestEscapeMarkdown:
     """The escaper that makes an untrusted album name inert in a markdown block."""
 
     def test_backslash_escapes_markdown_punctuation(self) -> None:
-        assert MarkdownText("*x* #h [a](b)").text == "\\*x\\* \\#h \\[a\\]\\(b\\)"
+        assert escape_markdown("*x* #h [a](b)") == "\\*x\\* \\#h \\[a\\]\\(b\\)"
 
     def test_folds_line_breaks_so_a_name_cannot_open_a_new_block(self) -> None:
         # A newline would let the name escape the heading line into a fresh
         # markdown block (a forged heading); it is folded to a space.
-        assert "\n" not in MarkdownText("Evil\n# Pwned").text
-        assert MarkdownText("a\r\nb").text == "a b"
+        assert "\n" not in escape_markdown("Evil\n# Pwned")
+        assert escape_markdown("a\r\nb") == "a b"
 
     def test_plain_text_and_spaces_survive_unescaped(self) -> None:
-        assert MarkdownText("Techno Mix").text == "Techno Mix"
+        assert escape_markdown("Techno Mix") == "Techno Mix"
 
 
 def test_playing_transport_shows_the_pause_glyph_and_topic(

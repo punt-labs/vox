@@ -1874,7 +1874,7 @@ wheels = [
 
 [[package]]
 name = "punt-oo-ratchet"
-version = "0.13.0"
+version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio", version = "4.14.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -1884,9 +1884,9 @@ dependencies = [
     { name = "punt-observe" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/09/8bef58e3d9ef5f35ba7915caab6332df77730c4e5b162f3703453d68953e/punt_oo_ratchet-0.13.0.tar.gz", hash = "sha256:c3cb6aa849b99294c8930524fdd4c0981059ac2ee97625ad02899d6aa7c338d1", size = 352914, upload-time = "2026-12-24T23:23:22.867Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/7e/8d8b3481a0dc51fc98873dfe0896686f66f30fe262c4e3cb34be209ad892/punt_oo_ratchet-0.15.0.tar.gz", hash = "sha256:f99acb27e51c75e10e63edcf95d5158acb81945cc066b5fdf158e94c6f75d734", size = 409994, upload-time = "2026-12-27T01:31:07.388Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/e1/a773224fffa2370b24d4898a3436c7d5dae762356d34830d3a2a92544221/punt_oo_ratchet-0.13.0-py3-none-any.whl", hash = "sha256:d20de8956e1df0d8f273834e3467ae4613694b78510081e27cd584fbf5aefac5", size = 473712, upload-time = "2026-12-24T23:23:21.295Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/f4/61db3ff380f3f039f3c7d1509afbeb92f90d2c60cd0560aaa50a95551417/punt_oo_ratchet-0.15.0-py3-none-any.whl", hash = "sha256:a72896d3660b919a2ffa765ffdae91120cfd5bd2a0d71637377f1650fc4f9f21", size = 546700, upload-time = "2026-12-27T01:31:06.218Z" },
 ]
 
 [[package]]
@@ -1992,7 +1992,7 @@ dev = [
     { name = "cryptography", specifier = ">=46.0.0" },
     { name = "markdown", specifier = "==3.11.4" },
     { name = "mypy", specifier = ">=1.18.1" },
-    { name = "punt-oo-ratchet", specifier = "==0.13.0" },
+    { name = "punt-oo-ratchet", specifier = "==0.15.0" },
     { name = "pydoclint", specifier = "==0.12.0" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.4.2" },

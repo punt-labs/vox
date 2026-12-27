@@ -119,7 +119,7 @@ dev = [
     # Parses the workflow and dependabot configs that tests/ lint.
     "pyyaml>=6.0.1",
     "types-pyyaml>=6.0",
-    "punt-oo-ratchet==0.13.0",
+    "punt-oo-ratchet==0.15.0",
     "mypy>=1.18.1",
     "pyright>=1.1.400",
     "ruff>=0.13.0",
@@ -1062,7 +1062,7 @@ precision = 2
 # force it, and `goal show --base-ref` only prints a WARNING when a change
 # raises one, which a reviewer must read.
 #
-# design and oo are above zero because oo-ratchet 0.12 and 0.13 measure more:
+# design and oo are above zero because oo-ratchet 0.12 and later measure more:
 # classes that are one function, classes with a single user, and the total
 # complexity above 5 in a module. Both are debt to pay back to zero.
 [tool.oo-ratchet.goal.layers]
@@ -1079,11 +1079,11 @@ allow = 6
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 28
+allow = 24
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 48
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 338
+allow = 237
