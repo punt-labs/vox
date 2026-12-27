@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import cast
+from typing import Self, cast, final
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -12,6 +12,33 @@ from punt_vox.daemon.voice_call.progress import (
     ProgressEvents,
 )
 from punt_vox.daemon.voice_call.progress_types import WorkerProgress
+
+
+@final
+class _LoopClock:
+    """The running loop's clock, moved by hand so a slow machine cannot end a lull."""
+
+    # Passes of the loop that let an expired timer reach the code awaiting it.
+    _PASSES = 10
+
+    __slots__ = ("_now",)
+    _now: float
+
+    def __new__(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
+        self = super().__new__(cls)
+        loop = asyncio.get_running_loop()
+        self._now = loop.time()
+        monkeypatch.setattr(loop, "time", self._read)
+        return self
+
+    def _read(self) -> float:
+        return self._now
+
+    async def advance(self, seconds: float) -> None:
+        """Move the clock forward and run whatever that made due."""
+        self._now += seconds
+        for _ in range(self._PASSES):
+            await asyncio.sleep(0)
 
 
 async def test_fanout_bounded_and_unsubscribed() -> None:
@@ -55,7 +82,10 @@ async def test_return_snapshot_covers_pre_cut_events_without_losing_later_ones()
                 await task
 
 
-async def test_context_immediate_results_wait_decisions_bypass_lull() -> None:
+async def test_context_immediate_results_wait_decisions_bypass_lull(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = _LoopClock(monkeypatch)
     events = ProgressEvents()
     progress = CallProgress(events)
     conv = AsyncMock(spec=Conversation)
@@ -63,7 +93,7 @@ async def test_context_immediate_results_wait_decisions_bypass_lull() -> None:
         task = asyncio.create_task(progress.run(cast("Conversation", conv)))
         await asyncio.sleep(0)
         events.publish(WorkerProgress("w", 1, "finished", "done"))
-        await asyncio.sleep(0.02)
+        await clock.advance(0.02)
         assert conv.send_context.await_count == 1
         conv.send_text.assert_not_awaited()
         progress.activity()
@@ -72,11 +102,11 @@ async def test_context_immediate_results_wait_decisions_bypass_lull() -> None:
                 "blocked", 2, "needs_decision", "Allow?", "permission_prompt"
             )
         )
-        await asyncio.sleep(0.02)
+        await clock.advance(0.02)
         assert conv.send_context.await_count == 2
         assert conv.send_text.await_count == 1
         assert "needs_decision" in conv.send_text.call_args.args[0]
-        await asyncio.sleep(0.09)
+        await clock.advance(0.09)
         assert conv.send_text.await_count == 2
         assert "finished" in conv.send_text.call_args.args[0]
         task.cancel()
@@ -147,7 +177,10 @@ async def test_empty_source_cancellation_and_send_failure() -> None:
     events.publish(WorkerProgress("w", 2, "finished", "no subscriber"))
 
 
-async def test_activity_during_pending_wait_restarts_the_lull() -> None:
+async def test_activity_during_pending_wait_restarts_the_lull(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = _LoopClock(monkeypatch)
     events = ProgressEvents()
     progress = CallProgress(events)
     conv = AsyncMock(spec=Conversation)
@@ -156,11 +189,11 @@ async def test_activity_during_pending_wait_restarts_the_lull() -> None:
         try:
             await asyncio.sleep(0)
             events.publish(WorkerProgress("w", 1, "finished", "done"))
-            await asyncio.sleep(0.12)
+            await clock.advance(0.12)
             progress.activity()
-            await asyncio.sleep(0.12)
+            await clock.advance(0.12)
             conv.send_text.assert_not_awaited()
-            await asyncio.sleep(0.12)
+            await clock.advance(0.12)
             conv.send_text.assert_awaited_once()
         finally:
             task.cancel()
