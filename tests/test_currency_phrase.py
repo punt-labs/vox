@@ -2,11 +2,11 @@
 
 import pytest
 
-from punt_vox.daemon.speech._currency_phrase import CurrencyPhrase
+from punt_vox.daemon.speech._speech_punctuation import _CurrencyPhrase
 
 
 def _speak(core: str) -> str:
-    return CurrencyPhrase(core).speak()
+    return _CurrencyPhrase(core).speak()
 
 
 @pytest.mark.parametrize(
@@ -55,4 +55,4 @@ def test_tokens_without_spoken_money_stay(core: str) -> None:
     ],
 )
 def test_speak_prose_amounts(core: str, expected: str) -> None:
-    assert CurrencyPhrase(core).speak() == expected
+    assert _CurrencyPhrase(core).speak() == expected

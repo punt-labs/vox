@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox.daemon.speech._currency_code_sign import CodeCurrencySign
+from punt_vox.daemon.speech._currency_code_sign import spell_code_signs
 
 
 @pytest.mark.parametrize(
@@ -15,7 +15,7 @@ from punt_vox.daemon.speech._currency_code_sign import CodeCurrencySign
     ],
 )
 def test_code_signs_are_spelled(token: str, spoken: str) -> None:
-    assert CodeCurrencySign(token).spoken() == spoken
+    assert spell_code_signs(token) == spoken
 
 
 @pytest.mark.parametrize(
@@ -28,4 +28,4 @@ def test_code_signs_are_spelled(token: str, spoken: str) -> None:
     ],
 )
 def test_speak_code_signs(token: str, expected: str) -> None:
-    assert CodeCurrencySign(token).spoken() == expected
+    assert spell_code_signs(token) == expected

@@ -6,12 +6,31 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 from typing import Self, final
 
-from punt_vox.daemon.speech._code_currency import CodeCurrency
-from punt_vox.daemon.speech._currency_prose import ProseCurrency
+from punt_vox.daemon.speech._currency_code_sign import spell_code_signs
+from punt_vox.daemon.speech._currency_prose import canonical_amounts
 from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE, LinkLabels, LinkSpan
 from punt_vox.daemon.speech._speech_markdown import CodeSpan, SpeechMarkdown
 
 _WORD = re.compile(r"\S+")
+_CODE_PATH_RE = re.compile(r"^(?:\$[a-zA-Z_]\w*|[\w.~+-]*)\\?/")
+
+
+def is_code_path(text: str) -> bool:
+    """Recognize paths inside or directly adjacent to an inline span."""
+    unwrapped = text.lstrip("`'\"\u2018\u2019\u201c\u201d([{<")
+    return _CODE_PATH_RE.match(unwrapped) is not None
+
+
+def spell_code(text: str, *, in_path: bool) -> str:
+    """Spell each code token's currency sign, leaving an attached path alone."""
+    attached = _WORD.match(text) if in_path else None
+    start = attached.end() if attached else 0
+    return text[:start] + _WORD.sub(_spell_token, text[start:])
+
+
+def _spell_token(match: re.Match[str]) -> str:
+    token = match[0]
+    return token if is_code_path(token) else spell_code_signs(token)
 
 
 @final
@@ -44,12 +63,10 @@ class InlineCode:
         labels = LinkLabels([span for span in spans if isinstance(span, LinkSpan)])
         return self._rewrite(
             self._code(spans),
-            lambda body, in_path: (
-                CodeCurrency(body).spell(in_path=in_path).replace("](", "] (")
+            lambda body, in_path: spell_code(body, in_path=in_path).replace(
+                "](", "] ("
             ),
-            lambda start, end: ProseCurrency(tag).canonical(
-                labels.prose(text, start, end)
-            ),
+            lambda start, end: canonical_amounts(labels.prose(text, start, end), tag),
         )
 
     @staticmethod
@@ -85,5 +102,5 @@ class InlineCode:
                 word = next(words)
                 in_path = None
             if in_path is None:
-                in_path = CodeCurrency.is_code_path(text[word.start() : opening])
+                in_path = is_code_path(text[word.start() : opening])
             yield in_path, start, end

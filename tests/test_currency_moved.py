@@ -1,13 +1,13 @@
-"""MovedSigns moves a sign only where the renderer then speaks it."""
+"""A trailing sign moves only where the renderer then speaks it."""
 
 from __future__ import annotations
 
 import pytest
 
 from punt_vox.daemon.speech._currency_moved import (
-    MovedSigns,
     _render_cached,
     _renderings,
+    move_trailing_signs,
 )
 
 _NO_TAGS = r"(?!)"
@@ -27,7 +27,7 @@ _NO_TAGS = r"(?!)"
 def test_signs_move_unless_the_renderer_would_leave_them_unspoken(
     prose: str, expected: str
 ) -> None:
-    assert MovedSigns(prose, _NO_TAGS).text() == expected
+    assert move_trailing_signs(prose, _NO_TAGS) == expected
 
 
 def test_a_long_word_is_rendered_without_being_cached() -> None:

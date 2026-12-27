@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox.daemon.speech._currency_prose import ProseCurrency
+from punt_vox.daemon.speech._currency_prose import canonical_amounts
 from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
 
 
@@ -17,7 +17,7 @@ from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
-    assert ProseCurrency(None).canonical(prose) == expected
+    assert canonical_amounts(prose, None) == expected
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
     ],
 )
 def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> None:
-    assert ProseCurrency(VIBE_TAG_RE).canonical(spaced) == attached
+    assert canonical_amounts(spaced, VIBE_TAG_RE) == attached
 
 
 @pytest.mark.parametrize(
@@ -49,7 +49,7 @@ def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> N
     ],
 )
 def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
-    assert ProseCurrency(None).canonical(prose) == expected
+    assert canonical_amounts(prose, None) == expected
 
 
 @pytest.mark.parametrize(
@@ -60,4 +60,4 @@ def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
     ],
 )
 def test_trailing_sign_beside_em_dash_and_tag(prose: str, expected: str) -> None:
-    assert ProseCurrency(VIBE_TAG_RE).canonical(prose) == expected
+    assert canonical_amounts(prose, VIBE_TAG_RE) == expected

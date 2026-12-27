@@ -1,4 +1,4 @@
-"""Tests for :class:`SpeechIdentifier` and its pronounceable-acronyms asset."""
+"""Tests for :class:`_SpeechIdentifier` and its pronounceable-acronyms asset."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import importlib.resources
 
 import pytest
 
-from punt_vox.daemon.speech._speech_identifier import SpeechIdentifier
+from punt_vox.daemon.speech.normalize import _SpeechIdentifier
 
-_ASSET = SpeechIdentifier.from_asset()
+_ASSET = _SpeechIdentifier.from_asset()
 
 
 def _asset_words() -> list[str]:
@@ -71,7 +71,7 @@ def test_speak(token: str, spoken: str) -> None:
 
 
 def test_injected_words_replace_the_asset() -> None:
-    identifier = SpeechIdentifier(["HTTP"])
+    identifier = _SpeechIdentifier(["HTTP"])
 
     assert identifier.spell_acronym("HTTP") == "HTTP"
     assert identifier.spell_acronym("JSON") == "J S O N"

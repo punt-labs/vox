@@ -7,16 +7,108 @@ once per segment, before ``AudioRequest`` construction.
 
 from __future__ import annotations
 
+import importlib.resources
 import re
-from typing import Self, final
+import unicodedata
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
-from punt_vox.daemon.speech._speech_identifier import SpeechIdentifier
-from punt_vox.daemon.speech._speech_input import SpeechInput
+from punt_vox.daemon.speech._speech_abbreviations import expand_abbreviation
+from punt_vox.daemon.speech._speech_input import prepare_speech_input
 from punt_vox.daemon.speech._speech_punctuation import SpeechPunctuation
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+
+@final
+class _SpeechIdentifier:
+    """Speak one programmer identifier: snake_case, camelCase, or ALL_CAPS.
+
+    The words a TTS engine already pronounces when written in capitals live in
+    ``assets/pronounceable-acronyms.txt``, one per line, ``#`` starting a comment;
+    every other short ALL_CAPS token is spaced out so the engine spells it.
+    """
+
+    __slots__ = ("_pronounceable",)
+
+    # Split camelCase and letter/digit boundaries.
+    _CAMEL_BOUNDARY: ClassVar[re.Pattern[str]] = re.compile(
+        r"(?<=[a-z])(?=[A-Z])"  # fooBar → foo Bar
+        r"|(?<=[A-Z])(?=[A-Z][a-z])"  # HTMLParser → HTML Parser
+        r"|(?<=[a-zA-Z])(?=[0-9])"  # foo2bar → foo 2bar
+        r"|(?<=[0-9])(?=[a-zA-Z])"  # foo2bar → foo2 bar (combined: foo 2 bar)
+    )
+
+    _pronounceable: frozenset[str]
+
+    def __new__(cls, pronounceable: Iterable[str]) -> Self:
+        """Leave the capitalised words in *pronounceable* whole; spell the rest."""
+        self = super().__new__(cls)
+        self._pronounceable = frozenset(pronounceable)
+        return self
+
+    @classmethod
+    def from_asset(cls) -> Self:
+        """Read the pronounceable words from the package's acronyms asset."""
+        text = (
+            importlib.resources.files("punt_vox.assets")
+            .joinpath("pronounceable-acronyms.txt")
+            .read_text(encoding="utf-8")
+        )
+        return cls(
+            filter(None, (line.partition("#")[0].strip() for line in text.splitlines()))
+        )
+
+    def speak(self, core: str) -> str:
+        """Return *core*, a token with no path syntax, as spoken words."""
+        if "_" in core:
+            return " ".join(map(self._snake_part, filter(None, core.split("_"))))
+        if len(parts := self._CAMEL_BOUNDARY.split(core)) > 1:
+            return " ".join(map(self._part, parts))
+        if expanded := expand_abbreviation(core):
+            return expanded
+        return core if core in self._pronounceable else self.spell_acronym(core)
+
+    def spell_acronym(self, part: str) -> str:
+        """Space out ALL_CAPS tokens so TTS engines spell them letter-by-letter.
+
+        Returns the input unchanged if it contains digits, is a pronounceable
+        word, or has fewer than 2 or more than 5 letters. Combining marks stay
+        with their letters.
+        """
+        if not part.isupper() or not self._is_spelled(part):
+            return part
+        return re.sub(r"(?<=.)(?=\w)", " ", part)
+
+    def _is_spelled(self, part: str) -> bool:
+        """Report capitals that are said letter by letter."""
+        letters = "".join(
+            ch for ch in part if not unicodedata.category(ch).startswith("M")
+        )
+        if letters in self._pronounceable or not 2 <= len(letters) <= 5:
+            return False
+        return letters.isalpha() and part[0].isalpha()
+
+    def _snake_part(self, part: str) -> str:
+        """Look up the whole snake_case part before splitting it further."""
+        return expand_abbreviation(part) or " ".join(
+            map(self._part, self._CAMEL_BOUNDARY.split(part))
+        )
+
+    def _part(self, part: str) -> str:
+        """Expand a single sub-token after identifier splitting."""
+        if expanded := expand_abbreviation(part):
+            return expanded
+        # ALL_CAPS: space out acronyms so TTS spells them letter-by-letter,
+        # unless the word is pronounceable (real word or known acronym).
+        if part.isupper():
+            return part if part in self._pronounceable else self.spell_acronym(part)
+        return part.lower() if part[0].isupper() else part
+
+
 # Read once at import: every normalized token consults the same word set.
-_IDENTIFIER = SpeechIdentifier.from_asset()
+_IDENTIFIER = _SpeechIdentifier.from_asset()
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -79,11 +171,11 @@ class SpeechText:
 
     def normalize(self) -> str:
         """Normalize text without interpreting expressive tags."""
-        return self._words(SpeechInput(self._text).prepare())
+        return self._words(prepare_speech_input(self._text))
 
     def for_synthesis(self, *, expressive: bool) -> str:
         """Normalize text, retaining expressive tags only for supported models."""
-        prepared = SpeechInput(self._text, vibed=True).prepare()
+        prepared = prepare_speech_input(self._text, vibed=True)
         if not expressive:
             return self._words(VIBE_TAG_RE.sub("", prepared))
         return " ".join(filter(None, self._expressive_parts(prepared)))

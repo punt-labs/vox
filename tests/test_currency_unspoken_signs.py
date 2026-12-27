@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 
-from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
+from punt_vox.daemon.speech._currency_moved import _SuffixCurrency
 from punt_vox.daemon.speech.normalize import SpeechText
 
 _RAW_SIGN_BEFORE_DIGIT = re.compile(r"[€$£¥₹₩₽]\d")
@@ -203,13 +203,13 @@ def test_every_sign_is_spoken_or_left_as_written(expressive: bool) -> None:
     assert lost == []
 
 
-def _keep_signs(_self: SuffixCurrency, prose: str) -> str:
+def _keep_signs(_self: _SuffixCurrency, prose: str) -> str:
     return prose
 
 
 def _unmoved(text: str, *, expressive: bool) -> str:
     """Speak *text* with the sign mover switched off: the behavior to fall back to."""
-    with mock.patch.object(SuffixCurrency, "move_signs", _keep_signs):
+    with mock.patch.object(_SuffixCurrency, "move_signs", _keep_signs):
         return _speak(text, expressive=expressive)
 
 

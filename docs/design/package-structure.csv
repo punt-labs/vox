@@ -483,7 +483,6 @@ src/punt_vox/daemon/router.py,daemon,adapters,src/punt_vox/daemon/router.py
 src/punt_vox/daemon/server.py,daemon,adapters,src/punt_vox/daemon/server.py
 src/punt_vox/daemon/sounddevice_import.py,daemon,adapters,src/punt_vox/daemon/sounddevice_import.py
 src/punt_vox/daemon/speech/__init__.py,daemon,domain,src/punt_vox/daemon/speech/__init__.py
-src/punt_vox/daemon/speech/_code_currency.py,daemon,domain,src/punt_vox/daemon/speech/_code_currency.py
 src/punt_vox/daemon/speech/_currency_amount.py,daemon,domain,src/punt_vox/daemon/speech/_currency_amount.py
 src/punt_vox/daemon/speech/_currency_code_sign.py,daemon,domain,src/punt_vox/daemon/speech/_currency_code_sign.py
 src/punt_vox/daemon/speech/_currency_dashed_word.py,daemon,domain,src/punt_vox/daemon/speech/_currency_dashed_word.py
@@ -491,14 +490,10 @@ src/punt_vox/daemon/speech/_currency_gap.py,daemon,domain,src/punt_vox/daemon/sp
 src/punt_vox/daemon/speech/_currency_grammar.py,daemon,domain,src/punt_vox/daemon/speech/_currency_grammar.py
 src/punt_vox/daemon/speech/_currency_moved.py,daemon,domain,src/punt_vox/daemon/speech/_currency_moved.py
 src/punt_vox/daemon/speech/_currency_patterns.py,daemon,domain,src/punt_vox/daemon/speech/_currency_patterns.py
-src/punt_vox/daemon/speech/_currency_phrase.py,daemon,domain,src/punt_vox/daemon/speech/_currency_phrase.py
 src/punt_vox/daemon/speech/_currency_prose.py,daemon,domain,src/punt_vox/daemon/speech/_currency_prose.py
-src/punt_vox/daemon/speech/_currency_suffix.py,daemon,domain,src/punt_vox/daemon/speech/_currency_suffix.py
 src/punt_vox/daemon/speech/_inline_code.py,daemon,domain,src/punt_vox/daemon/speech/_inline_code.py
 src/punt_vox/daemon/speech/_link_labels.py,daemon,domain,src/punt_vox/daemon/speech/_link_labels.py
-src/punt_vox/daemon/speech/_markdown_offsets.py,daemon,domain,src/punt_vox/daemon/speech/_markdown_offsets.py
 src/punt_vox/daemon/speech/_speech_abbreviations.py,daemon,domain,src/punt_vox/daemon/speech/_speech_abbreviations.py
-src/punt_vox/daemon/speech/_speech_identifier.py,daemon,domain,src/punt_vox/daemon/speech/_speech_identifier.py
 src/punt_vox/daemon/speech/_speech_input.py,daemon,domain,src/punt_vox/daemon/speech/_speech_input.py
 src/punt_vox/daemon/speech/_speech_label_rule.py,daemon,domain,src/punt_vox/daemon/speech/_speech_label_rule.py
 src/punt_vox/daemon/speech/_speech_markdown.py,daemon,domain,src/punt_vox/daemon/speech/_speech_markdown.py
