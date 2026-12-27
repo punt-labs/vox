@@ -159,7 +159,8 @@ class MpvSupervisor:
                 if await self._bring_up():
                     await self._crashed.wait()
                     await self._note_crash()
-                if not await self._restart_or_fail():
+                    await self._report_crash()
+                elif not await self._restart_or_fail():
                     await self._park_failed()  # blocks until shutdown cancels run
         except Exception:
             logger.exception("mpv supervisor: unexpected error; standing failed")
@@ -249,6 +250,15 @@ class MpvSupervisor:
         self._fault = PlaybackFault.process_level(
             "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
         )
+
+    async def _report_crash(self) -> None:
+        """Wait out the backoff, then log the crash whose restart comes next.
+
+        A service manager signals mpv together with voxd, so on a normal stop
+        mpv is gone before the daemon cancels this task. The cancellation lands
+        in the wait, and an mpv that voxd outlived is the only one reported.
+        """
+        await self._sleeper.sleep(_SPAWN_BACKOFF_SECONDS)
         self._outage.crashed()
 
     async def _close_dead_client(self) -> None:
@@ -261,7 +271,7 @@ class MpvSupervisor:
             await client.close()
 
     async def _restart_or_fail(self) -> bool:
-        """Restart within the cap (return ``True``), else give up (``False``, I4)."""
+        """Retry a failed bring-up within the cap, else give up (``False``, I4)."""
         if not self._outage.may_restart():
             self._enter_failed()
             return False

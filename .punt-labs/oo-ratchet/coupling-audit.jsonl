@@ -1868,3 +1868,4 @@
 {"ts":"2026-12-27T19:47:16Z","commit":"35523108","source":null,"files_scored":877,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-27T20:01:14Z","commit":"0ff44088","source":null,"files_scored":877,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-27T20:12:23Z","commit":"a08408e0","source":null,"files_scored":872,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-27T21:05:47Z","commit":"46a85af2","source":null,"files_scored":872,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/programs/mpv/mpv_supervisor.py":{"max_lcom":[0.368,0.391],"avg_lcom":[0.368,0.391]}}}

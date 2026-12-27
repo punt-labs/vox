@@ -250,6 +250,48 @@ async def test_crash_then_reconnect_recovers(
     await _cancel(run)
 
 
+@final
+class _ParkedSleeper:
+    """A sleeper whose backoff never ends, as when a stop arrives during it."""
+
+    __slots__ = ("waits",)
+    waits: list[float]
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.waits = []
+        return self
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        await asyncio.Event().wait()
+
+
+async def test_an_mpv_ended_by_a_service_stop_is_not_reported_as_a_crash(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A service stop signals mpv and voxd together: mpv's socket closes first,
+    # then the daemon cancels the supervisor before any restart is tried.
+    _patch_spawn(monkeypatch, [])
+    readers: list[asyncio.StreamReader] = []
+    _patch_connect_ok(monkeypatch, readers, [])
+    sleeper = _ParkedSleeper()
+
+    supervisor = MpvSupervisor(_SOCK, sleeper)
+    run = asyncio.create_task(supervisor.run())
+    await _wait_until(lambda: supervisor.is_ready)
+
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        readers[0].feed_eof()
+        await _wait_until(lambda: bool(sleeper.waits))
+        crashed = supervisor.state  # status still shows the lost mpv at once
+        await _cancel(run)
+
+    assert [r.getMessage() for r in caplog.records] == []
+    assert [crashed, supervisor.state] == [MpvState.CRASHED, MpvState.DOWN]
+
+
 async def test_crash_closes_the_dead_clients_socket(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
