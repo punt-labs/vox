@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from punt_vox.daemon.workers.discard import WorkerDiscard
@@ -10,15 +11,26 @@ from punt_vox.daemon.workers.lifecycle import WorkerLifecycle, WorkerLiveness
 from punt_vox.daemon.workers.reaper import WorkerReaper
 from punt_vox.daemon.workers.recovery import WorkerRecovery
 from punt_vox.daemon.workers.startup_probes import StartupProbes
-from punt_vox.daemon.workers.startup_result import WorkerStartupResult
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.worker_cleanup import CleanupReport
     from punt_vox.daemon.hook_sessions import HookContextStore
     from punt_vox.daemon.workers.model import WorkerRecord
     from punt_vox.daemon.workers.records import WorkerRecords
     from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
+__all__ = ["WorkerStartup", "WorkerStartupResult"]
+
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerStartupResult:
+    """Reconciled records, active ones not confirmed live, and the cleanup report."""
+
+    records: list[WorkerRecord]
+    unconfirmed: set[str]
+    cleanup: CleanupReport
 
 
 @final

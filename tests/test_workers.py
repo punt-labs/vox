@@ -26,7 +26,6 @@ from punt_vox.daemon.process_env import child_environment
 from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.allowlist_handlers import AllowlistHandlers
 from punt_vox.daemon.workers.claude import ClaudeProfile
-from punt_vox.daemon.workers.command import WorkerCommand
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerInput, WorkerLaunch
 from punt_vox.daemon.workers.handlers import WorkerHandlers
@@ -353,7 +352,7 @@ def test_tmux_urgent_keys_and_safe_launch_error(tmp_path: Path) -> None:
     ]
     assert run.call_args_list[1].kwargs == {"input_text": "words"}
     with (
-        patch.object(WorkerCommand, "_scoped", return_value=False),
+        patch("punt_vox.daemon.workers.command._scoped", return_value=False),
         patch(
             "punt_vox.daemon.workers.tmux.subprocess.run",
             side_effect=subprocess.CalledProcessError(1, ["secret-value"]),

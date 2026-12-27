@@ -1,7 +1,8 @@
 # When oo-ratchet gives good advice
 
 Notes from clearing `src/punt_vox/core`, then the small classes of
-`src/punt_vox/daemon`, and `src/punt_vox/daemon/voice_call`, with oo-ratchet, judged against the
+`src/punt_vox/daemon`, `src/punt_vox/daemon/voice_call` and
+`src/punt_vox/daemon/workers`, with oo-ratchet, judged against the
 [code smells of Beck and Fowler](https://edinburgh-napier.github.io/SET09102/notes/unit1_code_quality/code_smells.html).
 That page makes the point these notes rest on: a smell does not always indicate
 a problem.
@@ -48,6 +49,13 @@ same commits?
 | `RepoConfigTarget` | 4 of 5 | cleared by absorbing `InheritedConfig` |
 | `InheritedConfig` | 4 of 8 | move |
 | `ConfigFile` | 3 of 4 | neutral: the merged file is long |
+
+`daemon/workers` had 14 more, and 12 moved. 11 of those had changed only in
+commits that also changed their user; `HookReports` had in 1 of 2. `BrokerReaper`
+and `ClaudeTrust` stayed: each was cleared by absorbing its own helper. No merged
+file passes 400 lines of code. `branch_status.py` is the longest by the other
+count, at 495 lines with comments. The moved classes are listed in
+`__all__`, because their own tests import them.
 
 **`feature-envy`.** Right once out of once. A function read three fields of a
 session view to decide whether a reminder matters. It is now a property of the

@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.daemon.workers.model import WorkerRecord
-from punt_vox.daemon.workers.steer_delivery import SteerDelivery
+from punt_vox.daemon.workers.registry import SteerDelivery
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 

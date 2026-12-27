@@ -17,14 +17,13 @@ from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.voice_call.boss_tools import BossTools
-from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.actor import WorkerActor, WorkerSteering
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.handlers import WorkerHandlers
 from punt_vox.daemon.workers.registry import WorkerRegistry
 from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
-from punt_vox.daemon.workers.steering import WorkerSteering
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
@@ -155,7 +154,7 @@ def test_receipt_types_import_without_worker_implementations() -> None:
                 "import sys; "
                 "assert SteerReceipt.__required_keys__ == "
                 "{'worker_id', 'heard', 'receipt_seq', 'urgent', 'choice'}; "
-                "assert 'punt_vox.daemon.workers.steering' not in sys.modules; "
+                "assert 'punt_vox.daemon.workers.actor' not in sys.modules; "
                 "assert 'punt_vox.daemon.workers.registry' not in sys.modules"
             ),
         ],

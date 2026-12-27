@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.command import run_worker_tmux
 from punt_vox.daemon.workers.command_timeout import WorkerCommandTimeoutError
 
 
@@ -21,7 +21,7 @@ def test_an_unscoped_timeout_raises_the_timeout_error() -> None:
         patch("punt_vox.daemon.workers.command.subprocess.run", side_effect=expired),
         pytest.raises(WorkerCommandTimeoutError),
     ):
-        WorkerCommand("list-sessions").run(check=False)
+        run_worker_tmux("list-sessions", check=False)
 
 
 def test_another_client_failure_is_a_plain_runtime_error() -> None:
@@ -30,6 +30,6 @@ def test_another_client_failure_is_a_plain_runtime_error() -> None:
         patch("punt_vox.daemon.workers.command.subprocess.run", side_effect=failed),
         pytest.raises(RuntimeError) as caught,
     ):
-        WorkerCommand("list-sessions").run(check=False)
+        run_worker_tmux("list-sessions", check=False)
 
     assert not isinstance(caught.value, WorkerCommandTimeoutError)

@@ -639,17 +639,13 @@ prefixes = [
     "daemon.wire_reply",
     "daemon.wire_text",
     "daemon.workers.actor",
-    "daemon.workers.allowlist",
     "daemon.workers.allowlist_handlers",
     "daemon.workers.bootstrap",
     "daemon.workers.branch_status",
     "daemon.workers.broker_reaper",
-    "daemon.workers.broker_sweep",
     "daemon.workers.claude",
-    "daemon.workers.claude_lease",
     "daemon.workers.cleanup",
     "daemon.workers.cleanup_handlers",
-    "daemon.workers.cleanup_queue",
     "daemon.workers.command",
     "daemon.workers.command_timeout",
     "daemon.workers.consent",
@@ -657,33 +653,25 @@ prefixes = [
     "daemon.workers.contracts",
     "daemon.workers.darwin_process_table",
     "daemon.workers.discard",
-    "daemon.workers.disk_files",
     "daemon.workers.environment",
     "daemon.workers.finished",
     "daemon.workers.git_failure",
     "daemon.workers.handlers",
-    "daemon.workers.hook_reports",
     "daemon.workers.hooks",
     "daemon.workers.inventory",
     "daemon.workers.lifecycle",
-    "daemon.workers.merge_states",
     "daemon.workers.own_checkout",
     "daemon.workers.pane_exit_timeout",
-    "daemon.workers.pane_process_group",
     "daemon.workers.policy",
     "daemon.workers.reaper",
     "daemon.workers.records",
     "daemon.workers.recovery",
     "daemon.workers.registry",
-    "daemon.workers.retire_desk",
     "daemon.workers.retirement",
     "daemon.workers.settlement",
     "daemon.workers.startup",
     "daemon.workers.startup_probes",
-    "daemon.workers.startup_result",
-    "daemon.workers.steer_delivery",
     "daemon.workers.steer_request",
-    "daemon.workers.steering",
     "daemon.workers.tmux",
     "daemon.workers.tmux_probe",
     "daemon.workers.trust",
@@ -1071,7 +1059,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 127
+allow = 108
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1086,4 +1074,4 @@ mode = "enforce"
 allow = 48
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 237
+allow = 236

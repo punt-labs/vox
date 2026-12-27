@@ -10,7 +10,7 @@ from uuid import UUID
 
 from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.daemon.workers.broker_reaper import BrokerReaper
-from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.command import run_worker_tmux
 from punt_vox.daemon.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.daemon.workers.pane_exit_timeout import PaneExitTimeoutError
 from punt_vox.daemon.workers.startup_probes import StartupProbes
@@ -68,9 +68,7 @@ class WorkerReaper:
     def _sessions(
         cls, records: WorkerRecords, provider: TmuxWorkerProvider
     ) -> CleanupReport:
-        listed = WorkerCommand("list-sessions", "-F", "#{session_name}").run(
-            check=False
-        )
+        listed = run_worker_tmux("list-sessions", "-F", "#{session_name}", check=False)
         if listed.returncode and not cls._server_absent(listed):
             return cls._listing_failed(listed)
         handles = listed.stdout.splitlines()
@@ -200,9 +198,9 @@ class WorkerReaper:
         A session without the variable is not ours. Any other tmux failure
         raises, so it is never counted as checked.
         """
-        owner = WorkerCommand(
-            "show-environment", "-t", f"={handle}", "VOX_WORKER_OWNER"
-        ).run(check=False)
+        owner = run_worker_tmux(
+            "show-environment", "-t", f"={handle}", "VOX_WORKER_OWNER", check=False
+        )
         if owner.returncode:
             if not owner.stderr.strip().startswith("unknown variable:"):
                 TmuxProbe(owner).missing()

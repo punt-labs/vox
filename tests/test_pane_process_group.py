@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -15,9 +15,8 @@ from punt_vox.daemon.call_composition import call_routes
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
-from punt_vox.daemon.workers.command import WorkerCommand
-from punt_vox.daemon.workers.pane_process_group import PaneProcessGroup
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.tmux_probe import PaneProcessGroup
 
 _PS = ["/bin/ps", "-ax", "-o", "pgid=,stat="]
 
@@ -214,15 +213,15 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         "123\n",
         "",
     ]
+    tmux = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 0, stdout, "") for stdout in responses
+        ]
+    )
     with (
         patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch.object(
-            WorkerCommand,
-            "run",
-            side_effect=[
-                subprocess.CompletedProcess([], 0, stdout, "") for stdout in responses
-            ],
-        ),
+        patch("punt_vox.daemon.workers.tmux.run_worker_tmux", tmux),
+        patch("punt_vox.daemon.workers.reaper.run_worker_tmux", tmux),
         patch("os.getpgid", return_value=42),
         patch("os.getpgrp", return_value=1),
         patch("os.killpg", side_effect=PermissionError),

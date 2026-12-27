@@ -63,7 +63,7 @@ def test_startup_only_reaps_marked_orphans(tmp_path: Path) -> None:
     )
     with (
         patch(
-            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.run_worker_tmux",
             side_effect=[listed, other, owned],
         ),
         patch.object(TmuxWorkerProvider, "stop") as stop,
@@ -77,7 +77,7 @@ def test_startup_runs_other_reaper_when_tmux_is_unavailable(
 ) -> None:
     records = WorkerRecords(tmp_path / "workers")
     with (
-        patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", side_effect=OSError),
+        patch("punt_vox.daemon.workers.reaper.run_worker_tmux", side_effect=OSError),
         patch.object(BrokerReaper, "run", side_effect=PermissionError) as brokers,
     ):
         WorkerReaper.run(records, TmuxWorkerProvider())
@@ -117,7 +117,7 @@ def test_startup_keeps_reaping_after_one_orphan_cannot_stop(
     ]
     with (
         patch(
-            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.run_worker_tmux",
             side_effect=[listed, *owners],
         ),
         patch.object(

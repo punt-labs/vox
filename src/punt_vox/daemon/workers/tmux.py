@@ -9,7 +9,7 @@ import time
 from typing import final
 from uuid import uuid4
 
-from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.command import run_worker_tmux
 from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerLaunch
 from punt_vox.daemon.workers.environment import WorkerEnvironment
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -26,7 +26,7 @@ class TmuxWorkerProvider:
     def _run(
         *args: str, check: bool = True, input_text: str = ""
     ) -> subprocess.CompletedProcess[str]:
-        return WorkerCommand(*args).run(check=check, input_text=input_text)
+        return run_worker_tmux(*args, check=check, input_text=input_text)
 
     def start(
         self,

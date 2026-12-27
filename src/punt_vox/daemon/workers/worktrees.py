@@ -22,7 +22,7 @@ from punt_vox.daemon.workers.git_failure import (
     GitFailure,
     WorktreeInUseError,
 )
-from punt_vox.daemon.workers.own_checkout import OwnCheckout
+from punt_vox.daemon.workers.own_checkout import require_own_checkout
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
@@ -190,7 +190,7 @@ class WorkerWorktrees:
         """
         branch = self._own_branch(worktree, worker_id)
         if force:
-            OwnCheckout(project, worktree).require(launched=launched)
+            require_own_checkout(project, worktree, launched=launched)
             if not (project / ".git").exists():
                 return self._discard_without_repository(project, worktree)
             seen = None
@@ -198,7 +198,7 @@ class WorkerWorktrees:
             # What git says of the directory is the better reason to give;
             # the ownership check still runs before anything is removed.
             seen = self._refuse_unsaved(project, worktree, branch, launched=launched)
-            OwnCheckout(project, worktree).require(launched=launched)
+            require_own_checkout(project, worktree, launched=launched)
         # Without force, git itself refuses to remove a tree that changed
         # since the check, and nothing is deleted behind its back.
         return self._discard_steps(
