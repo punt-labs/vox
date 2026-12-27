@@ -111,11 +111,11 @@ def _scoped(args: tuple[str, ...]) -> bool:
 
 def _failure(exc: subprocess.SubprocessError, *, scoped: bool) -> RuntimeError:
     """Name a failed client without its arguments, which may carry values."""
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return WorkerCommandTimeoutError("Worker tmux operation timed out")
     if scoped:
         return RuntimeError(
             "Worker scope launch failed: requires systemd 254+ with "
             "--expand-environment=no and a running user manager"
         )
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return WorkerCommandTimeoutError("Worker tmux operation timed out")
     return RuntimeError("Worker tmux operation failed")

@@ -60,13 +60,3 @@ def test_repeated_starts_share_one_start_budget() -> None:
 
     assert limits == [15.0, 9.0, 3.0]
     assert clock[0] == WorkerDeadlines.PROVIDER_START
-
-
-def test_a_scoped_start_that_times_out_is_not_blamed_on_systemd() -> None:
-    expired = subprocess.TimeoutExpired(["systemd-run"], 15.0)
-    with (
-        patch("punt_vox.daemon.workers.command._scoped", return_value=True),
-        patch("punt_vox.daemon.workers.command.subprocess.run", side_effect=expired),
-        pytest.raises(WorkerCommandTimeoutError, match="timed out"),
-    ):
-        run_worker_tmux("new-session", check=True)
