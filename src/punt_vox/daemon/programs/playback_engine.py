@@ -34,3 +34,7 @@ class PlaybackEngine(Protocol):
     async def run(self) -> None:
         """Keep the process up until cancelled."""
         ...
+
+    def begin_stop(self) -> None:
+        """Start no further process: the daemon is stopping."""
+        ...

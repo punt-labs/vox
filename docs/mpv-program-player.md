@@ -81,9 +81,10 @@ the loop.
 
 ### Teardown
 
+When voxd starts to stop, `MpvSupervisor.begin_stop` ends all restarts (I8).
 Cancelling the supervisor task on daemon shutdown runs its teardown: `quit`
 over IPC for a graceful exit, then a kill if the process does not exit, then
-the socket and reader are closed. `ProgramService.shutdown` cancels the running
+the socket and reader are closed. `AlbumCreator.shutdown` cancels the running
 creations; mpv's teardown belongs to the supervisor task.
 
 ### A crash mid-playback: the supervisor restarts, the loop replays
@@ -323,6 +324,9 @@ The invariants it proves, which the tests assert by name:
   part honours the paused flag.
 - **I7** — a crash resolves every pending command future and the loop's
   ended-future; no await is left hanging.
+- **I8** — once the daemon starts to stop, no mpv is started or reported lost.
+  voxd finishes its open requests first, which can take many seconds, and the
+  service manager has ended mpv by then.
 - **single-loadfile-ownership** — only the loop issues `loadfile`.
 
 ## 7. Testing
@@ -331,4 +335,4 @@ Unit tests never spawn mpv. The seam is the `Player`/`MpvClient` boundary: a
 fake client records commands and lets a test inject `end-file` events and
 crashes (`tests/programs/_mpv_fakes.py`). Event dispatch, the malformed-line
 path, the timeout path and the crash/restart path run against the fake, and
-the crash tests assert I6, I7 and single-loadfile-ownership.
+the crash tests assert I6, I7, I8 and single-loadfile-ownership.

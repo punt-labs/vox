@@ -292,6 +292,58 @@ async def test_an_mpv_ended_by_a_service_stop_is_not_reported_as_a_crash(
     assert [crashed, supervisor.state] == [MpvState.CRASHED, MpvState.DOWN]
 
 
+async def test_a_stopping_daemon_neither_restarts_nor_reports_a_lost_mpv(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # I8: the backoff passes while open requests finish, and no mpv is started.
+    spawns: list[int] = []
+    readers: list[asyncio.StreamReader] = []
+    _patch_spawn(monkeypatch, spawns)
+    _patch_connect_ok(monkeypatch, readers, [])
+    sleeper = FakeSleeper()
+    supervisor = MpvSupervisor(_SOCK, sleeper)
+    run = asyncio.create_task(supervisor.run())
+    await _wait_until(lambda: supervisor.is_ready)
+
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        supervisor.begin_stop()
+        readers[0].feed_eof()
+        await _wait_until(lambda: supervisor.state is MpvState.CRASHED)
+        for _ in range(50):
+            await asyncio.sleep(0)
+
+    assert caplog.records == []
+    assert len(spawns) == 1
+    assert not run.done()
+    await _cancel(run)
+    assert supervisor.state is MpvState.DOWN
+
+
+async def test_a_stopping_daemon_does_not_report_a_failed_bring_up(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # I8: mpv was still starting when the service manager ended it.
+    spawns: list[int] = []
+    _patch_spawn(monkeypatch, spawns)
+
+    async def _connect_fail(*_args: object, **_kwargs: object) -> object:
+        raise OSError("no socket")
+
+    monkeypatch.setattr(asyncio, "open_unix_connection", _connect_fail)
+    supervisor = MpvSupervisor(_SOCK, FakeSleeper())
+    supervisor.begin_stop()
+    with caplog.at_level(logging.INFO):
+        run = asyncio.create_task(supervisor.run())
+        await _wait_until(lambda: supervisor.state is MpvState.CRASHED)
+        for _ in range(50):
+            await asyncio.sleep(0)
+
+    assert caplog.records == []
+    assert len(spawns) == 1
+    await _cancel(run)
+
+
 async def test_crash_closes_the_dead_clients_socket(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

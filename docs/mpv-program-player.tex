@@ -14,8 +14,8 @@
 % the cursor, the catalogue) is UNCHANGED by the mpv mechanism swap; the design
 % doc's Section 3 argues T1--T7 hold because they are properties of the source
 % state, which mpv does not touch. This model pins the new stateful behaviour
-% the swap introduces: the process/connection lifecycle and its eight
-% invariants I1--I7 and single-loadfile-ownership.
+% the swap introduces: the process/connection lifecycle and its nine
+% invariants I1--I8 and single-loadfile-ownership.
 %
 % It reuses the style, naming, and the ZBOOL convention of the transport model,
 % and the same bounded-integer discipline so ProB can exhaust the reachable
@@ -63,7 +63,7 @@ without racing a second loader against the supervisor. This specification pins
 that lifecycle. It fixes the process modes, the terms the design names
 (the pending-command count, the loop's in-flight await, the loadfile-issuer,
 the restart counter, the paused flag, and the current-part cursor), and the
-eight invariants \texttt{I1}--\texttt{I7} and \emph{single-loadfile-ownership}
+nine invariants \texttt{I1}--\texttt{I8} and \emph{single-loadfile-ownership}
 that must hold across every transition.
 
 The division of labour is the settled one (\texttt{md}~\S1, peer-reviewed
@@ -177,8 +177,8 @@ The \texttt{MpvLifecycle} carries the process mode; the number of live
 processes and readers; the restart counter; a standing-fault flag; the count of
 unresolved command futures; the loop phase; the loop's in-flight-await flag;
 the set of actors that have issued the current \texttt{loadfile}; the paused
-flag; the pause option the current file was loaded with; and the current-part
-cursor.
+flag; the pause option the current file was loaded with; whether the daemon is
+stopping; and the current-part cursor.
 
 Four of these are \emph{derived}: \texttt{processes}, \texttt{readers}, and
 \texttt{fault} are total functions of \texttt{state}, and \texttt{loopAwait} is
@@ -201,6 +201,7 @@ order \texttt{I1}--\texttt{I7} then ownership.
   loadfileBy : \power ACTOR \\
   paused : ZBOOL \\
   loadPause : ZBOOL \\
+  stopping : ZBOOL \\
   cursor : 1 \upto maxPart
   \where
   (loopPhase \in \{ lready, lplay \} \implies state = ready) \\
@@ -283,8 +284,8 @@ functions of \texttt{state}, and \texttt{loopAwait} of \texttt{loopPhase},
 every state fixes them uniquely; they add no freedom, only a name for a fact.
 The genuinely free variables are \texttt{state}, \texttt{restarts},
 \texttt{pendingCmds}, \texttt{loopPhase}, \texttt{loadfileBy}, \texttt{paused},
-\texttt{loadPause}, and \texttt{cursor}, and the operations below frame all
-eight; the four derived observations follow from the state invariant of
+\texttt{loadPause}, \texttt{stopping}, and \texttt{cursor}, and the operations
+below frame all nine; the four derived observations follow from the state invariant of
 \texttt{MpvLifecycle$'$} and are not written out, exactly as
 \texttt{advancing$'$}/\texttt{glyph$'$} were left to the invariant in the
 transport model.
@@ -306,7 +307,8 @@ not consume an input.
   loopPhase' = lwait \\
   loadfileBy' = \emptyset \\
   paused' = zfalse \\
-  loadPause' = zfalse
+  loadPause' = zfalse \\
+  stopping' = zfalse
 \end{schema}
 
 From $state' = down$ and $loopPhase' = lwait$ the invariant forces
@@ -316,9 +318,10 @@ zfalse$; only \texttt{cursor$'$} is free.
 \section{Transitions}
 
 Each operation names its enabling mode on an early predicate line, then frames
-the eight free variables. The supervisor owns \texttt{Spawn}, \texttt{SpawnFail},
+the nine free variables. The supervisor owns \texttt{Spawn}, \texttt{SpawnFail},
 \texttt{Connect}, \texttt{ConnectFail}, \texttt{Crash}, \texttt{Restart},
-\texttt{Fail}, and \texttt{Shutdown}; the loop owns \texttt{WaitReady},
+\texttt{Fail}, and \texttt{Shutdown}; the server owns \texttt{BeginStop}; the
+loop owns \texttt{WaitReady},
 \texttt{ReplayCurrent}, \texttt{AutoAdvance}, and \texttt{EofWhilePaused}; the
 service owns \texttt{SetPause}, \texttt{SetResume}, and \texttt{ResolveCommand}.
 
@@ -332,6 +335,7 @@ connected, so the mode is \texttt{starting}, not \texttt{ready}.
   \Delta MpvLifecycle
   \where
   state = down \\
+  stopping = zfalse \\
   state' = starting \\
   restarts' = restarts \\
   pendingCmds' = pendingCmds \\
@@ -339,6 +343,7 @@ connected, so the mode is \texttt{starting}, not \texttt{ready}.
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -360,6 +365,7 @@ however it is reached.
   \Delta MpvLifecycle
   \where
   state = down \\
+  stopping = zfalse \\
   state' = crashed \\
   restarts' = restarts \\
   pendingCmds' = 0 \\
@@ -367,6 +373,7 @@ however it is reached.
   loadfileBy' = \emptyset \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -398,6 +405,7 @@ that fails takes the \texttt{ConnectFail} edge to \texttt{crashed} instead
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -430,6 +438,7 @@ reached \texttt{ready}.
   loadfileBy' = \emptyset \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -460,6 +469,7 @@ fault, then spins.
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -486,6 +496,7 @@ paused, so recovery never silently resumes playing). The loop enters
   loadfileBy' = \{ loopA \} \\
   paused' = paused \\
   loadPause' = paused \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -521,6 +532,7 @@ the mode reads paused.
   loadfileBy' = \{ loopA \} \\
   paused' = paused \\
   loadPause' = paused \\
+  stopping' = stopping \\
   1 \leq cursor' \land cursor' \leq maxPart \\
   (maxPart \geq 2 \implies cursor' \neq cursor) \\
   (maxPart = 1 \implies cursor' = cursor)
@@ -574,6 +586,7 @@ a crash while paused stays paused. The current load is gone, so $loadfileBy' =
   loadfileBy' = \emptyset \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -597,6 +610,7 @@ it.
   \Delta MpvLifecycle
   \where
   state = crashed \\
+  stopping = zfalse \\
   restarts < maxRestarts \\
   state' = restarting \\
   restarts' = restarts + 1 \\
@@ -605,6 +619,7 @@ it.
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -626,6 +641,7 @@ edge.
   \Delta MpvLifecycle
   \where
   state = crashed \\
+  stopping = zfalse \\
   restarts = maxRestarts \\
   state' = failed \\
   restarts' = restarts \\
@@ -634,6 +650,7 @@ edge.
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -662,6 +679,7 @@ pause option \texttt{loadPause} is untouched, which is the click-free property.
   loadfileBy' = loadfileBy \\
   paused' = ztrue \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -677,6 +695,7 @@ pause option \texttt{loadPause} is untouched, which is the click-free property.
   loadfileBy' = loadfileBy \\
   paused' = zfalse \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
 
@@ -702,13 +721,44 @@ resolves them all at once with an error.
   loadfileBy' = loadfileBy \\
   paused' = paused \\
   loadPause' = loadPause \\
+  stopping' = stopping \\
   cursor' = cursor
 \end{schema}
+
+\subsection{BeginStop --- the daemon starts to stop}
+\label{sec:beginstop}
+
+voxd stops in two steps: it first lets the requests already open finish, and
+only then ends its tasks, which is \texttt{Shutdown}. The first step can take
+many seconds, while a reply is being spoken. A service manager signals mpv
+together with voxd, so mpv is gone at the start of it. \texttt{BeginStop} marks
+that first step. It changes no process: an mpv that is still up keeps playing.
+
+\begin{schema}{BeginStop}
+  \Delta MpvLifecycle
+  \where
+  stopping = zfalse \\
+  state' = state \\
+  restarts' = restarts \\
+  pendingCmds' = pendingCmds \\
+  loopPhase' = loopPhase \\
+  loadfileBy' = loadfileBy \\
+  paused' = paused \\
+  loadPause' = loadPause \\
+  stopping' = ztrue \\
+  cursor' = cursor
+\end{schema}
+
+\texttt{I8}: a daemon that is stopping starts no mpv. \texttt{Spawn},
+\texttt{SpawnFail}, \texttt{Restart} and \texttt{Fail} all require $stopping =
+zfalse$, so an mpv that dies after \texttt{BeginStop} stays in
+\texttt{crashed}, unreported, until \texttt{Shutdown}.
 
 \subsection{Shutdown --- graceful teardown}
 \label{sec:shutdown}
 
-From any live mode, \texttt{Shutdown} quits mpv and returns to \texttt{down}:
+From any live mode, and from \texttt{down} once the daemon is stopping,
+\texttt{Shutdown} quits mpv and returns to \texttt{down}:
 the process and reader gone, the counter and futures cleared, the loop parked
 to wait again should the daemon come back up. Enabled from \texttt{failed} as
 well, so a failed process is not a wedge --- the daemon can be shut down and a
@@ -717,7 +767,7 @@ fresh \texttt{Spawn} started.
 \begin{schema}{Shutdown}
   \Delta MpvLifecycle
   \where
-  state \neq down \\
+  (state \neq down \lor stopping = ztrue) \\
   state' = down \\
   restarts' = 0 \\
   pendingCmds' = 0 \\
@@ -725,6 +775,7 @@ fresh \texttt{Spawn} started.
   loadfileBy' = \emptyset \\
   paused' = zfalse \\
   loadPause' = zfalse \\
+  stopping' = zfalse \\
   cursor' = cursor
 \end{schema}
 
@@ -802,11 +853,11 @@ The specification is \texttt{fuzz}-clean: \texttt{fuzz -t} exits~0.
 It was then model-checked with ProB (\texttt{probcli}, $maxRestarts = 2$,
 $maxCmds = 2$, $maxPart = 2$, integers bounded to $0 \upto 3$). Over the boot
 cursor ranging across every part, ProB visits every reachable state
-(125~states, 489~transitions) and finds \emph{no invariant violation and no
+(250~states, 1073~transitions) and finds \emph{no invariant violation and no
 deadlock}: the \texttt{MpvLifecycle} predicate --- and with it \texttt{I1}
 (the state face), \texttt{I2}, \texttt{I3}, \texttt{I4}, \texttt{I5}, the await
 side of \texttt{I7}, and single-loadfile-ownership --- holds on every reachable
-state, and every state has an enabled successor. All fifteen operations are
+state, and every state has an enabled successor. All sixteen operations are
 covered, so each is reachable and exercised. That \texttt{I3} holds strictly is
 witnessed directly: $\mathrm{AG}((state = down \lor state = starting) \implies
 fault = zfalse)$ holds, so the two clean non-\texttt{ready} modes carry no
@@ -852,6 +903,11 @@ reachable space:
     reconnect, wait, and replay --- and the replayed load carries
     $loadPause = ztrue$ because the paused flag stood. A crash while paused
     does not silently resume playing.
+  \item[\texttt{I8} --- a stopping daemon starts no mpv.] After
+    \texttt{BeginStop}, none of \texttt{Spawn}, \texttt{SpawnFail},
+    \texttt{Restart} and \texttt{Fail} is enabled in any reachable state. The
+    check is not vacuous: $\mathrm{EF}(stopping = ztrue \land state = crashed)$
+    holds, the state a service stop leaves while a reply is being spoken.
   \item[single-loadfile-ownership.] $\mathrm{AG}(supA \notin loadfileBy)$ holds:
     across the whole reachable space the supervisor never appears among the
     \texttt{loadfile} issuers. The double-load the earlier supervisor-reloads

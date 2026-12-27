@@ -1865,8 +1865,8 @@
     "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
+    "max_lcom": 0.167,
+    "avg_lcom": 0.167
   },
   "src/punt_vox/daemon/daemon_settings.py": {
     "efferent_coupling": 2.0,
@@ -2845,8 +2845,8 @@
     "efferent_coupling": 5.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.391,
-    "avg_lcom": 0.391
+    "max_lcom": 0.437,
+    "avg_lcom": 0.437
   },
   "src/punt_vox/daemon/programs/mpv/orphan_reaper.py": {
     "efferent_coupling": 1.0,
@@ -3034,8 +3034,8 @@
     "efferent_coupling": 20.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.522,
-    "avg_lcom": 0.522
+    "max_lcom": 0.5,
+    "avg_lcom": 0.5
   },
   "src/punt_vox/daemon/programs/sleeper.py": {
     "efferent_coupling": 0.0,
@@ -3431,7 +3431,7 @@
   },
   "src/punt_vox/daemon/server.py": {
     "efferent_coupling": 1.0,
-    "public_names": 2.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

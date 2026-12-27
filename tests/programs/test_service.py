@@ -206,9 +206,12 @@ class TestUnrecordedAfterRemove:
             )
             await creations.join()
             (album,) = service.catalog_albums()
-            lost_before = service.unrecorded(album.locator)
+            lost_before = service.creator.unrecorded(album.locator)
             service.catalog.remove(album.id)
-            assert (len(lost_before), service.unrecorded(album.locator)) == (1, ())
+            assert (len(lost_before), service.creator.unrecorded(album.locator)) == (
+                1,
+                (),
+            )
 
 
 class TestCreationsAreIndependent:

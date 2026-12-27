@@ -22,16 +22,18 @@ if TYPE_CHECKING:
 class _RecordingEngine:
     """An engine that hands out a real mpv player and records what it was asked."""
 
-    __slots__ = ("_inner", "directories", "runs")
+    __slots__ = ("_inner", "directories", "runs", "stops")
     _inner: MpvEngine
     directories: list[PlayerDirectory]
     runs: int
+    stops: int
 
     def __new__(cls, socket: Path) -> Self:
         self = super().__new__(cls)
         self._inner = MpvEngine(socket, FakeSleeper())
         self.directories = []
         self.runs = 0
+        self.stops = 0
         return self
 
     def player(self, directory: PlayerDirectory) -> Player:
@@ -45,6 +47,9 @@ class _RecordingEngine:
 
     async def run(self) -> None:
         self.runs += 1
+
+    def begin_stop(self) -> None:
+        self.stops += 1
 
 
 def _service(root: Path, engine: PlaybackEngine) -> ProgramService:
@@ -74,3 +79,9 @@ async def test_the_service_runs_the_engine_for_its_lifetime(tmp_path: Path) -> N
     assert engine.run in jobs
     await engine.run()
     assert engine.runs == 1
+
+
+def test_the_engine_is_told_that_the_daemon_is_stopping(tmp_path: Path) -> None:
+    engine = _RecordingEngine(tmp_path / "mpv.sock")
+    _service(tmp_path, engine).begin_stop()
+    assert engine.stops == 1
