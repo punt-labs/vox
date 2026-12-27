@@ -41,7 +41,7 @@ a class together.
 
 **Statement**: A module holds one concept: the classes and functions that change
 together. Cohesion decides what goes in it, not a count of classes. A module
-over 300 lines probably holds more than one concept and should be reviewed for
+over 400 code lines probably holds more than one concept and should be reviewed for
 a split.
 
 **A class with one user belongs in its user's module.** When a class is alone in
@@ -55,12 +55,12 @@ errors, message types, or states) reads best in one file. Never create a module
 to stay under a class count.
 
 **Exception**: Standalone scripts with `if __name__ == "__main__":` (CLI tools,
-one-off utilities) may exceed 300 lines if everything in the module
+one-off utilities) may exceed 400 code lines if everything in the module
 collaborates directly and the module has no external consumers.
 
 **Criterion**:
 
-- Pass: one concept per module; module < 300 lines; its classes and functions
+- Pass: one concept per module; module <= 400 code lines; its classes and functions
   collaborate or form one family
 - Fail: a module over 500 lines; unrelated classes in one module; a module that
   exists only to hold one class for one user

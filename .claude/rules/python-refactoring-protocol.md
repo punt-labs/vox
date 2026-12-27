@@ -141,7 +141,7 @@ limit, or the class sits in another layer.
 
 **Trigger**: Function > 30 lines with identifiable sub-responsibilities.
 **Action**: Extract a block into a new private method on the same class.
-**Metric improved**: avg_complexity (radon CC)
+**Metric improved**: complexity_excess, max_complexity
 
 ### Introduce Property
 
@@ -176,7 +176,7 @@ accessed by string keys.
 
 ### Split Module
 
-**Trigger**: Module > 300 lines that holds more than one concept.
+**Trigger**: Module > 400 code lines that holds more than one concept.
 **Action**: Extract one concept, with its helpers, into a new module. Update
 imports. The number of classes is not a trigger (PY-OO-2).
 **Metric improved**: module_size
