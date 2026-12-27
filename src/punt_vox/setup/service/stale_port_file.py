@@ -16,7 +16,7 @@ import logging
 import os
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.client.port import PortText
+from punt_vox.client.port import parse_port
 from punt_vox.core.file_identity import FileIdentity
 from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.setup.service.backend import PortProbeError
@@ -104,7 +104,7 @@ class StalePortFile:
             msg = f"cannot read {path}: {exc}"
             raise PortProbeError(msg) from exc
         try:
-            port = PortText(text).number
+            port = parse_port(text)
         except ValueError as exc:
             if decode_errors == "strict":
                 logger.warning("Ignoring stale %s: %s", path, exc)

@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.client.port import PortText
+from punt_vox.client.port import parse_port
 
 
 @pytest.mark.parametrize(("text", "port"), [("1", 1), ("8421", 8421), ("65535", 65535)])
 def test_parse_a_decimal_port(text: str, port: int) -> None:
-    assert PortText(text).number == port
+    assert parse_port(text) == port
 
 
 @pytest.mark.parametrize("text", ["", " ", " 1 ", "+1", "-1", "1_000", "0", "65536"])
-def test_reject_a_non_port_at_construction(text: str) -> None:
+def test_reject_a_non_port(text: str) -> None:
     with pytest.raises(ValueError, match=r"is not a port \(1-65535\)"):
-        PortText(text)
+        parse_port(text)
 
 
 @pytest.mark.parametrize(
@@ -28,10 +28,10 @@ def test_reject_a_non_port_at_construction(text: str) -> None:
 )
 def test_reject_non_ascii_digits(text: str) -> None:
     with pytest.raises(ValueError, match=r"is not a port \(1-65535\)"):
-        PortText(text)
+        parse_port(text)
 
 
 def test_preview_only_the_start_of_an_oversized_decimal() -> None:
     with pytest.raises(ValueError) as caught:
-        PortText("9" * 4301)
+        parse_port("9" * 4301)
     assert str(caught.value) == f"{'9' * 32!r}... is not a port (1-65535)"

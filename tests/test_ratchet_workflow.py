@@ -34,9 +34,9 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 ALLOWANCE_CEILING = {
     "layers": 0,
     "design": 127,
-    "design-advisory": 338,
+    "design-advisory": 237,
     "oo": 6,
-    "coupling": 28,
+    "coupling": 24,
     "suppressions": 48,
 }
 # Anything that would let a failing gate leave its step green.

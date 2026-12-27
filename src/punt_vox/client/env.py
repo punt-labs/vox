@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client.port import PortText
+from punt_vox.client.port import parse_port
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -68,7 +68,7 @@ class DaemonEnv:
         if not (raw := self._values["VOXD_PORT"]):
             return None
         try:
-            return PortText(raw).number
+            return parse_port(raw)
         except ValueError as exc:
             raise ValueError(f"VOXD_PORT={exc}") from None
 
