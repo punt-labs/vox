@@ -11,7 +11,7 @@ from uuid import UUID
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.daemon.workers.model import WorkerRecord
-from punt_vox.daemon.workers.stored_worker import StoredWorker
+from punt_vox.daemon.workers.stored_worker import stored_worker_record
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ class WorkerRecords:
 
     @staticmethod
     def _read(path: Path) -> WorkerRecord:
-        record = StoredWorker(json.loads(path.read_text())).record()
+        record = stored_worker_record(json.loads(path.read_text()))
         if str(UUID(record.id)) != path.stem:
             raise ValueError(f"Invalid worker record: {path}")
         return record

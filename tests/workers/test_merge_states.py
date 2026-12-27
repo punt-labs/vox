@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 from test_finished import _commit, _finished, _git
 
+from punt_vox.daemon.workers.actor import MergeStates
 from punt_vox.daemon.workers.finished import FinishedWorkers
-from punt_vox.daemon.workers.merge_states import MergeStates
 from punt_vox.daemon.workers.types import WorkerPayload
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 

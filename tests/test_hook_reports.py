@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from punt_vox.daemon.voice_call.progress_types import WorkerProgress
-from punt_vox.daemon.workers.hook_reports import HookReports
+from punt_vox.daemon.workers.hooks import HookReports
 
 
 def test_stop_publishes_once_per_worker_sequence() -> None:

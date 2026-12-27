@@ -23,13 +23,13 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.branch_status import BranchStatus
-from punt_vox.daemon.workers.cleanup_queue import WorkerCleanupQueue
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.discard import WorkerDiscard
 from punt_vox.daemon.workers.finished import FinishedWorkers
 from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.retirement import WorkerCleanupQueue
 from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout

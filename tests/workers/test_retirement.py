@@ -13,13 +13,12 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.actor import WorkerActor
-from punt_vox.daemon.workers.cleanup_queue import WorkerCleanupQueue
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.git_failure import DiscardError
 from punt_vox.daemon.workers.inventory import WorkerInventory
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.records import WorkerRecords
-from punt_vox.daemon.workers.retirement import WorkerRetirement
+from punt_vox.daemon.workers.retirement import WorkerCleanupQueue, WorkerRetirement
 from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
 from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees

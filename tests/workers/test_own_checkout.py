@@ -1,4 +1,4 @@
-"""OwnCheckout proves a recorded path is still its worker's checkout."""
+"""require_own_checkout proves a recorded path is still its worker's checkout."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.daemon.workers.own_checkout import OwnCheckout
+from punt_vox.daemon.workers.own_checkout import require_own_checkout
 
 
 def _worktree(tmp_path: Path) -> Path:
@@ -17,14 +17,14 @@ def _worktree(tmp_path: Path) -> Path:
 
 
 def test_an_empty_directory_is_the_workers_own(tmp_path: Path) -> None:
-    OwnCheckout(tmp_path / "repo", _worktree(tmp_path)).require()
+    require_own_checkout(tmp_path / "repo", _worktree(tmp_path))
 
 
 def test_a_missing_directory_is_the_workers_own(tmp_path: Path) -> None:
     path = _worktree(tmp_path)
     path.rmdir()
 
-    OwnCheckout(tmp_path / "repo", path).require()
+    require_own_checkout(tmp_path / "repo", path)
 
 
 def test_a_checkout_linked_into_the_project_is_the_workers_own(
@@ -35,7 +35,7 @@ def test_a_checkout_linked_into_the_project_is_the_workers_own(
     (path / ".git").write_text(f"gitdir: {project}/.git/worktrees/x\n")
     (path / "w.txt").write_text("work\n")
 
-    OwnCheckout(project, path).require()
+    require_own_checkout(project, path)
 
 
 def test_a_relative_link_into_the_project_is_the_workers_own(
@@ -46,7 +46,7 @@ def test_a_relative_link_into_the_project_is_the_workers_own(
     (path / ".git").write_text("gitdir: ../../../repo/.git/worktrees/x\n")
     (path / "w.txt").write_text("work\n")
 
-    OwnCheckout(project, path).require()
+    require_own_checkout(project, path)
 
 
 def test_files_with_no_link_are_someone_elses(tmp_path: Path) -> None:
@@ -54,7 +54,7 @@ def test_files_with_no_link_are_someone_elses(tmp_path: Path) -> None:
     (path / "keep.txt").write_text("not the worker's\n")
 
     with pytest.raises(ValueError, match="not a checkout"):
-        OwnCheckout(tmp_path / "repo", path).require()
+        require_own_checkout(tmp_path / "repo", path)
 
 
 def test_a_failed_launchs_files_with_no_link_are_left_to_the_debris_check(
@@ -63,7 +63,7 @@ def test_a_failed_launchs_files_with_no_link_are_left_to_the_debris_check(
     path = _worktree(tmp_path)
     (path / "a.txt").write_text("orig\n")
 
-    OwnCheckout(tmp_path / "repo", path).require(launched=False)
+    require_own_checkout(tmp_path / "repo", path, launched=False)
 
 
 def test_a_link_to_another_repository_is_someone_elses(tmp_path: Path) -> None:
@@ -71,7 +71,7 @@ def test_a_link_to_another_repository_is_someone_elses(tmp_path: Path) -> None:
     (path / ".git").write_text(f"gitdir: {tmp_path}/other/.git/worktrees/x\n")
 
     with pytest.raises(ValueError, match="another repository"):
-        OwnCheckout(tmp_path / "repo", path).require()
+        require_own_checkout(tmp_path / "repo", path)
 
 
 def test_a_symlinked_parent_is_not_the_workers_path(tmp_path: Path) -> None:
@@ -82,4 +82,4 @@ def test_a_symlinked_parent_is_not_the_workers_path(tmp_path: Path) -> None:
     owner.symlink_to(real)
 
     with pytest.raises(ValueError, match="not the worker's own worktree"):
-        OwnCheckout(tmp_path / "repo", owner / "worktree").require()
+        require_own_checkout(tmp_path / "repo", owner / "worktree")

@@ -1,4 +1,4 @@
-"""Tests for DarwinProcessTable -- one process group read from a ps listing."""
+"""Tests for group_has_live_members -- one process group read from a ps listing."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.daemon.workers.darwin_process_table import DarwinProcessTable
+from punt_vox.daemon.workers.darwin_process_table import group_has_live_members
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,26 +22,26 @@ def _listing(stdout: str, stderr: str = "") -> Callable[..., object]:
 
 def test_a_running_member_is_live(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _listing("  41 Ss\n  42 R+\n"))
-    assert DarwinProcessTable(42).has_live_members(1.0)
+    assert group_has_live_members(42, 1.0)
 
 
 def test_a_zombie_only_group_is_not_live(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _listing("  41 Ss\n  42 Z\n"))
-    assert not DarwinProcessTable(42).has_live_members(1.0)
+    assert not group_has_live_members(42, 1.0)
 
 
 def test_another_group_does_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _listing("  420 R+\n"))
-    assert not DarwinProcessTable(42).has_live_members(1.0)
+    assert not group_has_live_members(42, 1.0)
 
 
 def test_an_empty_listing_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _listing(""))
     with pytest.raises(RuntimeError, match="incomplete ps output"):
-        DarwinProcessTable(42).has_live_members(1.0)
+        group_has_live_members(42, 1.0)
 
 
 def test_a_listing_with_stderr_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", _listing("  42 R+\n", "ps: warning"))
     with pytest.raises(RuntimeError, match="incomplete ps output"):
-        DarwinProcessTable(42).has_live_members(1.0)
+        group_has_live_members(42, 1.0)

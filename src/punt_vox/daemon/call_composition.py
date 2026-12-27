@@ -14,7 +14,7 @@ from punt_vox.core.paths import calls_dir
 from punt_vox.daemon.voice_agent.session import Conversation
 from punt_vox.daemon.voice_call.agent_operations import AgentOperations
 from punt_vox.daemon.voice_call.launcher import CallLauncher
-from punt_vox.daemon.workers.context import WorkerContext
+from punt_vox.daemon.workers.context import worker_context_handlers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -66,5 +66,6 @@ def call_routes(
 ) -> dict[str, MessageHandler]:
     """Return the worker, hook and call routes over the production launcher."""
     launchers = ProductionLaunchers(hold_music)
-    context = WorkerContext(playback, launchers=launchers, call_line=call_line)
-    return context.handlers(lifetime)
+    return worker_context_handlers(
+        playback, lifetime, launchers=launchers, call_line=call_line
+    )

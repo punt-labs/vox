@@ -9,7 +9,7 @@ import pytest
 from _host_tools import GIT
 
 from punt_vox.core.rooted_git import RootedGit
-from punt_vox.daemon.workers.disk_files import DiskFiles
+from punt_vox.daemon.workers.branch_status import DiskFiles
 
 pytestmark = pytest.mark.subprocess
 

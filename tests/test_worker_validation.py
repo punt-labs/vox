@@ -17,7 +17,7 @@ from test_workers import TrivialProfile
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 from punt_vox.daemon.repo_spellings import RepoSpellings
-from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.command import run_worker_tmux
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
@@ -95,7 +95,7 @@ def test_unknown_cgroup_fails_launch_closed() -> None:
         patch.object(Path, "read_text", side_effect=OSError("proc unavailable")),
         pytest.raises(RuntimeError, match="Cannot identify"),
     ):
-        WorkerCommand("new-session").run(check=True)
+        run_worker_tmux("new-session", check=True)
 
 
 def test_stop_tolerates_a_pane_process_disappearing() -> None:
@@ -491,7 +491,7 @@ def test_allow_holds_the_file_lock_across_read_and_write(tmp_path: Path) -> None
         return _git_toplevel(Path(argv[2]).resolve())
 
     with (
-        patch("punt_vox.daemon.workers.allowlist.ast.literal_eval", eval_then_race),
+        patch("punt_vox.daemon.workers.policy.ast.literal_eval", eval_then_race),
         patch(
             "punt_vox.daemon.workers.policy.subprocess.run", side_effect=git_toplevel
         ),
