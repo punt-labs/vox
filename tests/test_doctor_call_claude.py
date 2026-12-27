@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.setup.doctor_call_claude import ClaudeLoginCheck
+from punt_vox.setup.doctor_call_claude import claude_login_check
 
 _CLAUDE_CHECK = "punt_vox.setup.doctor_call_claude"
 
@@ -49,7 +49,7 @@ def test_claude_login_expiry(
         patch(f"{_CLAUDE_CHECK}.shutil.which", return_value="/bin/claude"),
         patch(f"{_CLAUDE_CHECK}.subprocess.run", return_value=proc) as run,
     ):
-        result = ClaudeLoginCheck().run()
+        result = claude_login_check()
 
     run.assert_called_once_with(
         ["/bin/claude", "auth", "status", "--json"],
@@ -85,7 +85,7 @@ def test_claude_login_expiry_does_not_guess(
             return_value=subprocess.CompletedProcess([], exit_code, stdout=payload),
         ),
     ):
-        result = ClaudeLoginCheck().run()
+        result = claude_login_check()
     assert "expiry could not be checked" in result.message
     assert reason in result.message
     assert result.status_kind == "warn"
@@ -105,7 +105,7 @@ def test_claude_login_reports_auth_command_failure(
         patch(f"{_CLAUDE_CHECK}.shutil.which", return_value="/bin/claude"),
         patch(f"{_CLAUDE_CHECK}.subprocess.run", side_effect=failure),
     ):
-        result = ClaudeLoginCheck().run()
+        result = claude_login_check()
     assert result.status_kind == "warn"
     assert reason in result.message
     assert "secret detail" not in result.message

@@ -9,7 +9,7 @@ import time
 from typing import final
 from uuid import uuid4
 
-from punt_vox.daemon.workers.command import run_worker_tmux
+from punt_vox.daemon.workers.command import run_worker_tmux, tmux_server_exited
 from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerLaunch
 from punt_vox.daemon.workers.environment import WorkerEnvironment
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -98,7 +98,7 @@ class TmuxWorkerProvider:
         pane = self._run(
             "display-message", "-p", "-t", f"={handle}:", "#{pane_dead}", check=False
         )
-        return not self._server_exited(pane) and TmuxProbe(pane).pane_alive()
+        return not tmux_server_exited(pane) and TmuxProbe(pane).pane_alive()
 
     def _session_missing(
         self, handle: str, result: subprocess.CompletedProcess[str]
@@ -106,25 +106,11 @@ class TmuxWorkerProvider:
         if result.returncode != 0 and result.stderr.strip() == "no current target":
             sessions = self._run("list-sessions", "-F", "#{session_name}", check=False)
             return (
-                self._server_exited(sessions)
+                tmux_server_exited(sessions)
                 or TmuxProbe(sessions).missing()
                 or handle not in sessions.stdout.splitlines()
             )
-        return self._server_exited(result) or TmuxProbe(result).missing()
-
-    @staticmethod
-    def _server_exited(result: subprocess.CompletedProcess[str]) -> bool:
-        """Return whether a read-only probe lost the race with tmux shutting down.
-
-        The server exits when its last session ends, so a probe that follows a
-        successful has-session can meet that exit: the session is gone. Only
-        reads use this; a kill-session reporting the same text stays a failure
-        (see _ended), because the pane may still be live.
-        """
-        return (
-            result.returncode != 0
-            and result.stderr.strip() == "server exited unexpectedly"
-        )
+        return tmux_server_exited(result) or TmuxProbe(result).missing()
 
     def stop(self, handle: str) -> None:
         """Kill the session and its pane process group.
@@ -133,6 +119,8 @@ class TmuxWorkerProvider:
         probe or vanished between the probe and the kill. A session that is
         there but whose pane cannot be read or killed raises, so a rollback
         never records a possibly live pane as stopped and removes its worktree.
+        A kill that meets the server exiting raises too: only the reads take
+        that as absence, because the pane may still be live.
 
         Raises:
             RuntimeError: If a tmux command fails for a reason other than
@@ -145,7 +133,7 @@ class TmuxWorkerProvider:
         pane = self._run(
             "display-message", "-p", "-t", f"={handle}:", "#{pane_pid}", check=False
         )
-        if self._server_exited(pane) or self._ended(pane):
+        if tmux_server_exited(pane) or self._ended(pane):
             return
         group = self._pane_group(pane.stdout)
         # A session gone by the kill still had a pane group a moment ago;

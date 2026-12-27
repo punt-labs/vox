@@ -1,4 +1,4 @@
-"""Tests for punt_vox.setup.doctor_import_line.ImportLineCheck.
+"""Tests for punt_vox.setup.doctor_guide.ImportLineCheck.
 
 The row's behavior on unreadable, duplicated and absent lines is pinned through
 ``GuideCheck`` in ``test_doctor_guide.py``; these cover the check on its own.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from _installers import INSTALLERS
 
-from punt_vox.setup.doctor_import_line import ImportLineCheck
+from punt_vox.setup.doctor_guide import ImportLineCheck
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.refresh_blocker import BlockerReason, RefreshBlocker

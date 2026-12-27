@@ -1053,11 +1053,11 @@ def test_a_retire_that_failed_with_no_caller_left_is_logged(
             reply = asyncio.ensure_future(actor.retire(worker.id))
             await asyncio.sleep(0)
             reply.cancel()
-            await asyncio.sleep(1)
+            async with asyncio.timeout(30):
+                while "PermissionError" not in caplog.text:
+                    await asyncio.sleep(0.02)
 
     asyncio.run(scenario())
-
-    assert "PermissionError" in caplog.text
     registry.shutdown()
 
 

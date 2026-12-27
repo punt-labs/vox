@@ -8,12 +8,12 @@ import pytest
 
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.setup.doctor_call_cleanup import WorkerCleanupCheck
+from punt_vox.setup.doctor_call_cleanup import worker_cleanup_check
 
 
 def test_cleanup_check_passes_when_startup_cleanup_finished() -> None:
     with patch.object(DaemonControl, "request", return_value={"problems": []}) as rpc:
-        result = WorkerCleanupCheck().run()
+        result = worker_cleanup_check()
 
     assert rpc.call_args.args == ("cleanup",)
     assert result.status_kind == "pass"
@@ -23,7 +23,7 @@ def test_cleanup_check_passes_when_startup_cleanup_finished() -> None:
 def test_cleanup_check_warns_with_each_step_that_did_not_run() -> None:
     reply = {"problems": ["orphan session cleanup did not run (RuntimeError)", "x"]}
     with patch.object(DaemonControl, "request", return_value=reply):
-        result = WorkerCleanupCheck().run()
+        result = worker_cleanup_check()
 
     assert result.status_kind == "warn"
     assert not result.required
@@ -35,7 +35,7 @@ def test_cleanup_check_warns_with_each_step_that_did_not_run() -> None:
 def test_cleanup_check_names_the_restart_when_the_daemon_predates_the_rpc() -> None:
     error = VoxdProtocolError("unknown message type: worker_cleanup")
     with patch.object(DaemonControl, "request", side_effect=error):
-        result = WorkerCleanupCheck().run()
+        result = worker_cleanup_check()
 
     assert result.status_kind == "warn"
     assert "vox daemon restart" in result.message
@@ -44,7 +44,7 @@ def test_cleanup_check_names_the_restart_when_the_daemon_predates_the_rpc() -> N
 @pytest.mark.parametrize("reply", ["x", {"problems": "x"}, {"problems": [1]}])
 def test_cleanup_check_warns_on_a_malformed_reply(reply: object) -> None:
     with patch.object(DaemonControl, "request", return_value=reply):
-        result = WorkerCleanupCheck().run()
+        result = worker_cleanup_check()
 
     assert result.status_kind == "warn"
     assert result.message.startswith("Worker cleanup: worker cleanup reply")

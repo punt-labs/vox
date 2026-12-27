@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self, final
 
-from punt_vox.setup.linked_paths import LinkFreePaths
+from punt_vox.setup.linked_paths import refuse_links
 from punt_vox.setup.path_kind import PathKind
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ class WrittenPaths:
 
     def refuse_links(self, *paths: Path) -> None:
         """Raise ``ValueError`` when any of *paths* lies behind a link in the repo."""
-        LinkFreePaths(self._repo_root, *paths).refuse_links()
+        refuse_links(self._repo_root, *paths)
 
     @staticmethod
     def refuse_unlockable(*locks: Path) -> None:

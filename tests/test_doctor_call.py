@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdRefusedError
-from punt_vox.setup.doctor_call import CallChecks
+from punt_vox.setup.doctor_call import call_checks
 from punt_vox.setup.doctor_result import WARN, CheckResult
 
 
@@ -30,7 +30,7 @@ def test_call_checks_report_host_requirements(
         patch.object(DaemonControl, "request", side_effect=VoxdRefusedError("down")),
     ):
         path.return_value.is_dir.return_value = False
-        results = CallChecks().run()
+        results = call_checks()
 
     request.assert_not_called()
     assert [result.message.split(":")[0] for result in results] == [
@@ -61,8 +61,8 @@ def test_call_checks_includes_systemd_result(monkeypatch: pytest.MonkeyPatch) ->
         patch("shutil.which", return_value=None),
         patch.object(DaemonControl, "request", side_effect=VoxdRefusedError("down")),
         patch(
-            "punt_vox.setup.doctor_call.CallWorkerChecks.run",
+            "punt_vox.setup.doctor_call.call_worker_checks",
             side_effect=lambda: [worker_result],
         ),
     ):
-        assert worker_result in CallChecks().run()
+        assert worker_result in call_checks()

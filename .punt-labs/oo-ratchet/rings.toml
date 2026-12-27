@@ -334,7 +334,6 @@ application = [
     "punt_vox.setup.doctor_desktop",
     "punt_vox.setup.doctor_guide",
     "punt_vox.setup.doctor_guide_row",
-    "punt_vox.setup.doctor_import_line",
     "punt_vox.setup.doctor_mpv",
     "punt_vox.setup.doctor_output",
     "punt_vox.setup.enablement",
