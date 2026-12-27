@@ -59,8 +59,8 @@ committed baseline's must-improve contract on touched files.
 | encapsulation_ratio | == 1.0 | Public attributes (missing _ prefix) |
 | avg_params | <= 4.0 | Parameter bloat (should be an object) |
 | max_complexity | <= 10 | God functions (worst single function) |
-| avg_complexity | <= 5.0 | Sustained complexity (many moderately-complex functions) |
-| module_size | <= 300 | God modules |
+| complexity_excess | <= 5 | Sustained complexity (the sum, over a module's functions, of complexity above 5) |
+| module_size | <= 400 | God modules (code lines) |
 | init_violations | == 0 | **init** used instead of **new** |
 | public_attr_violations | == 0 | self.name without underscore |
 | future_annotations | == 1 | Missing from **future** import annotations |
@@ -68,6 +68,10 @@ committed baseline's must-improve contract on touched files.
 `oo show --json` also reports `method_ratio`, `class_to_func_ratio` and
 `classes_per_module`. They describe a module's shape and have no target: a
 target on them pays for wrapping functions in classes (PY-OO-7).
+
+`avg_params`, `max_complexity`, `complexity_excess` and `module_size` are
+ceilings: a value at or under its target is neither a regression nor an
+improvement. Never split a cohesive module to make a file smaller.
 
 **Usage**:
 
@@ -259,7 +263,7 @@ These checks produce warnings, not hard failures. They flag code smell.
 | Rule | Check | Command |
 |------|-------|---------|
 | PY-OO-1, PY-OO-7 | Class and function placement | `oo-ratchet design list <src>` — judge each finding by PY-OO-8 |
-| PY-OO-2 | Module size | `wc -l mod.py` — flag if > 300 |
+| PY-OO-2 | Module size | `oo-ratchet oo show --per-file <src>` — flag `module_size` > 400 |
 | PY-OO-3 | Parameter count | `ruff check --select PLR0913` (set max-args=4) |
 
 ## Tier 4: LLM Review Required
