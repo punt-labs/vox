@@ -8,7 +8,7 @@ from collections.abc import Callable
 import pytest
 
 from punt_vox.daemon.speech._currency_dashed_word import DashedPiece, DashedWords
-from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
+from punt_vox.daemon.speech._currency_moved import _SuffixCurrency
 
 
 @pytest.mark.parametrize(
@@ -56,7 +56,7 @@ def test_prose_pieces_are_not_literal(piece: str) -> None:
 )
 def test_literal_offset(word: str, offset: int) -> None:
     literal_offset = DashedWords._literal_offset  # pyright: ignore[reportPrivateUsage]
-    assert literal_offset(word, SuffixCurrency.blocks) == offset
+    assert literal_offset(word, _SuffixCurrency.blocks) == offset
 
 
 class _Reads:
@@ -92,14 +92,14 @@ def test_each_word_is_classified_once(
     reads = _Reads()
     real = DashedWords._literal_offset  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setattr(DashedWords, "_literal_offset", reads.wrap(real))
-    SuffixCurrency(r"(?!)").move_signs(text)
+    _SuffixCurrency(r"(?!)").move_signs(text)
     chars = len(text.replace(" ", "")) if words else 0
     assert (reads.calls, reads.chars) == (words, chars)
 
 
 def test_a_text_with_no_em_dash_is_never_indexed() -> None:
     text = "pay 5€ now " * 1000
-    words = DashedWords(text, SuffixCurrency.blocks, r"(?!)")
+    words = DashedWords(text, _SuffixCurrency.blocks, r"(?!)")
     match = re.search(r"(?P<boundary>)5€", text)
     assert match is not None
     assert not words.is_joined(match)
@@ -107,7 +107,7 @@ def test_a_text_with_no_em_dash_is_never_indexed() -> None:
 
 
 def _is_literal(text: str, tag_pattern: str = r"(?!)") -> bool:
-    words = DashedWords(text, SuffixCurrency.blocks, tag_pattern)
+    words = DashedWords(text, _SuffixCurrency.blocks, tag_pattern)
     match = re.search(r"(?P<boundary>(?<![^\s—])|\[\w+\])(?P<amount>\d+€)\Z", text)
     assert match is not None
     return words.is_literal(match)

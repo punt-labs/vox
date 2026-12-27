@@ -2,12 +2,12 @@
 
 import pytest
 
-from punt_vox.daemon.speech._currency_gap import AmountGap
+from punt_vox.daemon.speech._currency_gap import respace_amounts
 from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
 
 
 def _respace(prose: str) -> str:
-    return AmountGap(VIBE_TAG_RE.pattern).respace(prose)
+    return respace_amounts(prose, VIBE_TAG_RE.pattern)
 
 
 @pytest.mark.parametrize(

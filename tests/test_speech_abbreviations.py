@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox.daemon.speech._speech_abbreviations import SpeechAbbreviations
+from punt_vox.daemon.speech._speech_abbreviations import expand_abbreviation
 
 
 @pytest.mark.parametrize(
@@ -17,4 +17,4 @@ from punt_vox.daemon.speech._speech_abbreviations import SpeechAbbreviations
 def test_expand_matches_whole_words_case_insensitively(
     word: str, expected: str | None
 ) -> None:
-    assert SpeechAbbreviations(word).expansion() == expected
+    assert expand_abbreviation(word) == expected

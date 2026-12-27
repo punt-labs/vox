@@ -6,8 +6,7 @@ import pytest
 from markdown_it.rules_inline import backtick
 
 from punt_vox.daemon.speech._inline_code import InlineCode
-from punt_vox.daemon.speech._markdown_offsets import MarkdownOffsets
-from punt_vox.daemon.speech._speech_markdown import SpeechMarkdown
+from punt_vox.daemon.speech._speech_markdown import SpeechMarkdown, _MarkdownOffsets
 
 
 @pytest.mark.parametrize(
@@ -43,7 +42,7 @@ def test_leaves_markup_intact_if_source_offsets_are_missing(
     def missing_offsets(*_: object) -> dict[int, int]:
         return {}
 
-    monkeypatch.setattr(MarkdownOffsets, "from_content", missing_offsets)
+    monkeypatch.setattr(_MarkdownOffsets, "from_content", missing_offsets)
     assert InlineCode(raw).rewrite_currency() == raw
 
 

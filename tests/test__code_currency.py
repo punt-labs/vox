@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.daemon.speech._code_currency import CodeCurrency
+from punt_vox.daemon.speech._inline_code import is_code_path, spell_code
 
 
 @pytest.mark.parametrize(
@@ -18,7 +18,7 @@ from punt_vox.daemon.speech._code_currency import CodeCurrency
 def test_spell_says_signs_literally_outside_paths(
     text: str, in_path: bool, spoken: str
 ) -> None:
-    assert CodeCurrency(text).spell(in_path=in_path) == spoken
+    assert spell_code(text, in_path=in_path) == spoken
 
 
 @pytest.mark.parametrize(
@@ -26,4 +26,4 @@ def test_spell_says_signs_literally_outside_paths(
     [("./run.sh", True), ("`~/bin", True), ("$HOME/bin", True), ("$5", False)],
 )
 def test_is_code_path(text: str, is_path: bool) -> None:
-    assert CodeCurrency.is_code_path(text) is is_path
+    assert is_code_path(text) is is_path
