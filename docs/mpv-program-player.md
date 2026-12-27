@@ -81,7 +81,7 @@ the loop.
 
 ### Teardown
 
-When voxd starts to stop, `MpvSupervisor.begin_stop` ends all restarts (I8).
+When voxd starts to stop, `MpvSupervisor.begin_stop` ends all bring-ups (I8).
 Cancelling the supervisor task on daemon shutdown runs its teardown: `quit`
 over IPC for a graceful exit, then a kill if the process does not exit, then
 the socket and reader are closed. `AlbumCreator.shutdown` cancels the running
@@ -324,7 +324,8 @@ The invariants it proves, which the tests assert by name:
   part honours the paused flag.
 - **I7** — a crash resolves every pending command future and the loop's
   ended-future; no await is left hanging.
-- **I8** — once the daemon starts to stop, no mpv is started or reported lost.
+- **I8** — once the daemon starts to stop, no mpv is started, becomes ready or
+  is reported lost.
   voxd finishes its open requests first, which can take many seconds, and the
   service manager has ended mpv by then.
 - **single-loadfile-ownership** — only the loop issues `loadfile`.

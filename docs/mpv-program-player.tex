@@ -398,6 +398,7 @@ that fails takes the \texttt{ConnectFail} edge to \texttt{crashed} instead
   \Delta MpvLifecycle
   \where
   state \in \{ starting, restarting \} \\
+  stopping = zfalse \\
   state' = ready \\
   restarts' = 0 \\
   pendingCmds' = pendingCmds \\
@@ -749,10 +750,12 @@ that first step. It changes no process: an mpv that is still up keeps playing.
   cursor' = cursor
 \end{schema}
 
-\texttt{I8}: a daemon that is stopping starts no mpv. \texttt{Spawn},
-\texttt{SpawnFail}, \texttt{Restart} and \texttt{Fail} all require $stopping =
-zfalse$, so an mpv that dies after \texttt{BeginStop} stays in
-\texttt{crashed}, unreported, until \texttt{Shutdown}.
+\texttt{I8}: a daemon that is stopping starts no mpv, and lets none become
+ready. \texttt{Spawn}, \texttt{SpawnFail}, \texttt{Connect}, \texttt{Restart}
+and \texttt{Fail} all require $stopping = zfalse$. An mpv that dies after
+\texttt{BeginStop} stays in \texttt{crashed}, unreported, until
+\texttt{Shutdown}. One that was still connecting never reaches \texttt{ready},
+so the loop loads no track into it.
 
 \subsection{Shutdown --- graceful teardown}
 \label{sec:shutdown}
@@ -853,7 +856,7 @@ The specification is \texttt{fuzz}-clean: \texttt{fuzz -t} exits~0.
 It was then model-checked with ProB (\texttt{probcli}, $maxRestarts = 2$,
 $maxCmds = 2$, $maxPart = 2$, integers bounded to $0 \upto 3$). Over the boot
 cursor ranging across every part, ProB visits every reachable state
-(250~states, 1073~transitions) and finds \emph{no invariant violation and no
+(250~states, 1055~transitions) and finds \emph{no invariant violation and no
 deadlock}: the \texttt{MpvLifecycle} predicate --- and with it \texttt{I1}
 (the state face), \texttt{I2}, \texttt{I3}, \texttt{I4}, \texttt{I5}, the await
 side of \texttt{I7}, and single-loadfile-ownership --- holds on every reachable
@@ -905,7 +908,8 @@ reachable space:
     does not silently resume playing.
   \item[\texttt{I8} --- a stopping daemon starts no mpv.] After
     \texttt{BeginStop}, none of \texttt{Spawn}, \texttt{SpawnFail},
-    \texttt{Restart} and \texttt{Fail} is enabled in any reachable state. The
+    \texttt{Connect}, \texttt{Restart} and \texttt{Fail} is enabled in any
+    reachable state. The
     check is not vacuous: $\mathrm{EF}(stopping = ztrue \land state = crashed)$
     holds, the state a service stop leaves while a reply is being spoken.
   \item[single-loadfile-ownership.] $\mathrm{AG}(supA \notin loadfileBy)$ holds:

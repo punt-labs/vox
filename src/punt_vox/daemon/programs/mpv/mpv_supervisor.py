@@ -139,7 +139,7 @@ class MpvSupervisor:
         await self._ready.wait()
 
     def begin_stop(self) -> None:
-        """Start no further mpv: the daemon is stopping (I8).
+        """Start no further mpv, and let none become ready: the daemon stops (I8).
 
         The daemon finishes its open requests before it cancels :meth:`run`,
         which can take many seconds. A service manager has ended mpv by then,
@@ -193,6 +193,7 @@ class MpvSupervisor:
 
     async def _bring_up(self) -> bool:
         """Spawn and connect mpv; on success reach ``ready`` and clear the counter."""
+        await self._hold_if_stopping()
         if not self._reap_orphan():
             self._record_bring_up_failure()
             return False
@@ -208,7 +209,9 @@ class MpvSupervisor:
             self._discard_proc()
             self._record_bring_up_failure()
             return False
-        self._reach_ready(client)
+        self._client = client  # the teardown quits it, ready or not
+        await self._hold_if_stopping()
+        self._reach_ready()
         return True
 
     def _reap_orphan(self) -> bool:
@@ -229,9 +232,8 @@ class MpvSupervisor:
         self._reaped = True
         return True
 
-    def _reach_ready(self, client: MpvClient) -> None:
+    def _reach_ready(self) -> None:
         """Enter ``ready``: healthy, counter cleared, the loop's gate opened."""
-        self._client = client
         self._state = MpvState.READY
         self._fault = None
         self._outage.ready()
@@ -295,6 +297,10 @@ class MpvSupervisor:
     async def _back_off(self) -> None:
         """Wait before a restart, for good when the daemon is stopping (I8)."""
         await self._sleeper.sleep(_SPAWN_BACKOFF_SECONDS)
+        await self._hold_if_stopping()
+
+    async def _hold_if_stopping(self) -> None:
+        """Go no further towards a playing mpv once the daemon is stopping (I8)."""
         if self._stopping:
             await self._park()
 

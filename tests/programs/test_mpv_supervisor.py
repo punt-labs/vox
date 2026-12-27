@@ -327,12 +327,13 @@ async def test_a_stopping_daemon_does_not_report_a_failed_bring_up(
     spawns: list[int] = []
     _patch_spawn(monkeypatch, spawns)
 
-    async def _connect_fail(*_args: object, **_kwargs: object) -> object:
+    supervisor = MpvSupervisor(_SOCK, FakeSleeper())
+
+    async def _stop_then_fail(*_args: object, **_kwargs: object) -> object:
+        supervisor.begin_stop()
         raise OSError("no socket")
 
-    monkeypatch.setattr(asyncio, "open_unix_connection", _connect_fail)
-    supervisor = MpvSupervisor(_SOCK, FakeSleeper())
-    supervisor.begin_stop()
+    monkeypatch.setattr(asyncio, "open_unix_connection", _stop_then_fail)
     with caplog.at_level(logging.INFO):
         run = asyncio.create_task(supervisor.run())
         await _wait_until(lambda: supervisor.state is MpvState.CRASHED)
@@ -342,6 +343,51 @@ async def test_a_stopping_daemon_does_not_report_a_failed_bring_up(
     assert caplog.records == []
     assert len(spawns) == 1
     await _cancel(run)
+
+
+async def test_a_daemon_that_is_already_stopping_starts_no_mpv(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # I8: the stop arrived before the supervisor's first bring-up.
+    spawns: list[int] = []
+    _patch_spawn(monkeypatch, spawns)
+    _patch_connect_ok(monkeypatch, [], [])
+    supervisor = MpvSupervisor(_SOCK, FakeSleeper())
+    supervisor.begin_stop()
+    run = asyncio.create_task(supervisor.run())
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+    assert spawns == []
+    assert supervisor.state is MpvState.DOWN
+    await _cancel(run)
+
+
+async def test_an_mpv_that_connects_during_a_stop_is_never_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # I8: the stop arrived between the spawn and the connection. The loop's gate
+    # stays shut, so no track is loaded, and the teardown still ends the mpv.
+    _patch_spawn(monkeypatch, [])
+    writers: list[_FakeWriter] = []
+    _patch_connect_ok(monkeypatch, [], writers)
+    connect = asyncio.open_unix_connection
+    supervisor = MpvSupervisor(_SOCK, FakeSleeper())
+
+    async def _stop_then_connect(path: str) -> object:
+        supervisor.begin_stop()
+        return await connect(path)
+
+    monkeypatch.setattr(asyncio, "open_unix_connection", _stop_then_connect)
+    run = asyncio.create_task(supervisor.run())
+    await _wait_until(lambda: bool(writers))
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+    assert not supervisor.is_ready
+    assert supervisor.current_client() is None
+    await _cancel(run)
+    assert writers[0].closed
 
 
 async def test_crash_closes_the_dead_clients_socket(
