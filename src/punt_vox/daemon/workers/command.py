@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
@@ -42,12 +43,8 @@ def run_worker_tmux(
                 "--expand-environment=no",
                 "--",
             ]
-        result = _client(argv, environment, input_text)
-        if args[0] == "new-session":
-            for _ in range(_START_ATTEMPTS - 1):
-                if not tmux_server_exited(result):
-                    break
-                result = _client(argv, environment, input_text)
+        run = _start_session if args[0] == "new-session" else _client
+        result = run(argv, environment, input_text)
         if check:
             result.check_returncode()
     except subprocess.SubprocessError as exc:
@@ -66,8 +63,29 @@ def tmux_server_exited(result: subprocess.CompletedProcess[str]) -> bool:
     )
 
 
-def _client(
+def _start_session(
     argv: list[str], environment: dict[str, str], input_text: str
+) -> subprocess.CompletedProcess[str]:
+    """Ask for a session again while a server is exiting.
+
+    Every attempt draws on one PROVIDER_START budget: the client gives up after
+    the sum of the start's phases, and must not miss a session made after that.
+    """
+    deadline = time.monotonic() + WorkerDeadlines.PROVIDER_START
+    result = _client(argv, environment, input_text)
+    for _ in range(_START_ATTEMPTS - 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not tmux_server_exited(result):
+            break
+        result = _client(argv, environment, input_text, remaining)
+    return result
+
+
+def _client(
+    argv: list[str],
+    environment: dict[str, str],
+    input_text: str,
+    seconds: float = WorkerDeadlines.PROVIDER_START,
 ) -> subprocess.CompletedProcess[str]:
     """Run one tmux client to its end and return what it printed."""
     return subprocess.run(
@@ -77,7 +95,7 @@ def _client(
         capture_output=True,
         text=True,
         input=input_text,
-        timeout=StartupProbes.timeout(WorkerDeadlines.PROVIDER_START),
+        timeout=StartupProbes.timeout(seconds),
     )
 
 
@@ -93,11 +111,11 @@ def _scoped(args: tuple[str, ...]) -> bool:
 
 def _failure(exc: subprocess.SubprocessError, *, scoped: bool) -> RuntimeError:
     """Name a failed client without its arguments, which may carry values."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return WorkerCommandTimeoutError("Worker tmux operation timed out")
     if scoped:
         return RuntimeError(
             "Worker scope launch failed: requires systemd 254+ with "
             "--expand-environment=no and a running user manager"
         )
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return WorkerCommandTimeoutError("Worker tmux operation timed out")
     return RuntimeError("Worker tmux operation failed")
