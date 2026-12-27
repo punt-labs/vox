@@ -96,6 +96,14 @@ def test_voxd_keeps_voxd_as_its_program_name(
     assert identity.name == "voxd"
 
 
+def test_lux_calls_voxd_vox_player_everywhere_it_names_the_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Lux titles a client's Details window with its program name.
+    identity = _identity_on("studio", monkeypatch)
+    assert identity.program == "Vox Player"
+
+
 def test_voxd_connection_id_is_the_one_its_declared_host_seeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
