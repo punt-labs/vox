@@ -105,10 +105,14 @@ class AlbumShelf:
 
         An album that was playing, or was being reported, gets a fault, so
         ``music status`` says why its music stopped. One never read is only
-        skipped: it never played, and a selection names what it can play.
+        skipped: it never played, and a selection names what it can play. One
+        deleted on request leaves without a fault.
         """
         album_id = self._album.id.value
-        if self._last or self._fault is not None:
+        if self._album.is_deleted:
+            self._last = ()
+            self._fault = None
+        elif self._last or self._fault is not None:
             self._last = ()
             self._note(f"album {album_id} is gone: {exc}")
         else:
