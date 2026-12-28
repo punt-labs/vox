@@ -3071,10 +3071,10 @@
   },
   "src/punt_vox/daemon/music_player/lux_scene_publisher.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.73,
-    "max_complexity": 7.0,
-    "complexity_excess": 2.0,
-    "module_size": 180.0,
+    "avg_params": 0.65,
+    "max_complexity": 6.0,
+    "complexity_excess": 1.0,
+    "module_size": 196.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3281,10 +3281,10 @@
   },
   "src/punt_vox/daemon/music_player/scene_mailbox.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.57,
+    "avg_params": 0.44,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 49.0,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3301,10 +3301,10 @@
   },
   "src/punt_vox/daemon/music_player/text_size.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.43,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 43.0,
+    "module_size": 76.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

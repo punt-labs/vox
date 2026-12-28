@@ -413,7 +413,7 @@ class TestFinishedAlbumLiveReads:
             )
             await _settle()
             producer.release(1)
-            await _settle()
+            await until(lambda: bool(service.catalog_albums()[0].ready_parts()))
             service.replay(TagQuery(style="lofi"))
             await service.run_once()
             assert _now(service).of == 1

@@ -40,8 +40,10 @@ class _Lux:
 
     def __init__(self) -> None:
         self.shown = 0
+        self.has_tracks = False
         self.patched: list[set[str]] = []
         self.is_away = False
+        self.refuses = False
         self.attempts = 0
         self.display = FakeDisplay()
 
@@ -55,13 +57,19 @@ class _Lux:
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
         self._reach()
+        if self.refuses:
+            return OpError(code="fault", reason="an unexpected error")
         self.shown += 1
+        self.has_tracks = "Reading the tracks" not in str(request.elements)
         return SceneShown(scene_id=request.scene_id)
 
     async def update(self, scene_id: str, request: UpdateRequest) -> Ok | OpError:
         self._reach()
+        if self.refuses:
+            return OpError(code="fault", reason="an unexpected error")
         wire = cast("list[dict[str, object]]", request.model_dump()["patches"])
         self.patched.append({str(patch["id"]) for patch in wire})
+        self.has_tracks |= "music.playing" in self.patched[-1]
         return Ok()
 
     async def remove(self, frame_id: str) -> Ok | OpError:
@@ -109,7 +117,7 @@ class _Window:
 
     async def settle(self) -> None:
         """Let the read of the tracks reach the window, then forget what was sent."""
-        await self.until(lambda: any("music.playing" in p for p in self.lux.patched))
+        await self.until(lambda: self.lux.has_tracks)
         self.forget()
 
     def forget(self) -> None:
@@ -215,3 +223,29 @@ async def test_the_bar_waits_while_lux_is_away_and_moves_when_it_is_back(
         await window.until(lambda: window.publisher.is_watched)
         window.forget()
         await window.until(lambda: {"music.progress"} in window.lux.patched)
+
+
+async def test_the_bar_goes_on_by_itself_once_lux_takes_pushes_again(
+    playing: _Service,
+) -> None:
+    async with _open(playing) as window:
+        window.lux.refuses = True
+        await window.until(lambda: not window.publisher.is_watched)
+        window.lux.refuses = False
+        window.forget()
+        await window.until(lambda: {"music.progress"} in window.lux.patched)
+
+
+async def test_a_scene_lux_goes_on_refusing_is_sent_later_each_time(
+    playing: _Service, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with _open(playing) as window:
+        window.lux.refuses = True
+        await window.until(lambda: not window.publisher.is_watched)
+        window.forget()
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            # After 1 and 3 seconds, with two calls for each: the check and the scene.
+            await asyncio.sleep(4)
+        assert window.lux.attempts == 4
+        assert caplog.messages == []

@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.
 - A step, another album or a stop while mpv is being restarted takes effect at once when mpv is back. Before, the old track was loaded first for a moment.
 - When mpv never starts, the fault says "mpv could not be started", not "could not be kept running", and its kind is `player_failed`.
-- The Music window stays in use after Lux refuses one update. Before, Vox took any refusal for a closed window and stopped updating it.
+- The Music window stays in use after Lux refuses one update. Before, Vox took any refusal for a closed window and stopped updating it. The refused update is sent again by itself, later each time, so the progress bar goes on. A slow Lux no longer holds up a click on the menu, a close or the bar (PL-2694).
 - The Vox Player window shows an album's name as it was given: "Hard-Won Calm", not "Hard Won Calm", and "Detroit to Berlin", not "Detroit To Berlin". A name vox made itself still loses its time stamp and hyphens (PL-2694).
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.
