@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
 
@@ -22,14 +22,14 @@ class AlbumLedger:
     """
 
     __slots__ = ("_held", "_unmade", "_unrecorded")
-    _held: set[int]
+    _held: dict[int, str]  # index -> the name its track is being made under
     _unmade: dict[int, str]  # index -> why an outage left the track unmade
     _unrecorded: dict[int, UnrecordedTrack]
 
     def __new__(cls) -> Self:
         """Create an empty ledger."""
         self = super().__new__(cls)
-        self._held = set()
+        self._held = {}
         self._unmade = {}
         self._unrecorded = {}
         return self
@@ -46,18 +46,21 @@ class AlbumLedger:
 
     def taken(self) -> frozenset[int]:
         """Return the indices a new creation must leave alone."""
-        return frozenset(self._held | self._unrecorded.keys())
+        return frozenset(self._held.keys() | self._unrecorded.keys())
 
     def held_count(self) -> int:
         """Return how many tracks running creations hold."""
         return len(self._held)
 
-    def hold(self, indices: Iterable[int]) -> None:
-        """Hold ``indices`` for a creation that is about to make them."""
-        held = tuple(indices)
-        for index in held:
+    def held(self) -> dict[int, str]:
+        """Return the held indices, each with the name its track is given."""
+        return dict(self._held)
+
+    def hold(self, names: Mapping[int, str]) -> None:
+        """Hold the indices ``names`` maps for a creation that is about to make them."""
+        for index in names:
             self._unmade.pop(index, None)
-        self._held.update(held)
+        self._held.update(names)
 
     def leave_unmade(self, index: int, reason: str) -> None:
         """Remember that an outage left ``index`` unmade, for ``reason``.
@@ -71,8 +74,9 @@ class AlbumLedger:
 
         Only an index still held is touched: one that ended is recorded or lost.
         """
-        still_held = self._held.intersection(indices)
-        self._held -= still_held
+        still_held = self._held.keys() & set(indices)
+        for index in still_held:
+            del self._held[index]
         self._unmade.update(dict.fromkeys(still_held, reason))
 
     def unmade(self) -> dict[int, str]:
@@ -81,7 +85,7 @@ class AlbumLedger:
 
     def release(self, index: int) -> None:
         """Release ``index``: its track ended, however it ended."""
-        self._held.discard(index)
+        self._held.pop(index, None)
 
     def lose(self, track: UnrecordedTrack) -> None:
         """Remember ``track``, whose outcome could not be written."""

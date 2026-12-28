@@ -22,14 +22,14 @@ def test_a_new_ledger_is_idle() -> None:
 
 def test_held_and_unrecorded_tracks_are_both_taken() -> None:
     ledger = AlbumLedger()
-    ledger.hold([1, 2])
+    ledger.hold({1: "Reel", 2: "Jig"})
     ledger.lose(_lost(5))
     assert ledger.taken() == frozenset({1, 2, 5})
 
 
 def test_releasing_every_held_track_ends_the_busy_state() -> None:
     ledger = AlbumLedger()
-    ledger.hold([1])
+    ledger.hold({1: "Reel"})
     ledger.release(1)
     assert ledger.is_busy is False
 

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 from typing import TYPE_CHECKING
 
 import pytest
 from _audio_files import JPEG, PNG, write_audio
+from mutagen.id3 import ID3, TIT2
 
 from punt_vox.daemon.music_player.track_reader import TrackReader
 from punt_vox.daemon.programs.part import PartStatus
@@ -124,6 +126,18 @@ class TestUnreadableFiles:
             TrackDetails("Track 2", "", 1_000),
         )
 
+    def test_audio_that_cannot_be_measured_shows_the_manifests_length(
+        self, album: Path, reader: TrackReader
+    ) -> None:
+        path = album / "001.mp3"
+        path.write_bytes(b"no audio at all")
+        tags = ID3()
+        tags.add(TIT2(encoding=3, text=["Reel"]))
+        tags.save(path)
+        assert reader.read(album, (_part(1, 99_000),)).tracks == (
+            TrackDetails("Reel", "", 99_000),
+        )
+
     def test_the_reason_is_logged_once(
         self, album: Path, reader: TrackReader, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -175,3 +189,13 @@ class TestReadingAgain:
         reader.read(album, (_part(1),))
         write_audio(album / "001.mp3", title="Slip Jig")
         assert reader.read(album, (_part(1),)).tracks[0].title == "Slip Jig"
+
+    def test_a_cover_deleted_from_the_cache_is_written_again(
+        self, album: Path, reader: TrackReader, tmp_path: Path
+    ) -> None:
+        write_audio(album / "001.mp3", pictures=(JPEG,))
+        reader.read(album, (_part(1),))
+        shutil.rmtree(tmp_path / "covers")
+        cover = reader.read(album, (_part(1),)).cover_of(1)
+        assert cover is not None
+        assert cover.read_bytes() == JPEG

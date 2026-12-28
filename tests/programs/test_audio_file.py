@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _audio_files import JPEG, write_audio
 from mutagen import MutagenError
+from mutagen.id3 import APIC, ID3
 
 from punt_vox.daemon.programs.audio_file import (
     AUDIO_FAULTS,
@@ -57,6 +58,31 @@ def test_a_file_without_tags_is_no_fault(tmp_path: Path) -> None:
 def test_the_picture_is_taken_as_the_tag_gives_it(tmp_path: Path) -> None:
     path = write_audio(tmp_path / "001.mp3", pictures=(b"GIF89a",), picture_type=0)
     assert AudioTags.of(path).cover == Picture(b"GIF89a", "image/jpeg")
+
+
+def _with_pictures(path: Path, *pictures: tuple[int, str, bytes]) -> Path:
+    """Write an mp3 with a picture per ``(type, mime, data)``, in that order."""
+    write_audio(path)
+    tags = ID3()
+    for n, (kind, mime, data) in enumerate(pictures):
+        tags.add(APIC(encoding=3, mime=mime, type=kind, desc=str(n), data=data))
+    tags.save(path)
+    return path
+
+
+def test_the_front_cover_is_preferred_to_other_pictures(tmp_path: Path) -> None:
+    path = _with_pictures(
+        tmp_path / "001.mp3", (8, "image/png", b"artist"), (3, "image/jpeg", JPEG)
+    )
+    assert AudioTags.of(path).cover == Picture(JPEG, "image/jpeg")
+
+
+def test_a_link_is_no_picture(tmp_path: Path) -> None:
+    link = (3, "-->", b"https://example.com/cover.jpg")
+    path = _with_pictures(tmp_path / "001.mp3", link)
+    assert AudioTags.of(path).cover is None
+    path = _with_pictures(tmp_path / "002.mp3", link, (0, "image/jpeg", JPEG))
+    assert AudioTags.of(path).cover == Picture(JPEG, "image/jpeg")
 
 
 def test_the_length_is_read_from_the_audio(tmp_path: Path) -> None:
