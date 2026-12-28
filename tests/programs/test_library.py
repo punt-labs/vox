@@ -26,7 +26,10 @@ from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.daemon.programs.audio_file import AudioTags
 from punt_vox.daemon.programs.catalog import Catalog
-from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.filesystem_store import (
+    FilesystemPartStore,
+    FilesystemProgramStore,
+)
 from punt_vox.daemon.programs.library import MusicLibrary
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.daemon.programs.part import Part, PartStatus
@@ -483,7 +486,7 @@ class _RecordFailsPartStore:
 
 @final
 class _RecordFailsStore:
-    """A ProgramStore delegating to a real one whose created Part write faults."""
+    """A ProgramStore delegating to a real one; an opened album cannot be written."""
 
     __slots__ = ("_inner",)
     _inner: ProgramStore
@@ -500,10 +503,10 @@ class _RecordFailsStore:
         return self._inner.manifest_stamps()
 
     def open(self, directory: str) -> PartStore:
-        return self._inner.open(directory)
+        return _RecordFailsPartStore(self._inner.open(directory))
 
     def create(self, draft: ManifestDraft) -> PartStore:
-        return _RecordFailsPartStore(self._inner.create(draft))
+        return self._inner.create(draft)
 
     def delete(self, directory: str) -> None:
         self._inner.delete(directory)
@@ -562,6 +565,18 @@ class TestNewOrphanCleanup:
         # The just-created directory was discarded: no orphan on disk or in scan.
         assert list(root.glob("*")) == []
         assert inner.scan() == ()
+
+    async def test_a_first_manifest_that_cannot_be_written_leaves_no_orphan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def full(_store: FilesystemPartStore) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(FilesystemPartStore, "save_manifest", full)
+        fx = _fx(tmp_path)
+        with pytest.raises(OSError, match="disk full"):
+            await fx.library.new("a prompt", name=None)
+        assert list(fx.root.glob("*")) == []
 
 
 class TestManifestContainment:

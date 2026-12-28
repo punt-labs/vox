@@ -22,12 +22,14 @@ from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.daemon.programs.authored_track import AuthoredTrack
 from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.creation.staged_track import StagedTrack
 from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
 )
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -109,8 +111,7 @@ class MusicLibrary:
                 fingerprint=PromptFingerprint.from_prompts(reservation.prompt, ()),
                 taken_names=self._catalog.taken_names(),
             )
-            store = await self._materialise(draft, reservation)
-            self._catalog.add(Album(store.manifest(), draft.locator, self._store))
+            self._catalog.add(await self._materialise(draft, reservation))
         return album_id
 
     async def new(self, prompt: str, name: str | None) -> AlbumId:
@@ -161,39 +162,86 @@ class MusicLibrary:
 
     async def _materialise(
         self, draft: ManifestDraft, reservation: AlbumReservation
-    ) -> PartStore:
-        """Create the album directory and generate its Part, returning the store.
+    ) -> Album:
+        """Create the album directory and generate its Part, returning the album.
 
         A failure *after* this call created the directory discards it so no orphan
-        is left. A locator collision (``FileExistsError`` from
-        ``mkdir(exist_ok=False)``) means the directory already existed -- this
-        call did NOT create it, so the pre-existing album is left intact and the
-        collision is surfaced as a ``ValueError``. A provider rejection becomes a
-        ``ValueError``; any other post-create ``OSError`` re-raises after discard.
+        is left. A provider rejection becomes a ``ValueError``; any other
+        post-create ``OSError`` re-raises after discard.
         """
+        album = self._created(draft)
+        track = AuthoredTrack(reservation.prompt, reservation.tags.name or "")
         try:
-            store = self._store.create(draft)
-            track = AuthoredTrack(reservation.prompt, reservation.tags.name or "")
-            await track.make(self._producer, store)
-        except FileExistsError as exc:
-            msg = f"album directory {draft.locator!r} already exists"
-            raise ValueError(msg) from exc
+            return await self._made(track, album)
         except (
             ProducerBadInputError,
             ProducerTransientError,
             ProducerUnavailableError,
         ) as exc:
-            self._discard(draft.locator)
+            self._discard(album)
             raise ValueError(str(exc)) from exc
         except OSError:
-            self._discard(draft.locator)
+            self._discard(album)
             raise
-        return store
 
-    def _discard(self, locator: str) -> None:
-        """Best-effort remove a half-authored album directory after a failed gen."""
-        with contextlib.suppress(OSError, LookupError):
-            self._store.delete(locator)
+    def _created(self, draft: ManifestDraft) -> Album:
+        """Create the album's folder with its first manifest, or leave no folder.
+
+        A locator collision (``FileExistsError`` from ``mkdir(exist_ok=False)``)
+        means the directory already existed -- this call did NOT create it, so the
+        pre-existing album is left intact.
+
+        Raises:
+            ValueError: If the folder already exists.
+            OSError: If the folder or its manifest cannot be written.
+        """
+        try:
+            store = self._store.create(draft)
+        except FileExistsError as exc:
+            msg = f"album directory {draft.locator!r} already exists"
+            raise ValueError(msg) from exc
+        except OSError:
+            with contextlib.suppress(OSError):
+                self._store.delete(draft.locator)
+            raise
+        return Album(store.manifest(), draft.locator, self._store)
+
+    async def _made(self, track: AuthoredTrack, album: Album) -> Album:
+        """Make ``track`` outside the album's folder, then save it where that is now.
+
+        The request takes minutes, and the folder can be renamed meanwhile.
+        """
+        staged = StagedTrack(album.open().write_target(1).name)
+        entry = await track.make(self._producer, album.manifest.tags, staged.path)
+        store = self._opened(album)
+        staged.save_as(store.write_target(entry.index))
+        store.record(entry)
+        return Album(store.manifest(), album.locator, self._store)
+
+    def _opened(self, album: Album) -> PartStore:
+        """Open ``album``, whatever its folder has been renamed to.
+
+        The catalog does not list an album still being made, so a folder whose name
+        no longer ends in the id is looked for on disk.
+
+        Raises:
+            AlbumNotFoundError: If no folder holds the album.
+            OSError: If the folders or the manifest cannot be read.
+        """
+        try:
+            return album.open()
+        except AlbumNotFoundError:
+            for found in self._store.scan():
+                if found.id == album.id:
+                    album.follow(found)
+                    return album.open()
+            raise
+
+    @staticmethod
+    def _discard(album: Album) -> None:
+        """Best-effort remove a half-authored album's folder after a failed gen."""
+        with contextlib.suppress(OSError, LookupError, ValueError):
+            album.delete()
 
     def album(self, album_id: AlbumId) -> Album:
         """Return the catalog album for ``album_id`` or raise the clean not-found.
