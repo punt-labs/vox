@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.
 - The Music window has a new layout (PL-2694). At the top are the album's name, the position in it, and Previous, Play or Pause, and Next. Below are two tabs: **Music** lists the albums, and **Playing** lists the tracks of the album that plays, with their lengths. The Playing tab is there only while an album plays or is paused. When it has no tracks to list it says why, and a read that failed is tried again by itself. The columns can be resized, and the playing album's row is highlighted.
 - The Music window has no Stop button. Pause holds the music; `vox music stop` and the `music` tool stop it.

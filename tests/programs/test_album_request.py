@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from _audio_files import write_audio
 
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_tags import AlbumTags
@@ -13,7 +14,6 @@ from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
-from .audio_files import write_audio
 from .conftest import seed_album
 from .creation_fakes import twelve_prompts
 

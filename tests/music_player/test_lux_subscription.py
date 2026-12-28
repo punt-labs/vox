@@ -21,6 +21,7 @@ import logging
 from typing import TYPE_CHECKING, final
 
 import pytest
+from _waiting import until
 from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.core.lux_common import HubOutageLog, MenuEntry
@@ -296,7 +297,8 @@ async def test_register_recovers_without_a_second_handshake(
     async def listen(self: _RecordingListener) -> None:
         assert self._on_connect is not None
         await _fire(self._on_connect)
-        await asyncio.sleep(0.1)
+        await until(lambda: len(menu.registered) >= 3)
+        await asyncio.sleep(0.1)  # time for a fourth, which must not come
 
     monkeypatch.setattr(_FakeMenu, "register", register)
     monkeypatch.setattr(_RecordingListener, "listen", listen)

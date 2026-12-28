@@ -315,6 +315,7 @@ src/punt_vox/daemon/music_player/retry_timer.py,daemon,adapters,src/punt_vox/dae
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py
+src/punt_vox/daemon/music_player/track_reader.py,daemon,adapters,src/punt_vox/daemon/music_player/track_reader.py
 src/punt_vox/daemon/music_player/transport_row.py,daemon,adapters,src/punt_vox/daemon/music_player/transport_row.py
 src/punt_vox/daemon/music_player/wire.py,daemon,adapters,src/punt_vox/daemon/music_player/wire.py
 src/punt_vox/daemon/outcome_discard.py,daemon,adapters,src/punt_vox/daemon/outcome_discard.py
@@ -348,6 +349,7 @@ src/punt_vox/daemon/programs/active_context.py,daemon,domain,src/punt_vox/daemon
 src/punt_vox/daemon/programs/album_binder.py,daemon,application,src/punt_vox/daemon/programs/album_binder.py
 src/punt_vox/daemon/programs/album_contents.py,daemon,domain,src/punt_vox/daemon/programs/album_contents.py
 src/punt_vox/daemon/programs/album_creator.py,daemon,application,src/punt_vox/daemon/programs/album_creator.py
+src/punt_vox/daemon/programs/album_details.py,daemon,domain,src/punt_vox/daemon/programs/album_details.py
 src/punt_vox/daemon/programs/album_export_reader.py,daemon,adapters,src/punt_vox/daemon/programs/album_export_reader.py
 src/punt_vox/daemon/programs/album_id.py,daemon,domain,src/punt_vox/daemon/programs/album_id.py
 src/punt_vox/daemon/programs/album_indexer.py,daemon,domain,src/punt_vox/daemon/programs/album_indexer.py

@@ -1,9 +1,9 @@
 """Refresh the playing album's parts without blocking playback or the Lux listener.
 
-Manifest reads run on a thread the cache owns (a ReadWorker), serialized behind
-a lock with a bounded wait. A timeout releases the lock but cannot stop that
-thread, so while a read is stuck, whether begun or still waiting for the thread,
-no further read is scheduled: a hung disk costs that one thread, never a slot of
+The manifest and the audio files are read on a thread the cache owns (a ReadWorker),
+serialized behind a lock with a bounded wait. A timeout releases the lock but cannot
+stop that thread, so while a read is stuck, whether begun or still waiting for the
+thread, no further read is scheduled: a hung disk costs that one thread, never a slot of
 the loop's shared executor. The newest refresh requested meanwhile is remembered
 and runs as soon as the thread is free, so an album that started during the stall
 gets its parts. Reads therefore finish in the order they started and each simply
@@ -26,6 +26,7 @@ from punt_vox.daemon.music_player.read_worker import ReadWorker
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.daemon.programs.album_details import AlbumDetails
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part_entry import PartEntry
@@ -35,7 +36,7 @@ __all__ = ["DeferredRefresh", "PartsCache"]
 logger = logging.getLogger(__name__)
 
 
-# A disk read of one manifest should never legitimately take this long;
+# A read of one album should never legitimately take this long;
 # past this, the caller treats the worker thread as stuck rather than block on
 # it indefinitely.
 _REFRESH_TIMEOUT_SECONDS: float = 5.0
@@ -185,6 +186,10 @@ class PartsCache:
     def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:
         """Return the last-read finished parts of ``album_id``; none if never read."""
         return self._store.get(album_id)
+
+    def details(self, album_id: AlbumId) -> AlbumDetails:
+        """Return the names, tempos, lengths and covers of :meth:`get`'s parts."""
+        return self._store.details(album_id)
 
     def state(self, album_id: AlbumId) -> PartsState:
         """Return what became of the last read of ``album_id``'s parts."""

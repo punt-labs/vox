@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.selection import Selection
-    from punt_vox.daemon.programs.store import ProgramStore
+    from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 __all__ = ["Album", "Catalog"]
 
@@ -81,13 +81,22 @@ class Album:
         """Return the album's unique id."""
         return self._home.album_id
 
+    def open(self) -> PartStore:
+        """Return the album's folder as it is on disk now, wherever a sync moved it.
+
+        Raises:
+            AlbumNotFoundError: If no folder under the root holds this album.
+            OSError: If a folder cannot be listed or its manifest read.
+        """
+        return self._home.open()
+
     def read(self) -> AlbumManifest:
         """Return the manifest read live from disk -- Parts are never snapshotted."""
-        return self._home.open().manifest()
+        return self.open().manifest()
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's ready Parts, read live from the store."""
-        return self._home.open().ready_parts()
+        return self.open().ready_parts()
 
     def delete(self) -> None:
         """Delete the album's folder wherever a sync has moved it.

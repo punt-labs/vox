@@ -15,6 +15,7 @@ import shutil
 from typing import TYPE_CHECKING, NamedTuple, Self, final
 
 import pytest
+from _audio_files import SilentProducer
 
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.mode import Mode
@@ -39,7 +40,6 @@ from punt_vox.daemon.programs.producer_errors import (
 )
 from punt_vox.daemon.programs.service import ProgramService
 
-from .audio_files import SilentProducer
 from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:
@@ -162,7 +162,11 @@ class TestMusicNew:
         album = fx.service.catalog.by_id(album_id)
         assert album is not None
         tags = AudioTags.of(fx.root / album.locator / "001.mp3")
-        assert (tags.title, tags.tempo_and_key) == ("Warm Pads", "90 BPM, D minor")
+        assert (tags.title, tags.tempo, tags.key) == (
+            "Warm Pads",
+            "90 BPM",
+            "D minor",
+        )
         assert album.read().parts[0].duration_ms == pytest.approx(2_000, abs=60)
 
     async def test_new_titles_the_track_with_a_curated_name(
