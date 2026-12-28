@@ -79,6 +79,9 @@ class _CapturingPublisher:
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
 
+    def reconnected(self) -> None:
+        return None
+
     def reinstall(self, request: RenderRequest) -> None:
         self.published.append(("reinstall", request))
 

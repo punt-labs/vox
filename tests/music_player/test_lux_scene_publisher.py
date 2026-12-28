@@ -13,6 +13,7 @@ menu click), and a refusal or a failed opening leaves it closed, never reinstall
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
@@ -23,6 +24,7 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.daemon.music_player import scene_mailbox
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
@@ -35,7 +37,7 @@ from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import AsyncGenerator, Callable
 
     import pytest
     from punt_lux.client import LuxClient
@@ -762,3 +764,127 @@ class TestWholeScenesNobodyAskedFor:
         assert len(window.wholes) == 2
         await window.play(part=2)
         assert len(window.wholes) == 2  # known again: back to patches
+
+
+@final
+class _Outage:
+    """A lux that answers, or is away while ``down``; counts every call."""
+
+    def __init__(self) -> None:
+        self.scene = self
+        self.frame = self
+        self.down = False
+        self.calls = 0
+        self.shown = ""  # what the window's status line says now
+        self.publisher = LuxScenePublisher(lambda: _as_client(self))
+
+    def _answer(self) -> None:
+        self.calls += 1
+        if self.down:
+            raise HubUnavailableError("luxd is not running")
+
+    async def show(self, request: RenderRequest) -> SceneShown | OpError:
+        self._answer()
+        self.shown = str(request.elements[0]["content"])
+        return SceneShown(scene_id=request.scene_id)
+
+    async def update(
+        self, scene_id: str, request: UpdateRequest | OpError
+    ) -> SceneShown | OpError:
+        assert not isinstance(request, OpError)
+        self._answer()
+        [patch] = request.to_wire()
+        self.shown = str(cast("dict[str, object]", patch["set"])["content"])
+        return SceneShown(scene_id=scene_id)
+
+    async def remove(self, frame_id: str) -> OpError:
+        return OpError(code="not_found", reason=f"no frame {frame_id}")
+
+    @contextlib.asynccontextmanager
+    async def running(self) -> AsyncGenerator[None]:
+        """Open the window on "playing", with the publisher's task running."""
+        task = asyncio.create_task(self.publisher.run())
+        self.publisher.reinstall(_scene("vox.music", "playing"))
+        await asyncio.sleep(0.02)
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def lose(self, content: str) -> None:
+        """Go away for the one push that carries ``content``."""
+        self.down = True
+        self.publisher.submit(_scene("vox.music", content))
+        await asyncio.sleep(0.02)
+
+
+class TestAPushLostToAnOutage:
+    """A scene lux was away for reaches the window without another change."""
+
+    async def test_it_is_sent_again_by_itself(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.05)
+        lux = _Outage()
+        async with lux.running():
+            await lux.lose("stopped")
+            lux.down = False
+            await asyncio.sleep(0.2)
+            assert lux.shown == "stopped"
+
+    async def test_the_attempts_grow_further_apart(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.02)
+        lux = _Outage()
+        async with lux.running():
+            opened = lux.calls
+            await lux.lose("stopped")
+            await asyncio.sleep(0.5)
+            # 0.02, 0.04, 0.08, 0.16 ...: a fixed delay would give 25 attempts.
+            assert 2 < lux.calls - opened < 8
+
+    async def test_a_reconnect_sends_it_at_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 30.0)
+        lux = _Outage()
+        async with lux.running():
+            await lux.lose("stopped")
+            lux.down = False
+            lux.publisher.reconnected()
+            await asyncio.sleep(0.05)
+            assert lux.shown == "stopped"
+
+    async def test_a_reconnect_with_nothing_lost_sends_nothing(self) -> None:
+        lux = _Outage()
+        async with lux.running():
+            opened = lux.calls
+            lux.publisher.reconnected()
+            await asyncio.sleep(0.05)
+            assert lux.calls == opened
+
+    async def test_a_window_whose_opening_was_lost_stays_closed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.02)
+        lux = _Outage()
+        lux.down = True
+        async with lux.running():
+            lux.down = False
+            await asyncio.sleep(0.1)
+            assert (lux.calls, lux.shown) == (1, "")
+
+    async def test_a_window_the_user_closed_meanwhile_stays_closed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.05)
+        lux = _Outage()
+        async with lux.running():
+            await lux.lose("stopped")
+            await lux.publisher.end("vox.music", FrameGeneration(boot="b", serial=1))
+            lux.down = False
+            sent = lux.calls
+            await asyncio.sleep(0.2)
+            assert (lux.calls, lux.shown) == (sent, "playing")

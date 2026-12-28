@@ -22,11 +22,13 @@ install. From then on every refresh puts nothing on the wire, so a new track
 never brings the window back; only the menu click does. :meth:`end` and each push
 hold one lock, so a push planned before the close can never land after it.
 
-A lux timeout / :class:`HubUnavailableError` is logged and dropped, and the live
-scene steps back to what luxd last confirmed, so the next change re-sends what may
-not have landed. When that was a whole scene, the next one goes out whole too:
-patches worked out against the wrong tree would leave the Playing tab standing after
-playback ended. No lux failure is propagated back into audio control.
+A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
+to what luxd last confirmed. The mailbox then delivers the scene again, after a delay
+that doubles up to a cap, or at once when the hub connection returns, so the window
+catches up without waiting for another change. When that was a whole scene, the next
+one goes out whole too: patches worked out against the wrong tree would leave the
+Playing tab standing after playback ended. No lux failure is propagated back into
+audio control.
 """
 
 from __future__ import annotations
@@ -151,6 +153,10 @@ class LuxScenePublisher:
         self._tabs.report(tab)
         self._mailbox.resend()
 
+    def reconnected(self) -> None:
+        """Send a scene lost while lux was away now, rather than after its delay."""
+        self._mailbox.reconnected()
+
     async def end(self, frame_id: str, generation: FrameGeneration) -> None:
         """End the Music window the user closed: record it closed, clear its content.
 
@@ -197,7 +203,7 @@ class LuxScenePublisher:
                 self._live.retract()
 
     async def _publish(self, delivery: SceneDelivery) -> None:
-        """Connect if needed and complete the planned push, dropping any lux failure."""
+        """Connect if needed and complete the planned push, or arrange to retry it."""
         request = delivery.request
         try:
             async with self._lock:
@@ -210,8 +216,14 @@ class LuxScenePublisher:
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
             self._live.retract()  # re-send next time what may not have landed
-            _trace.warning("luxd unavailable; dropped %s scene push", request.scene_id)
+            _trace.log(
+                logging.DEBUG if self._mailbox.is_retrying else logging.WARNING,
+                "luxd unavailable; %s scene push lost, sending it again later",
+                request.scene_id,
+            )
+            self._mailbox.retry()
             return
+        self._mailbox.landed()
         if refusal is not None:
             # A refusal is either lux restarting under an open window (the common,
             # expected case) or a projection defect; lux answers "rejected" for

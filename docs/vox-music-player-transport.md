@@ -93,6 +93,9 @@ shown. The next album to start then leaves the user on Music.
   the window is gone and stays closed.
 - When a whole scene times out or fails, `voxd` cannot know what is on the screen, so
   the next one is sent whole too.
+- A scene that could not be delivered because Lux was away is sent again by itself:
+  after 1 second, then after twice as long each time, up to 30 seconds, and at once
+  when the connection to Lux returns. A window that is closed by then stays closed.
 - The Music menu entry opens the window, on the tab the user was on.
 
 ## When something cannot be played

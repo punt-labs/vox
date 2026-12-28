@@ -110,7 +110,11 @@ class _FakeOpener:
         self.resolve_failures: list[str] = []
         self.tabs: list[MusicTab] = []
         self.released = 0
+        self.reconnects = 0
         self._boom = boom
+
+    def reconnected(self) -> None:
+        self.reconnects += 1
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -954,3 +958,14 @@ async def test_on_connect_never_shows_the_window() -> None:
     await sub.on_connect()
 
     assert (opener.opens, opener.refreshes) == (0, 0)
+
+
+async def test_on_connect_tells_the_window_that_lux_is_back() -> None:
+    opener = _FakeOpener()
+    sub = LuxSubscription(
+        _FakeCommands(), opener, _FakeMenu(), _connect(_RecordingListener(), [])
+    )
+
+    await sub.on_connect()
+
+    assert opener.reconnects == 1

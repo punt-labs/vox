@@ -55,3 +55,7 @@ class ScenePublisher(Protocol):
     def select_tab(self, tab: MusicTab) -> None:
         """Accept that the user is on ``tab`` now, and name it to the window."""
         ...
+
+    def reconnected(self) -> None:
+        """Send now a scene that was lost while lux was away."""
+        ...

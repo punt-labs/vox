@@ -143,7 +143,7 @@ class LuxSubscription:
             await self._presenter.install()
 
     async def on_connect(self) -> None:
-        """Re-register the ``Music`` menu after every handshake, and nothing else.
+        """Re-register the ``Music`` menu and catch the window up after a handshake.
 
         The hub client fires this once per successful handshake -- first connect and
         every internal reconnect -- after the ready frame, the re-subscribe and any
@@ -152,13 +152,14 @@ class LuxSubscription:
         fires this to restore it, without waiting for an outer fault (register-fresh,
         invariant III). The registration is best-effort and never raises.
 
-        No scene is pushed: whether the Music window is on screen is the user's, so
-        neither a voxd restart, a reconnect nor a lux restart shows it. The window
-        opens on the menu click and shows the state current at that moment.
+        No window is opened: whether the Music window is on screen is the user's, so
+        neither a voxd restart, a reconnect nor a lux restart shows it. Only a window
+        that is open, and missed a scene while lux was away, is sent that scene.
         """
         # The handshake is the ground-truth "luxd is back" signal for both legs,
         # so it closes the shared outage window before the menu register runs.
         self._retry.connected()
+        self._presenter.reconnected()
         await self._menu_retry.connected(
             lambda: self._menu.register(self._entry), _RETRY_SECONDS
         )

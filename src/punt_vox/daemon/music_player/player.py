@@ -170,6 +170,10 @@ class MusicPlayer:
         """Pass on that the user clicked ``tab``; the scene itself has not changed."""
         self._publisher.select_tab(tab)
 
+    def reconnected(self) -> None:
+        """Pass on that lux is back, so a scene it missed is sent now."""
+        self._publisher.reconnected()
+
     def release_row(self) -> None:
         """Give the rows new keys, so that the row the user clicked works again."""
         self._row_clicks += 1

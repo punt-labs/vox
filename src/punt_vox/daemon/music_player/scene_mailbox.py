@@ -16,6 +16,11 @@ scenes arrive and cleared only when the drainer takes the delivery -- or when th
 user closes the window behind a click still waiting. :meth:`SceneMailbox.withdraw`
 drops only the install intent; the held scene stays, so the drain that follows is
 a plain refresh, which puts nothing on the wire for a closed window.
+
+A scene that lux was away for is delivered again: the drainer calls
+:meth:`SceneMailbox.retry` after a lost push and :meth:`SceneMailbox.landed` after
+one that lux answered. The delay between attempts doubles up to a cap, and
+:meth:`SceneMailbox.reconnected` ends the wait at once.
 """
 
 from __future__ import annotations
@@ -25,12 +30,17 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.lux_common import hub_retry
+
 if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
 __all__ = ["SceneDelivery", "SceneMailbox"]
 
 logger = logging.getLogger(__name__)
+
+# The wait before a lost scene is delivered again the first time.
+_RETRY_SECONDS = 1.0
 
 
 @final
@@ -46,11 +56,14 @@ class SceneDelivery:
 class SceneMailbox:
     """Hold only the newest submitted scene; the drainer awaits and takes it."""
 
-    __slots__ = ("_install", "_latest", "_ready")
+    __slots__ = ("_backoff", "_install", "_latest", "_ready", "_retry")
     # PY-TS-14: ``None`` is the pre-first-submit state, not a missing value.
     _latest: RenderRequest | None
     _install: bool
     _ready: asyncio.Event
+    _backoff: hub_retry.HubBackoff
+    # PY-TS-14: ``None`` while the last push landed, so nothing is waiting.
+    _retry: asyncio.TimerHandle | None
 
     def __new__(cls) -> Self:
         """Create a scene mailbox."""
@@ -58,7 +71,14 @@ class SceneMailbox:
         self._latest = None
         self._install = False
         self._ready = asyncio.Event()
+        self._backoff = hub_retry.HubBackoff(_RETRY_SECONDS)
+        self._retry = None
         return self
+
+    @property
+    def is_retrying(self) -> bool:
+        """Return whether the last push was lost and has not landed since."""
+        return self._retry is not None
 
     def submit(self, request: RenderRequest) -> None:
         """Store ``request`` as the newest scene and wake the drainer (non-blocking)."""
@@ -72,6 +92,25 @@ class SceneMailbox:
         """Wake the drainer for the scene already held; nothing before the first."""
         if self._latest is not None:
             self._ready.set()
+
+    def retry(self) -> None:
+        """Deliver the held scene again after a delay, longer each time in a row."""
+        if self._retry is not None:
+            self._retry.cancel()
+        loop = asyncio.get_running_loop()
+        self._retry = loop.call_later(self._backoff.next_delay(), self.resend)
+
+    def reconnected(self) -> None:
+        """Deliver a lost scene now, because lux is back; otherwise do nothing."""
+        if self._retry is not None:
+            self.resend()
+
+    def landed(self) -> None:
+        """Record that lux answered the last push: nothing is left to retry."""
+        if self._retry is not None:
+            self._retry.cancel()
+            self._retry = None
+            self._backoff.reset()
 
     def withdraw(self) -> None:
         """Drop a pending install: the user closed the window after clicking."""

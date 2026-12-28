@@ -87,6 +87,10 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
         """Take the tab the user clicked and answer by naming it."""
         ...
 
+    def reconnected(self) -> None:
+        """Bring an open window up to date after lux was away."""
+        ...
+
     def release_row(self) -> None:
         """Let the album row the user clicked be clicked again."""
         ...
