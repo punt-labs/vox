@@ -61,23 +61,6 @@ to be open, and the lifecycle appears only as the two occasions on which
 \texttt{voxd} sends a whole scene. The mechanism of playback is the
 subject of \texttt{docs/mpv-program-player.tex}.
 
-\subsection*{What the code does today}
-
-The model states the target. The code in
-\texttt{src/punt\_vox/daemon/} differs from it in these respects.
-\begin{itemize}
-  \item The scene has no tabs, and its transport row has a Stop button.
-  \item Previous is disabled on the first part, and the \texttt{prev}
-    command does nothing there.
-  \item A click on the album that is already playing or paused sends
-    nothing (finding~3).
-  \item A paused album can advance: when it is moved to a part whose file
-    is refused, or when it is paused after an advance has been queued
-    (findings~2 and~4).
-  \item Playback of several albums, or of an album whose files have been
-    deleted, is shown as nothing playing (findings~6 and~7).
-\end{itemize}
-
 % ===================================================================
 \section{Types and Constants}
 % ===================================================================
@@ -176,7 +159,10 @@ The components come first, with no constraint beyond their types.
 
 $source$ holds the albums being played, whether playing or paused, and is
 empty when there are none. $index$ is the current part and $of$ the number
-of parts in the whole source; both are zero when there is no source.
+of parts in the whole source; both are zero when there is no source. A part
+can leave its album while it is loaded. It goes on sounding, or stays paused,
+but has no place among the parts any more: $index$ is then zero while $mode
+\neq idle$.
 
 \begin{schema}{Scene}
   bar : \seq Control \\
@@ -221,7 +207,7 @@ The invariants follow, first those of the player alone.
   Player
 \where
   mode \neq idle \iff source \neq \emptyset \\
-  mode \neq idle \implies 1 \leq index \land index \leq of \\
+  index \leq of \\
   mode = idle \implies index = 0 \land of = 0 \land place = atStart \\
   end = endCurrent \implies mode \neq idle \land place = underway
 \end{schema}
@@ -234,7 +220,8 @@ The invariants follow, first those of the player alone.
   enabled \subseteq \ran bar \\
   prevButton \in enabled \iff mode \neq idle \\
   playPauseButton \in enabled \iff mode \neq idle \\
-  nextButton \in enabled \iff mode \neq idle \land index < of \\
+  nextButton \in enabled \iff mode \neq idle \land
+    (index < of \lor index = 0) \\
   face = pauseFace \iff mode = playing \\
   playingTab \in \ran tabs \iff mode \neq idle \\
   playingTab \in \ran tabs \implies tabs~(\# tabs) = playingTab \\
@@ -269,16 +256,18 @@ follows.
   \item[\texttt{T1}, one source.] There is a source in exactly the two
     modes other than $idle$. It is one source, though it may span several
     albums: starting another replaces it.
-  \item[\texttt{T2}, a position exactly while active.] $1 \leq index \leq
-    of$ when there is a source, and $index = of = 0$ when there is none.
+  \item[\texttt{T2}, a position only while active.] $index = of = 0$ when
+    there is no source. When there is one, $1 \leq index \leq of$, or $index =
+    0$ for a part that has left its album.
   \item[\texttt{T3}, a paused source does not advance.] This constrains
     steps, not states. $Elapse$, $PartEnds$, $AutoAdvance$, $SkipRefused$
     and $SourceLost$, which happen by themselves, require $mode = playing$.
   \item[\texttt{T4}, guards.] Each operation states the modes it is
     enabled in. $PlayAlbum$ is enabled in all of them, which is rule~7.
-  \item[\texttt{T5}, bounds.] $index$ stays in $1 \upto of$. Next is
-    enabled exactly below the last part (rule~4), and Previous exactly
-    while there is a source (rule~3).
+  \item[\texttt{T5}, bounds.] $index$ stays in $0 \upto of$. Next is
+    enabled exactly when the current part is not the last (rule~4), so also
+    when it has left its album, and Previous exactly while there is a source
+    (rule~3).
   \item[\texttt{T6}, controls reflect the mode.] The face of the
     play/pause button is $pauseFace$ exactly while $playing$. The bar is
     the same sequence in every state (rule~5) and has no Stop button
@@ -333,9 +322,9 @@ state.
 \where
   bar' = transportBar \\
   (mode' = idle \land enabled' = \emptyset) \lor \\
-  ~~(mode' \neq idle \land index' < of' \land
+  ~~(mode' \neq idle \land (index' < of' \lor index' = 0) \land
     enabled' = \{ prevButton, playPauseButton, nextButton \}) \lor \\
-  ~~(mode' \neq idle \land index' \geq of' \land
+  ~~(mode' \neq idle \land index' \geq of' \land index' \neq 0 \land
     enabled' = \{ prevButton, playPauseButton \}) \\
   (mode' = playing \land face' = pauseFace) \lor
     (mode' \neq playing \land face' = playFace) \\
@@ -465,20 +454,35 @@ window.
 
 \subsection{Prev}
 
-\begin{schema}{Prev}
+\begin{schema}{PrevMoves}
   PlayerStep \\
   SameSource \\
   Afresh
 \where
-  mode \neq idle \\
+  mode \neq idle \land of \geq 1 \\
   of' = of \\
   (index > 1 \land index' = index - 1) \lor
-    (index = 1 \land index' = 1)
+    (index \leq 1 \land index' = 1)
 \end{schema}
+
+\begin{schema}{PrevStays}
+  PlayerStep \\
+  SameSource \\
+  SamePlace
+\where
+  mode \neq idle \land of = 0 \\
+  index' = index \land of' = of
+\end{schema}
+
+\begin{zed}
+  Prev \defs PrevMoves \lor PrevStays
+\end{zed}
 
 On the first part, $index' = 1$ and $place' = atStart$: the part starts
 again. This is rule~3. The mode is held, so on a paused source Previous
-moves to the start of a part and stays paused there.
+moves to the start of a part and stays paused there. From a part that has
+left its album it moves to the first one, and does nothing when no part is
+left.
 
 \subsection{Next}
 
@@ -504,8 +508,10 @@ moves to the start of a part and stays paused there.
   Next \defs NextMoves \lor NextStays
 \end{zed}
 
-On the last part $Next$ changes nothing, not even $place$. The button is
-disabled there, but the operation is still defined: the \texttt{next}
+From a part that has left its album, $index = 0$, and $Next$ moves to the
+first one. On the last part, or when no part is left, $Next$ changes nothing,
+not even $place$. On the
+last part the button is disabled, but the operation is still defined: the \texttt{next}
 command can be given at any time, and a press can arrive after the last
 part has begun.
 
@@ -540,9 +546,8 @@ of the last part is not special, and playback does not stop there.
   PlayerStep \\
   SameSource
 \where
-  source \cap catalogued \neq \emptyset \\
   of' = of \land 1 \leq index' \land index' \leq of \\
-  (of \geq 2 \land index' \neq index) \lor (of = 1 \land index' = index) \\
+  index' \neq index \lor of = 1 \\
   place' = atStart
 \end{schema}
 
@@ -591,10 +596,20 @@ A part whose file cannot be played never starts. It is passed over.
 The guard on $mode$ matters here. Previous and Next can move a paused source
 to such a part. It stays there, paused, until the user resumes or moves on.
 
-\subsection{AlbumDeleted and SourceLost}
+\subsection{PartRemoved, AlbumDeleted and SourceLost}
 
-An album's files can be deleted underneath the player. The part that is
-sounding goes on sounding. The catalog changes, and nothing else does.
+The current part can be removed from its album, or all of the album's files
+be deleted, underneath the player. The part that is loaded goes on sounding,
+or stays paused, but it has no place any more.
+
+\begin{schema}{PartRemoved}
+  PlayerStep \\
+  SameSource \\
+  SamePlace
+\where
+  mode \neq idle \land index \geq 1 \\
+  index' = 0 \land of' = of - 1
+\end{schema}
 
 \begin{schema}{AlbumDeleted}
   PlayerStep \\
@@ -604,7 +619,8 @@ sounding goes on sounding. The catalog changes, and nothing else does.
   gone? \in catalogued \\
   catalogued' = catalogued \setminus \{ gone? \} \\
   mode' = mode \land source' = source \\
-  index' = index \land of' = of
+  (source \cap catalogued' = \emptyset \land index' = 0 \land of' = 0) \lor \\
+  ~~(source \cap catalogued' \neq \emptyset \land index' = index \land of' = of)
 \end{schema}
 
 Playback ends when another part is wanted and there is none.
@@ -612,7 +628,7 @@ Playback ends when another part is wanted and there is none.
 \begin{schema}{SourceLost}
   PlayerStep
 \where
-  mode = playing \land source \cap catalogued = \emptyset \\
+  mode = playing \land of = 0 \\
   end = endCurrent \lor place = atStart \\
   catalogued' = catalogued \\
   mode' = idle \land source' = \emptyset \\
@@ -639,7 +655,7 @@ may be renumbered. The part itself, and the place in it, do not change.
   mode \neq idle \land source \cap catalogued \neq \emptyset \land
     of < maxPart \\
   of' = of + 1 \\
-  index' = index \lor index' = index + 1
+  index' = index \lor (index \geq 1 \land index' = index + 1)
 \end{schema}
 
 If the current part was the last, Next becomes enabled with no action by the
@@ -821,18 +837,18 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
-With two albums, three parts and two reports on their way it visits all 19265
-reachable states and 393849 transitions, covers every operation, and finds no
+With two albums, three parts and two reports on their way it visits all 21225
+reachable states and 490449 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album
 and two parts, and pass as well: one with Music, Books and Podcasts as library
-tabs (15873 states), and one with three reports on their way (3777 states).
+tabs (18353 states), and one with three reports on their way (4367 states).
 
 Guards and postconditions are not invariants, and are checked as temporal
 formulas, given to \texttt{probcli} with \texttt{-ltlformula} and the bounds of
 the main run. Each holds.
 \begin{verbatim}
 G({mode /= idle} => e(Prev))
-G([Prev] => X({place = atStart}))
+G([Prev] => X({place = atStart or of = 0}))
 G({catalogued /= {}} => e(PlayAlbum))
 G([PlayAlbum] => X({mode = playing & index = 1 & place = atStart}))
 G({mode = paused} => not(e(Elapse)) & not(e(PartEnds)) &
@@ -881,36 +897,34 @@ click on a running Lux.
   \item \textbf{previous on the first part starts it again, playing or
     paused.} The step must count as a change, so that the part is loaded again
     from its beginning, and a paused source must stay paused. The \texttt{prev}
-    command behaves the same. In \texttt{SelectionPlayback.\_step} both
-    boundaries return ``did not move'', and only the last part may keep that.
+    command behaves the same. Only a step beyond the last part, or one with no
+    part left, may answer ``did not move''.
   \item \textbf{an end noticed before a restart does not advance after it.}
-    \texttt{ProgramLoop.\_advance\_after} compares the part that ended with the
-    part that is current. After Previous on the first part, or a click on the
-    album there, the two are the same, and the restart would be lost. The
-    comparison is also made too early: the advance waits in the command queue,
-    and whatever is ahead of it, or a pause, can take effect first. Every
-    start of a part therefore needs its own number. The advance carries the
-    number of the start that ended, and when it is taken from the queue it is
-    dropped unless that number is current and the source is playing.
-  \item \textbf{a click on the playing or paused album starts it again.} The
-    album table shows the active album as its selected row, and Lux sends a row
-    click only when the selection changes, so a click on that row sends
-    nothing. The window needs a click that is not a change of selection, or a
-    table that does not select the active row.
+    Comparing the part that ended with the current one is not enough: after
+    Previous on the first part, or a click on the album there, the two are the
+    same, and the restart would be lost. Nor may the comparison be made when the
+    advance is queued, since whatever is ahead of it, or a pause, can take effect
+    first. So every start of a part is a new \texttt{Cue}. The advance
+    (\texttt{Rotate}) carries the cue that ended, and when it is taken from the
+    queue it is dropped unless that cue is current and the source is playing.
+  \item \textbf{a click on the playing or paused album starts it again.} Lux
+    sends a row click only when the selection changes, and keeps the clicked row
+    selected by its key. So the table must not select the active row, and the
+    keys must change after each click.
   \item \textbf{a refused part does not advance a paused source.}
-    \texttt{ProgramLoop.\_skip\_unplayable} advances without asking whether the
-    source is paused. It must ask, and then wait for a resume or another
-    command, not try the same file again and again.
+    \texttt{ProgramLoop.\_skip\_unplayable} must ask whether the source is
+    paused, and then wait for a resume or another command, not try the same file
+    again and again.
   \item \textbf{when playback stops on the Playing tab, the window shows
     Music.} The scene without the Playing tab is sent whole and names Music.
     Music is also the leftmost tab, because that is where Lux falls back to by
     itself.
   \item \textbf{the Playing tab stays until the sound stops.} When the files of
     the playing album are deleted, the album leaves the catalog and its part
-    sounds on. \texttt{PlayerView.from\_status} then reports idle, because it
-    looks the album up in the catalog and the part up in the files. The view
-    must keep the name and the position it last knew. The tab goes when the
-    part has ended and there is no other, with no stop command.
+    sounds on or stays paused. The daemon then reports the part as
+    \texttt{unlisted}. The view must keep the name it last knew, and must not
+    keep the position: it is another part's by now, or no part's. The tab goes
+    when the part has ended and there is no other, with no stop command.
   \item \textbf{any source that is playing has the Playing tab.} Playback of
     several albums has the tab, Previous and Next as a single album does. The
     view must be able to name such a source, and no row of the album table is

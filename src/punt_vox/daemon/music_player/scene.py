@@ -118,9 +118,9 @@ class PlayingTab:
 
         lux refuses a style for a row the table does not hold, which is what the
         current part's row is until the parts have been read. A part that left the
-        album has no row: the one its old position names is another part's.
+        album has no cursor, and so no row.
         """
-        cursor = None if self.view.unlisted else self.view.now_playing
+        cursor = self.view.now_playing
         if cursor is None or cursor.index > len(self.parts):
             return []
         return [

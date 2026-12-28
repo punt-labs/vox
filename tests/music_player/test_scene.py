@@ -536,7 +536,9 @@ def test_a_track_that_left_its_album_is_still_what_plays(
     album_of: AlbumFactory, playing_of: PlayingFactory, *, paused: bool
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
-    status = replace(playing_of(album, 2, 3), now_playing=None, paused=paused)
+    status = replace(
+        playing_of(album, 2, 3), now_playing=None, unlisted=True, paused=paused
+    )
     scene = _scene((album,), PlayerView.idle().following(status, (album,)))
     elements = scene.render_request().elements
 
@@ -554,8 +556,10 @@ def test_a_track_that_left_its_album_marks_no_row(
     album = album_of("aa11bb", name="Night Drive")
     status = playing_of(album, 2, 3)
     view = PlayerView.idle().following(status, (album,))
-    gone = view.following(replace(status, now_playing=None), (album,))
+    left = replace(status, now_playing=None, unlisted=True)
+    gone = view.following(left, (album,))
     elements = _scene((album,), gone).render_request().elements
 
-    assert _by_id(elements, "music.now.position")["content"] == "2 of 3"
+    position = _by_id(elements, "music.now.position")["content"]
+    assert position == "A track no longer in the album"
     assert _by_id(elements, "music.playing")["cell_styles"] == []

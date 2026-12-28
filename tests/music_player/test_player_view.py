@@ -86,11 +86,12 @@ def test_finding_6_a_deleted_album_stays_until_the_sound_stops(
     status = playing_of(album, 2, 3)
     playing = _IDLE.following(status, (album,))
 
-    sounding = replace(status, now_playing=None, paused=paused)
+    sounding = replace(status, now_playing=None, unlisted=True, paused=paused)
     view = playing.following(sounding, ())
 
     assert view.source == playing.source
-    assert view.now_playing == NowPlaying(index=2, of=3)
+    assert view.now_playing is None  # its old place is another track's, or no one's
+    assert view.unlisted
     assert view.mode is (PlayerMode.PAUSED if paused else PlayerMode.PLAYING)
     assert view.following(ProgramStatus.idle(), ()) == _IDLE
 
@@ -132,7 +133,7 @@ def test_another_source_without_a_position_does_not_inherit_the_old_name(
     albums = (first, second)
     playing = _IDLE.following(playing_of(first, 2, 3), albums)
 
-    starting = replace(playing_of(second, 1, 3), now_playing=None)
+    starting = replace(playing_of(second, 1, 3), now_playing=None, unlisted=True)
 
     view = playing.following(starting, albums)
     assert view.source is not None
@@ -144,11 +145,12 @@ def test_another_source_without_a_position_does_not_inherit_the_old_name(
 def test_a_track_that_left_its_album_plays_without_a_position(
     album_of: AlbumFactory, playing_of: PlayingFactory, *, paused: bool
 ) -> None:
-    # The window had shown nothing before, so there is no position to keep.
     album = album_of("aa11bb", name="Night Drive")
-    status = replace(playing_of(album, 2, 3), now_playing=None, paused=paused)
+    listed = playing_of(album, 2, 3)
+    status = replace(listed, now_playing=None, unlisted=True, paused=paused)
 
-    view = _IDLE.following(status, (album,))
+    # The window knew its old place, which it must not go on showing.
+    view = _IDLE.following(listed, (album,)).following(status, (album,))
 
     assert view.mode is (PlayerMode.PAUSED if paused else PlayerMode.PLAYING)
     assert view.album == album.id
@@ -161,7 +163,8 @@ def test_a_track_with_a_position_again_is_listed(
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
     status = playing_of(album, 2, 3)
-    gone = _IDLE.following(replace(status, now_playing=None), (album,))
+    left = replace(status, now_playing=None, unlisted=True)
+    gone = _IDLE.following(left, (album,))
 
     assert not gone.following(status, (album,)).unlisted
 
@@ -175,6 +178,8 @@ def test_an_active_view_needs_a_source_and_a_position_or_none_to_have(
         PlayerView(mode=mode, source=None, now_playing=NowPlaying(1, 3))
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(mode=mode, source=source, now_playing=None)
+    with pytest.raises(ValueError, match="inconsistent PlayerView"):
+        PlayerView(mode, source, NowPlaying(1, 3), unlisted=True)
     assert PlayerView(mode, source, None, unlisted=True).mode is mode
 
 

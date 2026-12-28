@@ -146,6 +146,7 @@ async def _playing(
         FakeSleeper(),
         engine,
     )
+    service.catalog.follow(FilesystemProgramStore(root))
     window = _Window()
     player = MusicPlayer(service, window)
     service.changes.subscribe(player)
@@ -229,6 +230,76 @@ async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
         said = service.status().playback_error
         assert said is not None
         assert window.status == f"⚠ stopped: {said.reason}"
+        assert window.controls == []
+
+
+def _delete(root: Path, service: ProgramService) -> None:
+    """Delete the album's files; the next change makes the window look again."""
+    shutil.rmtree(root / service.catalog_albums()[0].locator)
+    service.changes.emit()
+
+
+def _drop_first_track(root: Path, service: ProgramService) -> None:
+    """Leave the album without its first track, the one that is loaded."""
+    shutil.rmtree(root / service.catalog_albums()[0].locator)
+    seed_album(root, 2, 3, name="Night Drive")
+    service.changes.emit()
+
+
+@pytest.mark.parametrize("lose", [_delete, _drop_first_track])
+async def test_a_paused_track_that_left_its_album_can_be_resumed(
+    tmp_path: Path, lose: Callable[[Path, ProgramService], None]
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        service.pause()
+        lose(tmp_path, service)
+
+        assert window.heading == ("### Night Drive", "A track no longer in the album")
+        assert window.controls == ["prev", "resume", "next"]
+        service.resume()
+        assert window.controls == ["prev", "pause", "next"]
+        assert engine.speaker.resumes == 1
+
+
+@pytest.mark.parametrize("step", [ProgramService.advance, ProgramService.prev])
+async def test_a_step_from_outside_the_album_starts_its_first_track(
+    tmp_path: Path, step: Callable[[ProgramService], bool]
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        service.pause()
+        _drop_first_track(tmp_path, service)
+
+        step(service)
+        await engine.speaker.wait_for(2)
+
+        assert engine.speaker.parts[1].identity.endswith("002.mp3")
+        assert engine.speaker.paused_flags == [False, True]
+        assert window.heading == ("### Night Drive", "1 of 2")
+        assert window.controls == ["prev", "resume", "next"]
+
+
+async def test_an_album_out_of_tracks_while_mpv_is_down_is_not_shown(
+    tmp_path: Path,
+) -> None:
+    # The fault of mpv outranks the one that says no track is left.
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        _delete(tmp_path, service)
+        engine.speaker.handles[0].finish(EndFileReason.EOF)
+        await _until(lambda: service.status().now_playing is None)
+        await _until(lambda: not service.status().unlisted)
+
+        engine.faults.stand_process(
+            "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+        )
+
+        assert window.heading[0] == "### Choose your vibe"
+        assert window.status == "⚠ stopped: mpv crashed; restarting"
         assert window.controls == []
 
 

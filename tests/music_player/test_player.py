@@ -594,7 +594,7 @@ async def test_finding_6_an_album_deleted_while_it_plays_keeps_its_name_and_part
 ) -> None:
     # The part that is sounding plays to its end, and until then the window goes on
     # showing the album, although the catalog and the disk no longer have it and the
-    # daemon can no longer give a position in it.
+    # track has no place in it any more.
     album = album_of("aa11bb", name="Night Drive", on_disk=3)
     other = album_of("cc22dd", name="Deep Flow")
     status = playing_of(album, 2, 3)
@@ -604,13 +604,13 @@ async def test_finding_6_an_album_deleted_while_it_plays_keeps_its_name_and_part
     player.notify_changed()
     await _settle()
 
-    service.now(replace(status, now_playing=None), (other,))
+    service.now(replace(status, now_playing=None, unlisted=True), (other,))
     player.notify_changed()
     await _settle()
 
     shown = publisher.submitted[-1]
     assert _by_id(shown.elements, "music.now.album")["content"] == "### Night Drive"
-    assert _position_text(shown.elements) == "2 of 3"
+    assert _position_text(shown.elements) == "A track no longer in the album"
     assert _files_listed(shown) == _files(3)
 
 

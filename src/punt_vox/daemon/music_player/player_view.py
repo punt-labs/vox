@@ -99,18 +99,18 @@ class PlayerView:
 
     mode: PlayerMode
     source: PlayingSource | None  # what is active, None when idle
-    # The "Part N of M" cursor: None when idle, or when an unlisted part has none.
+    # The "Part N of M" cursor: None when idle, or while the part is unlisted.
     now_playing: NowPlaying | None
-    # True while the part that is loaded is no longer in its album. A cursor is then
-    # the last one known: words to show, not a place among the album's parts.
+    # True while the part that is loaded is no longer in its album. It has no place
+    # there, so there is no cursor: its old number is another part's by now.
     unlisted: bool = False
     # What is wrong with playback, in the daemon's words; empty when nothing is.
     trouble: str = ""
 
     def __post_init__(self) -> None:
-        """Enforce: active <=> a source <=> a cursor, or an unlisted part."""
+        """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
         active = self.mode.is_active
-        has_part = self.now_playing is not None or self.unlisted
+        has_part = (self.now_playing is not None) != self.unlisted
         if active != (self.source is not None) or active != has_part:
             msg = (
                 "inconsistent PlayerView: mode, source, and now_playing must agree "
@@ -137,23 +137,24 @@ class PlayerView:
     def following(self, status: ProgramStatus, albums: tuple[Album, ...]) -> Self:
         """Return the view of ``status``, given that this was the view before it.
 
-        The view before matters in one case. When the files of the playing part or
-        album are deleted the part sounds on to the end, but the daemon has no
-        position for it any more, and for an album no name. Until the sound stops,
-        the view keeps the name and position it last knew of that source.
+        The view before matters in one case. When the files of the playing album are
+        deleted the part that is loaded sounds on to its end, or stays paused, but
+        the catalog has no name for the album any more. Until the sound stops, the
+        view keeps the name it last knew of that source.
         """
         cursor, mode = status.now_playing, self._mode_of(status)
         trouble = self._trouble_of(status.playback_error, mode)
-        if status.name is None or (mode is PlayerMode.STOPPED and cursor is None):
+        if status.name is None or (cursor is None and not status.unlisted):
             return replace(self.idle(), trouble=trouble)
         handle = status.name.value
-        before = self._if_of(handle)
+        same = self.source is not None and self.source.handle == handle
+        known = self.source if same else None
         return replace(
             self,
             mode=mode,
-            source=PlayingSource.named(handle, albums).or_known(before.source),
-            now_playing=cursor or before.now_playing,
-            unlisted=cursor is None,
+            source=PlayingSource.named(handle, albums).or_known(known),
+            now_playing=cursor,
+            unlisted=status.unlisted,
             trouble=trouble,
         )
 
@@ -172,8 +173,3 @@ class PlayerView:
             return ""
         stopped = mode is PlayerMode.STOPPED
         return f"stopped: {fault.reason}" if stopped else fault.reason
-
-    def _if_of(self, handle: str) -> Self:
-        """Return this view if ``handle`` names its source, and the idle one if not."""
-        same = self.source is not None and self.source.handle == handle
-        return self if same else self.idle()

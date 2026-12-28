@@ -136,12 +136,14 @@ The daemon says which it is: `ProgramService.replay_album` raises
 is refused because nothing plays shows no line.
 
 When the files of the playing album are deleted, its current track sounds on to its
-end. Until then the window keeps the album's name, position and tracks.
+end, or stays paused. Until then the window keeps the album's name and tracks.
 
 When only the current track has left its album, it too sounds on or stays paused.
-The controls work and the Playing tab stays, but no row is highlighted. The second
-line keeps the last known position, or says "A track no longer in the album" when the
-window never knew one. Next then starts the album's first track.
+
+In both cases the second line says "A track no longer in the album", because the track
+has no place there any more, and no row of the Playing tab is highlighted. The controls
+work and the tab stays. Next and Previous start the album's first track, or do nothing
+when it has none left.
 
 ## Where the code is
 
