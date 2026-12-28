@@ -22,6 +22,7 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
+from _waiting import until
 
 from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.control import StartRequest
@@ -538,7 +539,8 @@ class TestStop:
             )
             await _settle()
             producer.release(1)
-            await _settle()
+            # The track is written on a thread, so it takes more than a few turns.
+            await until(lambda: bool(service.catalog_albums()[0].ready_parts()))
             service.replay(TagQuery(style="techno"))
             await service.run_once()
             service.stop()

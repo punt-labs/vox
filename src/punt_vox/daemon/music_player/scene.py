@@ -43,10 +43,11 @@ __all__ = ["AlbumListScene", "PlayingTab"]
 
 _SCENE_ID = "vox.music"
 _TITLE = "Music"
-# The size the window opens at, its frame included; the user's own resize is kept after
+# The size the window opens at, its frame included: at the text size of the design a
+# cover and twelve tracks fit without a scroll bar. The user's own resize is kept after
 # that. On a screen too low for it lux makes it as tall as the screen has room for, and
 # the table shows fewer rows.
-_SIZE = (WINDOW_WIDTH, 932)
+_SIZE = (WINDOW_WIDTH, 978)
 # What the Playing tab says when it has no track to list.
 _NO_PARTS: Final = {
     PartsState.UNREAD: "Reading the tracks…",

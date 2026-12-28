@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
+from punt_vox.core.types.programs.playback_position import PlaybackPosition
 from punt_vox.daemon.music_player.controls_place import ControlsPlace
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
@@ -36,7 +37,7 @@ class PlayerHeader:
         place = ControlsPlace.of(self.view, self.text_scale)
         lines = [
             *NowPlayingBlock(self.view, self.albums, self.track).elements(),
-            ProgressBar(place, self.view.position, self.now).to_dict(),
+            ProgressBar(place, self._position(), self.now).to_dict(),
             TransportRow(self.view, self.text_scale).to_dict(),
         ]
         cover = self.view.cover
@@ -51,6 +52,19 @@ class PlayerHeader:
         }
         beside = self._group("music.beside", "rows", lines)
         return [self._group("music.header", "columns", [picture, beside])]
+
+    def _position(self) -> PlaybackPosition | None:
+        """Return how far the track is, or its start until that has been read.
+
+        The player has no file for a moment between two tracks. An empty bar with no
+        length there would blink at every track change.
+        """
+        view, track = self.view, self.track
+        if view.position is not None or track is None or view.trouble:
+            return view.position
+        return PlaybackPosition(
+            0, track.duration_ms, advancing=False, measured_at=self.now
+        )
 
     @staticmethod
     def _group(

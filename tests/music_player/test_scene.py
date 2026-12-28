@@ -476,12 +476,14 @@ def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
     assert request.frame.flags.floating
 
 
-def test_the_window_opens_at_the_approved_size(album_of: AlbumFactory) -> None:
+def test_the_window_opens_with_room_for_a_cover_and_twelve_tracks(
+    album_of: AlbumFactory,
+) -> None:
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
         design.ENLARGED
     )
     assert request.frame is not None
-    assert request.frame.size == (688, 932)
+    assert request.frame.size == (688, 978)
 
 
 def test_the_frame_id_is_the_frame_the_scene_lands_in(
@@ -495,6 +497,30 @@ def test_the_frame_id_is_the_frame_the_scene_lands_in(
     )
     named = request.frame.frame_id if request.frame is not None else None
     assert (named or request.scene_id) == AlbumListScene.FRAME_ID
+
+
+def _times(scene: AlbumListScene) -> list[tuple[object, object]]:
+    """Return the two times beside the bar, each with its color."""
+    bar = _by_id(scene.render_request(design.ENLARGED).elements, "music.progress")
+    return [(c["text"], c["color"]) for c in design.commands(bar) if c["cmd"] == "text"]
+
+
+def test_a_track_whose_position_is_not_read_yet_shows_its_length(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # Between two tracks mpv has no file for a moment, and so no position.
+    album = album_of("aa11bb")
+    view = PlayerView.idle().following(playing_of(album, 1, 1), (album,))
+    tracks = (TrackDetails("Dreamwave", duration_ms=195_000),)
+
+    assert view.position is None
+    assert _times(AlbumListScene((album,), view, tracks)) == [
+        ("0:00", "#9A9A9A"),
+        ("3:15", "#9A9A9A"),
+    ]
+    # With mpv broken nobody knows how far the track is, and the times stay dim.
+    broken = replace(view, trouble="mpv stopped")
+    assert _times(AlbumListScene((album,), broken, tracks)) == [("0:00", "#4A4A4A")] * 2
 
 
 def _with_cover(view: PlayerView, cover: Path) -> PlayerView:
