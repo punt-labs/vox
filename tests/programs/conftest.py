@@ -106,6 +106,10 @@ class GrowingShelf:
     locator: str
     parts: list[Part]
 
+    @property
+    def album(self) -> str:
+        return self.locator
+
     def ready_parts(self) -> tuple[Part, ...]:
         return tuple(self.parts)
 

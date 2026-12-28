@@ -9,6 +9,8 @@ import pytest
 from _waiting import until
 from programs.conftest import QuietProducer, seed_album
 
+from punt_vox.daemon.programs.selection import SelectedPart
+
 from .daemon import running
 
 if TYPE_CHECKING:
@@ -151,9 +153,7 @@ class TestAnotherAlbumPlays:
         async with running(tmp_path, QuietProducer()) as daemon:
             await daemon.ask("program_select", style="dub")
             await daemon.player.wait_for(1)
-            silent = {_LIVE, _OTHER} - {
-                daemon.player.parts[0].identity.partition("/")[0].rpartition("-")[2]
-            }
+            silent = {_LIVE, _OTHER} - {SelectedPart.album_of(daemon.player.parts[0])}
             await daemon.remove(silent.pop())
             now = daemon.service.status().now_playing
             assert now is not None

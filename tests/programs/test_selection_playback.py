@@ -238,6 +238,7 @@ class _CountingShelf:
     """A shelf that counts how often playback reads it."""
 
     locator = "album"
+    album = "album"
     fault: str | None = None
     reads = 0
 
