@@ -152,7 +152,7 @@ class TrackReader:
         nameless = tags.title in {"", part.file, part.file.partition(".")[0]}
         title = f"Track {part.index}" if nameless else tags.title
         tempo_and_key = ", ".join(filter(None, (tags.tempo, tags.key)))
-        return TrackDetails(title, tempo_and_key, length)
+        return TrackDetails(title, tempo_and_key, length, part.file)
 
     def _report(self, path: Path, faults: str) -> None:
         """Log ``faults`` unless they are the ones last logged for this file."""

@@ -1,6 +1,7 @@
 """Inbound player events -- the receive leg's discriminated command union.
 
-A click on an album row decodes into :class:`PlayAlbum` and a click on a transport
+A click on an album row decodes into :class:`PlayAlbum`, one on a track row into
+:class:`PlayTrack`, and one on a transport
 control into the event it names. Each knows how to :meth:`apply` itself to the
 daemon, so the subscription dispatches by sending the event a message, never an
 ``if``-ladder on the topic (oo.md *Polymorphism Over Conditionals*, PY-OO-6).
@@ -16,16 +17,19 @@ from typing import TYPE_CHECKING, final
 
 from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
+from punt_vox.daemon.programs.selection import TrackFile
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.command_ports import PlayerCommands
     from punt_vox.daemon.music_player.presenter_ports import FailurePresenter
+    from punt_vox.daemon.music_player.wire import TrackRow
     from punt_vox.daemon.programs.album_id import AlbumId
 
 __all__ = [
     "Next",
     "Pause",
     "PlayAlbum",
+    "PlayTrack",
     "PlayerEvent",
     "Prev",
     "Resume",
@@ -51,6 +55,25 @@ class PlayAlbum:
         ``AlbumNotPlayableError`` it raises.
         """
         presenter.present_play_failure(self.album, PlayRefusal.FAULT)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class PlayTrack:
+    """Play one track of an album, and go on in order from there."""
+
+    track: TrackRow
+
+    def apply(self, service: PlayerCommands) -> None:
+        """Start the track from its beginning, whatever plays or is paused."""
+        service.replay_album(self.track.album, TrackFile(self.track.file))
+
+    def surface_failure(self, presenter: FailurePresenter) -> None:
+        """Ask the scene to warn that the track's album could not play.
+
+        As for :class:`PlayAlbum`, a track the daemon refuses gives its own reason.
+        """
+        presenter.present_play_failure(self.track.album, PlayRefusal.FAULT)
 
 
 @final
@@ -109,4 +132,4 @@ class Resume:
         presenter.present_transport_failure(TransportControl.RESUME)
 
 
-type PlayerEvent = PlayAlbum | Prev | Next | Pause | Resume
+type PlayerEvent = PlayAlbum | PlayTrack | Prev | Next | Pause | Resume

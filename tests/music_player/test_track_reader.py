@@ -123,7 +123,7 @@ class TestUnreadableFiles:
         self, album: Path, reader: TrackReader
     ) -> None:
         assert reader.read(album, (_part(2, 1_000),)).tracks == (
-            TrackDetails("Track 2", "", 1_000),
+            TrackDetails("Track 2", "", 1_000, "002.mp3"),
         )
 
     def test_audio_that_cannot_be_measured_shows_the_manifests_length(
@@ -135,7 +135,7 @@ class TestUnreadableFiles:
         tags.add(TIT2(encoding=3, text=["Reel"]))
         tags.save(path)
         assert reader.read(album, (_part(1, 99_000),)).tracks == (
-            TrackDetails("Reel", "", 99_000),
+            TrackDetails("Reel", "", 99_000, "001.mp3"),
         )
 
     def test_the_reason_is_logged_once(

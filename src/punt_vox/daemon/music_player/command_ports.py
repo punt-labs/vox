@@ -2,9 +2,10 @@
 
 The player's *read* seam lives in :mod:`ports` (:class:`PlayerService`: status +
 catalog). This module adds the *write* seam a click needs -- :class:`PlayerCommands`
-(replay an album, or work the transport) -- and :class:`ProgramSeam`, the union of
-the two that the composition root types its one ``ProgramService`` as, so it can hand
-the same object to the read-only player and the write-only subscription and mypy sees
+(play an album or a track of it, or work the transport) -- and :class:`ProgramSeam`,
+the union of the two that the composition root types its one ``ProgramService`` as.
+It hands
+the same object to the read-only player and the write-only subscription, and mypy sees
 each half structurally.
 """
 
@@ -16,6 +17,7 @@ from punt_vox.daemon.music_player.ports import PlayerService
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.selection import TrackChoice
 
 __all__ = ["PlayerCommands", "ProgramSeam"]
 
@@ -25,8 +27,11 @@ class PlayerCommands(Protocol):
     """The write seam an inbound event applies: play and the transport."""
 
     # object: a click ignores the reply; the daemon returns the album it plays.
-    def replay_album(self, album_id: AlbumId) -> object:
-        """Replay the single saved album named by ``album_id`` (start or switch)."""
+    # A track of None starts the album at its first one.
+    def replay_album(
+        self, album_id: AlbumId, track: TrackChoice | None = None
+    ) -> object:
+        """Play the saved album named by ``album_id``, starting at ``track``."""
         ...
 
     def advance(self) -> bool:

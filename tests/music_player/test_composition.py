@@ -66,7 +66,7 @@ class _FakeService:
     def catalog_albums(self) -> tuple[Album, ...]:
         return self._albums
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         self.played.append(album_id)
 
     def advance(self) -> bool:  # pragma: no cover - unused here
@@ -101,7 +101,9 @@ class _FlakyService:
             raise RuntimeError(msg)
         return self._albums
 
-    def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover - unused here
+    def replay_album(
+        self, album_id: AlbumId, track: object = None
+    ) -> None:  # pragma: no cover - unused here
         raise NotImplementedError
 
     def advance(self) -> bool:  # pragma: no cover - unused here

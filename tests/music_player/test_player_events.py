@@ -33,7 +33,7 @@ class _FakeCommands:
         self.pauses = 0
         self.resumes = 0
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         self.played.append(album_id)
 
     def advance(self) -> bool:

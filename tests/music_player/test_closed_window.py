@@ -61,7 +61,9 @@ class _Service:
     def catalog_albums(self) -> tuple[Album, ...]:
         return self._albums
 
-    def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover - unused
+    def replay_album(
+        self, album_id: AlbumId, track: object = None
+    ) -> None:  # pragma: no cover - unused
         raise NotImplementedError
 
     def advance(self) -> bool:  # pragma: no cover - unused

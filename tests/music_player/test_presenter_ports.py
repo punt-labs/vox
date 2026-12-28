@@ -53,7 +53,7 @@ class _IdleProgram:
     def catalog_albums(self) -> tuple[Album, ...]:
         return ()
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         _ = album_id
 
     def advance(self) -> bool:

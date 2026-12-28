@@ -118,11 +118,11 @@ async def test_the_tracks_have_the_names_their_files_give(tmp_path: Path) -> Non
 
     assert window.one("music.now.album")["content"] == "### Dreamwave"
     assert [
-        row[:3]
+        [str(row[0]).split("\r")[0], *row[1:3]]
         for row in cast("list[list[object]]", window.one("music.playing")["rows"])
     ] == [
-        [1, "Outrun Driver", "118 BPM, A minor"],
-        [2, "Dreamwave", "100 BPM, C major"],
+        ["1", "Outrun Driver", "118 BPM, A minor"],
+        ["2", "Dreamwave", "100 BPM, C major"],
     ]
 
 

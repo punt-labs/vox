@@ -77,7 +77,7 @@ class _FakeCommands:
     def status(self, *, user_pause_only: bool) -> ProgramStatus:
         return ProgramStatus.idle()
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         self.played.append(album_id)
 
     def advance(self) -> bool:
@@ -422,9 +422,8 @@ async def test_run_logs_connect_subscribe_connected_and_clean_stop(
 
     lux = [r.getMessage() for r in caplog.records if "[lux]" in r.getMessage()]
     assert any("connecting" in m for m in lux)
-    assert any(
-        "subscribed to topics music.play, music.control, music.tab" in m for m in lux
-    )
+    topics = "music.play, music.track, music.control, music.tab"
+    assert any(f"subscribed to topics {topics}" in m for m in lux)
     assert any("handshake complete" in m for m in lux)  # connected
     assert any("stopped cleanly" in m for m in lux)  # clean disconnect
 
@@ -746,7 +745,7 @@ async def test_on_event_surfaces_a_playback_refusal_to_the_scene(
         def status(self, *, user_pause_only: bool) -> ProgramStatus:
             return ProgramStatus.idle()
 
-        def replay_album(self, album_id: AlbumId) -> None:
+        def replay_album(self, album_id: AlbumId, track: object = None) -> None:
             msg = "no ready tracks"
             raise ValueError(msg)
 
@@ -788,7 +787,7 @@ async def test_on_event_survives_a_presenter_that_fails_to_surface(
         def status(self, *, user_pause_only: bool) -> ProgramStatus:
             return ProgramStatus.idle()
 
-        def replay_album(self, album_id: AlbumId) -> None:
+        def replay_album(self, album_id: AlbumId, track: object = None) -> None:
             msg = "no ready tracks"
             raise ValueError(msg)
 

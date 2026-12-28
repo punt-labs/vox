@@ -19,6 +19,7 @@ from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
     PlayAlbum,
+    PlayTrack,
     Prev,
     Resume,
 )
@@ -28,6 +29,7 @@ from punt_vox.daemon.music_player.wire import (
     TAB_KEY,
     MusicTab,
     MusicTopic,
+    TrackRow,
     TransportControl,
 )
 
@@ -98,9 +100,10 @@ class PlayerEventCodec:
         """Return the event ``topic`` names, or raise on an unknown topic/payload.
 
         A ``music.play`` resolves its ``payload['anchor']`` name to an album id
-        against the held catalog; a ``music.control`` names the clicked control in
+        against the held catalog; a ``music.track`` anchor spells out its track; a
+        ``music.control`` names the clicked control in
         ``payload['value']``.
-        An unknown topic or control, a ``music.play`` payload with no ``anchor`` (a
+        An unknown topic or control, a row click with no ``anchor`` (a
         lux that publishes the click without its payload, so the click is inert), or
         an anchor naming no catalogued album raises (PY-EH-8), and the subscription
         boundary logs and drops it.
@@ -115,6 +118,8 @@ class PlayerEventCodec:
         """
         if topic == MusicTopic.CONTROL:
             return self._control(payload)
+        if topic == MusicTopic.TRACK:
+            return PlayTrack(TrackRow.of_key(self._anchor(payload)))
         if topic != MusicTopic.PLAY:
             msg = f"unknown music topic: {topic!r}"
             raise ValueError(msg)
@@ -135,7 +140,7 @@ class PlayerEventCodec:
 
     @staticmethod
     def _anchor(payload: Mapping[str, object]) -> str:
-        """Return the click's anchor: the selected row's name cell.
+        """Return the click's anchor: the selected row's key cell.
 
         Any other keys lux sends alongside the anchor (``row_ids`` and the
         like) are ignored. A missing, non-string or empty anchor -- an inert
@@ -144,7 +149,7 @@ class PlayerEventCodec:
         """
         anchor = payload.get(ANCHOR_KEY)
         if not isinstance(anchor, str) or not anchor:
-            msg = f"music.play payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
+            msg = f"payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
             raise ValueError(msg)
         return anchor
 

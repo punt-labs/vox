@@ -21,10 +21,11 @@ from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
     PlayAlbum,
+    PlayTrack,
     Prev,
     Resume,
 )
-from punt_vox.daemon.music_player.wire import MusicTab
+from punt_vox.daemon.music_player.wire import MusicTab, TrackRow
 from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class _FakeCommands:
         self.played: list[AlbumId] = []
         self.pauses = 0
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         self.played.append(album_id)
 
     def advance(self) -> bool:  # pragma: no cover - unused here
@@ -155,6 +156,20 @@ def test_a_clicked_control_names_its_event(control: str, event: PlayerEvent) -> 
 def test_a_click_that_names_no_control_is_rejected(payload: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="names no control"):
         PlayerEventCodec(()).decode("music.control", payload)
+
+
+def test_a_track_click_names_the_track_even_without_its_album() -> None:
+    row = TrackRow(AlbumId("aa11bb"), "002.mp3")
+    decoded = PlayerEventCodec(()).decode("music.track", {"anchor": row.key(2, 9)})
+    assert decoded == PlayTrack(row)
+
+
+@pytest.mark.parametrize(
+    "key", ["", "2", "2\r\r", "2\rabc\r ", "2\r  \r ", f"2\r{' ' * 24}\r ", None]
+)
+def test_a_track_click_with_a_key_of_no_row_is_rejected(key: str | None) -> None:
+    with pytest.raises(ValueError, match=r"."):
+        PlayerEventCodec(()).decode("music.track", {"anchor": key})
 
 
 def test_a_tab_report_names_the_clicked_tab() -> None:

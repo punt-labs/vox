@@ -222,7 +222,7 @@ def test_a_fault_in_repainting_the_rows_does_not_lose_the_click(
     service.replay_album.assert_called_once_with(album.id)
     presenter.present_play_failure.assert_not_called()
     assert "reason=invalid_event" not in caplog.text
-    assert "could not give the album rows new keys" in caplog.text
+    assert "could not give the rows new keys" in caplog.text
     assert _PRIVATE not in caplog.text
 
 

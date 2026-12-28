@@ -20,6 +20,7 @@ class TrackDetails:
     title: str
     tempo_and_key: str = ""
     duration_ms: int | None = None  # None when no length could be read
+    file: str = ""  # the audio file's name, which tells the track from any other
 
     def __post_init__(self) -> None:
         """Refuse a track with nothing to call it, or a negative length."""

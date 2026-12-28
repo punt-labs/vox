@@ -32,10 +32,16 @@ from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_header import PlayerHeader
 from punt_vox.daemon.music_player.tab_bar import TabBar
 from punt_vox.daemon.music_player.window_size import WINDOW_WIDTH, WindowSize
-from punt_vox.daemon.music_player.wire import MusicTab
+from punt_vox.daemon.music_player.wire import (
+    ROW_EVENT,
+    MusicTab,
+    MusicTopic,
+    TrackRow,
+)
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
+    from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.track_details import TrackDetails
 
@@ -79,19 +85,27 @@ class _Column:
 class PlayingTab:
     """List the playing album's tracks, or say that several albums play.
 
-    The rows cannot be clicked: a click that played one track would be a command the
-    daemon does not have.
+    A click on a row publishes ``music.track`` with the row's key, which names the
+    track (:class:`TrackRow`).
     """
 
     view: PlayerView
     tracks: tuple[TrackDetails, ...]
     state: PartsState  # why there are these tracks, or none
+    clicks: int = 0  # goes up with each row click, as for the album rows
 
     def children(self) -> tuple[dict[str, object], ...]:
         """Return the one element the tab shows."""
         if self.view.album is None:
             return (self._several(),)
-        return (self._table(),)
+        return (self._table(self._keys(self.view.album)),)
+
+    def _keys(self, album: AlbumId) -> tuple[str, ...]:
+        """Return the key of each track's row, which shows its number."""
+        return tuple(
+            TrackRow(album, track.file).key(number, self.clicks)
+            for number, track in enumerate(self.tracks, 1)
+        )
 
     @staticmethod
     def _several() -> dict[str, object]:
@@ -102,13 +116,13 @@ class PlayingTab:
             style="caption",
         ).to_dict()
 
-    def _table(self) -> dict[str, object]:
+    def _table(self, keys: tuple[str, ...]) -> dict[str, object]:
         """Return the tracks in playing order, numbered as the position line counts.
 
         Each set of columns has its own id: a table whose columns changed under it is
         a new table to lux.
         """
-        columns = self._columns()
+        columns = self._columns(keys)
         return {
             "kind": "table",
             "id": "music.playing" + "".join(column.mark for column in columns),
@@ -118,9 +132,13 @@ class PlayingTab:
             "column_widths": [column.width for column in columns],
             "column_align": [column.align for column in columns],
             "column_colors": [column.color for column in columns],
-            "cell_styles": self._marks(len(columns)),
             "scroll_reserve_lines": STATUS_LINES,
             "flags": ["borders", "row_bg", "resizable"],
+            "selection_mode": "single",
+            "handlers": [{"event": ROW_EVENT, "publish": [MusicTopic.TRACK.value]}],
+            # After the rows that they name, as in the album table.
+            "cell_styles": self._marks(keys, len(columns)),
+            "selected_row_ids": [],
         }
 
     def _rows(self, columns: list[_Column]) -> list[list[object]]:
@@ -129,9 +147,8 @@ class PlayingTab:
         rows = [list(row) for row in zip(*cells, strict=True)]
         return rows or [["", _NO_PARTS[self.state]]]
 
-    def _columns(self) -> list[_Column]:
+    def _columns(self, keys: tuple[str, ...]) -> list[_Column]:
         """Return the columns, without those that no track has anything for."""
-        numbers = tuple(range(1, len(self.tracks) + 1))
         titles = tuple(track.title for track in self.tracks)
         tempos = tuple(track.tempo_and_key for track in self.tracks)
         tempo = _Column("Tempo and key", 4, tempos, mark=".tempo")
@@ -140,9 +157,9 @@ class PlayingTab:
         # The name takes the room of the tempo when no track has one.
         name = _Column("Track", 4 if tempo.is_filled else 8, titles, NAME)
         optional = [column for column in (tempo, length) if column.is_filled]
-        return [_Column("#", 0.7, numbers), name, *optional]
+        return [_Column("#", 0.7, keys), name, *optional]
 
-    def _marks(self, columns: int) -> list[dict[str, object]]:
+    def _marks(self, keys: tuple[str, ...], columns: int) -> list[dict[str, object]]:
         """Return the styles that mark the current track's row.
 
         lux refuses a style for a row the table does not hold, which is what the
@@ -150,10 +167,10 @@ class PlayingTab:
         album has no cursor, and so no row.
         """
         cursor = self.view.now_playing
-        if cursor is None or cursor.index > len(self.tracks):
+        if cursor is None or cursor.index > len(keys):
             return []
         return [
-            {"row_id": str(cursor.index), "column": column, **CURRENT_ROW}
+            {"row_id": keys[cursor.index - 1], "column": column, **CURRENT_ROW}
             for column in range(columns)
         ]
 
@@ -186,7 +203,7 @@ class AlbumListScene:
     tracks: tuple[TrackDetails, ...] = ()  # the playing album's, as last read
     parts_state: PartsState = PartsState.UNREAD
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
-    row_clicks: int = 0  # goes up by one with each click on an album row
+    row_clicks: int = 0  # goes up by one with each click on a row
     now: float = 0  # the moment shown, on the clock the position was read by
 
     def render_request(self, size: WindowSize) -> RenderRequest:
@@ -251,5 +268,5 @@ class AlbumListScene:
         music = (MusicTab.MUSIC, (table.to_dict(),))
         if not self.view.mode.is_active:
             return (music,)
-        playing = PlayingTab(self.view, self.tracks, self.parts_state).children()
-        return (music, (MusicTab.PLAYING, playing))
+        tab = PlayingTab(self.view, self.tracks, self.parts_state, self.row_clicks)
+        return (music, (MusicTab.PLAYING, tab.children()))

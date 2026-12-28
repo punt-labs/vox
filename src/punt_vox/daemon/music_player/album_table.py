@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
-from punt_vox.daemon.music_player.wire import MusicTopic
+from punt_vox.daemon.music_player.wire import ROW_EVENT, MusicTopic, unseen
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -46,11 +46,7 @@ DETAIL: Final = "#9A9A9A"
 STATUS_LINES: Final = 1
 _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre")
-# Two characters that both draw nothing, for the two digits.
-_BLANKS: Final = str.maketrans({"0": " ", "1": "\N{NO-BREAK SPACE}"})
-_NAME_END: Final = "\r"
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
-_ROW_EVENT: Final = "row_selection_changed"
 # Keep the default grid chrome (borders + row backgrounds), let the user drag a
 # column border, and add the Display-local column sort; the wire form is the list
 # of *enabled* flag names.
@@ -91,7 +87,7 @@ class AlbumTable:
             "column_colors": [NAME, DETAIL],
             "selection_mode": "single",
             "flags": list(_FLAGS),
-            "handlers": [{"event": _ROW_EVENT, "publish": [MusicTopic.PLAY.value]}],
+            "handlers": [{"event": ROW_EVENT, "publish": [MusicTopic.PLAY.value]}],
             # Styles and selection name rows, and on a patch lux sets the fields in
             # this order, so they follow the rows that they name.
             "cell_styles": self._highlight(names),
@@ -110,4 +106,4 @@ class AlbumTable:
 
     def _key(self, name: str) -> str:
         """Return ``name``, its end, and the click count in binary as blanks."""
-        return name + _NAME_END + f"{self.clicks:b}".translate(_BLANKS)
+        return name + unseen(f"{self.clicks:b}")

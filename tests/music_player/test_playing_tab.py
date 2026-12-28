@@ -15,6 +15,7 @@ from punt_vox.daemon.music_player.player_view import (
     PlayingSource,
 )
 from punt_vox.daemon.music_player.scene import PlayingTab
+from punt_vox.daemon.music_player.wire import TrackRow
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.track_details import TrackDetails
 
@@ -43,14 +44,24 @@ def _table(index: int, tracks: tuple[TrackDetails, ...]) -> dict[str, object]:
 
 def _marked_rows(table: dict[str, object]) -> set[object]:
     styles = cast("list[dict[str, object]]", table["cell_styles"])
-    return {style["row_id"] for style in styles}
+    return {str(style["row_id"]).split("\r")[0] for style in styles}
+
+
+def _shown(table: dict[str, object]) -> list[list[object]]:
+    """Return the rows as they look: the rest of a row's key cannot be seen."""
+    rows = cast("list[list[object]]", table["rows"])
+    return [[str(row[0]).split("\r")[0], *row[1:]] for row in rows]
 
 
 def test_the_parts_are_listed_in_order_and_the_current_one_is_marked() -> None:
     table = _table(2, _tracks(None, None, None))
 
     assert table["columns"] == ["#", "Track"]
-    assert table["rows"] == [[1, "Outrun driver"], [2, "Dreamwave"], [3, "Darksynth"]]
+    assert _shown(table) == [
+        ["1", "Outrun driver"],
+        ["2", "Dreamwave"],
+        ["3", "Darksynth"],
+    ]
     assert _marked_rows(table) == {"2"}
 
 
@@ -113,7 +124,7 @@ def test_a_column_nobody_has_data_for_is_left_out(
 
 def test_the_tempo_and_key_stand_between_the_name_and_the_length() -> None:
     table = _table(1, _tracks(127_000, tempo="118 BPM, A minor"))
-    assert table["rows"] == [[1, "Outrun driver", "118 BPM, A minor", "2:07"]]
+    assert _shown(table) == [["1", "Outrun driver", "118 BPM, A minor", "2:07"]]
     assert table["column_colors"] == ["#9A9A9A", "#B4B4B4", "#9A9A9A", "#9A9A9A"]
 
 
@@ -140,7 +151,7 @@ def test_parts_already_read_stay_listed_whatever_happened_since(
     state: PartsState,
 ) -> None:
     (table,) = PlayingTab(_view(_ONE, 1, 2), _tracks(None, None), state).children()
-    assert table["rows"] == [[1, "Outrun driver"], [2, "Dreamwave"]]
+    assert _shown(table) == [["1", "Outrun driver"], ["2", "Dreamwave"]]
 
 
 def test_lux_accepts_the_table() -> None:
@@ -148,10 +159,18 @@ def test_lux_accepts_the_table() -> None:
     assert table.id == "music.playing.timed"
 
 
-def test_a_click_on_a_part_sends_nothing() -> None:
-    table = _table(1, _tracks(None))
-    assert "handlers" not in table
-    assert table.get("selection_mode", "none") == "none"
+@pytest.mark.parametrize("file", ["002.mp3", "Kap Hoorn Süd.mp3", "a/b\r.mp3"])
+def test_the_key_of_a_row_names_its_track(file: str) -> None:
+    track = TrackDetails("Dreamwave", file=file)
+    (table,) = PlayingTab(_view(_ONE, 1, 1), (track,), PartsState.READ, 5).children()
+    ((key, _),) = cast("list[list[str]]", table["rows"])
+    assert TrackRow.of_key(key) == TrackRow(AlbumId("aa11bb"), file)
+
+
+def test_tracks_that_look_alike_have_keys_of_their_own() -> None:
+    twins = tuple(TrackDetails("Dreamwave", file=f"{n}.mp3") for n in (1, 2))
+    rows = cast("list[list[object]]", _table(1, twins)["rows"])
+    assert rows[0][0] != rows[1][0]
 
 
 def test_finding_7_several_albums_list_no_parts_and_mark_no_row() -> None:

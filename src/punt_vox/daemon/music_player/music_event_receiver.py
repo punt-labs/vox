@@ -52,7 +52,7 @@ class MusicEventReceiver:
                 self._select_tab(payload)
             else:
                 self._decode_and_apply(topic, payload)
-        if topic == MusicTopic.PLAY:
+        if topic in {MusicTopic.PLAY, MusicTopic.TRACK}:
             self._release_row()
 
     def _select_tab(self, payload: Mapping[str, object]) -> None:
@@ -86,7 +86,7 @@ class MusicEventReceiver:
 
     def _release_row(self) -> None:
         """Make the clicked row clickable again, once the click has had its effect."""
-        with LuxFaultBoundary(logger, "could not give the album rows new keys"):
+        with LuxFaultBoundary(logger, "could not give the rows new keys"):
             self._presenter.release_row()
 
     @staticmethod
@@ -106,7 +106,7 @@ class MusicEventReceiver:
             try:
                 accepted = event.apply(self._service) is not False
             except AlbumNotPlayableError as exc:
-                logger.warning("[lux] could not play the clicked album: %s", exc)
+                logger.warning("[lux] could not play what was clicked: %s", exc)
                 self._surface(
                     partial(
                         self._presenter.present_play_failure, exc.album, exc.reason
