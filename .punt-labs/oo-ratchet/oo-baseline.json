@@ -3791,10 +3791,10 @@
   },
   "src/punt_vox/daemon/programs/catalog_rescan.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.04,
-    "max_complexity": 4.0,
+    "avg_params": 1.21,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 176.0,
+    "module_size": 186.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3982,9 +3982,9 @@
   "src/punt_vox/daemon/programs/filesystem_store.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.69,
-    "max_complexity": 4.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 161.0,
+    "module_size": 166.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

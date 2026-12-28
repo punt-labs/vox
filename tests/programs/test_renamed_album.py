@@ -732,8 +732,8 @@ class TestRenamedWithAnUnreadableManifest:
         )
 
 
-class TestDeleteFindsEveryFolder:
-    """Deleting an album removes each folder named for its id, read or not."""
+class TestDeleteTakesOneFolder:
+    """Deleting an album removes the folder it lives in, and no copy of it."""
 
     def test_a_renamed_folder_with_a_torn_manifest_is_deleted(
         self, tmp_path: Path
@@ -748,7 +748,9 @@ class TestDeleteFindsEveryFolder:
 
         assert _folders(root) == []
 
-    def test_three_conflict_copies_are_all_deleted(self, tmp_path: Path) -> None:
+    def test_of_three_copies_with_its_own_folder_gone_one_is_deleted(
+        self, tmp_path: Path
+    ) -> None:
         root = tmp_path / "programs"
         old = seed_album(root, 1, album_id="a3f1c9")
         (album,) = FilesystemProgramStore(root).scan()
@@ -758,12 +760,12 @@ class TestDeleteFindsEveryFolder:
 
         album.delete()
 
-        assert _folders(root) == []
+        assert _folders(root) == ["b-a3f1c9", "c-a3f1c9"]
 
     @pytest.mark.parametrize(
         "copy", ["trance--calm-a3f1c9 (conflicted copy)", "night-a3f1c9.sync-conflict"]
     )
-    def test_a_conflict_copy_not_named_for_the_id_is_deleted(
+    def test_a_conflict_copy_not_named_for_the_id_stays(
         self, tmp_path: Path, copy: str
     ) -> None:
         root = tmp_path / "programs"
@@ -773,7 +775,7 @@ class TestDeleteFindsEveryFolder:
 
         album.delete()
 
-        assert _folders(root) == []
+        assert _folders(root) == [copy]
 
     def test_a_folder_named_for_the_id_holding_another_album_survives(
         self, tmp_path: Path
@@ -789,17 +791,16 @@ class TestDeleteFindsEveryFolder:
 
         assert _folders(root) == ["mine-a3f1c9"]
 
-    def test_a_copy_that_survives_the_sweep_is_named(self) -> None:
-        copy = make_manifest(1, style="jazz", album_id="a3f1c9")
-        store = _StickyProgramStore(locator_of(copy))
-        store.preload(make_manifest(1, album_id="a3f1c9"))
-        store.preload(copy)
-        album = next(a for a in store.scan() if a.locator != locator_of(copy))
+    def test_a_folder_that_cannot_be_deleted_is_named(self) -> None:
+        manifest = make_manifest(1, album_id="a3f1c9")
+        stuck = locator_of(manifest)
+        store = _StickyProgramStore(stuck)
+        store.preload(manifest)
+        (album,) = store.scan()
 
         with pytest.raises(
             ValueError,
-            match=rf"^album a3f1c9 is still in folder {locator_of(copy)};"
-            r" remove it again$",
+            match=rf"^album a3f1c9 is still in folder {stuck}; remove it again$",
         ):
             album.delete()
 

@@ -114,60 +114,57 @@ class AlbumHome:
         return self._reopen(folders)
 
     def delete(self) -> None:
-        """Delete every folder that holds the album, following a sync's renames.
+        """Delete the one folder the album lives in, following a sync's rename.
 
-        A folder holds the album when its manifest names the album's id,
-        whatever the folder is called -- a sync's conflict copy such as
-        ``night-a3f1c9 (conflicted copy)`` included. A folder whose manifest is
-        missing, torn or unreadable holds it when it is the album's own folder
-        or is named ``*-<id>``. A folder whose manifest reads cleanly and names
-        another album is never deleted, whatever it is called.
+        That is the album's own folder, or the one that holds the album when its
+        own is gone. Any other folder with the same id is a copy, and stays.
 
         Deleting a folder that has just been renamed deletes nothing, so the
-        album is looked for again after each pass; it is gone once no folder
-        holds it.
+        same manifest is looked for afterwards in a folder that was not there
+        before. A copy that lands meanwhile has a manifest file of its own.
 
         Raises:
-            ValueError: If a folder still holds the album after every attempt.
-            OSError: If the root cannot be listed or a folder deleted.
+            ValueError: If the folder is still there after every attempt.
+            OSError: If the root cannot be listed or the folder deleted.
         """
+        folders = self._store.manifest_stamps()
+        folder = self._lived_in(folders)
         for _ in range(_DELETE_ATTEMPTS):
-            if not self._swept():
+            if folder is None:
                 return
-        if homes := self._homes():
-            msg = f"album {self._album_id} is still in folder {homes[0]}"
+            before = folders
+            self._store.delete(folder)
+            folders = self._store.manifest_stamps()
+            folder = self._left_by(folder, before, folders)
+        if folder is not None:
+            msg = f"album {self._album_id} is still in folder {folder}"
             raise ValueError(f"{msg}; remove it again")
 
-    def _swept(self) -> bool:
-        """Delete every folder that holds the album; ``False`` if none did.
+    # None: no folder holds the album, so it is already gone.
+    def _lived_in(self, folders: Collection[str]) -> str | None:
+        """Return the album's own folder, or else the first that holds the album."""
+        if self._locator in folders and self._holds(self._locator, is_named=True):
+            return self._locator
+        named = self.named_for(folders, self._album_id)
+        others = (*named, *sorted(set(folders) - set(named)))
+        return next((f for f in others if self._holds(f, is_named=f in named)), None)
 
-        Raises:
-            OSError: If the root cannot be listed or a folder deleted.
-        """
-        homes = self._homes()
-        for folder in homes:
-            self._store.delete(folder)
-        return bool(homes)
-
-    def _homes(self) -> list[str]:
-        """Return every folder under the root that holds the album, by name.
-
-        Each folder's manifest is read once: see :meth:`delete` for which
-        folders hold the album.
-
-        Raises:
-            OSError: If the root cannot be listed.
-        """
-        folders = self._store.manifest_stamps().keys()
-        named = set(self.named_for(folders, self._album_id)) | {self._locator}
-        return sorted(f for f in folders if self._holds(f, is_named=f in named))
+    # None: the deletion took the folder.
+    @staticmethod
+    def _left_by(folder: str, before: FolderStamps, now: FolderStamps) -> str | None:
+        """Return where ``folder``'s manifest still is after a deletion, if anywhere."""
+        copies = before.keys() - {folder}
+        stamp = before[folder]
+        return next(
+            (f for f in now if f not in copies and stamp and now[f] == stamp), None
+        )
 
     def _holds(self, folder: str, *, is_named: bool) -> bool:
         """Return whether ``folder`` holds the album.
 
         Its manifest decides when it reads cleanly; otherwise ``is_named``
-        decides, so a copy caught torn mid-sync is the album only when the
-        folder is its own or named for its id.
+        decides, so a folder caught torn mid-sync holds the album only when it
+        is the album's own or named for its id.
         """
         try:
             held = self._store.open(folder).manifest().id
