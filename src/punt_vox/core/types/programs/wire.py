@@ -11,7 +11,10 @@ pattern (PY-OO-7).
 from __future__ import annotations
 
 import json
-from typing import Self, cast, final
+from typing import TYPE_CHECKING, Self, cast, final
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = ["JsonObject"]
 
@@ -167,6 +170,16 @@ class JsonObject:
             return None
         return JsonObject.coerce(value, f"{self._where}.{field}")
 
+    def opt_built[T](self, field: str, build: Callable[[JsonObject], T]) -> T | None:
+        """Return what *build* makes of a nested object, or ``None`` without one.
+
+        Raises:
+            ValueError: If a present, non-null field has the wrong type, or *build*
+                refuses the object.
+        """
+        nested = self.opt_object(field)
+        return None if nested is None else build(nested)
+
     def opt_int(self, field: str) -> int | None:
         """Return an integer field, or ``None`` when the key is absent or null.
 
@@ -200,6 +213,13 @@ class JsonObject:
         if self._data.get(field) is None:
             return None
         return self.require_bool(field)
+
+    def opt_value(self, field: str) -> object:
+        """Return a field of any type as parsed, or ``None`` when it is absent.
+
+        For a field whose type depends on what was asked; its reader checks it.
+        """
+        return self._data.get(field)
 
     def _require(self, field: str) -> object:
         if field not in self._data:

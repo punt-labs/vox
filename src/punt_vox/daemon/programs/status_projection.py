@@ -13,7 +13,7 @@ from punt_vox.daemon.programs.status_sources import SelectionStatus
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.active_context import ActiveSelection
     from punt_vox.daemon.programs.source_slot import SourceSlot
-    from punt_vox.daemon.programs.status_sources import FaultSource, TrackFaultSource
+    from punt_vox.daemon.programs.status_sources import EngineStatus, TrackFaultSource
 
 __all__ = ["StatusProjection"]
 
@@ -28,19 +28,20 @@ class StatusProjection:
     caches, so a status read always reflects the daemon's true state. The
     service overlays the transport ``paused`` flag on the result.
 
-    ``process`` holds the fault of the one mpv process; ``track`` holds the
-    last fault of a load; one about another track than the playing one is not shown.
+    ``process`` holds the fault of the one mpv process and its position; ``track``
+    holds the last fault of a load; one about another track than the playing one is
+    not shown.
     """
 
     __slots__ = ("_process", "_slot", "_track")
     _slot: SourceSlot
-    _process: FaultSource
+    _process: EngineStatus
     _track: TrackFaultSource
 
     def __new__(
         cls,
         slot: SourceSlot,
-        process: FaultSource,
+        process: EngineStatus,
         track: TrackFaultSource,
     ) -> Self:
         """Create a status projection."""
@@ -58,7 +59,12 @@ class StatusProjection:
         now = self._now_playing(source)
         status = ProgramStatus.radio(active.name, now, self._fault(source))
         is_unlisted = now is None and source.stopped_reason is None
-        return replace(status, unlisted=is_unlisted, title=active.title)
+        return replace(
+            status,
+            unlisted=is_unlisted,
+            title=active.title,
+            position=self._process.position_for(source.playing),
+        )
 
     def _fault(self, source: SelectionStatus) -> PlaybackFault | None:
         """Return the standing fault a client sees, process-level first.

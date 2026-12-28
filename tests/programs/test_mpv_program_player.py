@@ -28,7 +28,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.types.programs.mpv_event import MpvCommand
+    from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+    from punt_vox.daemon.programs.mpv.position_reader import PositionReader
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -259,6 +261,28 @@ class _UnreadableDirectory:
         raise PermissionError(msg)
 
 
+@final
+class _PositionLog:
+    """Records what the player tells the position reader."""
+
+    __slots__ = ("told",)
+    told: list[str]
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.told = []
+        return self
+
+    def follow(self, part: Part, client: MpvClient) -> None:
+        self.told.append(f"follow {part.identity}")
+
+    def hold(self) -> None:
+        self.told.append("hold")
+
+    def forget(self) -> None:
+        self.told.append("forget")
+
+
 type _PlayerFactory = Callable[..., MpvProgramPlayer]
 
 
@@ -278,10 +302,12 @@ def make_player(track: Path) -> _PlayerFactory:
     def build(
         client: _LiveClient | None,
         directory: object | None = None,  # PY-TS-14: None locates ``track``.
+        position: _PositionLog | None = None,  # None: a reader nobody asks.
     ) -> MpvProgramPlayer:
         supervisor = cast("MpvSupervisor", _FakeSupervisor(client))
         located = cast("PlayerDirectory", directory or _FakeDirectory(track))
-        return MpvProgramPlayer(supervisor, located)
+        reader = cast("PositionReader", position or _PositionLog())
+        return MpvProgramPlayer(supervisor, located, reader)
 
     return build
 
@@ -531,3 +557,22 @@ async def test_a_symlink_swapped_in_after_the_check_is_refused(
         await make_player(client).play(_part(), paused=False)
     assert track.is_symlink()
     assert client.commands == []
+
+
+async def test_a_loaded_part_is_followed_and_a_stop_forgets_it(
+    make_player: _PlayerFactory,
+) -> None:
+    position = _PositionLog()
+    player = make_player(_RecordingClient(), position=position)
+    await player.play(_part(), paused=False)
+    player.pause()
+    player.stop()
+    assert position.told == ["forget", "follow id1", "hold", "forget"]
+
+
+async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -> None:
+    position = _PositionLog()
+    player = make_player(_RecordingClient("invalid parameter"), position=position)
+    with pytest.raises(ConnectionError):
+        await player.play(_part(), paused=False)
+    assert position.told == ["forget"]

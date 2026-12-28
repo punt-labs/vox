@@ -9,7 +9,7 @@ from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.active_context import ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
-from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.selection import Selection
@@ -37,7 +37,7 @@ def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatu
         source.rotate()
     projection = StatusProjection(
         ControlChannel(source),
-        MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+        MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
         PlaybackHealth(),
     )
     return projection.of(ActiveSelection(tmp_path, selection, "radio"))
@@ -65,7 +65,7 @@ def _unreadable_album_status(tmp_path: Path) -> tuple[SelectionPlayback, Program
     source.rotate()
     projection = StatusProjection(
         ControlChannel(source),
-        MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+        MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
         PlaybackHealth(),
     )
     return source, projection.of(ActiveSelection(tmp_path, selection, "radio"))
@@ -103,7 +103,7 @@ class TestStoppedSelection:
         source.rotate()  # the album is gone: playback stops
         projection = StatusProjection(
             ControlChannel(source),
-            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
             PlaybackHealth(),
         )
         fault = projection.of(
@@ -125,7 +125,7 @@ class TestIdleSource:
     def test_the_idle_source_projects_idle(self, tmp_path: Path) -> None:
         projection = StatusProjection(
             ControlChannel(IdlePlayback()),
-            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
             PlaybackHealth(),
         )
         selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
@@ -159,7 +159,7 @@ class TestStaleTrackError:
         source.rotate()
         projection = StatusProjection(
             ControlChannel(source),
-            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
             health,
         )
         fault = projection.of(

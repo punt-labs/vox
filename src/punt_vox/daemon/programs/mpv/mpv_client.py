@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import (
     EndFileReason,
+    MpvCommand,
     MpvEvent,
     MpvResponse,
 )
@@ -34,8 +35,6 @@ from punt_vox.daemon.wire_text import SafeText
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.core.types.programs.mpv_event import MpvCommand
-
 __all__ = ["MpvClient"]
 
 logger = logging.getLogger(__name__)
@@ -44,6 +43,12 @@ _COMMAND_TIMEOUT = 5.0
 """Seconds a command awaits its response before surfacing a wedged mpv as a fault."""
 
 _END_FILE = "end-file"
+
+_MOTION = frozenset({"property-change", "playback-restart"})
+"""The events of mpv beginning or stopping to sound; only ``core-idle`` is observed."""
+
+_IDLE = "core-idle"
+"""True while mpv plays nothing: paused, opening a file, or with an empty buffer."""
 
 
 @final
@@ -55,6 +60,7 @@ class MpvClient:
         "_ended",
         "_next_id",
         "_on_crash",
+        "_on_motion",
         "_pending",
         "_reader",
         "_reader_task",
@@ -63,6 +69,7 @@ class MpvClient:
     _reader: asyncio.StreamReader
     _writer: asyncio.StreamWriter
     _on_crash: Callable[[], None]
+    _on_motion: Callable[[], None] | None  # None until someone watches
     _pending: dict[int, asyncio.Future[MpvResponse]]
     _ended: asyncio.Future[EndFileReason] | None
     _next_id: int
@@ -80,6 +87,7 @@ class MpvClient:
         self._reader = reader
         self._writer = writer
         self._on_crash = on_crash
+        self._on_motion = None
         self._pending = {}
         self._ended = None
         self._next_id = 1
@@ -95,6 +103,18 @@ class MpvClient:
     def is_ready(self) -> bool:
         """Return whether the connection is live (commands may be issued)."""
         return not self._closed
+
+    def watch(self, on_motion: Callable[[], None]) -> None:
+        """Call *on_motion* whenever mpv begins or stops sounding, from now on.
+
+        A pause, a resume, a new file and an empty buffer all do one or the other.
+        mpv also reports the present state once, at once.
+
+        Raises:
+            OSError: If the command cannot be written to the IPC socket.
+        """
+        self._on_motion = on_motion
+        self.write_command(MpvCommand.observe_property(1, _IDLE))
 
     def arm_ended(self) -> asyncio.Future[EndFileReason]:
         """Arm and return the ended-future for the load about to be issued.
@@ -221,6 +241,8 @@ class MpvClient:
         genuinely malformed event raises out to ``_dispatch``, which drops it.
         """
         event = MpvEvent.from_object(obj)
+        if event.name in _MOTION and self._on_motion is not None:
+            self._on_motion()
         if event.name != _END_FILE or event.reason is None or not event.reason.advances:
             return
         self._resolve_ended(event.reason)

@@ -1,0 +1,186 @@
+"""``PositionReader`` -- ask mpv how far into the loaded part playback is.
+
+mpv is asked every few seconds, and at once when a part is loaded, on a pause and
+whenever mpv says that it began or stopped sounding. In between a reader carries the
+last answer forward with :meth:`PlaybackPosition.at`.
+
+The questions run in a task of their own, so no control waits for them. The rules are
+``P1``--``P5`` of ``docs/vox-music-player-transport.tex``. The one that matters most is
+that an answer belongs to the load it was asked for: every load and every pause makes a
+new :class:`_Load`, and an answer for any but the present one is dropped.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.types.programs.mpv_event import MpvCommand
+from punt_vox.core.types.programs.playback_position import PlaybackPosition
+
+if TYPE_CHECKING:
+    from punt_vox.core.types.programs.mpv_event import MpvResponse
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
+    from punt_vox.daemon.programs.part import Part
+
+__all__ = ["PositionReader"]
+
+logger = logging.getLogger(__name__)
+
+_INTERVAL_SECONDS = 10.0
+"""How long a reading is carried forward before mpv is asked again."""
+
+_RETRY_SECONDS = 1.0
+"""How soon to ask again about a loaded part that has no reading yet."""
+
+_SLOW_ANSWER_SECONDS = 0.25
+"""The longest wait for an answer whose moment of measurement is still known."""
+
+
+@final
+@dataclass(frozen=True, slots=True, eq=False)
+class _Load:
+    """One stretch of playback, from a load or a pause to the next; equal to itself."""
+
+    part: Part
+    client: MpvClient
+
+    async def measure(self) -> PlaybackPosition:
+        """Return where mpv is in this part.
+
+        Raises:
+            OSError: If mpv is gone or does not answer in time.
+            ValueError: If mpv has no position in this part yet, or the answer took
+                so long that nobody knows when it was measured.
+        """
+        # mpv answers for the file before this one until it has let go of it.
+        if (await self._ask("playlist-playing-pos")).number() != 0:
+            msg = "mpv has not opened the part yet"
+            raise ValueError(msg)
+        length = await self._ask("duration")
+        is_idle = (await self._ask("core-idle")).flag()
+        asked_at = time.monotonic()
+        elapsed = (await self._ask("time-pos")).milliseconds()
+        now = time.monotonic()
+        if now - asked_at > _SLOW_ANSWER_SECONDS:
+            msg = f"mpv took {now - asked_at:.2f}s to answer"
+            raise ValueError(msg)
+        return PlaybackPosition(
+            elapsed_ms=elapsed,
+            duration_ms=length.milliseconds() if length.ok else None,
+            advancing=not is_idle,
+            measured_at=now,
+        )
+
+    async def _ask(self, name: str) -> MpvResponse:
+        return await self.client.request(MpvCommand.get_property(name))
+
+
+@final
+class PositionReader:
+    """Hold the position in the loaded part, and keep it true."""
+
+    __slots__ = ("_changes", "_interval", "_load", "_position", "_wake", "_watched")
+    _interval: float
+    _load: _Load | None  # None while mpv holds no part
+    _position: PlaybackPosition | None  # None until the load has been measured
+    _changes: ChangeSignal | None  # None until the service attaches its signal
+    _watched: MpvClient | None  # the connection that wakes this reader
+    _wake: asyncio.Event
+
+    def __new__(cls, interval: float = _INTERVAL_SECONDS) -> Self:
+        """Create a reader with no part, asking every *interval* seconds."""
+        self = super().__new__(cls)
+        self._interval = interval
+        self._load = None
+        self._position = None
+        self._changes = None
+        self._watched = None
+        self._wake = asyncio.Event()
+        return self
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        """Wire the signal fired when the position changes other than by the clock."""
+        self._changes = changes
+
+    # None is the documented "nothing is known" contract.
+    def position_for(self, part: Part | None) -> PlaybackPosition | None:
+        """Return the position in *part*, or ``None`` unless mpv has it loaded."""
+        load = self._load
+        if load is None or load.part != part or not load.client.is_ready:
+            return None
+        return self._position
+
+    def follow(self, part: Part, client: MpvClient) -> None:
+        """Measure *part* from now on: mpv has just taken it."""
+        self._load = _Load(part, client)
+        self._wake.set()
+
+    def hold(self) -> None:
+        """Stop the position where it is, for a pause just sent to mpv.
+
+        An answer to a question asked before the pause would set it moving again,
+        so the load is replaced and that answer dropped.
+        """
+        if self._load is None:
+            return
+        self._load = replace(self._load)
+        if self._position is not None:
+            self._position = self._position.held(time.monotonic())
+        self._wake.set()
+
+    def forget(self) -> None:
+        """Drop the part and its position: mpv is about to let go of it."""
+        self._load = None
+        if self._position is not None:
+            self._position = None
+            self._announce()
+
+    async def run(self) -> None:
+        """Keep the position true until cancelled."""
+        while True:
+            await self._wait()
+            self._wake.clear()
+            if (load := self._load) is None:
+                continue
+            try:
+                await self._measure(load)
+            except Exception:
+                logger.exception("could not read the position; asking again later")
+
+    async def _wait(self) -> None:
+        """Wait until there is a reason to ask, or the last answer has grown old."""
+        if self._load is None:
+            await self._wake.wait()
+            return
+        delay = _RETRY_SECONDS if self._position is None else self._interval
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._wake.wait(), delay)
+
+    async def _measure(self, load: _Load) -> None:
+        """Ask mpv about *load* and show the answer if it is still the present one."""
+        try:
+            if load.client is not self._watched:
+                load.client.watch(self._wake.set)
+                self._watched = load.client
+            position = await load.measure()
+        except (OSError, ValueError) as exc:  # a timeout and a lost mpv are OSErrors
+            logger.debug("no position from mpv: %r", exc)
+            return
+        if load is self._load:
+            self._show(position)
+
+    def _show(self, position: PlaybackPosition) -> None:
+        """Hold *position*, and say so if a reader of the last one would be wrong."""
+        last, self._position = self._position, position
+        if last is None or not last.runs_like(position):
+            self._announce()
+
+    def _announce(self) -> None:
+        if self._changes is not None:
+            self._changes.emit()

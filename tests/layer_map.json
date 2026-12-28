@@ -406,6 +406,7 @@
   "punt_vox.daemon.programs.mpv.mpv_program_player": "daemon_adapters",
   "punt_vox.daemon.programs.mpv.mpv_supervisor": "daemon_adapters",
   "punt_vox.daemon.programs.mpv.orphan_reaper": "daemon_adapters",
+  "punt_vox.daemon.programs.mpv.position_reader": "daemon_adapters",
   "punt_vox.daemon.programs.music_producer": "daemon_adapters",
   "punt_vox.daemon.programs.music_volume": "daemon_domain",
   "punt_vox.daemon.programs.music_wiring": "daemon_entry",

@@ -5,7 +5,8 @@ The program tier drives one persistent ``mpv`` process over its JSON IPC socket
 enum names the ways a loaded part can end:
 
 * :class:`MpvCommand` is an outbound command (``loadfile``/``set_property``/
-  ``stop``/``quit``); it serialises itself with a caller-assigned ``request_id``.
+  ``get_property``/``stop``/``quit``); it serialises itself with a caller-assigned
+  ``request_id``.
 * :class:`MpvResponse` is the reply mpv sends for a command bearing that id.
 * :class:`MpvEvent` is an unsolicited event (the one that matters is
   ``end-file``, discriminated by its :class:`EndFileReason`).
@@ -38,6 +39,7 @@ type MpvArg = str | int | bool
 
 _LOAD_REPLACE = "replace"
 _SUCCESS = "success"
+_MS_PER_SECOND = 1000
 
 
 @final
@@ -66,6 +68,16 @@ class MpvCommand:
         return cls(("set_property", "pause", paused))
 
     @classmethod
+    def get_property(cls, name: str) -> Self:
+        """Return a ``get_property <name>`` command; the reply carries the value."""
+        return cls(("get_property", name))
+
+    @classmethod
+    def observe_property(cls, observer: int, name: str) -> Self:
+        """Return an ``observe_property`` command -- an event on each change."""
+        return cls(("observe_property", observer, name))
+
+    @classmethod
     def stop(cls) -> Self:
         """Return a ``stop`` command -- unload the current file, return to idle."""
         return cls(("stop",))
@@ -87,15 +99,47 @@ class MpvCommand:
 @final
 @dataclass(frozen=True, slots=True)
 class MpvResponse:
-    """mpv's reply to a command: the request id it answers and its status."""
+    """mpv's reply to a command: the request id it answers, its status, its data."""
 
     request_id: int
     error: str
+    data: object = None  # the property's value; None for a command that returns none
 
     @property
     def ok(self) -> bool:
         """Return whether mpv accepted the command (``error == "success"``)."""
         return self.error == _SUCCESS
+
+    def number(self) -> float:
+        """Return the number mpv answered with.
+
+        Raises:
+            ValueError: If mpv refused the command or answered with something else.
+        """
+        if isinstance(self.data, bool) or not isinstance(self.data, int | float):
+            raise self._unexpected("a number")
+        return self.data
+
+    def milliseconds(self) -> int:
+        """Return the time mpv answered with, which it gives in seconds.
+
+        Raises:
+            ValueError: If mpv refused the command or answered with something else.
+        """
+        return round(self.number() * _MS_PER_SECOND)
+
+    def flag(self) -> bool:
+        """Return the yes or no mpv answered with.
+
+        Raises:
+            ValueError: If mpv refused the command or answered with something else.
+        """
+        if not isinstance(self.data, bool):
+            raise self._unexpected("a boolean")
+        return self.data
+
+    def _unexpected(self, wanted: str) -> ValueError:
+        return ValueError(f"mpv answered {self.error!r}, not {wanted}")
 
     @classmethod
     def from_object(cls, obj: JsonObject) -> Self:
@@ -108,6 +152,7 @@ class MpvResponse:
         return cls(
             request_id=obj.require_int("request_id"),
             error=obj.require_str("error"),
+            data=obj.opt_value("data"),
         )
 
 
