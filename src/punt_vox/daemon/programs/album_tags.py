@@ -180,6 +180,11 @@ class AlbumTags:
             suffix += 1
         return f"{desired}{suffix}"
 
+    def is_numbered_after(self, title: str) -> bool:
+        """Return whether the name is one :meth:`mint_unique_name` made of ``title``."""
+        name = self.name or ""
+        return name.startswith(title) and name.removeprefix(title).isdecimal()
+
     @staticmethod
     def _slugify(text: str) -> str:
         """Return ``text`` as a single filesystem-safe lowercase segment."""

@@ -35,7 +35,7 @@ ALLOWANCE_CEILING = {
     "layers": 0,
     "design": 81,
     "design-advisory": 234,
-    "oo": 5,
+    "oo": 4,
     "coupling": 23,
     "suppressions": 48,
 }

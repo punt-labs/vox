@@ -1,8 +1,9 @@
 """Resolve which album a turn-on binds: named resume, tag+fingerprint resume, or mint.
 
 ``AlbumBinder`` owns album *resolution* -- the one algorithm the daemon runs
-before it seeds a Program: a ``--name`` resumes the named album (or mints an
-auto-suffixed one on a fresh name); otherwise the newest album matching the
+before it seeds a Program: a ``--name`` resumes the named album, or, when another
+album has that name, the one an earlier request for it made under the name plus a
+number, or mints one; otherwise the newest album matching the
 ``(style, vibe)`` tags *and* the incoming prompt fingerprint resumes, and a
 fingerprint mismatch mints a fresh album rather than growing a foreign pool. It
 holds the one catalog and store the service holds, so a mint it registers is
@@ -42,34 +43,56 @@ class AlbumBinder:
 
     def bind(self, tags: AlbumTags, fingerprint: PromptFingerprint) -> Album:
         """Resolve the album to bind: named resume, tag+fingerprint resume, or mint."""
-        if tags.name is not None:
-            existing = self._catalog.by_name(tags.name)
-            if existing is not None and self._safe_to_resume(existing, fingerprint):
-                return existing
-            return self._mint(tags, fingerprint)
-        resumed = self._catalog.resume(
-            TagQuery(style=tags.style, vibe=tags.vibe), fingerprint
+        resumed = (
+            self._catalog.resume(
+                TagQuery(style=tags.style, vibe=tags.vibe), fingerprint
+            )
+            if tags.name is None
+            else self._titled(tags.name, tags, fingerprint)
         )
-        if resumed is not None:
-            return resumed
-        return self._mint(tags, fingerprint)
+        return resumed or self._mint(tags, fingerprint)
 
-    def _safe_to_resume(self, album: Album, fingerprint: PromptFingerprint) -> bool:
-        """Return whether resuming ``album`` cannot blend two prompt sets in one album.
+    # None: no album to resume, so the caller mints one.
+    def _titled(
+        self, title: str, tags: AlbumTags, fingerprint: PromptFingerprint
+    ) -> Album | None:
+        """Return the album to resume for ``title``.
+
+        When the title belongs to an album of other prompts, an earlier request for
+        it made an album named the title plus a number. That one is resumed, so a
+        repeated request does not pay for its finished tracks again.
+        """
+        holder = self._catalog.by_name(title)
+        if holder is None or holder.manifest.prompt_fingerprint == fingerprint:
+            return holder
+        numbered = self._numbered(title, tags, fingerprint)
+        return numbered or (holder if self._is_full(holder) else None)
+
+    # None: no such album.
+    def _numbered(
+        self, title: str, tags: AlbumTags, fingerprint: PromptFingerprint
+    ) -> Album | None:
+        """Return the newest album made for ``title`` from these prompts and tags."""
+        query = TagQuery(style=tags.style, vibe=tags.vibe)
+        for album in self._catalog.by_tags(query):
+            manifest = album.manifest
+            if (
+                manifest.prompt_fingerprint == fingerprint
+                and manifest.tags.is_numbered_after(title)
+            ):
+                return album
+        return None
+
+    def _is_full(self, album: Album) -> bool:
+        """Return whether ``album`` already holds a full pool for its format.
 
         A named resume makes the album's missing tracks from the *incoming*
         prompt set. Making a partly-made album's remaining tracks from a prompt
         set other than the one that authored it would mix two identities in one
         album, so a partial album resumes only when the incoming fingerprint
         matches its own. A full album makes nothing more, so any prompt set is
-        safe. On a mismatch the caller mints a fresh, auto-suffixed album instead.
+        safe.
         """
-        if album.manifest.prompt_fingerprint == fingerprint:
-            return True
-        return self._is_full(album)
-
-    def _is_full(self, album: Album) -> bool:
-        """Return whether ``album`` already holds a full pool for its format."""
         ready = self._store.open(album.locator).ready_parts()
         return len(ready) >= album.manifest.format.pool_size
 

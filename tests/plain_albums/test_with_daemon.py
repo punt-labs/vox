@@ -202,3 +202,35 @@ async def test_music_on_goes_on_with_the_original_of_a_copied_album(root: Path) 
         plan.asked.clear()
         assert await daemon.create("techno") == album_id
         assert plan.asked == []
+
+
+async def test_a_titled_retry_goes_on_with_the_album_numbered_after_the_title(
+    root: Path,
+) -> None:
+    write_mp3(root / "Night" / "a.mp3")
+    plan = _Plan(left=2)
+    async with running(root, plan) as daemon:
+        await until((root / "Night" / "manifest.json").exists)
+
+        async def ask(base: str) -> str:
+            plan.asked.clear()
+            variations = [f"variation {i}" for i in range(1, 13)]
+            reply = await daemon.ask(
+                "program_on",
+                style="techno",
+                name="Night",
+                base_prompt=base,
+                variations=variations,
+            )
+            await until(lambda: not daemon.service.creator.locators())
+            return str(reply["album"])
+
+        assert await ask("dark") == "Night1"
+        plan.left = 12
+        assert await ask("dark") == "Night1"
+        assert sorted(plan.asked) == list(range(3, 13))
+        assert await ask("dark") == "Night1"
+        assert plan.asked == []
+        # Other prompts under that title are another album.
+        assert await ask("bright") == "Night2"
+        assert len(plan.asked) == 12
