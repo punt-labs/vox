@@ -2651,20 +2651,20 @@
   },
   "src/punt_vox/daemon/daemon.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.31,
+    "avg_params": 1.21,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 119.0,
+    "module_size": 121.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/daemon/daemon_lifetime.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.33,
+    "avg_params": 1.75,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 71.0,
+    "module_size": 73.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4021,10 +4021,10 @@
   },
   "src/punt_vox/daemon/programs/mpv/mpv_engine.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.57,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 31.0,
+    "module_size": 33.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4061,10 +4061,10 @@
   },
   "src/punt_vox/daemon/programs/mpv/mpv_supervisor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.22,
+    "avg_params": 0.16,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 204.0,
+    "module_size": 216.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4181,10 +4181,10 @@
   },
   "src/punt_vox/daemon/programs/playback_engine.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.33,
+    "avg_params": 0.25,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 15.0,
+    "module_size": 17.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4331,10 +4331,10 @@
   },
   "src/punt_vox/daemon/programs/service.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.65,
+    "avg_params": 0.57,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 185.0,
+    "module_size": 181.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4901,10 +4901,10 @@
   },
   "src/punt_vox/daemon/server.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.83,
+    "avg_params": 0.78,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 80.0,
+    "module_size": 87.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

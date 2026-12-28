@@ -7,14 +7,14 @@ import logging
 import signal
 import threading
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Self, final, override
+from typing import TYPE_CHECKING, Protocol, Self, final, override
 
 import uvicorn
 
 from punt_vox.daemon.crash_logging import CrashLogger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Generator
     from socket import socket
 
     from starlette.applications import Starlette
@@ -31,15 +31,27 @@ _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 """The signals uvicorn shuts down on and re-raises after its shutdown."""
 
 
+class ServerOwner(Protocol):
+    """Who the server tells that it is up, and that it is about to stop."""
+
+    def publish(self, port: int) -> None:
+        """Advertise the *port* the server bound."""
+        ...
+
+    def begin_stop(self) -> None:
+        """Prepare for the stop; the server has yet to finish open requests."""
+        ...
+
+
 @final
-class _PublishingServer(uvicorn.Server):
-    """A uvicorn server that reports the port it bound once startup is done."""
+class _OwnedServer(uvicorn.Server):
+    """A uvicorn server that tells its owner when it is up and when it stops."""
 
-    _publish_port: Callable[[int], None]
+    _owner: ServerOwner
 
-    def publish_to(self, publish_port: Callable[[int], None]) -> None:
-        """Send the bound port to *publish_port* when startup binds one."""
-        self._publish_port = publish_port
+    def report_to(self, owner: ServerOwner) -> None:
+        """Tell *owner* of the bound port and of the stop."""
+        self._owner = owner
 
     @override
     async def startup(self, sockets: list[socket] | None = None) -> None:
@@ -50,8 +62,15 @@ class _PublishingServer(uvicorn.Server):
             self.handle_exit(signal.SIGTERM, None)
             return
         port = self.servers[0].sockets[0].getsockname()[1]
-        self._publish_port(port)
+        self._owner.publish(port)
         logger.info("voxd listening on http://%s:%d", self.config.host, port)
+
+    @override
+    async def shutdown(self, sockets: list[socket] | None = None) -> None:
+        # uvicorn waits here for open requests, and ends the lifespan only after
+        # that wait, so the owner hears of the stop from here.
+        self._owner.begin_stop()
+        await super().shutdown(sockets)
 
 
 @final
@@ -60,14 +79,12 @@ class DaemonServer:
 
     __slots__ = ("_server",)
 
-    _server: _PublishingServer
+    _server: _OwnedServer
 
-    def __new__(
-        cls, app: Starlette, bind: BindAddress, publish_port: Callable[[int], None]
-    ) -> Self:
-        """Configure the ASGI transport and its bind callback."""
+    def __new__(cls, app: Starlette, bind: BindAddress, owner: ServerOwner) -> Self:
+        """Configure the ASGI transport, which reports to *owner*."""
         self = super().__new__(cls)
-        self._server = _PublishingServer(
+        self._server = _OwnedServer(
             uvicorn.Config(
                 app,
                 host=bind.host,
@@ -78,7 +95,7 @@ class DaemonServer:
                 ws_max_size=_WS_MAX_FRAME_BYTES,
             )
         )
-        self._server.publish_to(publish_port)
+        self._server.report_to(owner)
         return self
 
     async def serve(self) -> None:

@@ -54,5 +54,9 @@ class MpvEngine:
         """Supervise mpv until cancelled."""
         await self._supervisor.run()
 
+    def begin_stop(self) -> None:
+        """Start no further mpv while the daemon stops."""
+        self._supervisor.begin_stop()
+
     def __repr__(self) -> str:
         return f"MpvEngine({self._supervisor!r})"

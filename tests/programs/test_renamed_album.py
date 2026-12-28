@@ -651,7 +651,7 @@ class TestRemoveAfterRename:
         (root / folder).rename(root / renamed)
 
         reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
-        subsystem.service.shutdown()
+        subsystem.service.creator.shutdown()
         producer.release_all()
 
         assert (reply["type"], _folders(root)) == ("error", [renamed])
