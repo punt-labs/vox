@@ -270,6 +270,7 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |
 | bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part; the loop advances past it |
+| refused part file | the player finds it absent, a symlink or outside its album, before `loadfile` | `TRACK_ERROR` with that reason; the loop advances past it |
 | the selection's tracks are gone | `SelectionPlayback.rotate` finds an empty pool | `NOTHING_TO_PLAY`; the status line reads "stopped: no finished tracks are left to play" |
 
 A supervisor fault outranks a per-part fault in status, and both outrank

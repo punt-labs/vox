@@ -46,9 +46,9 @@ class Player(Protocol):
     async def play(self, part: Part, *, paused: bool) -> PlayHandle:
         """Load ``part`` (paused per the flag) and return its ended-future handle.
 
-        Any ``OSError`` it raises -- in transport or opening the part on the host
-        -- carries no host path: the loop surfaces it in status, which crosses the
-        wire.
+        It raises ``OSError`` for a fault in transport or in opening the part on
+        the host, and ``ValueError`` for a part file it refuses. Neither carries a
+        host path: the loop surfaces them in status, which crosses the wire.
         """
         ...
 

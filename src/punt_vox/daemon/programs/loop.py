@@ -25,7 +25,7 @@ mpv fault the supervisor raises is the authoritative surface.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs.interrupt_race import InterruptRace
@@ -47,6 +47,9 @@ logger = logging.getLogger(__name__)
 
 _LOAD_BACKOFF_SECONDS = 2.0
 """Bounded pause before retrying a load mpv would not accept (no CPU spin)."""
+
+_BAD_FILE: Final = "mpv could not play the part file"
+"""The reason recorded when mpv ends a part with ``error``; it gives no more."""
 
 
 @final
@@ -142,15 +145,8 @@ class ProgramLoop:
         except OSError as exc:  # ConnectionError/TimeoutError are OSError subclasses
             await self._back_off_load(target, exc)
             return
-        except ValueError:
-            # The player's containment gate refused the part path before loadfile
-            # -- a hostile/corrupt manifest whose file field is a symlink or
-            # escapes the album dir. Treat it exactly like a bad file: record it
-            # observably and advance past it, so one poisoned part can neither
-            # open a file outside the album nor hot-spin the loop. mpv still holds
-            # the part before it, which a resume would sound, so unload that.
-            self._player.stop()
-            await self._skip_unplayable(cue)
+        except ValueError as exc:
+            await self._skip_refused(cue, exc)
             return
         self._health.clear()
         # The part's identity is namespaced ``<album>/<file>``. One line per load,
@@ -164,14 +160,27 @@ class ProgramLoop:
         end = await self._race.settle(handle)
         await self._finish(cue, end)
 
-    async def _skip_unplayable(self, cue: Cue) -> None:
+    async def _skip_refused(self, cue: Cue, exc: ValueError) -> None:
+        """Skip a part whose file the player refused before ``loadfile``.
+
+        The file is absent, a symlink, or outside the album directory. It is
+        handled like a bad file, so one poisoned part can neither open a file
+        outside the album nor hot-spin the loop. mpv still holds the part before
+        it, which a resume would sound, so that is unloaded. The player strips
+        host paths from the reason; the raw one rides ``exc_info`` to the log.
+        """
+        self._player.stop()
+        logger.warning("part %s was refused", cue.part.index, exc_info=exc)
+        await self._skip_unplayable(cue, str(exc))
+
+    async def _skip_unplayable(self, cue: Cue, reason: str) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 
         A part the player refused before loadfile and one mpv reported as bad
         both come here. The pause is read after the backoff, so one that lands
         during it holds the cursor too.
         """
-        await self._note_error_fault(cue.part)
+        await self._note_error_fault(cue.part, reason)
         await self._hold_while_paused()
         await self._advance_after(cue)
 
@@ -191,19 +200,22 @@ class ProgramLoop:
         before it must not, and the next ``_step`` reloads the current part paused.
         """
         if end.faulted:
-            await self._skip_unplayable(cue)
+            await self._skip_unplayable(cue, _BAD_FILE)
         elif not (end.leaves_cursor or self._suspension.is_paused):
             await self._advance_after(cue)
 
     async def _back_off_load(self, target: Part, exc: Exception) -> None:
         """Record a load mpv would not accept observably, then pause so it cannot spin.
 
+        mpv may still hold the part before this one, which a resume would sound
+        under this one's name, so it is unloaded first.
         The player strips host paths from the reason it raises (see
         :meth:`Player.play`), so it goes to status as given; the exception rides
         ``exc_info`` to the log.
         The supervisor's process-level fault is the authoritative surface -- this
         per-part note keeps the loop's own retry observable and bounded.
         """
+        self._player.stop()
         reason = str(exc)
         self._health.record(
             target,
@@ -218,19 +230,14 @@ class ProgramLoop:
         )
         await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
 
-    async def _note_error_fault(self, target: Part) -> None:
-        """Record a bad/corrupt part observably, then pause so it cannot spin.
+    async def _note_error_fault(self, target: Part, reason: str) -> None:
+        """Record why a part cannot play observably, then pause so it cannot spin.
 
-        mpv reported the part could not be played (``end-file`` reason ``error``),
-        so the loop advances past it; the backoff bounds the rate at which a
+        The loop advances past the part; the backoff bounds the rate at which a
         wholly-corrupt pool would rotate.
         """
-        self._health.record(
-            target,
-            "mpv could not play the part file",
-            PlaybackFaultKind.TRACK_ERROR,
-        )
-        logger.warning("mpv reported a bad file for part %s", target.index)
+        self._health.record(target, reason, PlaybackFaultKind.TRACK_ERROR)
+        logger.warning("part %s cannot be played: %s", target.index, reason)
         await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
 
     async def _advance_after(self, cue: Cue) -> None:

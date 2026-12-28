@@ -537,6 +537,20 @@ class TestLoadFailure:
             assert player.parts  # recovered and loaded after the failed load
         await _stop(run, serve)
 
+    async def test_a_failed_load_unloads_the_part_before_it(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        # mpv may still hold the old part, which a resume would sound under the
+        # new part's name.
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.player.fail_next_load(ConnectionError("Permission denied"))
+        harness.channel.post(StepForward())
+        await harness.player.wait_for(2)
+        assert harness.player.stops == 1
+        await harness.stop()
+
     async def test_rejected_loadfile_surfaces_player_unavailable(
         self, rotating: SelectionPlayback
     ) -> None:
@@ -665,6 +679,18 @@ class TestPausedFaultHolds:
         fault = harness.health.fault
         assert fault is not None
         assert (fault.part_index, fault.kind) == (2, PlaybackFaultKind.TRACK_ERROR)
+        await harness.stop()
+
+    async def test_the_fault_says_why_the_part_was_refused(
+        self, rotating: SelectionPlayback, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.programs.loop"):
+            harness = await self._held_on_a_refused_part(rotating)
+        fault = harness.health.fault
+        assert fault is not None
+        assert fault.reason == "part name escapes its root"
+        logged = [r.getMessage() for r in caplog.records]
+        assert "part 2 cannot be played: part name escapes its root" in logged
         await harness.stop()
 
     async def test_a_refused_part_unloads_the_one_before_it(

@@ -210,6 +210,39 @@ class _LocatedDirectory:
 
 
 @final
+class _RefusingDirectory:
+    """A PlayerDirectory double refusing a part with a host path in the reason."""
+
+    __slots__ = ()
+
+    def locate(self, _part: Part) -> PartLocation:
+        msg = f"no part name '{_HOST_SOCKET}'"
+        raise ValueError(msg)
+
+
+@final
+class _LostClient:
+    """A live-client double whose connection is gone: every write raises."""
+
+    __slots__ = ()
+
+    @property
+    def is_ready(self) -> bool:
+        return True
+
+    def write_command(self, command: MpvCommand) -> None:
+        msg = "[Errno 32] Broken pipe"
+        raise BrokenPipeError(msg)
+
+    async def request(self, command: MpvCommand) -> MpvResponse:
+        msg = "[Errno 32] Broken pipe"
+        raise BrokenPipeError(msg)
+
+    def arm_ended(self) -> asyncio.Future[EndFileReason]:
+        return asyncio.get_running_loop().create_future()
+
+
+@final
 class _UnreadableDirectory:
     """A PlayerDirectory double whose path resolution fails on the host."""
 
@@ -338,6 +371,23 @@ async def test_unresolvable_part_raises_without_the_host_path(
         await player.play(_part(), paused=False)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
+
+
+async def test_a_refused_part_raises_without_the_host_path(
+    make_player: _PlayerFactory,
+) -> None:
+    # The refusal's reason reaches status through the loop as well.
+    player = make_player(_RecordingClient(), _RefusingDirectory())
+    with pytest.raises(ValueError, match="no part name") as caught:
+        await player.play(_part(), paused=False)
+    assert "/home/someone" not in str(caught.value)
+    assert _HOST_SOCKET in str(caught.value.__cause__)
+
+
+async def test_stop_on_a_lost_connection_does_not_raise(
+    make_player: _PlayerFactory,
+) -> None:
+    make_player(cast("_LiveClient", _LostClient())).stop()
 
 
 async def test_wordless_timeout_names_its_cause(make_player: _PlayerFactory) -> None:

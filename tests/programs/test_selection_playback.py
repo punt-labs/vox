@@ -201,6 +201,39 @@ class TestDeterministicStep:
         assert source.playing is None
 
 
+class TestStepAfterThePartLeftTheAlbum:
+    """The playing part is no longer in the album: a step starts its first part."""
+
+    @staticmethod
+    def _orphaned(remaining: list[Part]) -> SelectionPlayback:
+        """Return playback whose part 1 left an album that now holds *remaining*."""
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), RotatePolicy())
+        shelf.parts[:] = remaining
+        return source
+
+    def test_next_starts_the_first_part(self) -> None:
+        source = self._orphaned([Part("002.mp3", 2), Part("003.mp3", 3)])
+        assert source.step_forward() is True
+        assert source.playing == Part("album-a/002.mp3", 2)
+
+    def test_previous_starts_the_first_part(self) -> None:
+        source = self._orphaned([Part("002.mp3", 2), Part("003.mp3", 3)])
+        assert source.step_back() is True
+        assert source.playing == Part("album-a/002.mp3", 2)
+
+    def test_next_starts_the_only_part_left(self) -> None:
+        source = self._orphaned([Part("002.mp3", 2)])
+        assert source.step_forward() is True
+        assert source.playing == Part("album-a/002.mp3", 2)
+
+    def test_a_step_with_no_parts_left_does_nothing(self) -> None:
+        source = self._orphaned([])
+        cue = source.cue
+        assert (source.step_forward(), source.step_back()) == (False, False)
+        assert source.cue is cue
+
+
 class _CountingShelf:
     """A shelf that counts how often playback reads it."""
 

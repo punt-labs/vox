@@ -84,3 +84,35 @@ def test_summary_says_paused_for_a_suspended_source() -> None:
 def test_summary_of_a_named_source_with_no_cursor_reports_stopped() -> None:
     summary = ProgramStatus.radio(ProgramName("saved"), None).summary()
     assert summary.endswith("stopped")
+
+
+def _held(index: int, of: int) -> ProgramStatus:
+    """Return a paused program held on a track whose file cannot be played."""
+    fault = PlaybackFault(index, "no such file", PlaybackFaultKind.TRACK_ERROR)
+    status = ProgramStatus.radio(ProgramName("x"), NowPlaying(index, of), fault)
+    return replace(status, paused=True)
+
+
+@pytest.mark.parametrize(
+    ("index", "of", "way_out"),
+    [
+        (2, 12, "resume or next moves on"),
+        (12, 12, "resume moves on"),  # next does nothing on the last track
+        (1, 1, "resume tries it again"),  # there is no other track
+    ],
+)
+def test_summary_of_a_held_unplayable_track_says_why_and_the_way_out(
+    index: int, of: int, way_out: str
+) -> None:
+    assert _held(index, of).summary() == (
+        f"x [music] — paused {index} of {of}: "
+        f"this track cannot be played (no such file); {way_out}"
+    )
+
+
+def test_summary_of_a_playing_program_names_a_standing_fault() -> None:
+    fault = PlaybackFault.process_level(
+        "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+    )
+    status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
+    assert status.summary() == "x [music] — playing 2 of 12: mpv crashed; restarting"

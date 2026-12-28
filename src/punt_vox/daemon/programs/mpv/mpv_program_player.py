@@ -104,6 +104,8 @@ class MpvProgramPlayer:
                 connection fails, or the host cannot open the part file. Its
                 message has every host path stripped, so the loop may put it on
                 the wire as given; the raw detail is its ``__cause__``.
+            ValueError: If the part file is absent, a symlink or outside its album.
+                Its message is stripped of host paths in the same way.
         """
         client = self._require_client()
         response = await self._load(client, self._directory, part, paused=paused)
@@ -132,7 +134,8 @@ class MpvProgramPlayer:
         """Locate ``part``, set the pause state and send ``loadfile``.
 
         Any ``OSError`` on the way -- resolving the file on the host or talking to
-        mpv -- is raised as ``ConnectionError`` with every host path stripped.
+        mpv -- is raised as ``ConnectionError`` with every host path stripped, and
+        so is the ``ValueError`` of a refused file.
         """
         try:
             # The manifest file name is untrusted: one that is a symlink, absent,
@@ -144,9 +147,11 @@ class MpvProgramPlayer:
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
             raise ConnectionError(MpvProgramPlayer._reason(exc)) from exc
+        except ValueError as exc:
+            raise ValueError(MpvProgramPlayer._reason(exc)) from exc
 
     @staticmethod
-    def _reason(exc: OSError) -> str:
+    def _reason(exc: OSError | ValueError) -> str:
         """Return *exc*'s message without host paths, or its type when it has none.
 
         ``TimeoutError()`` from a stuck mpv carries no message, and status must

@@ -9,16 +9,18 @@ builds from the catalog.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Self, final
+from typing import Final, Self, final
 
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.mode import Mode
-from punt_vox.core.types.programs.playback_fault import PlaybackFault
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["ProgramStatus"]
+
+_TRACK_ERROR: Final = PlaybackFaultKind.TRACK_ERROR
 
 
 @final
@@ -100,11 +102,29 @@ class ProgramStatus:
 
     @property
     def _transport(self) -> str:
-        """Return the transport phrase -- a position, or why it is ``stopped``."""
+        """Return the transport phrase: a position or ``stopped``, and any fault."""
         now, fault = self.now_playing, self.playback_error
-        if now is not None:
-            return now.position(paused=self.paused)
-        return "stopped" if fault is None else f"stopped: {fault.reason}"
+        phrase = "stopped" if now is None else now.position(paused=self.paused)
+        if fault is None:
+            return phrase
+        if now is None or not self.paused or fault.kind is not _TRACK_ERROR:
+            return f"{phrase}: {fault.reason}"
+        # A pause holds the cursor on the bad track, so nothing moves by itself.
+        return (
+            f"{phrase}: this track cannot be played ({fault.reason}); "
+            f"{self._way_out(now)}"
+        )
+
+    @staticmethod
+    def _way_out(now: NowPlaying) -> str:
+        """Return what leaves a held track that cannot be played.
+
+        Next does nothing on the last track, and a program of one track has no
+        other to move on to.
+        """
+        if now.of == 1:
+            return "resume tries it again"
+        return "resume moves on" if now.index == now.of else "resume or next moves on"
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.

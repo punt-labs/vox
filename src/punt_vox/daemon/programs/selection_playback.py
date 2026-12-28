@@ -119,26 +119,30 @@ class SelectionPlayback:
     def step_forward(self) -> bool:
         """Move the cursor to the next part, stalling at the last.
 
-        A stall and an empty pool are the modelled no-ops: ``False`` is returned,
-        so the single writer fires no interrupt and the current part plays on.
+        A playing part that has left the pool has no next one, so the first part
+        starts. A stall and an empty pool are the modelled no-ops: ``False`` is
+        returned, so the single writer fires no interrupt and the current part
+        plays on.
         """
         pool = self._selection.playable_pool()
         index = self._index(pool)
-        if index is None or index + 1 == len(pool):
-            return False
-        self._cue = Cue(pool[index + 1])
-        return True
+        return self._start(pool, 0 if index is None else index + 1)
 
     def step_back(self) -> bool:
         """Move the cursor to the previous part, or start the first one again.
 
-        Return ``False``, a no-op, only when the playing part is not in the pool.
+        A playing part that has left the pool has no previous one, so the first
+        part starts. Return ``False``, a no-op, only when nothing plays or the
+        pool is empty.
         """
         pool = self._selection.playable_pool()
-        index = self._index(pool)
-        if index is None:
+        return self._start(pool, max((self._index(pool) or 0) - 1, 0))
+
+    def _start(self, pool: tuple[Part, ...], index: int) -> bool:
+        """Cue the part at *index*; ``False`` past the end or when nothing plays."""
+        if self._cue is None or index >= len(pool):
             return False
-        self._cue = Cue(pool[max(index - 1, 0)])
+        self._cue = Cue(pool[index])
         return True
 
     # None is the documented "not in the pool" contract: nothing plays.
