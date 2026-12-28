@@ -314,6 +314,7 @@ application = [
     "punt_vox.daemon.programs.creation.creation_run",
     "punt_vox.daemon.programs.creation.creations",
     "punt_vox.daemon.programs.creation.part_attempts",
+    "punt_vox.daemon.programs.creation.staged_track",
     "punt_vox.daemon.programs.creation.track_recovery",
     "punt_vox.daemon.programs.interrupt_race",
     "punt_vox.daemon.programs.library",

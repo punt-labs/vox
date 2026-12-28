@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.creation import Creations
 from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
 from punt_vox.daemon.programs.creation.track_recovery import TrackRecovery
@@ -31,7 +32,7 @@ async def _made_but_unrecorded(tmp_path: Path) -> AlbumRequest:
         SafeText.scrub,
     )
     request = faulty_record_request(tmp_path, 3)
-    first.start("album", request)
+    first.start(AlbumId("a3f1c9"), request)
     await first.join()
     (manifest,) = tmp_path.glob("*/manifest.json")
     reopened = FilesystemProgramStore(tmp_path).open(manifest.parent.name)

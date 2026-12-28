@@ -206,7 +206,7 @@ class TestMutatingHandlers:
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
         reply = await _reply(OnHandler(service), msg)
-        creating = service.creator.locators()
+        creating = service.creator.making()
         await creations.join()
         assert reply["started"] == list(range(1, 13))
         assert len(creating) == 1

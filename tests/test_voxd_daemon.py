@@ -255,7 +255,7 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
             StartRequest(style="techno", vibe="calm", name="mix", prompts=_ONE)
         )
         started_playing = await _wait_for_mode(service, Mode.PLAYING)
-        creating = service.creator.locators()
+        creating = service.creator.making()
 
     assert (len(made.indices), started_playing, len(creating)) == (12, False, 1)
 

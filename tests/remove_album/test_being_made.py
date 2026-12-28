@@ -39,7 +39,7 @@ async def test_its_creation_is_cancelled_and_it_is_deleted(
         reply = await daemon.remove(album_id)
 
         assert (reply, daemon.folders(), await daemon.listed()) == ("removed", [], {})
-        assert (producer.in_flight, daemon.service.creator.locators()) == (
+        assert (producer.in_flight, daemon.service.creator.making()) == (
             0,
             frozenset(),
         )
@@ -54,7 +54,7 @@ async def test_no_later_track_is_asked_for(tmp_path: Path) -> None:
         producer.release_all()
         # A whole album made after it: anything left over would have run by now.
         kept = await daemon.create("dub")
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         assert len(producer.started) == 3 + 12
         assert daemon.folders() == [kept]
 
@@ -118,7 +118,7 @@ async def test_one_played_or_made_again_as_it_stops_is_removed(
         reply = await daemon.remove(album.id.value)
 
         assert (on_stop.done, reply, daemon.folders()) == (True, "removed", [])
-        assert (service.status().is_idle, service.creator.locators()) == (
+        assert (service.status().is_idle, service.creator.making()) == (
             True,
             frozenset(),
         )
@@ -150,7 +150,7 @@ async def test_the_other_albums_carry_on(tmp_path: Path) -> None:
 
         await daemon.remove(removed)
         producer.release_all()
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
 
         assert (await daemon.listed())[kept]["ready"] == 12
         assert daemon.folders() == sorted((kept, "bbbbbb"))

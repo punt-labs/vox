@@ -391,6 +391,7 @@
   "punt_vox.daemon.programs.creation.creation_start": "daemon_domain",
   "punt_vox.daemon.programs.creation.creations": "daemon_application",
   "punt_vox.daemon.programs.creation.part_attempts": "daemon_application",
+  "punt_vox.daemon.programs.creation.staged_track": "daemon_application",
   "punt_vox.daemon.programs.creation.track_recovery": "daemon_application",
   "punt_vox.daemon.programs.creation.unrecorded_track": "daemon_domain",
   "punt_vox.daemon.programs.creation_notes": "daemon_adapters",

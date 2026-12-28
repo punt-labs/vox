@@ -58,8 +58,8 @@ class Creations:
     _changes: ChangeSignal  # fired as each track ends; unwired until attached
     _tasks: dict[asyncio.Task[None], AlbumId]  # each creation -> its album
     _gate: asyncio.Semaphore  # provider requests in flight, across all creations
-    # Album locator -> the tracks held by its creations and those unrecorded.
-    _ledgers: dict[str, AlbumLedger]
+    # Album -> the tracks held by its creations and those unrecorded.
+    _ledgers: dict[AlbumId, AlbumLedger]
 
     def __new__(
         cls,
@@ -102,7 +102,7 @@ class Creations:
         """
         self._parts_at_once()
 
-    def start(self, locator: str, request: AlbumRequest) -> tuple[int, ...]:
+    def start(self, album_id: AlbumId, request: AlbumRequest) -> tuple[int, ...]:
         """Start making the album's missing tracks; return their indices at once.
 
         Returns without waiting for any track. An album with nothing missing
@@ -112,29 +112,28 @@ class Creations:
         # just as tracks are held, never for an album with nothing to make.
         parts_at_once = self._parts_at_once()
         self._admit(parts_at_once)
-        ledger = self._ledgers.get(locator) or AlbumLedger()
+        ledger = self._ledgers.get(album_id) or AlbumLedger()
         self._recovery.restore(ledger, request, self._changes.emit)
         indices = request.missing(ledger.taken())
         if not indices:
-            self._file(locator, ledger)
+            self._file(album_id, ledger)
             return indices
-        # Read all that the task needs before holding an index: a read that
-        # fails here must leave nothing held with no task to release it.
-        album_id = request.store.manifest().id
+        # Build every spec before holding an index: a read that fails here
+        # must leave nothing held with no task to release it.
         specs = request.specs_for(indices, ledger.held())
         ledger.hold({spec.index: spec.tags.title for spec in specs})
-        self._ledgers[locator] = ledger
+        self._ledgers[album_id] = ledger
         attempts = PartAttempts(
             self._producer, self._sleeper, request.store, self._scrub
         )
-        run = CreationRun(locator, attempts, ledger, self._gate)
+        run = CreationRun(album_id.value, attempts, ledger, self._gate)
         task = asyncio.create_task(run.run(specs, self._changes.emit))
         self._tasks[task] = album_id
-        task.add_done_callback(partial(self._on_done, locator, indices))
+        task.add_done_callback(partial(self._on_done, album_id, indices))
         logger.info(
             "music: creating %d tracks for %s, %d at a time",
             len(indices),
-            locator,
+            album_id,
             parts_at_once,
         )
         return indices
@@ -150,41 +149,41 @@ class Creations:
         if not self._tasks:
             self._gate = asyncio.Semaphore(parts_at_once)
 
-    def locators(self) -> frozenset[str]:
+    def making(self) -> frozenset[AlbumId]:
         """Return the albums a creation is writing into right now."""
         return frozenset(
-            locator for locator, ledger in self._ledgers.items() if ledger.is_busy
+            album for album, ledger in self._ledgers.items() if ledger.is_busy
         )
 
-    def held(self, locator: str) -> int:
+    def held(self, album_id: AlbumId) -> int:
         """Return how many of the album's tracks creations are making now."""
-        ledger = self._ledgers.get(locator)
+        ledger = self._ledgers.get(album_id)
         return 0 if ledger is None else ledger.held_count()
 
-    def unmade(self, locator: str) -> dict[int, str]:
+    def unmade(self, album_id: AlbumId) -> dict[int, str]:
         """Return the tracks an outage left unmade, with the last reason each."""
-        ledger = self._ledgers.get(locator)
+        ledger = self._ledgers.get(album_id)
         return {} if ledger is None else ledger.unmade()
 
-    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+    def unrecorded(self, album_id: AlbumId) -> tuple[UnrecordedTrack, ...]:
         """Return the album's tracks whose outcome could not be written."""
-        ledger = self._ledgers.get(locator)
+        ledger = self._ledgers.get(album_id)
         return () if ledger is None else ledger.unrecorded()
 
-    def tracked(self) -> frozenset[str]:
+    def tracked(self) -> frozenset[AlbumId]:
         """Return the albums with any creation bookkeeping held in memory."""
         return frozenset(self._ledgers)
 
-    def forget_except(self, live: frozenset[str]) -> None:
+    def forget_except(self, live: frozenset[AlbumId]) -> None:
         """Drop the bookkeeping of every idle album not in ``live``.
 
         The catalog calls this through its change signal, so an album removed
         from the catalog takes its unrecorded tracks with it. A busy album is
-        kept: a sync that renamed its folder has not ended its creation.
+        kept until its creation has ended.
         """
-        for locator in tuple(self._ledgers):
-            if locator not in live and not self._ledgers[locator].is_busy:
-                del self._ledgers[locator]
+        for album_id in tuple(self._ledgers):
+            if album_id not in live and not self._ledgers[album_id].is_busy:
+                del self._ledgers[album_id]
 
     async def cancel(self, album_id: AlbumId) -> None:
         """Stop making the album's tracks; return once its tasks have ended.
@@ -202,7 +201,7 @@ class Creations:
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     def _on_done(
-        self, locator: str, indices: tuple[int, ...], task: asyncio.Task[None]
+        self, album_id: AlbumId, indices: tuple[int, ...], task: asyncio.Task[None]
     ) -> None:
         """Forget a finished creation, logging any error that escaped it.
 
@@ -214,18 +213,18 @@ class Creations:
         """
         self._tasks.pop(task)
         try:
-            self._release_what_is_left(locator, indices, task)
+            self._release_what_is_left(album_id, indices, task)
         finally:
             self._ledgers = {k: v for k, v in self._ledgers.items() if not v.is_empty}
 
     def _release_what_is_left(
-        self, locator: str, indices: tuple[int, ...], task: asyncio.Task[None]
+        self, album_id: AlbumId, indices: tuple[int, ...], task: asyncio.Task[None]
     ) -> None:
         """Release the tracks ``task`` still held, logging the error that ended it.
 
         One cancelled before its first step has released none of them itself.
         """
-        ledger = self._ledgers.get(locator, AlbumLedger())
+        ledger = self._ledgers.get(album_id, AlbumLedger())
         if task.cancelled():
             for index in indices:
                 ledger.release(index)
@@ -233,10 +232,10 @@ class Creations:
             logger.error("music: a creation stopped on an error", exc_info=exc)
             ledger.abandon(indices, f"creation stopped: {type(exc).__name__}: {exc}")
 
-    def _file(self, locator: str, ledger: AlbumLedger) -> None:
+    def _file(self, album_id: AlbumId, ledger: AlbumLedger) -> None:
         """Keep ``ledger`` while it holds something worth keeping."""
         if not ledger.is_empty:
-            self._ledgers[locator] = ledger
+            self._ledgers[album_id] = ledger
 
     def shutdown(self) -> None:
         """Cancel every creation's task: the daemon is stopping."""

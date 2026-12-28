@@ -63,8 +63,8 @@ class IndexStore(Protocol):
 class UnrecordedTracks(Protocol):
     """The tracks creations could not write to an album's manifest."""
 
-    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
-        """Return those of the album in the folder ``locator``."""
+    def unrecorded(self, album_id: AlbumId) -> tuple[UnrecordedTrack, ...]:
+        """Return those of the album ``album_id``."""
         ...
 
 
@@ -89,8 +89,8 @@ class _Round:
         return cls(
             {folder: album.manifest for folder, album in found.items()},
             {
-                folder: frozenset(t.entry.file for t in creations.unrecorded(folder))
-                for folder in found
+                folder: frozenset(t.entry.file for t in creations.unrecorded(album.id))
+                for folder, album in found.items()
             },
             set(catalog.reserved_names()),
             {album.id for album in found.values()},

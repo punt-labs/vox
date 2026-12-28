@@ -67,7 +67,7 @@ class TrackRecovery:
         recorded = False
         for track in ledger.unrecorded():
             try:
-                request.store.record(track.entry)
+                track.write_to(request.store)
             except STORE_FAULTS as exc:
                 logger.warning(
                     "music: still cannot record track %d: %s", track.index, exc

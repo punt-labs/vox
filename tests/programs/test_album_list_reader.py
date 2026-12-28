@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
 from punt_vox.daemon.programs.catalog import Album
 
@@ -26,9 +27,10 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.types import AlbumListRow
+
+_ALBUM = AlbumId("a3f1c9")
 
 
 @pytest.mark.parametrize("worker_fails", [False, True])
@@ -149,7 +151,7 @@ async def test_an_unreadable_manifest_still_lists_its_unrecorded_tracks(
     request = faulty_record_request(tmp_path, 3)
     service = make_service(tmp_path, creations)
     (manifest,) = tmp_path.glob("*/manifest.json")
-    creations.start(manifest.parent.name, request)
+    creations.start(_ALBUM, request)
     await creations.join()
     manifest.write_text("{not json")
     (row,) = await AlbumListReader().read(service)
@@ -162,8 +164,8 @@ async def test_an_outage_is_counted_as_unmade_in_the_row(tmp_path: Path) -> None
     creations = make_creations(ScriptedProducer(always_transient(4)))
     request = faulty_record_request(tmp_path)
     service = make_service(tmp_path, creations)
-    (manifest,) = tmp_path.glob("*/manifest.json")
-    creations.start(manifest.parent.name, request)
+    (_manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(_ALBUM, request)
     await creations.join()
     (row,) = await AlbumListReader().read(service)
     assert (row["unmade"], row["last_unmade"]) == (1, "429 Too Many Requests")
@@ -198,8 +200,8 @@ async def test_an_album_that_never_gets_a_first_track_counts_all_unmade(
     creations = make_creations(ScriptedProducer(unavailable))
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    (manifest,) = tmp_path.glob("*/manifest.json")
-    creations.start(manifest.parent.name, request)
+    (_manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(_ALBUM, request)
     await creations.join()
     (row,) = await AlbumListReader().read(service)
     assert (row["total"], row["unmade"], row["last_unmade"], row["making"]) == (
@@ -223,8 +225,8 @@ async def test_a_creation_that_ends_during_the_read_does_not_tear_the_row(
     creations = make_creations(producer)
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    (manifest,) = tmp_path.glob("*/manifest.json")
-    creations.start(manifest.parent.name, request)
+    (_manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(_ALBUM, request)
     loop = asyncio.get_running_loop()
     read_done = asyncio.Event()
     resume = threading.Event()
@@ -261,7 +263,7 @@ async def test_a_creation_still_running_after_the_read_is_listed_as_making(
     creations = make_creations(producer)
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
-    (manifest,) = tmp_path.glob("*/manifest.json")
+    (_manifest,) = tmp_path.glob("*/manifest.json")
     loop = asyncio.get_running_loop()
     read_done = asyncio.Event()
     resume = threading.Event()
@@ -277,7 +279,7 @@ async def test_a_creation_still_running_after_the_read_is_listed_as_making(
     listing = asyncio.create_task(AlbumListReader().read(service))
     try:
         await asyncio.wait_for(read_done.wait(), timeout=5)
-        creations.start(manifest.parent.name, request)
+        creations.start(_ALBUM, request)
     finally:
         resume.set()
     (row,) = await asyncio.wait_for(listing, timeout=5)
@@ -298,9 +300,8 @@ async def test_a_retry_that_records_a_track_during_the_listing_reads_consistentl
     creations = make_creations(ScriptedProducer(lambda _track, _call: None))
     request = faulty_record_request(tmp_path, 3, times=2)
     service = make_service(tmp_path, creations)
-    (manifest,) = tmp_path.glob("*/manifest.json")
-    locator = manifest.parent.name
-    creations.start(locator, request)
+    (_manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(_ALBUM, request)
     await creations.join()
     loop = asyncio.get_running_loop()
     reached = asyncio.Event()
@@ -321,7 +322,7 @@ async def test_a_retry_that_records_a_track_during_the_listing_reads_consistentl
     listing = asyncio.create_task(AlbumListReader().read(service))
     try:
         await asyncio.wait_for(reached.wait(), timeout=5)
-        creations.start(locator, request)
+        creations.start(_ALBUM, request)
         await creations.join()
     finally:
         resume.set()
@@ -345,7 +346,7 @@ async def test_an_unreadable_manifest_still_reports_the_album_is_being_made(
     request = album_request(tmp_path)
     service = make_service(tmp_path, creations)
     (manifest,) = tmp_path.glob("*/manifest.json")
-    creations.start(manifest.parent.name, request)
+    creations.start(_ALBUM, request)
     manifest.write_text("{not json")
     (row,) = await AlbumListReader().read(service)
     creations.shutdown()

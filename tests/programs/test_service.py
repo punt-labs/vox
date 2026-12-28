@@ -211,9 +211,9 @@ class TestUnrecordedAfterRemove:
             )
             await creations.join()
             (album,) = service.catalog_albums()
-            lost_before = service.creator.unrecorded(album.locator)
+            lost_before = service.creator.unrecorded(album.id)
             service.catalog.remove(album.id)
-            assert (len(lost_before), service.creator.unrecorded(album.locator)) == (
+            assert (len(lost_before), service.creator.unrecorded(album.id)) == (
                 1,
                 (),
             )
@@ -233,7 +233,7 @@ class TestCreationsAreIndependent:
             )
             await _settle()
             # Both are running; together they make three tracks at a time.
-            assert (producer.in_flight, len(creations.locators())) == (3, 2)
+            assert (producer.in_flight, len(creations.making())) == (3, 2)
 
     async def test_both_albums_finish(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):

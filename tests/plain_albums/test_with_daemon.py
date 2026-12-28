@@ -107,7 +107,7 @@ async def test_copied_in_music_does_not_make_a_retry_pay_twice(root: Path) -> No
     plan = _Plan(left=2)
     async with running(root, plan) as daemon:
         album_id = await daemon.create("techno")
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         before = (await daemon.listed())[album_id]
         assert (before["ready"], before["unmade"]) == (2, 10)
         (folder,) = root.iterdir()
@@ -121,7 +121,7 @@ async def test_copied_in_music_does_not_make_a_retry_pay_twice(root: Path) -> No
         plan.left = 12
         plan.asked.clear()
         assert await daemon.create("techno") == album_id
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         assert sorted(plan.asked) == list(range(3, 13))
         assert len(await daemon.listed()) == 1
 
@@ -139,7 +139,7 @@ async def test_a_track_a_creation_could_not_record_is_left_to_it(
     monkeypatch.setattr(FilesystemPartStore, "record", refuse_the_first)
     async with running(root, _Plan()) as daemon:
         album_id = await daemon.create("techno")
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         (folder,) = root.iterdir()
         manifest = folder / "manifest.json"
         settle(folder / "001.mp3")
@@ -178,7 +178,7 @@ async def test_music_on_goes_on_with_the_original_of_a_copied_album(root: Path) 
     plan = _Plan(left=2)
     async with running(root, plan) as daemon:
         album_id = await daemon.create("techno")
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         name = (await daemon.listed())[album_id]["name"]
         (folder,) = root.iterdir()
         # A name that sorts first and ends like an album's own folder.
@@ -196,7 +196,7 @@ async def test_music_on_goes_on_with_the_original_of_a_copied_album(root: Path) 
         plan.left = 12
         plan.asked.clear()
         assert await daemon.create("techno") == album_id
-        await until(lambda: not daemon.service.creator.locators())
+        await until(lambda: not daemon.service.creator.making())
         assert sorted(plan.asked) == list(range(3, 13))
         # The original is whole now, and the copy still is not.
         plan.asked.clear()
@@ -222,7 +222,7 @@ async def test_a_titled_retry_goes_on_with_the_album_numbered_after_the_title(
                 base_prompt=base,
                 variations=variations,
             )
-            await until(lambda: not daemon.service.creator.locators())
+            await until(lambda: not daemon.service.creator.making())
             return str(reply["album"])
 
         assert await ask("dark") == "Night1"
