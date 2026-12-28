@@ -20,11 +20,35 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import BinaryIO
 
-__all__ = ["FetchDigest", "MeasuredFile"]
+__all__ = ["FetchDigest", "MeasuredFile", "open_regular_file"]
 
 logger = logging.getLogger(__name__)
 
 _MAX_CONCURRENT_MEASUREMENTS = 2
+
+
+def open_regular_file(path: Path) -> BinaryIO:
+    """Open *path* for reading only if it is a regular file, without ever waiting.
+
+    A path can be swapped after a caller checked it. A link is not
+    followed, and a named pipe does not hold the open until a writer comes: the
+    type is checked on the opened descriptor.
+
+    Raises:
+        OSError: If the file cannot be opened, is a symlink or is not regular.
+    """
+
+    def opener(name: str, flags: int) -> int:
+        fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "not a regular file", name)
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd
+
+    return open(path, "rb", opener=opener)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,19 +164,8 @@ class FetchDigest:
 
     @staticmethod
     def _open(path: Path) -> BinaryIO:
-        # The path was checked before awaiting a worker; verify the opened entry
-        # without following a newly installed link or blocking on a FIFO.
-        def opener(name: str, flags: int) -> int:
-            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise OSError(errno.EINVAL, "not a regular file", name)
-            except BaseException:
-                os.close(fd)
-                raise
-            return fd
-
-        return open(path, "rb", opener=opener)
+        # The path was checked before awaiting a worker, so it may have changed.
+        return open_regular_file(path)
 
     @staticmethod
     def _discard(work: asyncio.Future[MeasuredFile]) -> None:

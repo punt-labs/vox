@@ -9,13 +9,18 @@ Fork B), and a control command issued while mpv is not ready is dropped (I1).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
+import os
 from pathlib import Path
+from threading import Thread
 from typing import TYPE_CHECKING, NoReturn, Protocol, Self, cast, final
 
 import pytest
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvArg, MpvResponse
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.mpv import mpv_program_player
 from punt_vox.daemon.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.daemon.programs.part_location import PartLocation
 
@@ -378,10 +383,10 @@ async def test_a_file_without_read_permission_is_refused_before_loadfile(
     make_player: _PlayerFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Raised by hand: root may read any file, whatever its mode.
-    def denied(path: Path, *_args: object, **_kwargs: object) -> NoReturn:
+    def denied(path: Path) -> NoReturn:
         raise PermissionError(errno.EACCES, "Permission denied", str(path))
 
-    monkeypatch.setattr(Path, "open", denied)
+    monkeypatch.setattr(mpv_program_player, "open_regular_file", denied)
     client = _RecordingClient()
     with pytest.raises(ValueError, match="cannot be opened") as caught:
         await make_player(client).play(_part(), paused=False)
@@ -473,4 +478,66 @@ async def test_a_name_escaping_the_album_is_refused_before_loadfile(
     escaping = _LocatedDirectory(PartLocation(tmp_path / "album", "../x.mp3"))
     with pytest.raises(ValueError, match="part name"):
         await make_player(client, escaping).play(_part(), paused=False)
+    assert client.commands == []
+
+
+def _swap_after_the_check(
+    monkeypatch: pytest.MonkeyPatch, put_in_place: Callable[[Path], None]
+) -> None:
+    """Replace the part's file once the containment check has passed it."""
+    check = ContainmentRoot.part_file
+
+    def checked_then_swapped(location: PartLocation) -> Path:
+        path = check(location)
+        path.unlink()
+        put_in_place(path)
+        return path
+
+    monkeypatch.setattr(
+        ContainmentRoot, "part_file", staticmethod(checked_then_swapped)
+    )
+
+
+def test_a_pipe_swapped_in_after_the_check_is_refused_without_a_wait(
+    make_player: _PlayerFactory, track: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Opening a pipe by name waits for a writer, and that would stop the event
+    # loop, so no asyncio timeout could end it: play on a thread of its own.
+    _swap_after_the_check(monkeypatch, os.mkfifo)
+    client = _RecordingClient()
+    player = make_player(client)
+    refusals: list[str] = []
+
+    def play() -> None:
+        try:
+            asyncio.run(player.play(_part(), paused=False))
+        except ValueError as exc:
+            refusals.append(str(exc))
+
+    playing = Thread(target=play, daemon=True)
+    playing.start()
+    playing.join(timeout=20)
+    if playing.is_alive():
+        # A writer lets the stuck open return, so the thread ends.
+        with contextlib.suppress(OSError):
+            os.close(os.open(track, os.O_WRONLY | os.O_NONBLOCK))
+        playing.join(timeout=20)
+        pytest.fail(f"opening the pipe blocked; thread left: {playing.is_alive()}")
+    assert refusals == ["the part file cannot be opened: not a regular file"]
+    assert client.commands == []
+
+
+async def test_a_symlink_swapped_in_after_the_check_is_refused(
+    make_player: _PlayerFactory,
+    track: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outside = tmp_path / "outside.mp3"
+    outside.write_bytes(b"outside")
+    _swap_after_the_check(monkeypatch, lambda path: path.symlink_to(outside))
+    client = _RecordingClient()
+    with pytest.raises(ValueError, match="the part file cannot be opened"):
+        await make_player(client).play(_part(), paused=False)
+    assert track.is_symlink()
     assert client.commands == []

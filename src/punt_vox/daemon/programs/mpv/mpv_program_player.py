@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.fetch_digest import open_regular_file
 from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:
@@ -137,7 +138,8 @@ class MpvProgramPlayer:
         The manifest file name is untrusted: one that is a symlink, absent, or
         escapes the album directory is refused before ``loadfile``, so no crafted
         path loads. The file is opened here because mpv would report one it may
-        not read only as a bad file, without saying why.
+        not read only as a bad file, without saying why. The open never waits, so
+        a pipe swapped in after the check cannot stop the event loop.
 
         Raises:
             ValueError: If the file is refused or the host cannot open it. Its
@@ -145,7 +147,7 @@ class MpvProgramPlayer:
         """
         try:
             path = ContainmentRoot.part_file(self._directory.locate(part))
-            with path.open("rb"):
+            with open_regular_file(path):
                 return str(path)
         except OSError as exc:
             msg = f"the part file cannot be opened: {exc.strerror or exc}"
