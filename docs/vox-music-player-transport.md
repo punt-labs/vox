@@ -47,7 +47,9 @@ mechanism.
 - **T2 — now-playing iff active.** A now-playing cursor is present exactly when the
   mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.) A
   track that left the album while it was loaded is active too, but has no position:
-  the scene names the album and says so, and every button works.
+  the scene names the album and says so, and the
+  buttons stay enabled. Next and prev start the album's first track, or do nothing if
+  it has none left.
 - **T3 — paused is suspended.** `paused` ⟹ playback is not progressing (the cursor
   does not auto-advance while paused).
 - **T4 — transition guards.** `pause` only from `playing`; `resume` only from
