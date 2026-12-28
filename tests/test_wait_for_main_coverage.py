@@ -495,7 +495,7 @@ def test_an_unwritable_step_summary_warns_and_does_not_fail_a_hit(
 def _leftovers(pgid: int) -> list[str]:
     """Command lines of the processes still in process group `pgid`."""
     ps = subprocess.run(
-        [PS, "-eo", "pgid=,args="], capture_output=True, text=True, check=True
+        [PS, "-ww", "-eo", "pgid=,args="], capture_output=True, text=True, check=True
     ).stdout
     found: list[str] = []
     for line in ps.splitlines():
@@ -503,6 +503,24 @@ def _leftovers(pgid: int) -> list[str]:
         if group == str(pgid):
             found.append(args.strip())
     return found
+
+
+@pytest.mark.subprocess
+def test_leftovers_are_listed_in_full_on_a_narrow_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ps cuts its lines at COLUMNS, even into a pipe. A cut line hides a
+    # process from a search by name. The padding outruns the width on any host.
+    monkeypatch.setenv("COLUMNS", "80")
+    with subprocess.Popen(
+        [BASH, "-s", "x" * 200, "last-argument"],
+        stdin=subprocess.PIPE,
+        start_new_session=True,
+    ) as proc:  # leaving the block closes stdin, which ends bash
+        listed = _leftovers(proc.pid)
+
+    assert len(listed) == 1
+    assert listed[0].endswith("last-argument")
 
 
 @pytest.mark.subprocess
