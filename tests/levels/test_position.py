@@ -77,6 +77,15 @@ async def _worst_error_ms(album: SilentAlbum, seconds: float, what: str) -> floa
     return worst
 
 
+async def _pause_mpv_itself(album: SilentAlbum) -> None:
+    """Pause and resume mpv behind voxd's back: only an event can tell of it."""
+    for paused in (True, False):
+        await album.command("set_property", "pause", paused)
+        async with asyncio.timeout(0.8):
+            while (await _shown(album)).advancing is paused:
+                await asyncio.sleep(0.005)
+
+
 async def test_the_position_keeps_up_between_two_readings(
     tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -155,3 +164,4 @@ async def test_a_killed_mpv_has_no_position_until_the_track_plays_again(
         assert again.at(time.monotonic()) < 2_000  # from the start of the track
         await album.play_past(0.5)
         assert abs(await _worst_error_ms(album, 1.0, "restarted")) < _MAX_ERROR_MS
+        await _pause_mpv_itself(album)

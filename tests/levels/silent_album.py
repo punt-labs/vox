@@ -55,9 +55,13 @@ class SilentAlbum:
 
     async def read(self, name: str) -> object:
         """Return mpv's property ``name``, or ``None`` while it has no value."""
+        return await self.command("get_property", name)
+
+    async def command(self, *words: str | bool) -> object:
+        """Send mpv a command of the test's own and return the data of its answer."""
         reader, writer = await asyncio.open_unix_connection(str(self._socket))
         try:
-            ask = {"command": ["get_property", name], "request_id": 7}
+            ask = {"command": words, "request_id": 7}
             writer.write(json.dumps(ask).encode() + b"\n")
             await writer.drain()
             while line := await reader.readline():

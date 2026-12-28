@@ -142,6 +142,7 @@ class MpvProgramPlayer:
     def resume(self) -> None:
         """Continue playback from the exact position; dropped when not ready."""
         self._send_control(MpvCommand.set_pause(paused=False))
+        self._position.release()
 
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""

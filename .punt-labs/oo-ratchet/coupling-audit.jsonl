@@ -1947,3 +1947,4 @@
 {"ts":"2026-12-28T18:22:27Z","commit":"90809dc6","source":null,"files_scored":888,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T18:27:05Z","commit":"6e368bd4","source":null,"files_scored":888,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/music_player/player.py":{"max_lcom":[0.075,0.067],"avg_lcom":[0.075,0.067]}}}
 {"ts":"2026-12-28T18:41:53Z","commit":"92018714","source":null,"files_scored":889,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/programs/service.py":{"max_lcom":[0.481,0.486],"avg_lcom":[0.481,0.486]}}}
+{"ts":"2026-12-28T18:34:30Z","commit":"65eb184a","source":null,"files_scored":874,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/programs/mpv/position_reader.py":{"max_lcom":[0.182,0.181],"avg_lcom":[0.182,0.181]}}}
