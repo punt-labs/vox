@@ -30,7 +30,7 @@ _EMPTY_CATALOG: Final = "No albums yet. Ask for some music to make the first one
 # window and in the room beside a cover. Beside a cover a title in wide capitals can
 # still wrap; a limit that allowed for them would cut most ordinary names in half.
 _TITLE_LIMIT: Final = 48
-_TITLE_LIMIT_BESIDE_COVER: Final = 32
+_TITLE_LIMIT_BESIDE_COVER: Final = 24
 
 
 @final
@@ -53,7 +53,7 @@ class HeadingText:
 
     # Levels one and two are painted with a rule under them, so the title is a
     # level three heading at a level one size. Lux takes all six levels at once.
-    _SIZES: ClassVar[tuple[float, ...]] = (1.4,) * 6
+    _SIZES: ClassVar[tuple[float, ...]] = (1.28,) * 6
 
     raw: str
     limit: int

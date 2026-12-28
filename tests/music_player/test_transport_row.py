@@ -13,7 +13,6 @@ from punt_vox.daemon.music_player.player_view import (
     PlayingSource,
 )
 from punt_vox.daemon.music_player.transport_row import (
-    ControlPlaces,
     TransportIcons,
     TransportRow,
 )
@@ -45,8 +44,7 @@ def _outline(view: PlayerView) -> set[tuple[object, ...]]:
     return {
         (*command["min"], *command["max"])
         for command in commands
-        if command["cmd"] == "rect"
-        and command["max"][0] - command["min"][0] == TransportIcons.BUTTON
+        if command["cmd"] == "rect" and command["max"][0] - command["min"][0] > 30
     }
 
 
@@ -111,9 +109,10 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
     assert isinstance(regions, list)
     edges = [(region["min"][0], region["max"][0]) for region in regions]
 
-    assert all(0 <= low < high <= ControlPlaces().width for low, high in edges)
+    assert all(0 <= low < high <= TransportRow.WIDTH for low, high in edges)
     assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
-    assert all(region["max"][1] <= ControlPlaces().height for region in regions)
+    assert all(region["min"][1] >= 0 for region in regions)
+    assert all(region["max"][1] <= TransportRow.HEIGHT for region in regions)
 
 
 def _without_color(commands: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -128,14 +127,18 @@ def test_a_disabled_step_keeps_its_shape_and_loses_its_contrast() -> None:
         assert {c["color"] for c in disabled} == {"#4A4A4A"}
 
 
+def _x(triangle: dict[str, object], corner: str) -> float:
+    point = triangle[corner]
+    assert isinstance(point, list)
+    return float(point[0])
+
+
 def test_previous_points_left_and_next_points_right() -> None:
     back = next(c for c in _ICONS.previous(10, enabled=True) if c["cmd"] == "triangle")
     ahead = next(c for c in _ICONS.next(10, enabled=True) if c["cmd"] == "triangle")
 
-    assert back["p3"] == [16, 100]
-    assert back["p1"] == [33, 90]
-    assert ahead["p3"] == [27, 100]
-    assert ahead["p1"] == [10, 90]
+    assert _x(back, "p3") < _x(back, "p1")
+    assert _x(ahead, "p3") > _x(ahead, "p1")
 
 
 def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> None:
@@ -144,19 +147,25 @@ def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> No
     off = _ICONS.play(10, enabled=False)[0]
 
     assert pause == play
-    assert (pause["min"], pause["max"]) == ([10, 74], [62, 126])
     assert (off["min"], off["max"]) == (pause["min"], pause["max"])
     assert off["color"] != pause["color"]
 
 
-def test_beside_a_cover_the_same_controls_fit_a_narrower_drawing() -> None:
-    wide = TransportRow(_playing(2, 3)).to_dict()
-    narrow = TransportRow(_playing(2, 3), ControlPlaces.beside_cover()).to_dict()
-    regions = narrow["regions"]
-    assert isinstance(regions, list)
-    edges = [(region["min"][0], region["max"][0]) for region in regions]
+def test_at_the_users_text_size_the_controls_have_the_designed_size() -> None:
+    # Lux enlarges a drawing with the text, 1.46 times at the size of the design.
+    commands = TransportRow(_playing(2, 3)).to_dict()["commands"]
+    assert isinstance(commands, list)
+    spans: list[tuple[float, float]] = []
+    for shapes in (commands[:2], commands[2:3], commands[5:]):
+        xs = [
+            point[0] * 1.46
+            for shape in shapes
+            for name, point in shape.items()
+            if name in {"min", "max", "p1", "p2", "p3"}
+        ]
+        spans.append((min(xs), max(xs)))
+    previous, button, following = spans
 
-    assert [region["id"] for region in regions] == ["prev", "pause", "next"]
-    assert (narrow["id"], narrow["handlers"]) == (wide["id"], wide["handlers"])
-    assert all(0 <= low < high <= narrow["width"] for low, high in edges)
-    assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
+    assert [high - low for low, high in spans] == pytest.approx([22, 52, 22], abs=1)
+    assert button[0] - previous[1] == pytest.approx(38, abs=1)
+    assert following[0] - button[1] == pytest.approx(38, abs=1)

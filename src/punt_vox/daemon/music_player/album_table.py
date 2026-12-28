@@ -30,10 +30,15 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["CURRENT_ROW", "AlbumTable"]
+__all__ = ["CURRENT_ROW", "DETAIL", "NAME", "STATUS_LINES", "AlbumTable"]
 
 # How the row of what plays stands out, in every table of the window.
 CURRENT_ROW: Final = {"color": "#FFFFFF", "bg": "#3A3A3A"}
+# The other rows step back from it: names a little, what goes with a name more.
+NAME: Final = "#B4B4B4"
+DETAIL: Final = "#9A9A9A"
+# The lines a table leaves free under it, where the window warns of a failed click.
+STATUS_LINES: Final = 1
 _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre")
 # Two characters that both draw nothing, for the two digits.
@@ -75,6 +80,9 @@ class AlbumTable:
                 for album in self.albums
             ],
             "key_column": _KEY_COLUMN,
+            "column_widths": [1, 1],
+            "scroll_reserve_lines": STATUS_LINES,
+            "column_colors": [NAME, DETAIL],
             "selection_mode": "single",
             "flags": list(_FLAGS),
             "handlers": [{"event": _ROW_EVENT, "publish": [MusicTopic.PLAY.value]}],

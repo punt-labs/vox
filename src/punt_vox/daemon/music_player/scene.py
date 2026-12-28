@@ -18,11 +18,17 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 from punt_lux.wire.model import TextElement
 from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
-from punt_vox.daemon.music_player.album_table import CURRENT_ROW, AlbumTable
+from punt_vox.daemon.music_player.album_table import (
+    CURRENT_ROW,
+    DETAIL,
+    NAME,
+    STATUS_LINES,
+    AlbumTable,
+)
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.transport_row import ControlPlaces, TransportRow
+from punt_vox.daemon.music_player.transport_row import TransportRow
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
@@ -36,19 +42,12 @@ _SCENE_ID = "vox.music"
 _TITLE = "Music"
 # The size the window opens at; the user's own resize is kept after that. Lux
 # covers the top of a frame taller than the screen, so this fits a small laptop.
-_SIZE = (682, 680)
-# The parts that do not play step back, so the one that does stands out.
-_OTHERS: Final = "#A8A8A8"
+_SIZE = (688, 680)
 _COVER: Final = 300  # the side of the cover, a square
-# An empty drawing that puts the title beside a cover a little below its top edge.
-_LEAD: Final[dict[str, object]] = {
-    "kind": "draw",
-    "id": "music.lead",
-    "width": 1,
-    "height": 8,
-    "bg_color": "#00000000",
-    "commands": [],
-}
+# The blanks left and right of the controls that centre them at the width the window
+# opens at and the text size it was designed for.
+_ACROSS_WINDOW: Final = (14, 1)
+_BESIDE_COVER: Final = (5, 2)
 
 
 @final
@@ -94,10 +93,11 @@ class PlayingTab:
             "columns": columns,
             "rows": [row[: len(columns)] for row in rows],
             "key_column": 0,
-            "column_widths": [1, 8, 2][: len(columns)],
+            "column_widths": [40, 467, 82][: len(columns)],
             "column_align": ["left", "left", "right"][: len(columns)],
-            "column_colors": [_OTHERS] * len(columns),
+            "column_colors": [DETAIL, NAME, DETAIL][: len(columns)],
             "cell_styles": self._marks(len(columns)),
+            "scroll_reserve_lines": STATUS_LINES,
             "flags": ["borders", "row_bg", "resizable"],
         }
 
@@ -132,7 +132,7 @@ class AlbumListScene:
     """Project the catalog and the player view onto the ``vox.music`` scene.
 
     The :class:`PlaybackNotice` is a transient warning on a line of its own under the
-    controls, so it moves none of them; when silent (the default) the line is empty,
+    tabs, so it moves nothing; when silent (the default) the line is empty,
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
@@ -152,8 +152,8 @@ class AlbumListScene:
         """Return the whole scene: what plays, the controls, the tabs."""
         elements: list[dict[str, object]] = [
             *self._header(),
-            TextElement(id=self.STATUS_ID, content=self.notice.message).to_dict(),
             TabBar(self._tabs()).to_dict(),
+            TextElement(id=self.STATUS_ID, content=self.notice.message).to_dict(),
         ]
         # The owner ends the frame, so the user's close reaches voxd and the window
         # stays closed through every later change until the Music entry reopens it.
@@ -174,7 +174,7 @@ class AlbumListScene:
         lines = NowPlayingBlock(self.view, self.albums).elements()
         cover = self.view.cover
         if cover is None:
-            return [*lines, TransportRow(self.view).to_dict()]
+            return [*lines, self._centred(_ACROSS_WINDOW)]
         picture: dict[str, object] = {
             "kind": "image",
             "id": "music.cover",
@@ -182,9 +182,24 @@ class AlbumListScene:
             "width": _COVER,
             "height": _COVER,
         }
-        controls = TransportRow(self.view, ControlPlaces.beside_cover()).to_dict()
-        beside = self._group("music.beside", "rows", [_LEAD, *lines, controls])
+        controls = self._centred(_BESIDE_COVER)
+        beside = self._group("music.beside", "rows", [*lines, controls])
         return [self._group("music.header", "columns", [picture, beside])]
+
+    def _centred(self, blanks: tuple[int, int]) -> dict[str, object]:
+        """Return the controls between two columns of blanks that centre them.
+
+        Lux has no way to centre a drawing: it paints one at the left of its column.
+        It does share a row's width between its columns by what each needs, a text by
+        its length and a drawing by a fixed amount. So the controls stay near the
+        middle, but not exactly in it, at other widths and text sizes.
+        """
+        left, right = (
+            TextElement(id=f"music.{side}", content=" " * count).to_dict()
+            for side, count in zip(("left", "right"), blanks, strict=True)
+        )
+        row = [left, TransportRow(self.view).to_dict(), right]
+        return self._group("music.controls", "columns", row)
 
     @staticmethod
     def _group(

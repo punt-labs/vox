@@ -44,12 +44,14 @@ def _scene(
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
     """Return the scene element with ``elem_id`` (the scene is a flat id-keyed list)."""
-    # The album table is a child of its tab; everything else is at the top.
+    # A table is a child of its tab, and the controls of the group centring them.
     tabs = cast(
         "list[dict[str, list[dict[str, object]]]]",
         next((e["tabs"] for e in elements if e["id"] == "music.tabs"), []),
     )
     inside = [child for tab in tabs for child in tab["children"]]
+    controls = next((e for e in elements if e["id"] == "music.controls"), {})
+    inside += cast("list[dict[str, object]]", controls.get("children", []))
     return next(e for e in [*elements, *inside] if e["id"] == elem_id)
 
 
@@ -80,9 +82,9 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
     assert [element["id"] for element in request.elements] == [
         "music.now.album",
         "music.now.position",
-        "music.transport",
-        "music.status",
+        "music.controls",
         "music.tabs",
+        "music.status",
     ]
 
 
@@ -180,13 +182,13 @@ def test_starting_and_stopping_moves_no_control(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     # Above the controls are one line of title and one of text in every state, and
-    # the controls' drawing has one size; the warning line is below them.
+    # the controls' drawing has one size; the warning line is below the tabs.
     album = album_of("aa11bb", name="A name that goes on and on " * 5)
     playing = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
     for view in (PlayerView.idle(), playing):
         elements = _scene((album,), view).render_request().elements
         above = [e["id"] for e in elements[:3]]
-        assert above == ["music.now.album", "music.now.position", "music.transport"]
+        assert above == ["music.now.album", "music.now.position", "music.controls"]
         title = _by_id(elements, "music.now.album")["content"]
         assert isinstance(title, str)
         assert len(title) <= len("### ") + 48
@@ -440,9 +442,9 @@ def test_a_cover_stands_left_of_the_title_and_the_controls(
     assert [e["id"] for e in texts][-3:] == [
         "music.now.album",
         "music.now.position",
-        "music.transport",
+        "music.controls",
     ]
-    assert [e["id"] for e in elements][1:] == ["music.status", "music.tabs"]
+    assert [e["id"] for e in elements][1:] == ["music.tabs", "music.status"]
 
 
 def test_without_a_cover_there_is_no_empty_square(
@@ -453,7 +455,8 @@ def test_without_a_cover_there_is_no_empty_square(
 
     for shown in (view, PlayerView.idle()):
         elements = _scene((album,), shown).render_request().elements
-        assert not {"image", "group"} & {str(e["kind"]) for e in elements}
+        assert "music.header" not in {e["id"] for e in elements}
+        assert "image" not in {str(e["kind"]) for e in elements}
 
 
 def test_a_cover_leaves_with_the_album_it_belongs_to(
@@ -484,3 +487,45 @@ def test_lux_accepts_the_scene_with_a_cover(
     cover = cast("list[dict[str, object]]", header["children"])[0]
 
     assert ImageElement.from_dict(cover).validate() == ()
+
+
+def test_the_controls_are_centred_between_two_blank_texts(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # Lux paints a drawing at the left of its column and cannot centre one.
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+    elements = _scene((album,), view).render_request().elements
+
+    group = _by_id(elements, "music.controls")
+    left, controls, right = cast("list[dict[str, object]]", group["children"])
+
+    assert group["layout"] == "columns"
+    assert controls["id"] == "music.transport"
+    assert not str(left["content"]).strip()
+    assert not str(right["content"]).strip()
+
+
+def test_every_table_leaves_a_line_free_for_the_warning(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # The warning is under the tabs. A table that took all the height would push it
+    # out of the window and give the window a second scroll bar.
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+    elements = _scene((album,), view).render_request().elements
+
+    tables = [_by_id(elements, name) for name in ("music.albums", "music.playing")]
+    assert [table["scroll_reserve_lines"] for table in tables] == [1, 1]
+
+
+def test_names_are_brighter_than_what_goes_with_them(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+    elements = _scene((album,), view).render_request().elements
+
+    albums, parts = (_by_id(elements, i) for i in ("music.albums", "music.playing"))
+    assert albums["column_colors"] == ["#B4B4B4", "#9A9A9A"]
+    assert parts["column_colors"] == ["#9A9A9A", "#B4B4B4"]
