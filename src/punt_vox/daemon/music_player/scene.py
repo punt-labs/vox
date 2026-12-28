@@ -148,7 +148,7 @@ class AlbumListScene:
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
-    view, parts, parts_state, notice, row_clicks)``.
+    view, parts, parts_state, notice, row_clicks, now)``.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
@@ -160,6 +160,7 @@ class AlbumListScene:
     parts_state: PartsState = PartsState.UNREAD
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
     row_clicks: int = 0  # goes up by one with each click on an album row
+    now: float = 0  # the moment shown, on the clock the position was read by
 
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""
@@ -206,7 +207,9 @@ class AlbumListScene:
         """Return what plays and the controls, to the right of the cover if any."""
         lines = [
             *NowPlayingBlock(self.view, self.albums).elements(),
-            ProgressBar(ControlsPlace.of(self.view)).to_dict(),
+            ProgressBar(
+                ControlsPlace.of(self.view), self.view.position, self.now
+            ).to_dict(),
             TransportRow(self.view).to_dict(),
         ]
         cover = self.view.cover

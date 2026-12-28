@@ -64,6 +64,10 @@ class _Window:
 
     def select_tab(self, tab: MusicTab) -> None: ...
 
+    @property
+    def is_watched(self) -> bool:
+        return True
+
     def reconnected(self) -> None: ...
 
     @property

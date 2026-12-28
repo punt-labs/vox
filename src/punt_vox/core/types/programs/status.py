@@ -15,6 +15,7 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.playback_position import PlaybackPosition
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -52,6 +53,9 @@ class ProgramStatus:
     # Creation news from the catalog: albums being made, tracks failed or not
     # recorded, albums that cannot be read. One line each; empty when all is well.
     creation: tuple[str, ...] = ()
+    # How far into the track playback is, and its length. None when nothing plays
+    # and while the player has not said: it is down, or is still opening the file.
+    position: PlaybackPosition | None = None
 
     @classmethod
     def idle(cls) -> Self:

@@ -44,6 +44,11 @@ class ScenePublisher(Protocol):
     the wire, which only the user's menu click asks for.
     """
 
+    @property
+    def is_watched(self) -> bool:
+        """Return whether the window is open and lux takes what is sent to it."""
+        ...
+
     def submit(self, request: RenderRequest) -> None:
         """Accept the newest scene as a refresh, without blocking the caller."""
         ...

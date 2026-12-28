@@ -314,11 +314,13 @@ src/punt_vox/daemon/music_player/player_view.py,daemon,adapters,src/punt_vox/dae
 src/punt_vox/daemon/music_player/ports.py,daemon,adapters,src/punt_vox/daemon/music_player/ports.py
 src/punt_vox/daemon/music_player/presenter_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/presenter_ports.py
 src/punt_vox/daemon/music_player/progress_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/progress_bar.py
+src/punt_vox/daemon/music_player/progress_clock.py,daemon,adapters,src/punt_vox/daemon/music_player/progress_clock.py
 src/punt_vox/daemon/music_player/read_worker.py,daemon,adapters,src/punt_vox/daemon/music_player/read_worker.py
 src/punt_vox/daemon/music_player/retry_timer.py,daemon,adapters,src/punt_vox/daemon/music_player/retry_timer.py
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py
+src/punt_vox/daemon/music_player/track_time.py,daemon,adapters,src/punt_vox/daemon/music_player/track_time.py
 src/punt_vox/daemon/music_player/transport_row.py,daemon,adapters,src/punt_vox/daemon/music_player/transport_row.py
 src/punt_vox/daemon/music_player/wire.py,daemon,adapters,src/punt_vox/daemon/music_player/wire.py
 src/punt_vox/daemon/outcome_discard.py,daemon,adapters,src/punt_vox/daemon/outcome_discard.py

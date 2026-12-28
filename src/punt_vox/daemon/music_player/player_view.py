@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -96,6 +97,8 @@ class PlayerView:
     unlisted: bool = False
     # What is wrong with playback, in the daemon's words; empty when nothing is.
     trouble: str = ""
+    # How far into the part playback is; None when idle or when nobody knows.
+    position: PlaybackPosition | None = None
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
@@ -146,6 +149,7 @@ class PlayerView:
             now_playing=cursor,
             unlisted=status.unlisted,
             trouble=trouble,
+            position=status.position,
         )
 
     @staticmethod

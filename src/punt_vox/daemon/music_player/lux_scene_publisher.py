@@ -44,9 +44,10 @@ from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok, OpError, UpdateRequest
 
 from punt_vox.core.lux_common import LiveScene
-from punt_vox.core.lux_common.scene_push import InstallScene, NoPush
+from punt_vox.core.lux_common.scene_push import InstallScene, NoPush, PatchScene
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
+from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
@@ -149,6 +150,15 @@ class LuxScenePublisher:
         self._unsure = False
         return self
 
+    @property
+    def is_watched(self) -> bool:
+        """Return whether the window is open and took the last scene sent to it.
+
+        The moving bar asks before every step. Sending one while lux is away would
+        make an attempt each second, where the retries wait longer each time.
+        """
+        return self._live.is_open and not (self._unsure or self._retry.is_failing)
+
     def submit(self, request: RenderRequest) -> None:
         """Hand the newest scene to the mailbox -- non-blocking, writer-safe."""
         self._mailbox.submit(request)
@@ -242,10 +252,17 @@ class LuxScenePublisher:
             self._refused(refusal)
             return
         _trace.log(
-            logging.DEBUG if isinstance(push, NoPush) else logging.INFO,
+            logging.DEBUG if self._is_routine(push) else logging.INFO,
             "%s",
             push.summary,
         )
+
+    @staticmethod
+    def _is_routine(push: ScenePush) -> bool:
+        """Return whether a push is one a log line each would drown the log with."""
+        if isinstance(push, PatchScene):
+            return push.patches.ids == (ProgressBar.ELEMENT_ID,)
+        return isinstance(push, NoPush)
 
     def _refused(self, refusal: OpError) -> None:
         """Close a window luxd no longer has; keep any other one open."""

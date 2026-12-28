@@ -1511,10 +1511,10 @@
   },
   "src/punt_vox/core/lux_common/scene_patch.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.7,
+    "avg_params": 0.64,
     "max_complexity": 6.0,
     "complexity_excess": 2.0,
-    "module_size": 88.0,
+    "module_size": 91.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2004,7 +2004,7 @@
     "avg_params": 0.45,
     "max_complexity": 7.0,
     "complexity_excess": 4.0,
-    "module_size": 127.0,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3071,10 +3071,10 @@
   },
   "src/punt_vox/daemon/music_player/lux_scene_publisher.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.77,
+    "avg_params": 0.73,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 167.0,
+    "module_size": 176.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3171,10 +3171,10 @@
   },
   "src/punt_vox/daemon/music_player/player.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.73,
+    "avg_params": 0.69,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 100.0,
+    "module_size": 115.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3204,17 +3204,17 @@
     "avg_params": 0.64,
     "max_complexity": 6.0,
     "complexity_excess": 1.0,
-    "module_size": 95.0,
+    "module_size": 98.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/daemon/music_player/ports.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.57,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 24.0,
+    "module_size": 27.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3231,10 +3231,20 @@
   },
   "src/punt_vox/daemon/music_player/progress_bar.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.0,
-    "max_complexity": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 34.0,
+    "module_size": 56.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/music_player/progress_clock.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.25,
+    "max_complexity": 4.0,
+    "complexity_excess": 0.0,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3264,7 +3274,7 @@
     "avg_params": 0.55,
     "max_complexity": 8.0,
     "complexity_excess": 3.0,
-    "module_size": 162.0,
+    "module_size": 165.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3285,6 +3295,16 @@
     "max_complexity": 7.0,
     "complexity_excess": 2.0,
     "module_size": 56.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/music_player/track_time.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 2.0,
+    "complexity_excess": 0.0,
+    "module_size": 8.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
