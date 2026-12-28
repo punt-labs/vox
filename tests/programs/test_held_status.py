@@ -12,6 +12,10 @@ import shutil
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Self, final
 
+import pytest
+
+from punt_vox.core.types.programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.service import ProgramService
@@ -20,7 +24,7 @@ from ._mpv_fakes import FakePlayer
 from .conftest import QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
 
     from punt_vox.daemon.programs.player import Player
@@ -194,7 +198,7 @@ class TestATrackThatLeftTheAlbum:
 
     @staticmethod
     def _drop_first_track(root: Path) -> None:
-        for album in root.iterdir():
+        for album in root.glob("*-a3f1c9"):
             shutil.rmtree(album)
         seed_album(root, 2, 3)
 
@@ -222,3 +226,75 @@ class TestATrackThatLeftTheAlbum:
             assert _line(service) == (
                 f"paused on a track no longer in the album: {_BAD}"
             )
+
+    @pytest.mark.parametrize("step", [ProgramService.advance, ProgramService.prev])
+    async def test_a_step_while_paused_loads_the_first_track_paused(
+        self, tmp_path: Path, step: Callable[[ProgramService], bool]
+    ) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
+            service,
+            player,
+        ):
+            service.pause()
+            self._drop_first_track(tmp_path)
+            step(service)
+            await _settle()
+            assert [part.index for part in player.parts] == [1, 2]
+            assert player.paused_flags[-1]
+            assert not service.status().unlisted
+            assert _line(service) == "paused 1 of 2"
+
+    async def test_resume_plays_the_same_track_on(self, tmp_path: Path) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
+            service,
+            player,
+        ):
+            service.pause()
+            self._drop_first_track(tmp_path)
+            service.resume()
+            await _settle()
+            assert ([part.index for part in player.parts], player.resumes) == ([1], 1)
+            assert service.status().unlisted
+            assert _line(service) == "playing a track no longer in the album"
+
+    async def test_stop_leaves_no_unlisted_track(self, tmp_path: Path) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (service, _):
+            self._drop_first_track(tmp_path)
+            assert service.status().unlisted
+            service.stop()
+            await _settle()
+            assert service.status() == ProgramStatus.idle()
+
+    async def test_another_album_starts_with_a_place(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, 2, album_id="b7e2d4")
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (service, _):
+            self._drop_first_track(tmp_path)
+            assert service.status().unlisted
+            service.replay_album(AlbumId("b7e2d4"))
+            await _settle()
+            assert not service.status().unlisted
+            assert _line(service) == "playing 1 of 2"
+
+    async def test_its_end_moves_to_a_track_in_the_album(self, tmp_path: Path) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
+            service,
+            player,
+        ):
+            self._drop_first_track(tmp_path)
+            player.handles[0].finish(EndFileReason.EOF)
+            await player.wait_for(2)
+            assert player.parts[1].index in {2, 3}
+            assert not service.status().unlisted
+
+    async def test_its_end_stops_playback_when_no_track_is_left(
+        self, tmp_path: Path
+    ) -> None:
+        async with _playing(tmp_path, 1, sleeper=_QuickSleeper()) as (service, player):
+            for album in tmp_path.iterdir():
+                shutil.rmtree(album)
+            assert service.status().unlisted
+            player.handles[0].finish(EndFileReason.EOF)
+            await _settle()
+            assert (len(player.parts), player.stops) == (1, 1)
+            assert not service.status().unlisted
+            assert _line(service) == "stopped: no finished tracks are left to play"

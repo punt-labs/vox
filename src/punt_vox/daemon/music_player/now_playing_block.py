@@ -9,7 +9,8 @@ either: a live one would force voxd to push mpv's ``time-pos`` on a constant tim
 for a sliver of information, so the block carries only what is static per track.
 
 A track that left the album while it was loaded has no position, so its line says
-that instead, in the words of the status line.
+that instead. It does not say playing or paused: the button shows that, from the
+listener's own pause, while the status line also counts a voice call's hold.
 
 Idle changes the slots' *content*, never their number: the heading reads "Nothing
 playing" and the position line renders empty (the transport greys out alongside,
@@ -34,7 +35,6 @@ from typing import TYPE_CHECKING, final
 from punt_lux.wire.model import MarkdownElement, TextElement
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
-from punt_vox.daemon.music_player.player_view import PlayerMode
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
@@ -113,7 +113,4 @@ class NowPlayingBlock:
         cursor = self.view.now_playing
         if cursor is not None:
             return f"{cursor.index} of {cursor.of}"
-        if not self.view.unlisted:
-            return ""
-        verb = "paused on" if self.view.mode is PlayerMode.PAUSED else "playing"
-        return f"{verb} a track no longer in the album"
+        return "a track no longer in the album" if self.view.unlisted else ""

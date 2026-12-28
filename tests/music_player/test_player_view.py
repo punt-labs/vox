@@ -150,15 +150,25 @@ def test_every_control_works_for_a_track_off_its_album(
 
 
 @pytest.mark.parametrize("paused", [False, True])
-def test_the_heading_says_what_the_status_line_says(
+def test_the_heading_says_the_track_left_the_album(
     album_of: AlbumFactory, *, paused: bool
 ) -> None:
     album = album_of("aa11bb", name="Held")
-    status = _off_the_album(album, paused=paused)
-    view = PlayerView.from_status(status, (album,))
+    view = PlayerView.from_status(_off_the_album(album, paused=paused), (album,))
     heading, position = NowPlayingBlock(view, (album,)).elements()
     assert heading["content"] == "### Held"
-    assert position["content"] == status.summary().partition(" — ")[2]
+    assert position["content"] == "a track no longer in the album"
+
+
+def test_the_heading_does_not_contradict_the_status_line_in_a_call(
+    album_of: AlbumFactory,
+) -> None:
+    album = album_of("aa11bb", name="Held")
+    held = replace(_off_the_album(album, paused=True), call_held=True)
+    # The window reads the listener's own pause, which a call does not set.
+    view = PlayerView.from_status(replace(held, paused=False), (album,))
+    _, position = NowPlayingBlock(view, (album,)).elements()
+    assert held.summary().endswith(f" — paused on {position['content']}")
 
 
 def test_t2_rejects_a_position_for_a_track_off_its_album(
@@ -167,3 +177,8 @@ def test_t2_rejects_a_position_for_a_track_off_its_album(
     album = album_of("aa11bb")
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(PlayerMode.PLAYING, album.id, NowPlaying(1, 3), unlisted=True)
+
+
+def test_t2_rejects_an_idle_view_with_a_track_off_its_album() -> None:
+    with pytest.raises(ValueError, match="inconsistent PlayerView"):
+        PlayerView(PlayerMode.IDLE, None, None, unlisted=True)
