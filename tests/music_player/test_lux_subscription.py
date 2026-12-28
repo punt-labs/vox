@@ -6,7 +6,7 @@ Each test names the ``docs/vox-music-player.tex`` invariant it pins:
 * II -- an event received while subscribed is dispatched exactly once;
 * III -- register-fresh restart: reconnect re-identifies, re-subscribes, and relies
   on no surviving Hub state (the buffer is luxd's, swept on lease expiry);
-* V  -- each ``music.play``/``music.stop`` maps to exactly one playback transition.
+* V  -- each ``music.play``/``music.control`` maps to exactly one playback transition.
 
 A ``music.play`` names its target by the clicked row's Album cell (the display name);
 the leg resolves that anchor back to an album id against the fresh catalog, so the
@@ -58,11 +58,10 @@ async def _fire(on_connect: ConnectHandler) -> None:
 
 @final
 class _FakeCommands:
-    """A ProgramSeam double: records each replay/off, and serves a fixed catalog."""
+    """A ProgramSeam double: records each command, and serves a fixed catalog."""
 
     def __init__(self, catalog: tuple[Album, ...] = ()) -> None:
         self.played: list[AlbumId] = []
-        self.stops = 0
         self.nexts = 0
         self.prevs = 0
         self.pauses = 0
@@ -77,9 +76,6 @@ class _FakeCommands:
 
     def replay_album(self, album_id: AlbumId) -> None:
         self.played.append(album_id)
-
-    def stop(self) -> None:
-        self.stops += 1
 
     def advance(self) -> bool:
         self.nexts += 1
@@ -110,7 +106,6 @@ class _FakeOpener:
         self.opens = 0
         self.refreshes = 0
         self.play_failures: list[AlbumId] = []
-        self.stop_failures = 0
         self.transport_failures = 0
         self.resolve_failures: list[str] = []
         self._boom = boom
@@ -135,9 +130,6 @@ class _FakeOpener:
         if self._boom:
             msg = "surface blew up"
             raise RuntimeError(msg)
-
-    def present_stop_failure(self) -> None:
-        self.stop_failures += 1
 
     def present_transport_failure(self) -> None:
         self.transport_failures += 1
@@ -414,7 +406,7 @@ async def test_run_logs_connect_subscribe_connected_and_clean_stop(
 
     lux = [r.getMessage() for r in caplog.records if "[lux]" in r.getMessage()]
     assert any("connecting" in m for m in lux)
-    assert any("subscribed to topics music.play, music.stop" in m for m in lux)
+    assert any("subscribed to topics music.play, music.control" in m for m in lux)
     assert any("handshake complete" in m for m in lux)  # connected
     assert any("stopped cleanly" in m for m in lux)  # clean disconnect
 
@@ -515,7 +507,7 @@ async def test_event_diagnostics_never_contain_payload_values(
         await sub.on_event("music.play", {"anchor": "Private Album Value"})
         await sub.on_event("music.play", {"anchor": "private-anchor-value"})
         await sub.on_event("music.play", {"anchor": ["private-payload-value"]})
-        await sub.on_event("music.stop", {"extra": "private-extra-value"})
+        await sub.on_event("music.control", {"extra": "private-extra-value"})
     assert caplog.records
     assert "private" not in caplog.text.casefold()
     assert all(r.exc_info is None for r in caplog.records)
@@ -640,17 +632,6 @@ async def test_on_event_play_dispatches_to_replay_album(album_of: AlbumFactory) 
     await sub.on_event("music.play", {"anchor": "Techno Mix"})
 
     assert service.played == [AlbumId("aa11bb")]
-    assert service.stops == 0
-
-
-async def test_on_event_stop_dispatches_to_off() -> None:
-    service = _FakeCommands()
-    sub = _subscription(service=service)
-
-    await sub.on_event("music.stop", {})
-
-    assert service.stops == 1
-    assert service.played == []
 
 
 async def test_on_event_dispatches_each_event_exactly_once(
@@ -662,16 +643,14 @@ async def test_on_event_dispatches_each_event_exactly_once(
     sub = _subscription(service=service)
 
     await sub.on_event("music.play", {"anchor": "Techno Mix"})
-    await sub.on_event("music.stop", {})
+    await sub.on_event("music.control", {"value": "pause"})
 
     assert service.played == [AlbumId("aa11bb")]
-    assert service.stops == 1
+    assert service.pauses == 1
 
 
-async def test_run_subscribes_to_all_six_topics_including_the_transport() -> None:
-    # The regression this guards: the leg once subscribed to only play/stop, so the
-    # transport buttons (prev/pause/resume/next) published into a void and did
-    # nothing in the live display. Assert every MusicTopic is subscribed.
+async def test_run_subscribes_to_every_topic_the_window_publishes() -> None:
+    # A topic nobody subscribed to publishes into nothing: its clicks do nothing.
     listener = _RecordingListener()
     sub = LuxSubscription(
         _FakeCommands(), _FakeOpener(), _FakeMenu(), _connect(listener, [])
@@ -679,26 +658,18 @@ async def test_run_subscribes_to_all_six_topics_including_the_transport() -> Non
 
     await sub.run()
 
-    assert set(listener.subscribed) == set(MusicTopic)  # all six, order-independent
-    for transport in (
-        MusicTopic.PREV,
-        MusicTopic.PAUSE,
-        MusicTopic.RESUME,
-        MusicTopic.NEXT,
-    ):
-        assert transport in listener.subscribed  # the transport bar reaches voxd
+    assert set(listener.subscribed) == set(MusicTopic)
 
 
 async def test_on_event_prev_dispatches_end_to_end_to_service_prev() -> None:
-    # A delivered music.prev must reach service.prev() through the real decode+apply
-    # path (not the event object directly) -- the gap the unit tests missed, since a
-    # button that publishes an unsubscribed topic is never delivered here at all.
+    # A delivered click on previous must reach service.prev() through the real
+    # decode and apply, not through the event object directly.
     service = _FakeCommands()
     sub = _subscription(service=service)
 
-    await sub.on_event("music.prev", {})
+    await sub.on_event("music.control", {"value": "prev"})
 
-    assert service.prevs == 1  # decode(music.prev) -> Prev().apply -> service.prev()
+    assert service.prevs == 1  # decode -> Prev().apply -> service.prev()
     assert service.nexts == 0
     assert service.pauses == 0
     assert service.resumes == 0
@@ -709,10 +680,10 @@ async def test_on_event_transport_topics_each_dispatch_to_their_command() -> Non
     service = _FakeCommands()
     sub = _subscription(service=service)
 
-    await sub.on_event("music.prev", {})
-    await sub.on_event("music.next", {})
-    await sub.on_event("music.pause", {})
-    await sub.on_event("music.resume", {})
+    await sub.on_event("music.control", {"value": "prev"})
+    await sub.on_event("music.control", {"value": "next"})
+    await sub.on_event("music.control", {"value": "pause"})
+    await sub.on_event("music.control", {"value": "resume"})
 
     assert (service.prevs, service.nexts, service.pauses, service.resumes) == (
         1,
@@ -761,9 +732,6 @@ async def test_on_event_surfaces_a_playback_refusal_to_the_scene(
             msg = "no ready tracks"
             raise ValueError(msg)
 
-        def stop(self) -> None:  # pragma: no cover - unused here
-            raise NotImplementedError
-
         def advance(self) -> bool:  # pragma: no cover - unused here
             raise NotImplementedError
 
@@ -786,44 +754,6 @@ async def test_on_event_surfaces_a_playback_refusal_to_the_scene(
     assert opener.play_failures == [AlbumId("aa11bb")]  # surfaced to the scene
 
 
-async def test_on_event_surfaces_a_stop_refusal_to_the_scene() -> None:
-    @final
-    class _RefusingStop:
-        def catalog_albums(self) -> tuple[Album, ...]:
-            return ()
-
-        def status(self, *, user_pause_only: bool) -> ProgramStatus:
-            return ProgramStatus.idle()
-
-        def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover
-            raise NotImplementedError
-
-        def stop(self) -> None:
-            msg = "cannot stop right now"
-            raise ValueError(msg)
-
-        def advance(self) -> bool:  # pragma: no cover - unused here
-            raise NotImplementedError
-
-        def prev(self) -> bool:  # pragma: no cover - unused here
-            raise NotImplementedError
-
-        def pause(self) -> bool:  # pragma: no cover - unused here
-            raise NotImplementedError
-
-        def resume(self) -> bool:  # pragma: no cover - unused here
-            raise NotImplementedError
-
-    opener = _FakeOpener()
-    sub = LuxSubscription(
-        _RefusingStop(), opener, _FakeMenu(), _connect(_RecordingListener(), [])
-    )
-
-    await sub.on_event("music.stop", {})  # must not raise
-
-    assert opener.stop_failures == 1  # the failed stop is surfaced too
-
-
 async def test_on_event_survives_a_presenter_that_fails_to_surface(
     caplog: pytest.LogCaptureFixture,
     album_of: AlbumFactory,
@@ -843,9 +773,6 @@ async def test_on_event_survives_a_presenter_that_fails_to_surface(
         def replay_album(self, album_id: AlbumId) -> None:
             msg = "no ready tracks"
             raise ValueError(msg)
-
-        def stop(self) -> None:  # pragma: no cover - unused here
-            raise NotImplementedError
 
         def advance(self) -> bool:  # pragma: no cover - unused here
             raise NotImplementedError

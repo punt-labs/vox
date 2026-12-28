@@ -26,17 +26,13 @@ __all__ = ["FailurePresenter", "ScenePresenter"]
 class FailurePresenter(Protocol):
     """The sink an inbound event drives when its apply could not run.
 
-    The receive leg catches a Play/Stop whose ``apply`` raised and sends the event a
+    The receive leg catches a click whose ``apply`` raised and sends the event a
     message (double dispatch), so each event names its own failure rather than the
     subscription branching on the topic (oo.md *Polymorphism Over Conditionals*).
     """
 
     def present_play_failure(self, album: AlbumId) -> None:
         """Re-project the scene with a warning that ``album`` could not play."""
-        ...
-
-    def present_stop_failure(self) -> None:
-        """Re-project the scene with a warning that the stop could not apply."""
         ...
 
     def present_resolve_failure(self, anchor: str) -> None:

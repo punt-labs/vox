@@ -121,8 +121,8 @@ async def test_notify_changed_projects_the_idle_scene(album_of: AlbumFactory) ->
     MusicPlayer(service, publisher).notify_changed()
 
     elements = publisher.submitted[0].elements
-    assert _by_id(elements, "music.now.album")["content"] == "### Nothing playing"
-    assert _position_text(elements) == ""
+    assert _by_id(elements, "music.now.album")["content"] == "### Choose your vibe"
+    assert _position_text(elements) == "1 album"
     await _settle()  # let the background refresh this scheduled drain cleanly
 
 
@@ -140,7 +140,7 @@ async def test_present_play_failure_surfaces_the_warning_then_a_change_clears_it
     player.present_play_failure(AlbumId("aa11bb"))
 
     failed = publisher.submitted[-1].elements
-    assert _by_id(failed, "music.now.album")["content"] == "### Nothing playing"  # I2
+    assert _by_id(failed, "music.now.album")["content"] == "### Choose your vibe"  # I2
     assert _by_id(failed, "music.status") == {
         "kind": "text",
         "id": "music.status",
@@ -209,11 +209,10 @@ class TestInstallVersusRefresh:
         player = MusicPlayer(service, publisher)
 
         player.present_play_failure(AlbumId("aa11bb"))
-        player.present_stop_failure()
         player.present_resolve_failure("Ghost")
         player.present_transport_failure()
 
-        assert len(publisher.submitted) == 4
+        assert len(publisher.submitted) == 3
         assert publisher.installed == []
         await _settle()  # let the background refresh this scheduled drain cleanly
 
@@ -286,7 +285,7 @@ class TestInstallSurvivesARefreshFailure:
         self, album_of: AlbumFactory
     ) -> None:
         # notify_changed schedules a background refresh; before it lands, a
-        # failed stop raises a warning. install() (the menu click) then clears
+        # failed click raises a warning. install() (the menu click) then clears
         # it in the scene -- and must update _latest_notice too, or the
         # background refresh's resubmit (which reads _latest_notice fresh at
         # its own execution time, not the notice captured at schedule time)
@@ -296,9 +295,9 @@ class TestInstallSurvivesARefreshFailure:
         player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
 
         player.notify_changed()  # schedules a background refresh (not yet run)
-        player.present_stop_failure()  # raises a warning before it lands
+        player.present_resolve_failure("Ghost")  # raises a warning before it lands
         warned = _by_id(publisher.submitted[-1].elements, "music.status")["content"]
-        assert warned == "⚠ couldn't stop the music"
+        assert warned == "⚠ couldn't play Ghost — no longer in the crate"
 
         await player.install()
         cleared = _by_id(publisher.installed[-1].elements, "music.status")["content"]
@@ -389,12 +388,12 @@ class TestTrackCountsNeverBlockTheHotPath:
         player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
 
         player.notify_changed()
-        player.present_stop_failure()
+        player.present_resolve_failure("Ghost")
         await _settle()
 
         elements = publisher.submitted[-1].elements
         status = _by_id(elements, "music.status")["content"]
-        assert status == "⚠ couldn't stop the music"
+        assert status == "⚠ couldn't play Ghost — no longer in the crate"
         # The count still converged even though the refresh in flight was
         # scheduled by notify_changed, not by the failure that followed it.
         assert _by_id(elements, "music.albums")["rows"] == [["Techno Mix", "techno", 9]]
@@ -612,17 +611,4 @@ async def test_an_album_the_disk_read_fails_for_keeps_its_row_at_zero(
         ["Kept", "techno", 3],
         ["Gone", "techno", 0],
     ]
-    assert _by_id(elements, "music.albums.label")["content"] == "Albums · 2 albums"
-
-
-async def test_present_stop_failure_surfaces_the_stop_warning(
-    album_of: AlbumFactory,
-) -> None:
-    service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
-    publisher = _CapturingPublisher()
-
-    MusicPlayer(service, publisher).present_stop_failure()
-
-    elements = publisher.submitted[-1].elements
-    assert _by_id(elements, "music.status")["content"] == "⚠ couldn't stop the music"
-    await _settle()  # let the background refresh this scheduled drain cleanly
+    assert _by_id(elements, "music.now.position")["content"] == "2 albums"

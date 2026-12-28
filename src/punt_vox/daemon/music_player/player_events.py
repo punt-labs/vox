@@ -1,12 +1,9 @@
 """Inbound player events -- the receive leg's discriminated command union.
 
-A ``music.play`` (an album-table row selection) or ``music.stop`` frame decodes
-into one :class:`PlayAlbum` or :class:`StopMusic`. Each knows how to :meth:`apply`
-itself to the daemon -- ``PlayAlbum`` replays its album, ``StopMusic`` turns the
-source off -- so the subscription dispatches by sending the event a message, never
-an ``if``-ladder on the topic (oo.md *Polymorphism Over Conditionals*, PY-OO-6).
-This mirrors the Z model's total ``dispatch``: ``playEvent -> startRadio``,
-``stopEvent -> radioOff`` (``docs/vox-music-player.tex`` invariant V).
+A click on an album row decodes into :class:`PlayAlbum` and a click on a transport
+control into the event it names. Each knows how to :meth:`apply` itself to the
+daemon, so the subscription dispatches by sending the event a message, never an
+``if``-ladder on the topic (oo.md *Polymorphism Over Conditionals*, PY-OO-6).
 
 The ``(topic, payload)`` boundary parser that builds these events lives in
 :mod:`player_event_codec`.
@@ -29,7 +26,6 @@ __all__ = [
     "PlayerEvent",
     "Prev",
     "Resume",
-    "StopMusic",
 ]
 
 
@@ -57,22 +53,8 @@ class PlayAlbum:
 
 @final
 @dataclass(frozen=True, slots=True)
-class StopMusic:
-    """Stop the active source -- the projection of ``music.stop`` onto ``off``."""
-
-    def apply(self, service: PlayerCommands) -> None:
-        """Halt the active source, returning to idle (Z model RadioOff)."""
-        service.stop()
-
-    def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Ask the scene to warn that the stop could not apply (double dispatch)."""
-        presenter.present_stop_failure()
-
-
-@final
-@dataclass(frozen=True, slots=True)
 class Prev:
-    """Transport prev -- ``music.prev`` projected onto the deterministic step-back."""
+    """A click on previous steps back one track."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Enqueue a step back one part (Z ``Prev``)."""
@@ -86,7 +68,7 @@ class Prev:
 @final
 @dataclass(frozen=True, slots=True)
 class Next:
-    """Transport next -- ``music.next`` projected onto the deterministic step."""
+    """A click on next steps ahead one track."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Enqueue a step forward one part (Z ``Next``)."""
@@ -100,7 +82,7 @@ class Next:
 @final
 @dataclass(frozen=True, slots=True)
 class Pause:
-    """Transport pause -- ``music.pause`` projected onto the suspend transition."""
+    """A click on pause suspends playback."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Suspend the active source in place (Z ``Pause``)."""
@@ -114,7 +96,7 @@ class Pause:
 @final
 @dataclass(frozen=True, slots=True)
 class Resume:
-    """Transport resume -- ``music.resume`` projected onto the resume transition."""
+    """A click on play resumes playback."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Continue the suspended source (Z ``Resume``)."""
@@ -125,4 +107,4 @@ class Resume:
         presenter.present_transport_failure()
 
 
-type PlayerEvent = PlayAlbum | StopMusic | Prev | Next | Pause | Resume
+type PlayerEvent = PlayAlbum | Prev | Next | Pause | Resume

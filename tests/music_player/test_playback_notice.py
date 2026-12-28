@@ -50,7 +50,3 @@ def test_play_failed_uses_the_album_id_when_unnamed(album_of: AlbumFactory) -> N
     album = album_of("aa11bb", name=None)
     notice = PlaybackNotice.play_failed(AlbumId("aa11bb"), (album,))
     assert notice.message == "⚠ couldn't play album aa11bb — it has no tracks yet"
-
-
-def test_stop_failed_message() -> None:
-    assert PlaybackNotice.stop_failed().message == "⚠ couldn't stop the music"

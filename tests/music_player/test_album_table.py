@@ -1,4 +1,4 @@
-"""Tests for AlbumTable: the count label + click-to-play grid, and its selection.
+"""Tests for AlbumTable: the click-to-play grid, and its selection.
 
 The scene reaches AlbumTable only with a catalogued playing id (PlayerView's T7
 guarantee), so these tests drive it directly to pin the two edges the scene cannot
@@ -32,11 +32,6 @@ if TYPE_CHECKING:
     type AlbumFactory = Callable[..., Album]
 
 
-def _table(elements: list[dict[str, object]]) -> dict[str, object]:
-    """Return the table element (the second of the label + table pair)."""
-    return next(element for element in elements if element["id"] == "music.albums")
-
-
 def _primed_cache(albums: tuple[Album, ...]) -> TrackCountCache:
     """Return a cache holding ``albums``' live counts, read synchronously.
 
@@ -54,7 +49,7 @@ def _elements(
 ) -> dict[str, object]:
     cache = _primed_cache(albums)
     roster = AlbumRoster.from_cache(albums, cache)
-    return _table(AlbumTable(roster, playing).elements())
+    return AlbumTable(roster, playing).to_dict()
 
 
 def test_no_playing_id_selects_no_row(album_of: AlbumFactory) -> None:

@@ -281,12 +281,12 @@ class TestRefreshDoesNotReinstall:
         assert len(client.scene.rendered) == 2
 
 
-class TestPlayPauseTopicReachesTheWire:
+class TestTheClickRegionsReachTheWire:
     """The operator's sequence, observed at the update vox sends to luxd.
 
     Idle -> album start -> pause: each refresh is a patch on the installed tree,
-    and the play/pause button's publish topic must ride that patch -- otherwise a
-    click on the playing widget still publishes the idle ``music.resume``.
+    and the controls' click regions must ride that patch -- otherwise a click on
+    the playing window does nothing, or still means resume.
     """
 
     @staticmethod
@@ -301,16 +301,17 @@ class TestPlayPauseTopicReachesTheWire:
         return AlbumListScene(roster, view).render_request()
 
     @staticmethod
-    def _playpause_sets(patches: list[list[dict[str, object]]]) -> list[object]:
-        """Return the ``set`` the play/pause button received in each patch."""
-        return [
-            op["set"]
+    def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:
+        """Return the controls each patch made clickable, by region id."""
+        regions = [
+            cast("dict[str, list[dict[str, object]]]", op["set"])["regions"]
             for batch in patches
             for op in batch
-            if op["id"] == "music.transport.playpause"
+            if op["id"] == "music.transport"
         ]
+        return [[region["id"] for region in batch] for batch in regions]
 
-    async def test_album_start_then_pause_flips_the_published_topic(
+    async def test_album_start_then_pause_moves_the_click_regions(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
@@ -328,11 +329,10 @@ class TestPlayPauseTopicReachesTheWire:
         await asyncio.gather(task, return_exceptions=True)
 
         assert len(client.scene.rendered) == 1  # idle installed; the rest patched
-        topics = [
-            cast("dict[str, object]", fields)["publish"]
-            for fields in self._playpause_sets(client.scene.patched)
+        assert self._controls_offered(client.scene.patched) == [
+            ["prev", "pause", "next"],
+            ["prev", "resume", "next"],
         ]
-        assert topics == [{"topic": "music.pause"}, {"topic": "music.resume"}]
 
 
 async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:

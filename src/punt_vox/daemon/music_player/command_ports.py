@@ -2,7 +2,7 @@
 
 The player's *read* seam lives in :mod:`ports` (:class:`PlayerService`: status +
 catalog). This module adds the *write* seam a click needs -- :class:`PlayerCommands`
-(replay an album, or turn the source off) -- and :class:`ProgramSeam`, the union of
+(replay an album, or work the transport) -- and :class:`ProgramSeam`, the union of
 the two that the composition root types its one ``ProgramService`` as, so it can hand
 the same object to the read-only player and the write-only subscription and mypy sees
 each half structurally.
@@ -22,15 +22,11 @@ __all__ = ["PlayerCommands", "ProgramSeam"]
 
 @runtime_checkable
 class PlayerCommands(Protocol):
-    """The write seam an inbound event applies: play, stop, and the transport."""
+    """The write seam an inbound event applies: play and the transport."""
 
     # object: a click ignores the reply; the daemon returns the album it plays.
     def replay_album(self, album_id: AlbumId) -> object:
         """Replay the single saved album named by ``album_id`` (start or switch)."""
-        ...
-
-    def stop(self) -> None:
-        """Halt the active source, returning the player to idle (Stop)."""
         ...
 
     def advance(self) -> bool:

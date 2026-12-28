@@ -53,7 +53,6 @@ class _FakeService:
         self._status = status
         self._albums = albums
         self.played: list[AlbumId] = []
-        self.stops = 0
 
     def status(self, *, user_pause_only: bool) -> ProgramStatus:
         return self._status
@@ -67,9 +66,6 @@ class _FakeService:
 
     def replay_album(self, album_id: AlbumId) -> None:
         self.played.append(album_id)
-
-    def stop(self) -> None:
-        self.stops += 1
 
     def advance(self) -> bool:  # pragma: no cover - unused here
         raise NotImplementedError
@@ -104,9 +100,6 @@ class _FlakyService:
         return self._albums
 
     def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover - unused here
-        raise NotImplementedError
-
-    def stop(self) -> None:  # pragma: no cover - unused here
         raise NotImplementedError
 
     def advance(self) -> bool:  # pragma: no cover - unused here

@@ -26,14 +26,16 @@ def presenter() -> Mock:
     return Mock(spec=ScenePresenter)
 
 
-def test_stop_applies_once_without_logging_payload(
+def test_a_control_applies_once_without_logging_payload(
     service: Mock, presenter: Mock, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    MusicEventReceiver(service, presenter).receive("music.stop", {"extra": _PRIVATE})
-    service.stop.assert_called_once_with()
-    presenter.present_stop_failure.assert_not_called()
-    assert "received music.stop; applying" in caplog.text
+    MusicEventReceiver(service, presenter).receive(
+        "music.control", {"value": "pause", "extra": _PRIVATE}
+    )
+    service.pause.assert_called_once_with()
+    presenter.present_transport_failure.assert_not_called()
+    assert "received music.control pause; applying" in caplog.text
     assert _PRIVATE not in caplog.text
 
 
@@ -81,12 +83,12 @@ def test_command_refusal_is_surfaced_without_exception_values(
     surface_fails: bool,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    service.stop.side_effect = ValueError(_PRIVATE)
+    service.pause.side_effect = ValueError(_PRIVATE)
     if surface_fails:
-        presenter.present_stop_failure.side_effect = ValueError(_PRIVATE)
-    MusicEventReceiver(service, presenter).receive("music.stop", {})
-    service.stop.assert_called_once_with()
-    presenter.present_stop_failure.assert_called_once_with()
+        presenter.present_transport_failure.side_effect = ValueError(_PRIVATE)
+    MusicEventReceiver(service, presenter).receive("music.control", {"value": "pause"})
+    service.pause.assert_called_once_with()
+    presenter.present_transport_failure.assert_called_once_with()
     assert "music operation could not play; showing it in the scene" in caplog.text
     assert ("could not surface the playback failure" in caplog.text) == surface_fails
     assert _PRIVATE not in caplog.text
@@ -108,11 +110,11 @@ def test_idle_transport_reprojects_without_a_fault(
     transport = getattr(service, method)
     transport.return_value = False
     MusicEventReceiver(service, presenter).receive(
-        f"music.{command}", {"extra": _PRIVATE}
+        "music.control", {"value": command, "extra": _PRIVATE}
     )
     transport.assert_called_once_with()
     presenter.present_transport_failure.assert_called_once_with()
-    assert f"received music.{command}; applying" in caplog.text
+    assert f"received music.control {command}; applying" in caplog.text
     assert [
         record.levelno
         for record in caplog.records
@@ -127,7 +129,7 @@ def test_unknown_topic_is_sanitized(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     MusicEventReceiver(service, presenter).receive(_PRIVATE, {"anchor": _PRIVATE})
-    service.stop.assert_not_called()
+    service.pause.assert_not_called()
     service.replay_album.assert_not_called()
     assert "received unknown; applying" in caplog.text
     _assert_rejected_at_warning(caplog)

@@ -1,13 +1,8 @@
-"""Tests for AlbumListScene: the three-region element tree it projects.
+"""Tests for AlbumListScene: the element tree the Music window is drawn from.
 
-The scene is a flat, id-keyed list of wire elements in three regions -- now-playing,
-transport, and the album table under its count label. These tests pin the shape by
-element id (not list position, which shifts between the idle one-line now-playing and
-the active two-element one): the now-playing block for a playing and a paused source,
-the table columns, its render flags, and its ``music.play`` row-selection publish,
-and the idle greying of the transport. The publish assertion is the offline substitute
-for a live click -- it pins the exact wire contract :class:`LuxSubscription` decodes on
-the other leg.
+Elements are found by id, never by position. The two lines at the top, the
+transport controls, the warning line and the album table are there in every state,
+so a playback transition is a patch and moves nothing.
 """
 
 from __future__ import annotations
@@ -16,12 +11,13 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import pytest
+
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.album_display import AlbumDisplay
 from punt_vox.daemon.music_player.album_roster import AlbumRoster
-from punt_vox.daemon.music_player.now_playing_block import escape_markdown
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
@@ -68,13 +64,6 @@ def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]
     return next(element for element in elements if element["id"] == elem_id)
 
 
-def _children(element: dict[str, object]) -> list[dict[str, object]]:
-    """Return a container element's children, asserting the wire shape is a list."""
-    children = element["children"]
-    assert isinstance(children, list)
-    return children
-
-
 def _table(elements: list[dict[str, object]]) -> dict[str, object]:
     """Return the album table -- a top-level element now, not nested under a header."""
     return _by_id(elements, "music.albums")
@@ -96,10 +85,8 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
     assert [element["id"] for element in request.elements] == [
         "music.now.album",
         "music.now.position",
-        "music.status",
         "music.transport",
-        "music.sep",
-        "music.albums.label",
+        "music.status",
         "music.albums",
     ]
 
@@ -112,21 +99,14 @@ def test_now_playing_block_shows_album_and_track_position(
 
     elements = _scene((album,), view).render_request().elements
 
-    assert _by_id(elements, "music.now.album") == {
-        "kind": "markdown",
-        "id": "music.now.album",
-        "content": "### Techno Mix",
-    }
-    # The block carries only album + position: no song-title line (it held the
-    # generation prompt, not a song name) and no progress bar.
+    title = _by_id(elements, "music.now.album")
+    assert (title["kind"], title["content"]) == ("markdown", "### Techno Mix")
     assert _by_id(elements, "music.now.position") == {
         "kind": "text",
         "id": "music.now.position",
         "content": "1 of 3",
+        "style": "caption",
     }
-    assert not any(e["id"] == "music.now.line" for e in elements)
-    assert not any(e["id"] == "music.now.track" for e in elements)
-    assert not any(e["id"] == "music.now.progress" for e in elements)
 
 
 def test_now_playing_name_is_the_playing_twins_own_row_name(
@@ -163,61 +143,58 @@ def test_now_playing_album_name_is_markdown_escaped(
     assert "\\#h" in content  # the name's # is escaped, not a heading
 
 
-class TestEscapeMarkdown:
-    """The escaper that makes an untrusted album name inert in a markdown block."""
-
-    def test_backslash_escapes_markdown_punctuation(self) -> None:
-        assert escape_markdown("*x* #h [a](b)") == "\\*x\\* \\#h \\[a\\]\\(b\\)"
-
-    def test_folds_line_breaks_so_a_name_cannot_open_a_new_block(self) -> None:
-        # A newline would let the name escape the heading line into a fresh
-        # markdown block (a forged heading); it is folded to a space.
-        assert "\n" not in escape_markdown("Evil\n# Pwned")
-        assert escape_markdown("a\r\nb") == "a b"
-
-    def test_plain_text_and_spaces_survive_unescaped(self) -> None:
-        assert escape_markdown("Techno Mix") == "Techno Mix"
+def _controls(elements: list[dict[str, object]]) -> list[object]:
+    """Return the transport controls a click works on."""
+    regions = _by_id(elements, "music.transport")["regions"]
+    assert isinstance(regions, list)
+    return [region["id"] for region in regions]
 
 
-def test_playing_transport_shows_the_pause_glyph_and_topic(
+def test_playing_and_paused_offer_opposite_controls(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix")
-    view = PlayerView.from_status(playing_of(album, 1, 3), (album,))
+    status = playing_of(album, 1, 3)
+    playing = _scene((album,), PlayerView.from_status(status, (album,)))
+    paused = _scene((album,), PlayerView.from_status(_paused(status), (album,)))
 
-    elements = _scene((album,), view).render_request().elements
-    play_pause = _children(_by_id(elements, "music.transport"))[1]
-
-    assert play_pause["label"] == "⏸"  # playing -> press to pause
-    assert play_pause["publish"] == {"topic": "music.pause"}
+    assert "pause" in _controls(playing.render_request().elements)
+    assert "resume" in _controls(paused.render_request().elements)
 
 
-def test_paused_transport_shows_the_play_glyph_and_topic(
+@pytest.mark.parametrize(
+    ("count", "line"),
+    [
+        (0, "No albums yet. Ask for some music to make the first one."),
+        (1, "1 album"),
+        (28, "28 albums"),
+    ],
+)
+def test_idle_invites_a_choice_and_counts_the_albums(
+    album_of: AlbumFactory, count: int, line: str
+) -> None:
+    albums = tuple(album_of(f"aa{i:04x}", name=f"Album {i}") for i in range(count))
+    elements = _scene(albums, PlayerView.idle()).render_request().elements
+
+    assert _by_id(elements, "music.now.album")["content"] == "### Choose your vibe"
+    assert _by_id(elements, "music.now.position")["content"] == line
+    assert _controls(elements) == []
+
+
+def test_starting_and_stopping_moves_no_control(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    # The paused-vs-playing distinction the scene surfaces: one button flips off the
-    # wire ``paused`` flag (ProgramStatus.paused) -- ⏵ + music.resume while paused.
-    album = album_of("aa11bb", name="Techno Mix")
-    view = PlayerView.from_status(_paused(playing_of(album, 1, 3)), (album,))
-
-    elements = _scene((album,), view).render_request().elements
-    play_pause = _children(_by_id(elements, "music.transport"))[1]
-
-    assert play_pause["label"] == "⏵"  # paused -> press to resume
-    assert play_pause["publish"] == {"topic": "music.resume"}
-
-
-def test_idle_reads_nothing_playing_and_greys_the_transport(
-    album_of: AlbumFactory,
-) -> None:
-    request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request()
-
-    assert (
-        _by_id(request.elements, "music.now.album")["content"] == "### Nothing playing"
-    )
-    assert _by_id(request.elements, "music.now.position")["content"] == ""
-    transport = _children(_by_id(request.elements, "music.transport"))
-    assert all(child["disabled"] is True for child in transport)
+    # Above the controls are one line of title and one of text in every state, and
+    # the controls' drawing has one size; the warning line is below them.
+    album = album_of("aa11bb", name="A name that goes on and on " * 5)
+    playing = PlayerView.from_status(playing_of(album, 1, 3), (album,))
+    for view in (PlayerView.idle(), playing):
+        elements = _scene((album,), view).render_request().elements
+        above = [e["id"] for e in elements[:3]]
+        assert above == ["music.now.album", "music.now.position", "music.transport"]
+        title = _by_id(elements, "music.now.album")["content"]
+        assert isinstance(title, str)
+        assert len(title) <= len("### ") + 48
 
 
 def test_album_table_columns_key_column_and_play_publish(
@@ -347,17 +324,6 @@ def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
     assert rows[0][0] == "Album"  # sole unnamed album titles cleanly as "Album"
 
 
-def test_album_count_label_sits_above_the_table(album_of: AlbumFactory) -> None:
-    albums = (album_of("aa11bb"), album_of("cc22dd"), album_of("ee33ff"))
-    elements = _scene(albums, PlayerView.idle()).render_request().elements
-
-    assert _by_id(elements, "music.albums.label") == {
-        "kind": "text",
-        "id": "music.albums.label",
-        "content": "Albums · 3 albums",
-    }
-
-
 def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:
     # A failure notice the receive leg raised shows as the one-line status surface, so
     # a click that could not be applied is visible in the scene, not only the log.
@@ -402,7 +368,7 @@ class TestSuccessiveRendersArePatchable:
     def test_a_track_change_patches_only_the_position_line(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # Mid-pool, so no transport boundary flips with it: the whole widget's
+        # Mid-pool, so no control changes with it: the whole widget's
         # answer to advancing a track is one content string.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         second = _scene(
@@ -416,22 +382,20 @@ class TestSuccessiveRendersArePatchable:
 
         assert patched == {"music.now.position": {"content": "3 of 12"}}
 
-    def test_reaching_the_first_track_also_enables_the_prev_button(
+    def test_reaching_the_last_track_also_disables_next(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # The boundary case of the above: leaving track 1 un-greys prev, so that
-        # change rides the same patch rather than forcing a re-install.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
-        first = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 1, 12), (album,))
+        before = _scene(
+            (album,), PlayerView.from_status(playing_of(album, 11, 12), (album,))
         )
-        second = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 2, 12), (album,))
+        last = _scene(
+            (album,), PlayerView.from_status(playing_of(album, 12, 12), (album,))
         )
 
-        patched = self._patched(first.render_request(), second.render_request())
+        patched = self._patched(before.render_request(), last.render_request())
 
-        assert patched["music.transport.prev"] == {"disabled": False}
+        assert set(patched["music.transport"]) == {"commands", "regions"}
 
     def test_idle_to_playing_patches_rather_than_installing(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -448,11 +412,9 @@ class TestSuccessiveRendersArePatchable:
 
         assert "music.now.album" in patched  # the heading, not a new element
 
-    def test_play_to_pause_patches_the_buttons_label_tooltip_and_topic(
+    def test_play_to_pause_patches_only_the_controls(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # The play/pause button flips its glyph, its tooltip, AND the topic it
-        # publishes, so ``publish`` having a setter in lux is load-bearing here.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         status = playing_of(album, 1, 12)
         playing = _scene((album,), PlayerView.from_status(status, (album,)))
@@ -460,12 +422,9 @@ class TestSuccessiveRendersArePatchable:
 
         patched = self._patched(playing.render_request(), paused.render_request())
 
-        assert set(patched["music.transport.playpause"]) == {
-            "label",
-            "tooltip",
-            "publish",
+        assert {name: set(fields) for name, fields in patched.items()} == {
+            "music.transport": {"commands", "regions"}
         }
-        assert "music.transport" not in patched  # the group is descended, never patched
 
     def test_active_to_idle_empties_the_row_selection(
         self, album_of: AlbumFactory, playing_of: PlayingFactory

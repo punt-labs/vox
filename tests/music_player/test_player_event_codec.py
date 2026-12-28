@@ -1,7 +1,7 @@
 """Tests for PlayerEventCodec: decode, and the anchor-name -> album-id resolution.
 
 The offline substitute for a live click: a synthesized ``music.play`` (a row
-selection, its anchor the clicked album's name) or ``music.stop`` decodes into a
+selection, its anchor the clicked album's name) or a ``music.control`` decodes into a
 typed event, resolving the play anchor against the catalog since voxd owns the
 name-to-id mapping. Each decoded event maps to exactly one daemon transition (the Z
 model's total ``dispatch``, invariant V), exercised without a running luxd.
@@ -23,7 +23,6 @@ from punt_vox.daemon.music_player.player_events import (
     PlayAlbum,
     Prev,
     Resume,
-    StopMusic,
 )
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -38,17 +37,14 @@ if TYPE_CHECKING:
 
 @final
 class _FakeCommands:
-    """A PlayerCommands double recording each replay/off the events apply."""
+    """A PlayerCommands double recording each command the events apply."""
 
     def __init__(self) -> None:
         self.played: list[AlbumId] = []
-        self.stops = 0
+        self.pauses = 0
 
     def replay_album(self, album_id: AlbumId) -> None:
         self.played.append(album_id)
-
-    def stop(self) -> None:
-        self.stops += 1
 
     def advance(self) -> bool:  # pragma: no cover - unused here
         raise NotImplementedError
@@ -56,8 +52,9 @@ class _FakeCommands:
     def prev(self) -> bool:  # pragma: no cover - unused here
         raise NotImplementedError
 
-    def pause(self) -> bool:  # pragma: no cover - unused here
-        raise NotImplementedError
+    def pause(self) -> bool:
+        self.pauses += 1
+        return True
 
     def resume(self) -> bool:  # pragma: no cover - unused here
         raise NotImplementedError
@@ -139,21 +136,24 @@ def test_anchor_unresolved_error_str_carries_the_descriptive_message() -> None:
     assert exc.args == ("Ghost Album",)  # anchor preserved for pickling/reflection
 
 
-def test_decode_stop_builds_a_stop_music() -> None:
-    assert PlayerEventCodec(()).decode("music.stop", {}) == StopMusic()
-
-
 def test_decode_rejects_an_unknown_topic() -> None:
     with pytest.raises(ValueError, match="unknown music topic"):
         PlayerEventCodec(()).decode("music.bogus", {})
 
 
-def test_decode_transport_topics_build_their_events() -> None:
-    codec = PlayerEventCodec(())
-    assert codec.decode("music.prev", {}) == Prev()
-    assert codec.decode("music.next", {}) == Next()
-    assert codec.decode("music.pause", {}) == Pause()
-    assert codec.decode("music.resume", {}) == Resume()
+@pytest.mark.parametrize(
+    ("control", "event"),
+    [("prev", Prev()), ("next", Next()), ("pause", Pause()), ("resume", Resume())],
+)
+def test_a_clicked_control_names_its_event(control: str, event: PlayerEvent) -> None:
+    decoded = PlayerEventCodec(()).decode("music.control", {"value": control})
+    assert decoded == event
+
+
+@pytest.mark.parametrize("payload", [{}, {"value": "stop"}, {"value": ["prev"]}])
+def test_a_click_that_names_no_control_is_rejected(payload: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="names no control"):
+        PlayerEventCodec(()).decode("music.control", payload)
 
 
 def test_a_decoded_event_dispatches_to_a_single_transition(
@@ -164,9 +164,9 @@ def test_a_decoded_event_dispatches_to_a_single_transition(
     service = _FakeCommands()
     events: list[PlayerEvent] = [
         PlayerEventCodec((album,)).decode("music.play", {"anchor": "Techno Mix"}),
-        PlayerEventCodec(()).decode("music.stop", {}),
+        PlayerEventCodec(()).decode("music.control", {"value": "pause"}),
     ]
     for event in events:
         event.apply(service)
     assert service.played == [AlbumId("aa11bb")]
-    assert service.stops == 1
+    assert service.pauses == 1

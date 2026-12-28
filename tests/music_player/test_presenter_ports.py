@@ -51,9 +51,6 @@ class _IdleProgram:
     def replay_album(self, album_id: AlbumId) -> None:
         _ = album_id
 
-    def stop(self) -> None:
-        pass
-
     def advance(self) -> bool:
         return True
 
@@ -144,7 +141,6 @@ async def test_install_reinstalls_one_scene_in_the_presenters_frame() -> None:
 _REFRESHES: dict[str, Callable[[ScenePresenter], None]] = {
     "notify_changed": lambda p: p.notify_changed(),
     "present_play_failure": lambda p: p.present_play_failure(AlbumId("aa11bb")),
-    "present_stop_failure": lambda p: p.present_stop_failure(),
     "present_transport_failure": lambda p: p.present_transport_failure(),
     "present_resolve_failure": lambda p: p.present_resolve_failure("Gone Album"),
 }

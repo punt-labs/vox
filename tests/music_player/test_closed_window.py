@@ -63,9 +63,6 @@ class _Service:
     def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover - unused
         raise NotImplementedError
 
-    def stop(self) -> None:  # pragma: no cover - unused
-        raise NotImplementedError
-
     def advance(self) -> bool:  # pragma: no cover - unused
         raise NotImplementedError
 

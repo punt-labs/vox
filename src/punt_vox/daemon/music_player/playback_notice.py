@@ -1,6 +1,6 @@
 """``PlaybackNotice`` -- a transient user-facing status the scene projection carries.
 
-A Play or Stop the user clicked can fail to apply: the album vanished from the
+An album the user clicked can fail to play: it vanished from the
 catalog, or it has no ready tracks yet. Such a failure changes no daemon state, so
 no change signal fires and the scene would otherwise show nothing at all -- the click
 would look ignored. The receive leg instead builds a warning notice and drives a
@@ -25,8 +25,6 @@ if TYPE_CHECKING:
 
 __all__ = ["PlaybackNotice"]
 
-_STOP_FAILED = "⚠ couldn't stop the music"
-
 
 @final
 class PlaybackNotice(LuxNotice):
@@ -48,11 +46,6 @@ class PlaybackNotice(LuxNotice):
             return cls.warning(gone)
         name = match.manifest.tags.name or f"album {album.value}"
         return cls.warning(f"⚠ couldn't play {name} — it has no tracks yet")
-
-    @classmethod
-    def stop_failed(cls) -> Self:
-        """Return the warning for a stop that could not apply."""
-        return cls.warning(_STOP_FAILED)
 
     @classmethod
     def resolve_failed(cls, anchor: str) -> Self:

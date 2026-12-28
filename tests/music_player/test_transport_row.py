@@ -1,110 +1,141 @@
-"""Tests for ``TransportRow`` -- the prev / play-pause / next / stop control bar.
-
-The row's glyphs, publish topics, and disabled flags are pure functions of the
-:class:`PlayerView`, so these assert the modelled transport properties by name:
-
-* ``T6`` -- the play/pause glyph is ``⏸`` iff playing and ``⏵`` iff paused.
-* ``T5`` -- prev is disabled at part 1 and next is disabled at part M.
-* the idle-inert rule -- every button is disabled when nothing plays.
-"""
+"""Tests for ``TransportRow`` -- the drawn previous, play/pause and next controls."""
 
 from __future__ import annotations
 
+import itertools
+
+import pytest
+
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
-from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.transport_row import TransportIcons, TransportRow
 from punt_vox.daemon.programs.album_id import AlbumId
 
 _ALBUM = AlbumId("aa11bb")
-
-_PAUSE_GLYPH = "⏸"
-_PLAY_GLYPH = "⏵"
-_PREV_GLYPH = "⏮"
-_NEXT_GLYPH = "⏭"
-_STOP_GLYPH = "⏹"
+_ICONS = TransportIcons(middle=100)
 
 
 def _playing(index: int, of: int) -> PlayerView:
-    cursor = NowPlaying(index=index, of=of)
-    return PlayerView(mode=PlayerMode.PLAYING, album=_ALBUM, now_playing=cursor)
+    return PlayerView(PlayerMode.PLAYING, _ALBUM, NowPlaying(index=index, of=of))
 
 
 def _paused(index: int, of: int) -> PlayerView:
-    cursor = NowPlaying(index=index, of=of)
-    return PlayerView(mode=PlayerMode.PAUSED, album=_ALBUM, now_playing=cursor)
+    return PlayerView(PlayerMode.PAUSED, _ALBUM, NowPlaying(index=index, of=of))
 
 
-def _buttons(view: PlayerView) -> list[dict[str, object]]:
-    children = TransportRow(view).to_dict()["children"]
-    assert isinstance(children, list)
-    return children
+def _controls(view: PlayerView) -> list[object]:
+    """Return the ids of the controls a click works on."""
+    regions = TransportRow(view).to_dict()["regions"]
+    assert isinstance(regions, list)
+    return [region["id"] for region in regions]
 
 
-def test_row_is_a_columns_group_of_four_buttons() -> None:
+def _outline(view: PlayerView) -> set[tuple[object, ...]]:
+    """Return every filled square the size of the play button, by its corners."""
+    commands = TransportRow(view).to_dict()["commands"]
+    assert isinstance(commands, list)
+    return {
+        (*command["min"], *command["max"])
+        for command in commands
+        if command["cmd"] == "rect"
+        and command["max"][0] - command["min"][0] == TransportIcons.BUTTON
+    }
+
+
+def test_the_controls_are_one_drawing_that_publishes_the_clicked_control() -> None:
     row = TransportRow(_playing(2, 3)).to_dict()
-    assert row["kind"] == "group"
-    assert row["id"] == "music.transport"
-    assert row["layout"] == "columns"
-    assert [b["id"] for b in _buttons(_playing(2, 3))] == [
-        "music.transport.prev",
-        "music.transport.playpause",
-        "music.transport.next",
-        "music.transport.stop",
+
+    assert (row["kind"], row["id"]) == ("draw", "music.transport")
+    assert row["handlers"] == [
+        {
+            "event": "click",
+            "factory": "noop",
+            "wrap": [{"decorator": "publish", "topics": ["music.control"]}],
+        }
     ]
 
 
-def test_t6_glyph_is_pause_iff_playing() -> None:
-    play_pause = _buttons(_playing(2, 3))[1]
-    assert play_pause["label"] == _PAUSE_GLYPH
-    assert play_pause["publish"] == {"topic": "music.pause"}
-    assert play_pause["tooltip"] == "Pause"
+def test_playing_offers_previous_pause_and_next() -> None:
+    assert _controls(_playing(2, 3)) == ["prev", "pause", "next"]
 
 
-def test_t6_glyph_is_play_iff_paused() -> None:
-    play_pause = _buttons(_paused(2, 3))[1]
-    assert play_pause["label"] == _PLAY_GLYPH
-    assert play_pause["publish"] == {"topic": "music.resume"}
-    assert play_pause["tooltip"] == "Play"
+def test_paused_offers_resume_where_playing_offers_pause() -> None:
+    assert _controls(_paused(2, 3)) == ["prev", "resume", "next"]
 
 
-def test_prev_and_next_carry_their_glyphs_and_topics() -> None:
-    prev, _, nxt, stop = _buttons(_playing(2, 3))
-    assert prev["label"] == _PREV_GLYPH
-    assert prev["publish"] == {"topic": "music.prev"}
-    assert nxt["label"] == _NEXT_GLYPH
-    assert nxt["publish"] == {"topic": "music.next"}
-    assert stop["label"] == _STOP_GLYPH
-    assert stop["publish"] == {"topic": "music.stop"}
+@pytest.mark.parametrize("view", [_playing(1, 3), _paused(1, 3), _playing(1, 1)])
+def test_previous_works_on_the_first_track(view: PlayerView) -> None:
+    # On the first track it starts the track again, so it is never a dead button.
+    assert "prev" in _controls(view)
 
 
-def test_t5_prev_disabled_at_part_one() -> None:
-    prev, _, nxt, _ = _buttons(_playing(1, 3))
-    assert prev["disabled"] is True  # prev at part 1 is a no-op
-    assert nxt["disabled"] is False
+@pytest.mark.parametrize("view", [_playing(3, 3), _paused(3, 3)])
+def test_next_does_nothing_on_the_last_track(view: PlayerView) -> None:
+    assert "next" not in _controls(view)
 
 
-def test_t5_next_disabled_at_part_m() -> None:
-    prev, _, nxt, _ = _buttons(_playing(3, 3))
-    assert nxt["disabled"] is True  # next at part M is a no-op
-    assert prev["disabled"] is False
+def test_next_is_enabled_again_when_a_part_lands() -> None:
+    assert "next" not in _controls(_playing(3, 3))
+    assert "next" in _controls(_playing(3, 4))
 
 
-def test_prev_and_next_enabled_in_the_interior() -> None:
-    prev, _, nxt, _ = _buttons(_playing(2, 3))
-    assert prev["disabled"] is False
-    assert nxt["disabled"] is False
+def test_nothing_works_while_nothing_plays() -> None:
+    assert _controls(PlayerView.idle()) == []
 
 
-def test_bounds_hold_while_paused_too() -> None:
-    # The prev/next bounds are cursor-driven, independent of playing vs paused.
-    prev, _, nxt, _ = _buttons(_paused(1, 3))
-    assert prev["disabled"] is True
-    assert nxt["disabled"] is False
+def test_no_state_offers_a_stop_control() -> None:
+    views = (PlayerView.idle(), _playing(2, 3), _paused(2, 3))
+    assert all("stop" not in _controls(view) for view in views)
 
 
-def test_transport_is_inert_when_idle() -> None:
-    buttons = _buttons(PlayerView.idle())
-    assert all(button["disabled"] is True for button in buttons)
-    # Idle wears the play glyph, ready to resume nothing.
-    assert buttons[1]["label"] == _PLAY_GLYPH
-    assert buttons[1]["publish"] == {"topic": "music.resume"}
+def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> None:
+    views = (PlayerView.idle(), _playing(1, 3), _paused(3, 3))
+    rows = [TransportRow(view).to_dict() for view in views]
+
+    assert len({(row["width"], row["height"]) for row in rows}) == 1
+    assert len({frozenset(_outline(view)) for view in views}) == 1
+    assert len(_outline(PlayerView.idle())) == 1
+
+
+def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
+    row = TransportRow(_playing(2, 3)).to_dict()
+    regions = row["regions"]
+    assert isinstance(regions, list)
+    edges = [(region["min"][0], region["max"][0]) for region in regions]
+
+    assert all(0 <= low < high <= TransportRow.WIDTH for low, high in edges)
+    assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
+    assert all(region["max"][1] <= TransportRow.HEIGHT for region in regions)
+
+
+def _without_color(commands: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [{k: v for k, v in c.items() if k != "color"} for c in commands]
+
+
+def test_a_disabled_step_keeps_its_shape_and_loses_its_contrast() -> None:
+    for step in (_ICONS.previous, _ICONS.next):
+        enabled, disabled = step(10, enabled=True), step(10, enabled=False)
+        assert _without_color(enabled) == _without_color(disabled)
+        assert {c["color"] for c in enabled} == {"#FFFFFF"}
+        assert {c["color"] for c in disabled} == {"#4A4A4A"}
+
+
+def test_previous_points_left_and_next_points_right() -> None:
+    back = next(c for c in _ICONS.previous(10, enabled=True) if c["cmd"] == "triangle")
+    ahead = next(c for c in _ICONS.next(10, enabled=True) if c["cmd"] == "triangle")
+
+    assert back["p3"] == [16, 100]
+    assert back["p1"] == [33, 90]
+    assert ahead["p3"] == [27, 100]
+    assert ahead["p1"] == [10, 90]
+
+
+def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> None:
+    pause = _ICONS.pause(10)[0]
+    play = _ICONS.play(10, enabled=True)[0]
+    off = _ICONS.play(10, enabled=False)[0]
+
+    assert pause == play
+    assert (pause["min"], pause["max"]) == ([10, 74], [62, 126])
+    assert (off["min"], off["max"]) == (pause["min"], pause["max"])
+    assert off["color"] != pause["color"]

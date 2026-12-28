@@ -1,19 +1,18 @@
 """``AlbumTable`` -- the click-to-play album grid of the scene.
 
-A one-line count label (``Albums · 18 albums``) above one lux ``table`` of three
-sortable, resizable columns -- **Album · Genre · Tracks** -- one row per catalogued
-album. The table renders directly, not inside a ``collapsing_header``: collapsing it
-only hid the grid while the lux frame stayed full-size, leaving an empty void. There is
-no id column and no now-playing marker *in the name cell* -- a ``▶`` prefix would
-change the cell's sort order and its identity as the click key. Instead the
-now-playing album is shown by *selecting its row*: the table's authoritative
-selection is set to the playing album's ``key_column`` cell, so lux renders that
-row highlighted -- the natural media-player indicator, and a row highlight, not a
-cell value, so it leaves column sort and the click-to-play key intact. The
-``key_column`` is the Album (name) column, so a row selection publishes the clicked
-album's *friendly name*, which voxd resolves back to its id against its own catalog
-(:meth:`AlbumNames.resolve`). Friendly names are made catalogue-unique (a collision
-suffix on later albums), so the name is an unambiguous key.
+One lux ``table`` of three sortable, resizable columns -- **Album · Genre · Tracks**
+-- one row per catalogued album. The table renders directly, not inside a
+``collapsing_header``: collapsing it only hid the grid while the lux frame stayed
+full-size, leaving an empty void. There is no id column and no now-playing marker *in
+the name cell* -- a ``▶`` prefix would change the cell's sort order and its identity
+as the click key. Instead the now-playing album is shown by *selecting its row*: the
+table's authoritative selection is set to the playing album's ``key_column`` cell, so
+lux renders that row highlighted -- the natural media-player indicator, and a row
+highlight, not a cell value, so it leaves column sort and the click-to-play key
+intact. The ``key_column`` is the Album (name) column, so a row selection publishes
+the clicked album's *friendly name*, which voxd resolves back to its id against its
+own catalog (:meth:`AlbumNames.resolve`). Friendly names are made catalogue-unique (a
+collision suffix on later albums), so the name is an unambiguous key.
 
 **Now-playing highlight.** The playing album (``playing``, an :class:`AlbumId` or
 ``None`` when idle) maps to its row's key cell via :class:`AlbumNames`, and that
@@ -37,8 +36,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
-from punt_lux.wire.model import TextElement
-
 from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.wire import MusicTopic
@@ -48,7 +45,6 @@ if TYPE_CHECKING:
 
 __all__ = ["AlbumTable"]
 
-_LABEL_ID: Final = "music.albums.label"
 _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre", "Tracks")
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
@@ -62,7 +58,7 @@ _FLAGS: Final = ["borders", "row_bg", "resizable", "sortable"]
 @final
 @dataclass(frozen=True, slots=True)
 class AlbumTable:
-    """Project the catalog onto the labelled, single-select, sortable album table.
+    """Project the catalog onto the single-select, sortable album table.
 
     ``playing`` is the active album's id (or ``None`` when idle / an uncatalogued
     radio): its row is pre-selected so lux highlights it as the now-playing cue.
@@ -71,21 +67,7 @@ class AlbumTable:
     roster: AlbumRoster
     playing: AlbumId | None = None
 
-    def elements(self) -> list[dict[str, object]]:
-        """Return the count label followed by the album table (two flat elements)."""
-        return [self._label_element(), self._table()]
-
-    def _label_element(self) -> dict[str, object]:
-        """Return the one-line ``Albums · N albums`` count label above the table."""
-        return TextElement(id=_LABEL_ID, content=self._label()).to_dict()
-
-    def _label(self) -> str:
-        """Return the count label carrying the album count (``Albums · 18 albums``)."""
-        count = len(self.roster.displays)
-        noun = "album" if count == 1 else "albums"
-        return f"Albums · {count} {noun}"
-
-    def _table(self) -> dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         """Return the single-select, sortable album table wire dict, with the publish.
 
         The ``handlers`` entry attaches a ``publish`` decorator to the row-selection

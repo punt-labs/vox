@@ -49,7 +49,7 @@ class MusicPlayer:
 
     As the daemon's :class:`ChangeListener` it repaints silently on every state
     change; as the receive leg's :class:`ScenePresenter` it also repaints with a
-    transient warning when a clicked Play or Stop could not be applied, and
+    transient warning when a clicked album could not play, and
     installs the scene outright on the two triggers that mean the user asked to
     see the window.
     """
@@ -124,10 +124,6 @@ class MusicPlayer:
         """
         albums = self._service.catalog_albums()
         self._submit(albums, PlaybackNotice.play_failed(album, albums))
-
-    def present_stop_failure(self) -> None:
-        """Re-project the scene warning that the stop could not apply (transient)."""
-        self._submit(self._service.catalog_albums(), PlaybackNotice.stop_failed())
 
     def present_resolve_failure(self, anchor: str) -> None:
         """Re-project with a warning that ``anchor`` names no album (transient).

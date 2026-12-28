@@ -10,7 +10,11 @@ from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
     PlayerEventCodec,
 )
-from punt_vox.daemon.music_player.wire import MusicTopic
+from punt_vox.daemon.music_player.wire import (
+    CONTROL_KEY,
+    MusicTopic,
+    TransportControl,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -39,7 +43,7 @@ class MusicEventReceiver:
 
     def receive(self, topic: str, payload: Mapping[str, object]) -> None:
         """Decode and apply once, surfacing unresolved anchors without logging them."""
-        operation = topic if topic in MusicTopic else "unknown"
+        operation = self._operation(topic, payload)
         logger.info("[lux] received %s; applying", operation)
         with LuxFaultBoundary(logger, "dropping music event: reason=unexpected_error"):
             codec = PlayerEventCodec(self._service.catalog_albums())
@@ -55,6 +59,14 @@ class MusicEventReceiver:
                 logger.warning("[lux] dropping music event: reason=invalid_event")
                 return
             self._apply(event)
+
+    @staticmethod
+    def _operation(topic: str, payload: Mapping[str, object]) -> str:
+        """Return what was clicked, for the log; never a value from outside."""
+        control = payload.get(CONTROL_KEY)
+        if topic == MusicTopic.CONTROL and control in {*TransportControl}:
+            return f"{topic} {control}"
+        return topic if topic in MusicTopic else "unknown"
 
     def _apply(self, event: PlayerEvent) -> None:
         """Apply an event and refresh the scene on a refusal or fault."""

@@ -1,32 +1,18 @@
-"""``NowPlayingBlock`` -- the scene's top region: what is playing, right now.
+"""``NowPlayingBlock`` -- the two lines at the top of the window.
 
-Two stacked slots, always both present: the **album name** (prominent, a markdown
-heading) and the **position line** (the ``N of M`` slot in the pool). There is no
-song-title line: the per-track title carries the generation prompt, not a song
-name, so it would read as a wall of text next to the position
--- the album name above already names what is playing. There is no progress bar
-either: a live one would force voxd to push mpv's ``time-pos`` on a constant timer
-for a sliver of information, so the block carries only what is static per track.
+The first line says what plays and the second says where in it playback is. With
+nothing playing they invite the user to pick an album and say how many there are.
 
-Idle changes the slots' *content*, never their number: the heading reads "Nothing
-playing" and the position line renders empty (the transport greys out alongside,
-off the same idle view, so the whole scene reads as quiescent). That is better
-information design -- the question each slot answers stays at one position and one
-type scale, so the reader's eye does not have to re-find "what is playing?" every
-time playback starts or stops -- and it is the same trade ``music.status`` and
-``vox.panel.status`` already make.
-
-It is also what lets a track change refresh the widget without re-installing it.
-A patch can set fields on an installed element but cannot add one, so a region
-that emitted one element when idle and two when active would force a full,
-frame-raising re-install at exactly the moment the user pressed play. One roster,
-always.
+Both lines are always there and each keeps its height, so starting or stopping
+playback changes their words and moves nothing below them. It also keeps the
+elements the same from one render to the next, which is what lets a track change be
+sent as a patch instead of a whole new scene.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, ClassVar, Final, final
 
 from punt_lux.wire.model import MarkdownElement, TextElement
 
@@ -36,70 +22,100 @@ if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["NowPlayingBlock"]
+__all__ = ["HeadingText", "NowPlayingBlock"]
 
-_IDLE_TEXT = "Nothing playing"
+_TITLE_ID: Final = "music.now.album"
+_DETAIL_ID: Final = "music.now.position"
+_IDLE_TITLE: Final = "Choose your vibe"
+_EMPTY_CATALOG: Final = "No albums yet. Ask for some music to make the first one."
+# The widest title that stays on one line at the window's default width.
+_TITLE_LIMIT: Final = 48
 
-# Every CommonMark backslash-escapable ASCII punctuation char. A backslash
-# before any of these renders it as a literal, so escaping the whole set (plus
-# folding line breaks) neutralises heading, emphasis, link, code, and raw-HTML
-# injection from an untrusted album name.
-_MD_PUNCTUATION: frozenset[str] = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
+@final
+@dataclass(frozen=True, slots=True)
+class HeadingText:
+    """A line of text that markdown paints as one inert heading of fixed height.
 
-def escape_markdown(raw: str) -> str:
-    """Return *raw* escaped so markdown paints it as inert literal text.
-
-    The now-playing album name is agent/user-influenced. Interpolated raw into a
-    ``### {name}`` heading it could inject markdown -- a forged heading via an
-    embedded newline, emphasis, a link, or raw HTML. This folds line breaks to
-    spaces, then backslash-escapes every CommonMark-escapable ASCII punctuation
-    char, so the name renders under the heading with no markup of its own while
-    the ``### `` marker (added by the caller after escaping) keeps its prominence.
+    An album name is agent- or user-influenced. Put raw behind ``### `` it could
+    forge a second heading through a newline, or add emphasis, a link or HTML. Its
+    length matters too: a heading that wrapped would push the controls below it
+    down. So line breaks become spaces, every punctuation character is escaped, and
+    a line longer than ``limit`` ends in an ellipsis with the whole line in the
+    tooltip.
     """
-    folded = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
-    return "".join(f"\\{ch}" if ch in _MD_PUNCTUATION else ch for ch in folded)
+
+    # Every ASCII punctuation character CommonMark lets a backslash escape.
+    PUNCTUATION: ClassVar[frozenset[str]] = frozenset(
+        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+    )
+
+    # Levels one and two are painted with a rule under them, so the title is a
+    # level three heading at a level one size. Lux takes all six levels at once.
+    _SIZES: ClassVar[tuple[float, ...]] = (1.4,) * 6
+
+    raw: str
+    limit: int
+
+    def element(self, element_id: str) -> dict[str, object]:
+        """Return the heading element; the tooltip always holds the whole line."""
+        element = MarkdownElement(
+            id=element_id, content=f"### {self.escaped}", tooltip=self.line
+        ).to_dict()
+        return element | {"sizes": {"header_size_factors": list(self._SIZES)}}
+
+    @property
+    def line(self) -> str:
+        """Return the text on one line, whatever breaks it carried."""
+        return " ".join(self.raw.splitlines())
+
+    @property
+    def escaped(self) -> str:
+        """Return the shortened line with every markdown character made literal."""
+        return "".join(
+            f"\\{char}" if char in self.PUNCTUATION else char for char in self._short
+        )
+
+    @property
+    def _short(self) -> str:
+        """Return the line cut to ``limit`` characters, the last one an ellipsis."""
+        if len(self.line) <= self.limit:
+            return self.line
+        return f"{self.line[: self.limit - 1].rstrip()}…"
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class NowPlayingBlock:
-    """Project the active source onto the scene's top now-playing region."""
+    """Project the active source onto the title and the line under it."""
 
     view: PlayerView
     albums: tuple[Album, ...]
 
     def elements(self) -> list[dict[str, object]]:
-        """Return the region's two slots, always both: the album, then the position."""
-        return [self._album(), self._position()]
+        """Return the title and the dimmer line under it, always both."""
+        return [
+            HeadingText(self._title(), _TITLE_LIMIT).element(_TITLE_ID),
+            TextElement(
+                id=_DETAIL_ID, content=self._detail(), style="caption"
+            ).to_dict(),
+        ]
 
-    def _album(self) -> dict[str, object]:
-        """Return the prominent heading slot, its text escaped inert (F#).
+    def _title(self) -> str:
+        """Return the playing album's name, or the idle invitation.
 
-        The album name is untrusted (agent/user-influenced), so it is escaped
-        through :func:`escape_markdown` before it is interpolated into the heading:
-        the ``### `` marker keeps the prominence, the name cannot inject markup.
+        The name comes from :class:`AlbumNames` so it is the same one the album's
+        table row shows.
         """
-        heading = escape_markdown(self._heading())
-        return MarkdownElement(id="music.now.album", content=f"### {heading}").to_dict()
-
-    def _heading(self) -> str:
-        """Return the heading's text: the playing album's name, or the idle line."""
         if self.view.now_playing is None:
-            return _IDLE_TEXT
-        return self._playing_name()
-
-    def _playing_name(self) -> str:
-        """Return the friendly name of the playing album (T7 guarantees it exists).
-
-        The name comes from the catalogue-wide :class:`AlbumNames` map so it is the
-        same unique friendly name the album's table row shows, not a bare re-derive
-        that could drift from it.
-        """
+            return _IDLE_TITLE
         return AlbumNames(self.albums).friendly_for_id(self.view.album) or "album"
 
-    def _position(self) -> dict[str, object]:
-        """Return the ``N of M`` position slot, empty when nothing is playing."""
-        cursor = self.view.now_playing
-        content = "" if cursor is None else f"{cursor.index} of {cursor.of}"
-        return TextElement(id="music.now.position", content=content).to_dict()
+    def _detail(self) -> str:
+        """Return the position in the album, or how many albums there are."""
+        if (cursor := self.view.now_playing) is not None:
+            return f"{cursor.index} of {cursor.of}"
+        if not self.albums:
+            return _EMPTY_CATALOG
+        count = len(self.albums)
+        return "1 album" if count == 1 else f"{count} albums"

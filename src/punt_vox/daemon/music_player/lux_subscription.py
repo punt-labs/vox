@@ -1,9 +1,7 @@
 """``LuxSubscription`` -- voxd's receive leg: one hub connection, menu, dispatch.
 
 The subscription holds a *single* live connection to luxd at a time (Z model
-invariant I). It subscribes to every :class:`MusicTopic` -- the album-list
-``music.play`` / ``music.stop`` and the transport bar's ``music.prev`` /
-``music.pause`` / ``music.resume`` / ``music.next`` -- and holds the
+invariant I). It subscribes to every :class:`MusicTopic` and holds the
 connection open; the ``LuxHubClient`` reconnects and re-subscribes internally across
 transient drops, firing the subscription's ``on_connect`` hook after *every*
 successful handshake -- first connect and every internal reconnect. That hook

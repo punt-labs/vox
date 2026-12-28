@@ -1,7 +1,7 @@
-"""The music player's pub-sub wire vocabulary: the topics and the anchor key.
+"""The names the window and voxd use to talk to each other through lux.
 
-Shared by both legs -- :class:`AlbumTable` publishes and :class:`LuxSubscription`
-subscribes -- so a rename can never drift one out of step with the other.
+The elements publish with them and :class:`LuxSubscription` subscribes and decodes
+with them, so a rename can never leave one side behind.
 """
 
 from __future__ import annotations
@@ -9,24 +9,32 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-__all__ = ["ANCHOR_KEY", "MusicTopic"]
+__all__ = ["ANCHOR_KEY", "CONTROL_KEY", "MusicTopic", "TransportControl"]
 
 
 class MusicTopic(StrEnum):
-    """The lux pub-sub topics the scene publishes and voxd subscribes to.
+    """The lux pub-sub topics the window publishes and voxd subscribes to.
 
-    ``PLAY`` is the album table's row-selection publish -- one topic for every
-    album, its target carried in the payload's ``anchor`` rather than the topic.
-    The rest are the transport row. The receive leg subscribes to each once.
+    Each carries what was clicked in its payload: ``PLAY`` the album row, under
+    :data:`ANCHOR_KEY`, and ``CONTROL`` the transport control, under
+    :data:`CONTROL_KEY`.
     """
 
     PLAY = "music.play"
-    STOP = "music.stop"
-    PREV = "music.prev"
-    PAUSE = "music.pause"
-    RESUME = "music.resume"
-    NEXT = "music.next"
+    CONTROL = "music.control"
+
+
+class TransportControl(StrEnum):
+    """The transport controls, named by what a click on each one does."""
+
+    PREV = "prev"
+    PAUSE = "pause"
+    RESUME = "resume"
+    NEXT = "next"
 
 
 ANCHOR_KEY: Final = "anchor"
 """The ``music.play`` payload key holding the clicked row's ``key_column`` cell."""
+
+CONTROL_KEY: Final = "value"
+"""The ``music.control`` payload key holding the clicked region's id."""
