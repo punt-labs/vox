@@ -113,11 +113,11 @@ class FilesystemPartStore:
 class AlbumCopies:
     """Choose one folder per album id when a sync leaves a conflict copy.
 
-    The folder the last scan chose wins, so a copy never takes the place of
-    the album already listed. Else the first folder named for the id wins --
-    the choice :class:`AlbumHome` makes when it follows a renamed album -- so
-    the catalog and playback agree. Each conflict is logged once, though every
-    scan finds it again.
+    The folder the last scan chose wins, so a copy never takes the place of the
+    album already listed. After a start none is chosen yet: the folder vox named
+    wins, then the one that has the album's name, then the first named for the id
+    -- the choice :class:`AlbumHome` makes when it follows a renamed album -- then
+    the first. Each conflict is logged once, though every scan finds it again.
     """
 
     __slots__ = ("_chosen", "_logged")
@@ -143,7 +143,7 @@ class AlbumCopies:
         for folders in news:
             logger.error(
                 "one album is in more than one folder (%s); using the one"
-                " listed before, or the first named for its id",
+                " listed before, or the likeliest original",
                 ", ".join(sorted(folders)),
             )
         chosen = tuple(map(self._preferred, groups))
@@ -164,12 +164,18 @@ class AlbumCopies:
         return frozenset(album.locator for album in copies)
 
     def _preferred(self, copies: list[Album]) -> Album:
-        """Return the copy chosen last, else the first named for the id, else any."""
-        by_folder = {album.locator: album for album in copies}
-        if (listed := by_folder.get(self._chosen.get(copies[0].id, ""))) is not None:
-            return listed
-        named = AlbumHome.named_for(by_folder, copies[0].id)
-        return by_folder[(named or sorted(by_folder))[0]]
+        """Return the copy most likely to be the original, as the class says."""
+        return max(sorted(copies, key=lambda copy: copy.locator), key=self._claim)
+
+    def _claim(self, copy: Album) -> tuple[bool, bool, bool, bool]:
+        """Return how good ``copy``'s claim to be the original is; higher is better."""
+        folder = copy.locator
+        return (
+            folder == self._chosen.get(copy.id),
+            copy.manifest.is_made_in(folder),
+            folder == copy.manifest.tags.name,
+            bool(AlbumHome.named_for((folder,), copy.id)),
+        )
 
 
 @final

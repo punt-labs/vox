@@ -70,6 +70,14 @@ class AlbumManifest:
         """Return the album's queryable tags."""
         return self._record.tags
 
+    def is_made_in(self, folder: str) -> bool:
+        """Return whether ``folder`` is the name vox gave this album's folder.
+
+        An album that vox named got its name after its folder.
+        """
+        unnamed = replace(self._record, tags=replace(self.tags, name=None))
+        return folder in (self._record.locator, unnamed.locator)
+
     @property
     def created(self) -> datetime:
         """Return the tz-aware UTC creation timestamp."""

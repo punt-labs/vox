@@ -234,3 +234,24 @@ async def test_a_titled_retry_goes_on_with_the_album_numbered_after_the_title(
         # Other prompts under that title are another album.
         assert await ask("bright") == "Night2"
         assert len(plan.asked) == 12
+
+
+@pytest.mark.parametrize("prompted", [True, False])
+async def test_a_copy_made_while_voxd_is_stopped_is_the_one_made_new(
+    root: Path, *, prompted: bool
+) -> None:
+    async with running(root, _Plan(left=2)) as daemon:
+        if prompted:
+            await daemon.create("techno")
+            await until(lambda: not daemon.service.creator.making())
+        else:
+            write_mp3(root / "Mix" / "a.mp3")
+            await until((root / "Mix" / "manifest.json").exists)
+    (folder,) = root.iterdir()
+    before = (folder / "manifest.json").read_text()
+    copy = shutil.copytree(folder, root / f"A {folder.name}") / "manifest.json"
+
+    async with running(root, _Plan()) as daemon:
+        await until(lambda: copy.read_text() != before)
+        assert (folder / "manifest.json").read_text() == before
+        assert len(await daemon.listed()) == 2
