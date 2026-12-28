@@ -12,7 +12,7 @@ pre-``created`` record the store stamps and persists.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.format import Format
@@ -137,6 +137,15 @@ class AlbumManifest:
         """Return a successor holding what the folder was found to hold."""
         record = replace(self._record, tags=tags, parts=parts, skipped=skipped)
         return AlbumManifest(record, self._created)
+
+    def copied(self, album_id: AlbumId, tags: AlbumTags) -> AlbumManifest:
+        """Return the manifest of a copy of this album, with an id and tags of its own.
+
+        It is dated just before the original: ``music on`` goes on with the newest
+        album made from its prompts, and must not pay for the copy's missing tracks.
+        """
+        record = replace(self._record, album_id=album_id, tags=tags)
+        return AlbumManifest(record, self._created - timedelta(microseconds=1))
 
     def to_json(self) -> str:
         """Return the pretty-printed JSON serialization."""

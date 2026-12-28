@@ -61,7 +61,10 @@ class ProgramSubsystem:
         # runs; the catalog finds a renamed, added or removed folder itself.
         self._service.catalog.follow(store)
         self._indexer = AlbumIndexer(
-            self._service.catalog, store, self._service.changes
+            self._service.catalog,
+            store,
+            self._service.changes,
+            self._service.creator,
         )
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.

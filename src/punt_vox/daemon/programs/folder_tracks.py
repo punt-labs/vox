@@ -147,16 +147,22 @@ class FolderTracks:
         """Return ``known`` brought in step with the folder.
 
         Its id, vibe, fingerprint, creation time, prompts and failed tracks stay.
+        So do the name and style of an album made from prompts: ``music on`` finds it
+        by them, and pays for every track again when it does not.
         So does a track recorded while the folder was being read, and one whose file
         is away. ``taken`` are the names of the other albums.
         """
-        tags = AlbumTags(
-            style=self._commonest(f.tags.genre for f in self.files) or known.tags.style,
-            vibe=known.tags.vibe,
-            name=self._commonest(f.tags.album for f in self.files) or known.tags.name,
+        is_made = known.prompt_fingerprint != UNPROMPTED
+        tags = known.tags if is_made else self._tags(known.tags).made_unique(taken)
+        return known.reindexed(tags, self._entries(known), len(self.broken))
+
+    def _tags(self, known: AlbumTags) -> AlbumTags:
+        """Return the style and name most files give; ``known`` fills the gaps."""
+        return AlbumTags(
+            style=self._commonest(f.tags.genre for f in self.files) or known.style,
+            vibe=known.vibe,
+            name=self._commonest(f.tags.album for f in self.files) or known.name,
         )
-        parts = self._entries(known)
-        return known.reindexed(tags.made_unique(taken), parts, len(self.broken))
 
     def _entries(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
         """Return an entry per track, with its prompt, and the kept entries."""
