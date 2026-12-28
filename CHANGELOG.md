@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.
-- The Music window has a new layout (PL-2694). At the top are the album's name, the position in it, and Previous, Play or Pause, and Next. Below are two tabs: **Music** lists the albums, and **Playing** lists the tracks of the album that plays, with their lengths. The Playing tab is there only while an album plays or is paused. The columns can be resized, and the playing album's row is highlighted.
+- The Music window has a new layout (PL-2694). At the top are the album's name, the position in it, and Previous, Play or Pause, and Next. Below are two tabs: **Music** lists the albums, and **Playing** lists the tracks of the album that plays, with their lengths. The Playing tab is there only while an album plays or is paused. When it has no tracks to list it says why, and a read that failed is tried again by itself. The columns can be resized, and the playing album's row is highlighted.
 - The Music window has no Stop button. Pause holds the music; `vox music stop` and the `music` tool stop it.
 - A click on the album that is playing or paused starts it again from its first track.
 - When an album cannot be played, the Music window says why: its files cannot be read, it has no finished tracks, its first track is still being made, or it was deleted. A control that fails is named too, as in "couldn't pause".
@@ -21,10 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The Music window shows a playback fault and its reason for as long as it lasts, as in "stopped: mpv could not be kept running" (PL-2726). Before, it showed the track as playing while mpv was missing or had failed, and gave no reason when an album ran out of tracks.
-- The Playing tab says why it lists no tracks: they are being read, there are none, they cannot be read, or the album was deleted. A read that failed is tried again by itself.
 - A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.
 - The Music window stays in use after Lux refuses one update. Before, Vox took any refusal for a closed window and stopped updating it.
-- A click in the Music window that Vox cannot understand no longer leaves that row dead to further clicks.
 - The Vox Player window shows an album's name as it was given: "Hard-Won Calm", not "Hard Won Calm", and "Detroit to Berlin", not "Detroit To Berlin". A name vox made itself still loses its time stamp and hyphens (PL-2694).
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.

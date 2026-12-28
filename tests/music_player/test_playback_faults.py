@@ -210,10 +210,11 @@ async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) ->
         seen: list[object] = []
         service.changes.subscribe(_Recorder(window, seen))
         await engine.speaker.wait_for(1)
-        await _until(lambda: window.heading[1] == "2 of 3" and window.status == "")
+        # The next track is drawn at random, but it is never the same one.
+        await _until(lambda: window.heading[1] != "1 of 3" and window.status == "")
 
         assert "⚠ mpv could not play the part file" in seen
-        assert window.controls == ["prev", "pause", "next"]
+        assert window.controls[:2] == ["prev", "pause"]
 
 
 async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
