@@ -15,6 +15,7 @@ import shutil
 from typing import TYPE_CHECKING, NamedTuple, Self, final
 
 import pytest
+from _audio_files import SilentProducer
 
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.mode import Mode
@@ -39,7 +40,6 @@ from punt_vox.daemon.programs.producer_errors import (
 )
 from punt_vox.daemon.programs.service import ProgramService
 
-from .audio_files import SilentProducer
 from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:

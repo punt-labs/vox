@@ -1,4 +1,4 @@
-"""Read and rewrite a text file atomically, preserving bytes, mode, and symlinks."""
+"""Read and rewrite a file atomically, preserving bytes, mode, and symlinks."""
 
 from __future__ import annotations
 
@@ -66,9 +66,13 @@ class AtomicFile:
         return self._path.read_text(encoding="utf-8", newline="")
 
     def replace(self, text: str, *, mode: int | None = None) -> None:
-        """Replace the file's contents with *text* atomically.
+        """Replace the file's contents with *text*, as :meth:`replace_bytes` does."""
+        self.replace_bytes(text.encode("utf-8"), mode=mode)
 
-        Write *text* to a temp file in the target's own directory, flush and
+    def replace_bytes(self, data: bytes, *, mode: int | None = None) -> None:
+        """Replace the file's contents with *data* atomically.
+
+        Write *data* to a temp file in the target's own directory, flush and
         ``fsync`` it, then ``Path.replace`` it over the target. ``Path.replace``
         wraps ``os.replace`` -- an atomic rename on POSIX -- so an interrupted
         write leaves the original untouched rather than truncated.
@@ -89,7 +93,7 @@ class AtomicFile:
             # fdopen takes ownership of the fd first, so the ``with`` below
             # closes it on every path. If fdopen itself raises, the raw fd is
             # closed explicitly -- else a repeated write leaks a descriptor.
-            handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
+            handle = os.fdopen(fd, "wb")
         except BaseException:
             os.close(fd)
             # Suppress a raising unlink so the original fdopen error propagates,
@@ -99,7 +103,7 @@ class AtomicFile:
             raise
         try:
             with handle:
-                handle.write(text)
+                handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
             # ``Path.replace`` preserves the temp's 0600, so stamp the intended

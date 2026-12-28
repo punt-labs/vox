@@ -5,11 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from _audio_files import JPEG, write_audio
 from mutagen import MutagenError
 
 from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioLength, AudioTags
-
-from .audio_files import JPEG, write_audio
 
 if TYPE_CHECKING:
     from pathlib import Path

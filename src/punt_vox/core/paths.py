@@ -63,6 +63,14 @@ def calls_dir() -> Path:
     return user_state_dir() / "calls"
 
 
+def covers_dir() -> Path:
+    """Album covers copied out of audio files, for the player window to show.
+
+    Beside the cached speech, so the parent directory's private mode covers it.
+    """
+    return user_state_dir() / "cache" / "covers"
+
+
 def keys_env_file() -> Path:
     """Full path to ``keys.env`` inside the config dir."""
     return config_dir() / "keys.env"

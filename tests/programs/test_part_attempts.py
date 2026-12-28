@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import pytest
+from _audio_files import SilentProducer
 
 from punt_vox.daemon.programs.creation.part_attempts import ATTEMPTS, PartAttempts
 from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrackError
@@ -16,7 +17,6 @@ from punt_vox.daemon.programs.producer_errors import (
 )
 from punt_vox.daemon.wire_text import SafeText
 
-from .audio_files import SilentProducer
 from .conftest import FakeSleeper
 from .creation_fakes import (
     FaultyRecordStore,
