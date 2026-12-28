@@ -10,6 +10,7 @@ import pytest
 from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
+from punt_vox.daemon.music_player.wire import MusicTab
 
 _PRIVATE = "SYNTHETIC-PRIVATE-ALBUM-34C1"
 
@@ -155,3 +156,20 @@ def _assert_rejected_at_warning(caplog: pytest.LogCaptureFixture) -> None:
     rejected = [r for r in caplog.records if "reason=invalid_event" in r.getMessage()]
     assert [r.levelno for r in rejected] == [logging.WARNING]
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_a_tab_report_reaches_the_scene_and_no_playback_command(
+    service: Mock, presenter: Mock
+) -> None:
+    MusicEventReceiver(service, presenter).receive("music.tab", {"tab_id": "music"})
+    presenter.select_tab.assert_called_once_with(MusicTab.MUSIC)
+    assert service.mock_calls == []
+
+
+def test_a_report_of_an_unknown_tab_is_dropped(
+    service: Mock, presenter: Mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    MusicEventReceiver(service, presenter).receive("music.tab", {"tab_id": _PRIVATE})
+    assert presenter.mock_calls == []
+    assert "reason=invalid_event" in caplog.text
+    assert _PRIVATE not in caplog.text

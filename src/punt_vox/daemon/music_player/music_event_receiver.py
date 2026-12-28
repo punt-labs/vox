@@ -46,8 +46,11 @@ class MusicEventReceiver:
         operation = self._operation(topic, payload)
         logger.info("[lux] received %s; applying", operation)
         with LuxFaultBoundary(logger, "dropping music event: reason=unexpected_error"):
-            codec = PlayerEventCodec(self._service.catalog_albums())
             try:
+                if topic == MusicTopic.TAB:
+                    self._presenter.select_tab(PlayerEventCodec.tab(payload))
+                    return
+                codec = PlayerEventCodec(self._service.catalog_albums())
                 event = codec.decode(topic, payload)
             except AnchorUnresolvedError as exc:
                 logger.warning(

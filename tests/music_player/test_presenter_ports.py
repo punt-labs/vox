@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import MenuEntry
+    from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
 type _Operation = Literal["submit", "reinstall"]
@@ -70,9 +71,13 @@ class _CapturingPublisher:
 
     def __init__(self) -> None:
         self.published: list[tuple[_Operation, RenderRequest]] = []
+        self.tabs: list[MusicTab] = []
 
     def submit(self, request: RenderRequest) -> None:
         self.published.append(("submit", request))
+
+    def select_tab(self, tab: MusicTab) -> None:
+        self.tabs.append(tab)
 
     def reinstall(self, request: RenderRequest) -> None:
         self.published.append(("reinstall", request))

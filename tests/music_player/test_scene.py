@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -61,7 +61,13 @@ def _scene(
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
     """Return the scene element with ``elem_id`` (the scene is a flat id-keyed list)."""
-    return next(element for element in elements if element["id"] == elem_id)
+    # The album table is a child of its tab; everything else is at the top.
+    tabs = cast(
+        "list[dict[str, list[dict[str, object]]]]",
+        next((e["tabs"] for e in elements if e["id"] == "music.tabs"), []),
+    )
+    inside = [child for tab in tabs for child in tab["children"]]
+    return next(e for e in [*elements, *inside] if e["id"] == elem_id)
 
 
 def _table(elements: list[dict[str, object]]) -> dict[str, object]:
@@ -87,7 +93,7 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
         "music.now.position",
         "music.transport",
         "music.status",
-        "music.albums",
+        "music.tabs",
     ]
 
 

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
+    from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["PlayerService", "ScenePublisher"]
@@ -37,10 +38,10 @@ class PlayerService(Protocol):
 class ScenePublisher(Protocol):
     """A non-blocking sink the player hands each rendered scene to.
 
-    Two verbs, because a push carries an intent as well as a tree. A refresh
-    updates a window the user is already looking at and must leave its stacking
-    order alone; an install opens the window and puts the whole scene on the
-    wire, which only the user's menu click asks for.
+    Two verbs send a scene, because a push carries an intent as well as a tree. A
+    refresh updates a window the user is already looking at and must leave its
+    stacking order alone; an install opens the window and puts the whole scene on
+    the wire, which only the user's menu click asks for.
     """
 
     def submit(self, request: RenderRequest) -> None:
@@ -49,4 +50,8 @@ class ScenePublisher(Protocol):
 
     def reinstall(self, request: RenderRequest) -> None:
         """Accept the newest scene as an install -- shown in full, not patched."""
+        ...
+
+    def select_tab(self, tab: MusicTab) -> None:
+        """Accept that the user is on ``tab`` now, and name it to the window."""
         ...

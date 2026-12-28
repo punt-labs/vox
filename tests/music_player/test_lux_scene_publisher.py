@@ -27,6 +27,8 @@ from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.tab_bar import TabBar
+from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,7 +47,10 @@ if TYPE_CHECKING:
 def _scene(scene_id: str, content: str = "") -> RenderRequest:
     return RenderRequest(
         scene_id=scene_id,
-        elements=[{"kind": "text", "id": "music.status", "content": content}],
+        elements=[
+            {"kind": "text", "id": "music.status", "content": content},
+            TabBar(((MusicTab.MUSIC, ()),)).to_dict(),
+        ],
         title="Music",
     )
 
@@ -200,7 +205,7 @@ async def test_run_logs_the_push_with_element_count(
         if "[lux]" in r.getMessage() and "installed vox.music scene" in r.getMessage()
     ]
     assert pushed
-    assert "1 elements" in pushed[-1].getMessage()
+    assert "2 elements" in pushed[-1].getMessage()
 
 
 async def test_submit_neither_connects_nor_renders() -> None:
@@ -260,7 +265,7 @@ class TestRefreshDoesNotReinstall:
             if r.name == "punt_vox.daemon.music_player.lux_scene_publisher"
         ]
         assert [r.levelno for r in records] == [logging.INFO, *[logging.DEBUG] * 5]
-        assert records[0].getMessage() == "[lux] installed vox.music scene (1 elements)"
+        assert records[0].getMessage() == "[lux] installed vox.music scene (2 elements)"
         assert all(
             "scene unchanged; nothing pushed" in r.getMessage() for r in records[1:]
         )
@@ -503,3 +508,26 @@ async def test_a_slow_render_does_not_block_the_event_loop() -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert ticks == 5
+
+
+class TestTheTabTheSceneNames:
+    """The publisher names the tab the user is on in every scene it sends."""
+
+    async def test_a_menu_click_names_the_known_tab(self) -> None:
+        client = _FakeClient()
+        publisher = LuxScenePublisher(lambda: _as_client(client))
+
+        publisher.reinstall(_scene("vox.music"))
+        await _drain_once(publisher)
+
+        assert client.scene.rendered[0].elements[1]["active_tab"] == "music"
+
+    async def test_a_report_while_the_window_is_closed_sends_nothing(self) -> None:
+        client = _FakeClient()
+        publisher = LuxScenePublisher(lambda: _as_client(client))
+        publisher.submit(_scene("vox.music"))
+
+        publisher.select_tab(MusicTab.MUSIC)
+        await _drain_once(publisher)
+
+        assert (client.scene.rendered, client.scene.patched) == ([], [])

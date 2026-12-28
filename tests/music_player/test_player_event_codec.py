@@ -24,6 +24,7 @@ from punt_vox.daemon.music_player.player_events import (
     Prev,
     Resume,
 )
+from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
@@ -154,6 +155,16 @@ def test_a_clicked_control_names_its_event(control: str, event: PlayerEvent) -> 
 def test_a_click_that_names_no_control_is_rejected(payload: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="names no control"):
         PlayerEventCodec(()).decode("music.control", payload)
+
+
+def test_a_tab_report_names_the_clicked_tab() -> None:
+    assert PlayerEventCodec.tab({"tab_id": "music", "value": 0}) is MusicTab.MUSIC
+
+
+@pytest.mark.parametrize("payload", [{}, {"tab_id": "books"}, {"tab_id": ["music"]}])
+def test_a_report_of_no_tab_of_ours_is_rejected(payload: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="not a valid MusicTab"):
+        PlayerEventCodec.tab(payload)
 
 
 def test_a_decoded_event_dispatches_to_a_single_transition(

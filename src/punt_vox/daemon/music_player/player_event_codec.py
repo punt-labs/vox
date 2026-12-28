@@ -25,6 +25,8 @@ from punt_vox.daemon.music_player.player_events import (
 from punt_vox.daemon.music_player.wire import (
     ANCHOR_KEY,
     CONTROL_KEY,
+    TAB_KEY,
+    MusicTab,
     MusicTopic,
     TransportControl,
 )
@@ -121,6 +123,15 @@ class PlayerEventCodec:
             return PlayAlbum(AlbumNames(self._albums).resolve(anchor).id)
         except ValueError as exc:
             raise AnchorUnresolvedError(anchor) from exc
+
+    @staticmethod
+    def tab(payload: Mapping[str, object]) -> MusicTab:
+        """Return the tab a ``music.tab`` report names, or raise on any other value.
+
+        Raises:
+            ValueError: If the payload names no tab of the window.
+        """
+        return MusicTab(str(payload.get(TAB_KEY)))
 
     @staticmethod
     def _anchor(payload: Mapping[str, object]) -> str:

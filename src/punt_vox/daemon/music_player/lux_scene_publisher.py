@@ -41,6 +41,7 @@ from punt_vox.core.lux_common.scene_push import NoPush
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
+from punt_vox.daemon.music_player.tab_bar import TabSelection
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
 
     from punt_vox.core.lux_common import ScenePush
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
+    from punt_vox.daemon.music_player.wire import MusicTab
 
 __all__ = ["LuxScenePublisher"]
 
@@ -62,7 +64,7 @@ _trace = LuxTrace(logger)
 class LuxScenePublisher:
     """Own the scene mailbox and render each newest scene to luxd on its own task."""
 
-    __slots__ = ("_client", "_connect", "_live", "_lock", "_mailbox")
+    __slots__ = ("_client", "_connect", "_live", "_lock", "_mailbox", "_tabs")
     _connect: Callable[[], LuxClient]
     _client: LuxClient | None  # None until first connect / after a drop
     _mailbox: SceneMailbox
@@ -70,6 +72,7 @@ class LuxScenePublisher:
     # Held across plan-and-apply and across an end, so a close and a push never
     # interleave on the wire.
     _lock: asyncio.Lock
+    _tabs: TabSelection
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
         """Create a lux scene publisher; the Music window starts closed."""
@@ -79,6 +82,7 @@ class LuxScenePublisher:
         self._mailbox = SceneMailbox()
         self._live = LiveScene()
         self._lock = asyncio.Lock()
+        self._tabs = TabSelection()
         return self
 
     def submit(self, request: RenderRequest) -> None:
@@ -88,6 +92,15 @@ class LuxScenePublisher:
     def reinstall(self, request: RenderRequest) -> None:
         """Hand over a scene that opens the window and installs in full."""
         self._mailbox.reinstall(request)
+
+    def select_tab(self, tab: MusicTab) -> None:
+        """Take the user's tab and send the held scene again, now naming it.
+
+        Every report is answered. Usually lux shows the tab already, but a whole
+        scene naming the old one may have crossed the click and undone it.
+        """
+        self._tabs.report(tab)
+        self._mailbox.resend()
 
     async def end(self, frame_id: str, generation: FrameGeneration) -> None:
         """End the Music window the user closed: record it closed, clear its content.
@@ -168,9 +181,10 @@ class LuxScenePublisher:
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:
         """Return the push this delivery asked for: a demanded install, or the plan."""
+        request = self._tabs.name_in(delivery.request)
         if delivery.install:
-            return self._live.install(delivery.request)
-        return self._live.plan(delivery.request)
+            return self._live.install(request)
+        return self._live.plan(request)
 
     def _ensure_client(self) -> LuxClient:
         """Return the connected client, building the facade on first use."""

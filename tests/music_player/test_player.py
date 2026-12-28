@@ -14,13 +14,14 @@ disk count, converging shortly after.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.player import MusicPlayer
 from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
+from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
@@ -41,7 +42,13 @@ _SETTLE_TIMEOUT_SECONDS = 10.0
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
     """Return the scene element with ``elem_id`` (the scene is a flat id-keyed list)."""
-    return next(element for element in elements if element["id"] == elem_id)
+    # The album table is a child of its tab; everything else is at the top.
+    tabs = cast(
+        "list[dict[str, list[dict[str, object]]]]",
+        next((e["tabs"] for e in elements if e["id"] == "music.tabs"), []),
+    )
+    inside = [child for tab in tabs for child in tab["children"]]
+    return next(e for e in [*elements, *inside] if e["id"] == elem_id)
 
 
 def _position_text(elements: list[dict[str, object]]) -> str:
@@ -89,9 +96,13 @@ class _CapturingPublisher:
     def __init__(self) -> None:
         self.submitted: list[RenderRequest] = []
         self.installed: list[RenderRequest] = []
+        self.tabs: list[MusicTab] = []
 
     def submit(self, request: RenderRequest) -> None:
         self.submitted.append(request)
+
+    def select_tab(self, tab: MusicTab) -> None:
+        self.tabs.append(tab)
 
     def reinstall(self, request: RenderRequest) -> None:
         self.installed.append(request)
@@ -612,3 +623,15 @@ async def test_an_album_the_disk_read_fails_for_keeps_its_row_at_zero(
         ["Gone", "techno", 0],
     ]
     assert _by_id(elements, "music.now.position")["content"] == "2 albums"
+
+
+def test_a_clicked_tab_is_passed_on_without_a_new_scene(album_of: AlbumFactory) -> None:
+    publisher = _CapturingPublisher()
+    player = MusicPlayer(
+        _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),)), publisher
+    )
+
+    player.select_tab(MusicTab.MUSIC)
+
+    assert publisher.tabs == [MusicTab.MUSIC]
+    assert publisher.submitted == []

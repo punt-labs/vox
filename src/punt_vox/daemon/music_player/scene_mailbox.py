@@ -68,6 +68,11 @@ class SceneMailbox:
         """Store ``request``, demanding a full install -- the user's menu click."""
         self._store(request, install=True)
 
+    def resend(self) -> None:
+        """Wake the drainer for the scene already held; nothing before the first."""
+        if self._latest is not None:
+            self._ready.set()
+
     def withdraw(self) -> None:
         """Drop a pending install: the user closed the window after clicking."""
         self._install = False

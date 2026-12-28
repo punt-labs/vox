@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.daemon.programs.change_listener import ChangeListener
 
 if TYPE_CHECKING:
+    from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.album_id import AlbumId
 
 __all__ = ["FailurePresenter", "ScenePresenter"]
@@ -80,4 +81,8 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
         satisfy this Protocol -- the concrete presenter never awaits here, so a
         session lease is never held up by an inline disk read.
         """
+        ...
+
+    def select_tab(self, tab: MusicTab) -> None:
+        """Take the tab the user clicked and answer by naming it."""
         ...

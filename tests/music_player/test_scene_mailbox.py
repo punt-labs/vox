@@ -98,3 +98,22 @@ async def test_get_self_heals_from_a_wake_with_no_scene(
 
     assert delivery.request.scene_id == "real"  # recovered, never raised
     assert any("no scene" in r.getMessage() for r in caplog.records)
+
+
+async def test_resend_delivers_the_held_scene_once_more_as_a_refresh() -> None:
+    mailbox = SceneMailbox()
+    scene = _scene("held")
+    mailbox.reinstall(scene)
+    await mailbox.get()
+
+    mailbox.resend()
+
+    delivery = await asyncio.wait_for(mailbox.get(), timeout=1)
+    assert (delivery.request, delivery.install) == (scene, False)
+
+
+async def test_resend_before_any_scene_wakes_nobody() -> None:
+    mailbox = SceneMailbox()
+    mailbox.resend()
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(mailbox.get(), timeout=0.01)

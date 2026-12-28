@@ -27,7 +27,7 @@ from punt_vox.core.lux_common import HubOutageLog, MenuEntry
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.daemon.music_player.lux_subscription import LuxSubscription
-from punt_vox.daemon.music_player.wire import MusicTopic
+from punt_vox.daemon.music_player.wire import MusicTab, MusicTopic
 from punt_vox.daemon.programs.album_id import AlbumId
 
 # Every topic the scene can publish: the album-table play/stop plus the transport
@@ -108,7 +108,11 @@ class _FakeOpener:
         self.play_failures: list[AlbumId] = []
         self.transport_failures = 0
         self.resolve_failures: list[str] = []
+        self.tabs: list[MusicTab] = []
         self._boom = boom
+
+    def select_tab(self, tab: MusicTab) -> None:
+        self.tabs.append(tab)
 
     def notify_changed(self) -> None:
         self.refreshes += 1
@@ -406,7 +410,9 @@ async def test_run_logs_connect_subscribe_connected_and_clean_stop(
 
     lux = [r.getMessage() for r in caplog.records if "[lux]" in r.getMessage()]
     assert any("connecting" in m for m in lux)
-    assert any("subscribed to topics music.play, music.control" in m for m in lux)
+    assert any(
+        "subscribed to topics music.play, music.control, music.tab" in m for m in lux
+    )
     assert any("handshake complete" in m for m in lux)  # connected
     assert any("stopped cleanly" in m for m in lux)  # clean disconnect
 

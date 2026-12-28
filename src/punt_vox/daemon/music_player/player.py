@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.daemon.music_player.ports import PlayerService, ScenePublisher
+    from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
@@ -145,6 +146,10 @@ class MusicPlayer:
         the scene truthful without a spurious notice.
         """
         self._submit(self._service.catalog_albums(), PlaybackNotice.silent())
+
+    def select_tab(self, tab: MusicTab) -> None:
+        """Pass on that the user clicked ``tab``; the scene itself has not changed."""
+        self._publisher.select_tab(tab)
 
     def _submit(self, albums: tuple[Album, ...], notice: PlaybackNotice) -> None:
         """Project from ``albums`` and ``notice``; submit a refresh.
