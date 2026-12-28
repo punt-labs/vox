@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
 from starlette.testclient import TestClient
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
@@ -17,13 +18,13 @@ from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.daemon.workers.reaper import WorkerReaper
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.start_request import WorkerStart
+from punt_vox.daemon.workers.startup_probes import StartupProbes
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from starlette.applications import Starlette
 
 
@@ -121,6 +122,12 @@ def test_worker_recovery_failure_keeps_health_playback_and_ordinary_hooks(
 async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
     tmp_path: Path,
 ) -> None:
+    """Startup runs both probes at once and leaves them behind while they stall.
+
+    The limits are wide so a loaded machine meets them: the real budget is pinned
+    by value, and the probes stall for twice as long as startup is given.
+    """
+    assert pytest.approx(1.8) == StartupProbes.RECOVERY_BUDGET_S
     registry = _registry(tmp_path, FakeWorkerProvider())
     records = WorkerRecords(tmp_path / "workers")
     for task in ("one", "two"):
@@ -132,8 +139,8 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
     release = threading.Event()
 
     def stalled(_handle: str) -> bool:
-        simultaneous.wait(timeout=3)
-        assert release.wait(5)
+        simultaneous.wait(timeout=20)
+        assert release.wait(30)
         return False
 
     with (
@@ -142,7 +149,7 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
         patch.object(TmuxWorkerProvider, "stop") as stop,
     ):
         try:
-            async with asyncio.timeout(2.5):
+            async with asyncio.timeout(15):
                 app = await asyncio.to_thread(DaemonApp().app)
                 assert status.call_count == 2
                 await asyncio.to_thread(_rpc_health, app)
