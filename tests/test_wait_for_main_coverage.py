@@ -656,6 +656,7 @@ def test_a_gh_failing_by_itself_as_time_runs_out_is_a_query_error(
 
     assert result.returncode == 1, result.stdout
     assert "query-error" in _summary(tmp_path)
+    assert result.stderr == "gh exited with status 1; its error text was lost\n"
 
 
 @pytest.mark.subprocess

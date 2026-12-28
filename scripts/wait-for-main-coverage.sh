@@ -165,12 +165,12 @@ gh_bounded() {
   exec 9>&-
   child_pid=""
   gh_out=$(cat "$work_out")
-  if [ -e "$work_err" ]; then
-    if [ "$rc" -ne 0 ]; then
-      cat "$work_err" >&2
-    fi
-  elif [ "$rc" -eq 137 ]; then
+  if [ "$rc" -eq 137 ] && [ ! -e "$work_err" ]; then
     gh_cut=1
+  elif [ "$rc" -ne 0 ] && ! cat "$work_err" >&2 2>/dev/null; then
+    # A watchdog that timed out as gh ended, on this call or the one before,
+    # removed the file.
+    echo "gh exited with status ${rc}; its error text was lost" >&2
   fi
   return "$rc"
 }
