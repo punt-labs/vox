@@ -185,9 +185,9 @@ view:
 
 | Player transition | Underlying primitive | View result |
 |-------------------|----------------------|-------------|
-| `PlayerPlay(album)` from idle | `replay_album` → `SwitchSelection` | `playing`, `album = {id}`, cursor at track 1 of M |
+| `PlayerPlay(album)` from idle | `replay_album` → `SwitchSelection` | `playing`, `album = {id}`, cursor at track 1 of M, or at the track the user chose |
 | `PlayerPlay(album')` while playing | `replay_album` → `SwitchSelection` | `playing`, `album = {id'}` — the old album is displaced, never two playing (I1) |
-| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor advances |
+| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor at the next track, or at the first after the last |
 | `PlayerTrackFinished` | a creation finishes a track into the playing album | `playing`, same album and cursor, track count M rises by one |
 | `PlayerStop` | `stop` → `TurnOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
 | album removed while playing | `release` → `TurnOff`, then the album is deleted | `idle`, `album = ∅`, `nowPlaying = ∅`, one row fewer |

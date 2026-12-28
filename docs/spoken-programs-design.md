@@ -111,7 +111,7 @@ reason the other kinds cannot use it. What this design removes is in section
 | Sorting an engine failure into permanent or transient | Changed | `GenerationFault` (`voxd/programs/creation/generation_fault.py`), built from `MusicProducer._classify` |
 | The daemon settings | New | `DaemonSettings` (`voxd/daemon_settings.py`): `parts_at_once` and `resume_delay_s` |
 | Playback of a program: in order, shuffle, repeat, saved place | New | `ProgramPlayback`, `PlaybackState`, `NextPick` (`voxd/programs/playback/`) |
-| The random pick with no immediate repeat | Changed | `RotatePolicy` (`rotate_policy.py`), used by `NextPick` when shuffle is on; it returns its own `ShufflePick` and no longer builds or imports `Advance` or `AdvanceResult` |
+| The random pick with no immediate repeat | New | `RotatePolicy` (`rotate_policy.py`), used by `NextPick` when shuffle is on; it returns a `ShufflePick` |
 | Starting playback, and switching programs | New | `SwitchPlayback`, `ActivePlayback`, `PlaybackStarter` (`voxd/programs/playback/`) |
 | The source when nothing plays | New | `IdlePlayback` (`voxd/programs/idle_playback.py`) |
 | The saved place | New | `ListeningRecord`, `ListeningFile` (`voxd/programs/playback/listening.py`) |
@@ -286,7 +286,7 @@ separate, the class has nothing left to hold.
 
 | What the class `Program` did | Where it is now |
 |------------------------------|-----------------|
-| Hold the pool of ready tracks and pick the next one at random | `ProgramPlayback` with shuffle on: `NextPick` uses `RotatePolicy` over the album's finished tracks, read from the manifest at each pick |
+| Hold the pool of ready tracks and pick the next one | `ProgramPlayback`: `NextPick` over the album's finished tracks, read from the manifest at each pick |
 | Play forever | `ProgramPlayback` with repeat on |
 | `generating_first`: no track yet | The creation is `running` with no part finished. The album has no finished track, so `music play` is refused; the listener plays it once a track is finished |
 | `playing_filling`: playing while more tracks arrive | Playback is on; a track finished since the last pick is there at the next pick |
@@ -739,7 +739,7 @@ When there is no next part, playback stops: `phase := off`,
 `at_end := true`, and the place is kept. With repeat on, playback therefore
 still stops when no candidate is left, as when the only part's audio is lost. A part finished later is not waited
 for; the next `play` plays it. There is no waiting state and no timer. With
-shuffle and repeat on, music plays as it does today.
+shuffle off and repeat on, music plays as it does today.
 
 The state a client sees is derived, never set.
 `PlaybackState.listening_for(suspension)` returns the first line that
@@ -1749,7 +1749,7 @@ No alias, re-export or second code path is kept for anything in this table.
 | The six members of `Mode` (`off`, `generating_first`, `playing_filling`, `playing_rotating`, `retrying`, `failed`); `GenerationStatus` | The four playback states `off`, `playing`, `paused`, `held`; `CreationView` |
 | `Filler`, `FillPlan`, `FillPlanSource`, `FillRecorder`, `FillReconciler`, `Fill`; `Produced`, `PermanentFailure`, `TransientFailure`, `RecoveringFillOutcome`, `FreshFillOutcome` | `Creations`, `CreationRunner`, `PartSource`, `InflightGeneration`. Nothing tells playback that a part was made: it reads the manifest |
 | `PlaybackSource.wants_generation` | Nothing: no source generates |
-| `SelectionPlayback`, `Selection`, `SelectedPart`, `SwitchSelection`, `ActiveSelection`, and playback across several albums or a tag query | `ProgramPlayback` for every kind, one program at a time; `RotatePolicy` is kept as the shuffle pick, returning its own `ShufflePick` |
+| `SelectionPlayback`, `Selection`, `SelectedPart`, `SwitchSelection`, `ActiveSelection`, and playback across several albums or a tag query | `ProgramPlayback` for every kind, one program at a time |
 | `TurnOn`, `VibeStyleChange`, `SwitchProgram`, `PlayPart`, `StartFromDisk`, `ActiveProgram`; `OnHandler` and the wire type `program_on` | `music_create`; `SwitchPlayback`, `ActivePlayback` |
 | `MusicLibrary` with `produce`, `_materialise` and `new` | `CreationCommands` and a creation through `MusicParts` |
 | `PromptSet`, `PromptFingerprint`, `AlbumBinder`, the manifest's `prompt_fingerprint` | Twelve music requests on standard input; `--program` names the album to add to |
@@ -1763,7 +1763,7 @@ No alias, re-export or second code path is kept for anything in this table.
 | The empty-pool wait and the hand-over to a new album when its first track lands | Nothing: playback plays what is finished and is started by `play` |
 | The replacement of a rejected track | Nothing: a failed part is not replaced |
 | The credit and confirmation checks around music generation | Nothing: `<kind> create` starts the creation |
-| `Complete`, `COMPLETE`, `Advance`, `AdvanceResult` in `playback_policy.py` | `NextPick`. The end of a program is `at_end` in `PlaybackState`. `RotatePolicy` takes and returns its own types (`ShufflePick`) and imports none of the removed ones. |
+| Nothing marks the end of a program: music plays on | `NextPick`. The end of a program is `at_end` in `PlaybackState`. |
 | The `isinstance` tests in `StepForward.apply`, `StepBack.apply`, `TurnOff.apply` and `ControlQueue.is_off` | Members of `PlaybackSource` |
 | The `Rotate` that `ProgramLoop._finish` and `_skip_unplayable` post for a faulted part | `PartUnplayable` and `PlaybackSource.part_unplayable` |
 | `ProgramService.replay`, `replay_album`, `replay_last`, `_start_replay`, `turn_on`, `current_plan`; `LastPlayed` | `PlaybackStarter`; `CreationCommands`. `play` always names its program |

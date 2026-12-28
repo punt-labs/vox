@@ -144,19 +144,21 @@ once.
 \begin{schema}{PlayerPlay}
   \Delta PlayerView \\
   target? : ALBUM \\
-  count? : \nat
+  part?, count? : \nat
   \where
   target? \in catalogued \\
-  count? \geq 1 \\
+  1 \leq part? \land part? \leq count? \\
   catalogued' = catalogued \\
   mode' = playing \\
   album' = \{ target? \} \\
-  index' = 1 \\
+  index' = part? \\
   of' = count?
 \end{schema}
 
-The cursor starts at track~1 of \texttt{count?}. Because $count? \geq 1$, the
-after-state satisfies the cursor-validity invariant ($1 \leq 1 \leq of'$ and
+The cursor starts at track \texttt{part?} of \texttt{count?}: the track the user
+clicked or named, and otherwise track~1. A number the album does not have is
+refused. Because $1 \leq part? \leq count?$, the after-state satisfies the
+cursor-validity invariant ($1 \leq index' \leq of'$ and
 $of' \geq 1$), and because $target? \in catalogued$, \texttt{I3}
 ($album' \subseteq catalogued'$) holds. \texttt{PlayerPlay} is the single verb
 for both ``start'' and ``switch'', exactly as \texttt{SwitchSelection} is the one
@@ -164,10 +166,9 @@ signal for both in the implementation.
 
 \subsection{PlayerTrackEnd --- auto-advance within the album}
 
-When the current track ends, the playback loop advances the cursor to another
-track of the same album, avoiding an immediate repeat when the album holds more
-than one and replaying when it holds exactly one. This is
-\texttt{SelectionPlayback.rotate} under \texttt{RotatePolicy}, projected onto
+When the current track ends, the playback loop advances the cursor to the next
+track of the album, and from the last one to the first. A sole track is played
+again. This is \texttt{SelectionPlayback.rotate}, projected onto
 the cursor: the album and its count are unchanged, only the index
 moves.
 
@@ -179,9 +180,8 @@ moves.
   mode' = playing \\
   album' = album \\
   of' = of \\
-  1 \leq index' \land index' \leq of \\
-  (of \geq 2 \implies index' \neq index) \\
-  (of = 1 \implies index' = index)
+  (index < of \implies index' = index + 1) \\
+  (index = of \implies index' = 1)
 \end{schema}
 
 A user-driven \texttt{next} or \texttt{prev} steps the cursor within

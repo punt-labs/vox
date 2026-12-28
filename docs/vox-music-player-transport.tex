@@ -317,7 +317,8 @@ follows.
     steps, not states. $Elapse$, $PartEnds$, $AutoAdvance$, $SkipRefused$
     and $SourceLost$, which happen by themselves, require $mode = playing$.
   \item[\texttt{T4}, guards.] Each operation states the modes it is
-    enabled in. $PlayAlbum$ is enabled in all of them, which is rule~7.
+    enabled in. $PlayAlbum$ and $PlayTrack$ are enabled in all of them, which is
+    rule~7.
   \item[\texttt{T5}, bounds.] $index$ stays in $0 \upto of$. Next is
     enabled exactly when the current part is not the last (rule~4), so also
     when it has left its album, and Previous exactly while there is a source
@@ -327,7 +328,7 @@ follows.
     the same sequence in every state (rule~5) and has no Stop button
     (rule~6).
   \item[\texttt{T7}, a source is catalogued when it starts.] This is a
-    guard of $PlayAlbum$ and $PlaySeveral$. It is not an invariant: the
+    guard of $PlayAlbum$, $PlayTrack$ and $PlaySeveral$. It is not an invariant: the
     album may be deleted while it plays.
   \item[\texttt{T8}, an end belongs to what was playing.] An end that
     counts is the end of a part that has been heard. Since starting afresh
@@ -464,7 +465,7 @@ played.
 \section{Player Operations}
 % ===================================================================
 
-\subsection{PlayAlbum and PlaySeveral}
+\subsection{PlayAlbum, PlayTrack and PlaySeveral}
 
 The user clicks an album, or a client names one. $count?$ is its number
 of finished parts.
@@ -485,6 +486,26 @@ There is no condition on $mode$ or on $source$. From $idle$ the album
 starts. From the other modes it displaces what is active. When $target?$
 is itself active, playing or paused, it starts again at its first part.
 This is rule~7.
+
+The user can also click a track in the Playing tab, or name one. It starts from
+its beginning, and playback goes on in order from there.
+
+\begin{schema}{PlayTrack}
+  PlayerStep \\
+  Afresh \\
+  target? : ALBUM \\
+  part?, count? : 1 \upto maxPart
+\where
+  target? \in catalogued \land part? \leq count? \\
+  catalogued' = catalogued \\
+  mode' = playing \land source' = \{ target? \} \\
+  index' = part? \land of' = count?
+\end{schema}
+
+As for $PlayAlbum$, there is no condition on $mode$ or on $source$: a paused
+source plays, and the track that is playing starts again. A click on a row that
+is out of date names its track, not its place, so $part?$ is where that track
+is now. A track that has gone is refused, and nothing changes.
 
 A client can also play every album that matches some tags.
 
@@ -646,17 +667,18 @@ is noticed.
   place' = place \land end' = endCurrent
 \end{schema}
 
-If nothing intervenes, another part begins. The choice is arbitrary, but it
-is a different part when there is one. A sole part is played again. The end
-of the last part is not special, and playback does not stop there.
+If nothing intervenes, the next part begins, and after the last part the first.
+Playback does not stop there. A sole part is played again. A part that has left
+its album has $index = 0$, and the first part follows it.
 
 \begin{schema}{Another}
   PlayerStep \\
   PositionLost \\
   SameSource
 \where
-  of' = of \land 1 \leq index' \land index' \leq of \\
-  index' \neq index \lor of = 1 \\
+  of' = of \land of \geq 1 \\
+  (index < of \land index' = index + 1) \lor
+    (index = of \land index' = 1) \\
   place' = atStart
 \end{schema}
 
@@ -1065,6 +1087,10 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
+The results in this section are for the model without $PlayTrack$, and with an
+arbitrary part in $Another$. ProB has not yet checked those two as they stand
+here.
+
 With two albums, three parts and two reports on their way it visits all 235873
 reachable states and 6675197 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album

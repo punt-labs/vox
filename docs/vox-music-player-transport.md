@@ -83,7 +83,13 @@ columns sort and resize, and the playing album's row is highlighted.
   up to 30 seconds, while that album plays. A deleted album is not read again.
 - For several albums it says so in one line, because the daemon's status does not
   list their tracks.
-- The rows cannot be clicked.
+- A click on a row publishes `music.track` with the row's key, and `voxd` plays that
+  track from its beginning and goes on in order from there. It does so while paused
+  too, and starts the track again when it is the one playing.
+- The key is the number that shows, then blanks that spell out the album's id and the
+  track's file name (`TrackRow`), then the count of clicks that the album rows also
+  carry. So a click on a row that has changed since plays the track the user saw. When
+  that track has gone, the line under the tabs says so and the music goes on.
 
 Lux keeps the selected tab but forgets it when a whole scene replaces the window's
 content. So Lux publishes every tab click as `music.tab`, `TabSelection` remembers

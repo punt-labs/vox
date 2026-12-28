@@ -77,8 +77,8 @@ WebSocket and serializes playback.  Since v4.x it also generates,
 persists, and plays background music.  A \emph{creation} makes the
 instrumental tracks of a named on-disk album (\texttt{elevenlabs\_music})
 and writes each one as it finishes; \emph{playback}, which is
-independent of creation, auto-advances and shuffle-rotates over the
-finished tracks only, through a separate reduced-volume player process
+independent of creation, plays the finished tracks in the album's order,
+again and again, through a separate reduced-volume player process
 outside the speech queue.  The daemon can be driven from a remote
 host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
 \texttt{VOXD\_TOKEN}).
@@ -283,8 +283,8 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
              meet); \texttt{control\_channel.py} plus the typed
              \texttt{*\_signal.py} (single-writer playback control);
              \texttt{selection.py} / \texttt{selection\_playback.py} /
-             \texttt{rotate\_policy.py} / \texttt{loop.py} (playback over
-             finished tracks: auto-advance and shuffle-rotation);
+             \texttt{loop.py} (playback over
+             the finished tracks in the album's order);
              \texttt{mpv/} (the reduced-volume \texttt{mpv} player);
              \texttt{filesystem\_store.py} / \texttt{album\_manifest.py} /
              \texttt{part\_entry.py} / \texttt{part\_tags.py} (persistence,
@@ -778,7 +778,8 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   creation that makes its twelve instrumental tracks, three at a time by
   default, and returns at once; it plays nothing and is refused without
   prompts.  \texttt{"play"} plays an album's finished tracks only,
-  auto-advancing as each ends and shuffle-rotating at zero credits;
+  in the album's order and then from the first again, at zero credits;
+  \texttt{part} starts at a chosen track;
   \texttt{"next"}, \texttt{"prev"}, \texttt{"pause"}, \texttt{"resume"}
   and \texttt{"stop"} move the playback only and make nothing;
   \texttt{"list"} shows the saved albums with their finished and failed
@@ -940,9 +941,9 @@ the speech playback queue:
     \texttt{SelectionPlayback}.  It reads each album's finished tracks
     at every pick and never caches them, so a track a creation
     finishes while the album plays joins at the next pick.  Playback
-    auto-advances as each track ends and shuffle-rotates
-    (\texttt{RotatePolicy}) --- never repeating the just-played track
-    when another is ready --- at zero credits.  It starts no creation.
+    goes to the next track in the album's order as each one ends, and to
+    the first after the last. A selection of several albums plays them one
+    after the other. It costs no credits and starts no creation.
     The reported mode is \texttt{off} or \texttt{playing}; a status
     carries no creation progress.
   \item \textbf{Single-writer playback control.} \texttt{voxd} holds
@@ -1567,7 +1568,7 @@ the process restarts (next Claude Code session).
   music command surface and the \texttt{daemon/programs/} suite: creation
   (\texttt{test\_creations}, \texttt{test\_part\_attempts}), the
   single-writer control channel, playback over finished tracks
-  (\texttt{test\_selection\_playback}, rotation), the filesystem store and
+  (\texttt{test\_selection\_playback}, track order), the filesystem store and
   manifest, and the per-command handlers \\
 \texttt{test\_api\_key\_resolver.py} & Four-source mutual-exclusion key
   resolution and permission warnings \\

@@ -16,8 +16,10 @@ separate steps:
   never made again. A track that fails three transient attempts (an outage) is
   left unmade, and a later `on` for the album makes it.
 - **`play` plays an album.** Once `list` shows the album with a finished
-  track, call `play <album_id>`. Playback reads the album at every pick, so a
-  track finished after `play` started joins the rotation without another
+  track, call `play <album_id>`. Tracks play in the album's order, and after the
+  last one the first plays again. `part` starts at that track, counted from 1
+  among the finished ones. Playback reads the album whenever a track ends, so a
+  track finished after `play` started takes its place in the order without another
   command. Playback never starts, waits for, or stops a creation, and a
   creation never starts or stops playback.
 
@@ -53,6 +55,7 @@ write the prompts. Without the skill, two rules still hold:
 - `/music on --title "Focus Beats"` -- make an album named "Focus Beats"
 - `/music play <album_id>` -- play an album once it has a finished track
 - `/music play <name>` -- play a saved album by name
+- `/music play <name> from track 3` -- start at the album's third finished track (`part=3`)
 - `/music play` -- with no argument, play the last-played album (errors and lists the catalog if nothing has played yet)
 - `/music stop` -- stop playback; a creation in progress carries on
 - `/music next` -- step to the next finished track now, holding at the last (playback also advances on its own)
