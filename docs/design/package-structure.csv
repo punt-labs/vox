@@ -411,6 +411,8 @@ src/punt_vox/daemon/programs/part_entry.py,daemon,domain,src/punt_vox/daemon/pro
 src/punt_vox/daemon/programs/part_location.py,daemon,domain,src/punt_vox/daemon/programs/part_location.py
 src/punt_vox/daemon/programs/part_sizes.py,daemon,domain,src/punt_vox/daemon/programs/part_sizes.py
 src/punt_vox/daemon/programs/part_tags.py,daemon,domain,src/punt_vox/daemon/programs/part_tags.py
+src/punt_vox/daemon/programs/plain_album.py,daemon,domain,src/punt_vox/daemon/programs/plain_album.py
+src/punt_vox/daemon/programs/plain_folders.py,daemon,domain,src/punt_vox/daemon/programs/plain_folders.py
 src/punt_vox/daemon/programs/playback_engine.py,daemon,domain,src/punt_vox/daemon/programs/playback_engine.py
 src/punt_vox/daemon/programs/playback_health.py,daemon,domain,src/punt_vox/daemon/programs/playback_health.py
 src/punt_vox/daemon/programs/playback_policy.py,daemon,domain,src/punt_vox/daemon/programs/playback_policy.py

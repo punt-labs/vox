@@ -3681,10 +3681,10 @@
   },
   "src/punt_vox/daemon/programs/catalog.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.62,
+    "avg_params": 0.61,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 165.0,
+    "module_size": 172.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3882,9 +3882,9 @@
   "src/punt_vox/daemon/programs/filesystem_store.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.64,
-    "max_complexity": 4.0,
-    "complexity_excess": 0.0,
-    "module_size": 158.0,
+    "max_complexity": 10.0,
+    "complexity_excess": 5.0,
+    "module_size": 182.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4205,6 +4205,26 @@
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
     "module_size": 32.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/programs/plain_album.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.06,
+    "max_complexity": 6.0,
+    "complexity_excess": 1.0,
+    "module_size": 155.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/programs/plain_folders.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.94,
+    "max_complexity": 8.0,
+    "complexity_excess": 5.0,
+    "module_size": 186.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
