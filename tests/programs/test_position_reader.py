@@ -371,7 +371,7 @@ class TestP5APositionCanAlwaysBeHad:
     async def test_a_part_without_a_reading_is_asked_about_sooner(
         self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(position_reader, "_RETRY_SECONDS", 0.01)
+        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.01)
         mpv = _Mpv()
         mpv.error = TimeoutError()
         _follow(reader, _FIRST, mpv)
@@ -380,6 +380,24 @@ class TestP5APositionCanAlwaysBeHad:
         async with asyncio.timeout(2):
             while reader.position_for(_FIRST) is None:
                 await asyncio.sleep(0.005)
+
+    async def test_a_start_is_measured_again_soon(
+        self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The sound may stall just after it begins; the first reading misses that."""
+        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.01)
+        mpv = _Mpv(elapsed=0.0)
+        _follow(reader, _FIRST, mpv)
+        await _settle()
+        mpv.change()  # a second reading right after the first settles nothing
+        await _settle()
+        mpv.properties["time-pos"] = 0.5  # mpv does not say so
+        async with asyncio.timeout(2):
+            while _shown(reader).elapsed_ms != 500:
+                await asyncio.sleep(0.005)
+        asked = len(mpv.asked)
+        await asyncio.sleep(0.05)
+        assert len(mpv.asked) == asked  # from here on only at the interval
 
     async def test_nothing_is_asked_while_nothing_is_loaded(self) -> None:
         reader = PositionReader(0.001)

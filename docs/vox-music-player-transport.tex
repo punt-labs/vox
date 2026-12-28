@@ -859,7 +859,8 @@ from its beginning and still paused if it was, once \texttt{mpv} is back.
 
 \texttt{voxd} asks every ten seconds, and at once when a part is loaded and
 when \texttt{mpv} says that it began or stopped sounding, which a pause, a
-resume, a step and an empty buffer all bring about. When it asks is not part of
+resume, a step and an empty buffer all bring about. A second after such a change
+it asks once more, since sound that has just begun may stall. When it asks is not part of
 the model: it may ask whenever a part is loaded.
 
 \begin{schema}{AskPosition}

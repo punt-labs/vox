@@ -157,8 +157,8 @@ newline-delimited JSON.
 | watch a property | `{"command": ["observe_property", 1, "core-idle"], "request_id": N}` | An event each time mpv begins or stops sounding. |
 
 mpv owns the position within a part. `PositionReader` asks for it every 10
-seconds, and at once on a load, a pause, a resume, a step or an empty buffer; in
-between, `PlaybackPosition.at` carries the last answer forward. An answer counts
+seconds, and at once on a load, a pause, a resume, a step or an empty buffer, and
+once more a second later, as sound that has just begun may stall. In between, `PlaybackPosition.at` carries the last answer forward. An answer counts
 only for the load or pause it was asked after. The rules are `P1`-`P6` of
 `docs/vox-music-player-transport.tex`. The position is only shown: after a crash the
 part starts again from its beginning.

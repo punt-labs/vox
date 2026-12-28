@@ -1,8 +1,8 @@
 """``PositionReader`` -- ask mpv how far into the loaded part playback is.
 
 mpv is asked every few seconds, and at once when a part is loaded, on a pause and
-whenever mpv says that it began or stopped sounding. In between a reader carries the
-last answer forward with :meth:`PlaybackPosition.at`.
+whenever mpv says that it began or stopped sounding, then once more soon after. In
+between a reader carries the last answer forward with :meth:`PlaybackPosition.at`.
 
 The questions run in a task of their own, so no control waits for them. The rules are
 ``P1``--``P5`` of ``docs/vox-music-player-transport.tex``. The one that matters most is
@@ -35,8 +35,12 @@ logger = logging.getLogger(__name__)
 _INTERVAL_SECONDS = 10.0
 """How long a reading is carried forward before mpv is asked again."""
 
-_RETRY_SECONDS = 1.0
-"""How soon to ask again about a loaded part that has no reading yet."""
+_SETTLE_SECONDS = 1.0
+"""How soon to ask again without a reading, or with none this long after a change.
+
+Sound that has just begun may stall, and a reading taken before that is off by as
+much until the next one.
+"""
 
 _SLOW_ANSWER_SECONDS = 0.25
 """The longest wait for an answer whose moment of measurement is still known."""
@@ -85,8 +89,17 @@ class _Load:
 class PositionReader:
     """Hold the position in the loaded part, and keep it true."""
 
-    __slots__ = ("_changes", "_interval", "_load", "_position", "_wake", "_watched")
+    __slots__ = (
+        "_changed_at",
+        "_changes",
+        "_interval",
+        "_load",
+        "_position",
+        "_wake",
+        "_watched",
+    )
     _interval: float
+    _changed_at: float  # when a reading last differed from the one before it
     _load: _Load | None  # None while mpv holds no part
     _position: PlaybackPosition | None  # None until the load has been measured
     _changes: ChangeSignal | None  # None until the service attaches its signal
@@ -97,6 +110,7 @@ class PositionReader:
         """Create a reader with no part, asking every *interval* seconds."""
         self = super().__new__(cls)
         self._interval = interval
+        self._changed_at = 0.0
         self._load = None
         self._position = None
         self._changes = None
@@ -158,7 +172,7 @@ class PositionReader:
         if self._load is None:
             await self._wake.wait()
             return
-        delay = _RETRY_SECONDS if self._position is None else self._interval
+        delay = self._interval if self._is_settled else _SETTLE_SECONDS
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), delay)
 
@@ -179,7 +193,15 @@ class PositionReader:
         """Hold *position*, and say so if a reader of the last one would be wrong."""
         last, self._position = self._position, position
         if last is None or not last.runs_like(position):
+            self._changed_at = position.measured_at
             self._announce()
+
+    @property
+    def _is_settled(self) -> bool:
+        """Return whether the last reading was taken well after the last change."""
+        if self._position is None:
+            return False
+        return self._position.measured_at - self._changed_at >= _SETTLE_SECONDS
 
     def _announce(self) -> None:
         if self._changes is not None:
