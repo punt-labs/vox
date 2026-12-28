@@ -308,7 +308,7 @@ class TestTheClickRegionsReachTheWire:
             if status is None
             else PlayerView.idle().following(status, (album,))
         )
-        return AlbumListScene((album,), view, album.read().parts).render_request()
+        return AlbumListScene((album,), view).render_request()
 
     @staticmethod
     def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:

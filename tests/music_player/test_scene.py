@@ -21,9 +21,9 @@ from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
-from punt_vox.daemon.music_player.scene import AlbumListScene, PlayingTab
-from punt_vox.daemon.programs.part import PartStatus
-from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.music_player.playing_tab import PlayingTab
+from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.programs.track_details import TrackDetails
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -41,9 +41,12 @@ def _scene(
     view: PlayerView,
     notice: PlaybackNotice | None = None,
 ) -> AlbumListScene:
-    """Build the scene the way the player does: with the playing album's parts."""
+    """Build the scene the way the player does: with the playing album's tracks."""
     parts = next((a.read().parts for a in albums if a.id == view.album), ())
-    return AlbumListScene(albums, view, parts, notice=notice or PlaybackNotice.silent())
+    tracks = tuple(TrackDetails(f"Song {part.index}") for part in parts)
+    return AlbumListScene(
+        albums, view, tracks, notice=notice or PlaybackNotice.silent()
+    )
 
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
@@ -91,7 +94,7 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
     ]
 
 
-def test_now_playing_block_shows_album_and_track_position(
+def test_now_playing_block_shows_track_album_and_position(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix")
@@ -100,19 +103,20 @@ def test_now_playing_block_shows_album_and_track_position(
     elements = _scene((album,), view).render_request().elements
 
     title = _by_id(elements, "music.now.album")
-    assert (title["kind"], title["content"]) == ("markdown", "### Techno Mix")
+    assert (title["kind"], title["content"]) == ("markdown", "### Song 1")
     assert _by_id(elements, "music.now.position") == {
         "kind": "text",
         "id": "music.now.position",
-        "content": "1 of 3",
+        "content": "Techno Mix  \N{MIDDLE DOT}  1 of 3",
         "style": "caption",
+        "tooltip": "",
     }
 
 
 def test_now_playing_name_is_the_playing_twins_own_row_name(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    # Two albums sharing a title are told apart by id in the table; the heading
+    # Two albums sharing a title are told apart by id in the table; the window
     # must carry the playing one's row name, not the bare title both share.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Techno Mix")
@@ -120,8 +124,8 @@ def test_now_playing_name_is_the_playing_twins_own_row_name(
 
     elements = _scene((first, second), view).render_request().elements
 
-    heading = _by_id(elements, "music.now.album")["content"]
-    assert heading == "### Techno Mix \\(cc22dd\\)"
+    line = _by_id(elements, "music.now.position")["content"]
+    assert line == "Techno Mix (cc22dd)  \N{MIDDLE DOT}  1 of 3"
 
 
 def test_now_playing_album_name_is_markdown_escaped(
@@ -133,7 +137,7 @@ def test_now_playing_album_name_is_markdown_escaped(
     album = album_of("aa11bb", name="Pwn *x* #h [a](b)")
     view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
 
-    elements = _scene((album,), view).render_request().elements
+    elements = AlbumListScene((album,), view).render_request().elements
 
     content = _by_id(elements, "music.now.album")["content"]
     assert content == "### Pwn \\*x\\* \\#h \\[a\\]\\(b\\)"
@@ -346,8 +350,8 @@ class TestSuccessiveRendersArePatchable:
     def test_finding_14_a_track_change_is_a_patch_and_names_no_tab(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # Mid-pool, so no control changes with it: the position line and the
-        # marked row are the whole widget's answer to advancing a track.
+        # Mid-pool, so no control changes with it: the two lines and the marked row
+        # are the whole widget's answer to advancing a track.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         second = _scene(
             (album,), PlayerView.idle().following(playing_of(album, 2, 12), (album,))
@@ -358,9 +362,16 @@ class TestSuccessiveRendersArePatchable:
 
         patched = self._patched(second.render_request(), third.render_request())
 
-        assert patched["music.now.position"] == {"content": "3 of 12"}
+        assert patched["music.now.position"] == {
+            "content": "Techno Mix  \N{MIDDLE DOT}  3 of 12"
+        }
+        assert patched["music.now.album"]["content"] == "### Song 3"
         assert set(patched["music.playing"]) == {"cell_styles"}
-        assert set(patched) == {"music.now.position", "music.playing"}
+        assert set(patched) == {
+            "music.now.album",
+            "music.now.position",
+            "music.playing",
+        }
 
     def test_reaching_the_last_track_also_disables_next(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -488,7 +499,8 @@ def test_a_title_in_wide_letters_is_cut_to_one_line(
     view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
     view = _with_cover(view, Path("/covers/a.png")) if covered else view
 
-    elements = _scene((album,), view).render_request().elements
+    tracks = (TrackDetails(name),)
+    elements = AlbumListScene((album,), view, tracks).render_request().elements
     if covered:
         _, beside = cast("list[dict[str, object]]", elements[0]["children"])
         elements = cast("list[dict[str, object]]", beside["children"])
@@ -547,10 +559,8 @@ def test_the_columns_of_the_playing_table_can_be_resized(
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
     view = PlayerView.idle().following(playing_of(album, 1, 1), (album,))
-    part = PartEntry(
-        index=1, file="001.mp3", status=PartStatus.READY, duration_ms=durations
-    )
-    (table,) = PlayingTab(view, (part,), PartsState.READ).children()
+    track = TrackDetails("Dreamwave", duration_ms=durations)
+    (table,) = PlayingTab(view, (track,), PartsState.READ).children()
     assert "resizable" in cast("list[str]", table["flags"])
 
 

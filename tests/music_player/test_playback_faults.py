@@ -44,6 +44,12 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
 
+def _track(place: int, of: int) -> tuple[str, str]:
+    """Return the two lines of the window for a track of Night Drive."""
+    line = f"Night Drive  \N{MIDDLE DOT}  {place} of {of}"
+    return f"### Track {place}", line
+
+
 @final
 class _Window:
     """What the user would see: the last scene that was handed to Lux."""
@@ -175,7 +181,7 @@ async def test_a_missing_mpv_is_never_shown_as_playing(
         # Nothing but the supervisor giving up causes this last repaint.
         await _until(lambda: window.status == "⚠ stopped: mpv could not be started")
 
-        assert window.heading == ("### Night Drive", "1 of 3")
+        await _until(lambda: window.heading == _track(1, 3))
         assert window.controls == []
         seen: list[object] = []
         service.changes.subscribe(_Recorder(window, seen))
@@ -285,7 +291,7 @@ async def test_a_step_while_mpv_is_down_loads_only_the_new_track(
 
         step(service)
         await _settled()
-        assert window.heading == ("### Night Drive", f"{place} of 3")
+        await _until(lambda: window.heading == _track(place, 3))
 
         _come_back(engine)
         await engine.speaker.wait_for(3)
@@ -337,7 +343,7 @@ async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) ->
         service.changes.subscribe(_Recorder(window, seen))
         await engine.speaker.wait_for(1)
         # The next track is drawn at random, but it is never the same one.
-        await _until(lambda: window.heading[1] != "1 of 3" and window.status == "")
+        await _until(lambda: window.heading != _track(1, 3) and window.status == "")
 
         assert "⚠ outside the album" in seen
         assert window.controls[:2] == ["prev", "pause"]
@@ -417,7 +423,7 @@ async def test_a_step_from_outside_the_album_starts_its_first_track(
 
         assert engine.speaker.parts[1].identity.endswith("002.mp3")
         assert engine.speaker.paused_flags == [False, True]
-        assert window.heading == ("### Night Drive", "1 of 2")
+        await _until(lambda: window.heading == _track(1, 2))
         assert window.controls == ["prev", "resume", "next"]
 
 
