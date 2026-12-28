@@ -11,8 +11,12 @@ the clicked row selected, by its key, even when told that no row is, because it 
 that for its own click not having come back yet. A click on the album that plays must
 start it again, so after every click the keys change: each ends in blanks that spell
 a count that goes up by one with each click and starts at a random number, so that
-a new voxd does not repeat a key that lux still holds. The blanks cannot be seen,
-sort the same in every row, and leave the sort order and the scroll position alone.
+a new voxd does not repeat a key that lux still holds. The blanks cannot be seen and
+leave the scroll position alone.
+
+**Sort order.** Lux sorts by the whole key, blanks included. So a carriage return,
+which draws nothing, ends the name. It sorts before every character a name holds, and
+"Night" stays before "Night Drive" whatever blanks follow.
 
 **Now-playing highlight.** The playing album's row is coloured instead, with cell
 styles, which leave the sort order and the key alone. No row is coloured when
@@ -44,6 +48,7 @@ _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre")
 # Two characters that both draw nothing, for the two digits.
 _BLANKS: Final = str.maketrans({"0": " ", "1": "\N{NO-BREAK SPACE}"})
+_NAME_END: Final = "\r"
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
 _ROW_EVENT: Final = "row_selection_changed"
 # Keep the default grid chrome (borders + row backgrounds), let the user drag a
@@ -104,5 +109,5 @@ class AlbumTable:
         ]
 
     def _key(self, name: str) -> str:
-        """Return ``name`` followed by the click count, in binary, as blanks."""
-        return name + f"{self.clicks:b}".translate(_BLANKS)
+        """Return ``name``, its end, and the click count in binary as blanks."""
+        return name + _NAME_END + f"{self.clicks:b}".translate(_BLANKS)

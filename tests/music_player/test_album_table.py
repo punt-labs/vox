@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+import runpy
+from importlib.resources import files
+from typing import TYPE_CHECKING, Protocol, cast
 
+import pytest
 from punt_lux.wire.model.elements.table import TableElement
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
@@ -16,6 +19,26 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
+
+
+type _Row = tuple[str, tuple[object, ...]]
+
+
+class _Sort(Protocol):
+    def order(
+        self, pairs: list[_Row], specs: tuple[tuple[int, bool], ...]
+    ) -> list[_Row]: ...
+
+
+def _lux_sort() -> _Sort:
+    """Return Lux's own table sort.
+
+    It is run from its file: importing its package needs the display's graphics
+    library, which vox does not install.
+    """
+    sort = files("punt_lux") / "display" / "renderers" / "imgui" / "table_sort.py"
+    module = runpy.run_path(str(sort))
+    return cast("Callable[[], _Sort]", module["TableSort"])()
 
 
 def _elements(
@@ -80,6 +103,21 @@ def test_the_keys_look_like_the_albums_names_and_resolve_to_the_albums(
         keys = _keys(AlbumTable(albums, None, clicks).to_dict())
         assert [key.rstrip() for key in keys] == [names.friendly(a) for a in albums]
         assert [names.resolve(key).id for key in keys] == [a.id for a in albums]
+
+
+@pytest.mark.parametrize("clicks", [0, 1, 2, 5, 0b101101, 2**24 - 1])
+def test_lux_sorts_the_rows_as_the_albums_names_sort(
+    album_of: AlbumFactory, clicks: int
+) -> None:
+    names = ["Night", "Night Drive", "Night (Live)", "Nightfall", "Nïght", "A", "A B"]
+    albums = tuple(
+        album_of(f"aa11b{n}", name=name) for n, name in enumerate(reversed(names))
+    )
+    keys = _keys(AlbumTable(albums, None, clicks).to_dict())
+
+    shown = _lux_sort().order([(key, (key,)) for key in keys], ((0, True),))
+
+    assert [key.rstrip() for key, _ in shown] == sorted(names)
 
 
 def test_what_names_a_row_follows_the_rows_in_the_wire_dict(
