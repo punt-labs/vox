@@ -144,7 +144,7 @@ class ReadWorker:
         if self._closed:
             return
         job = _Job(read, asyncio.get_running_loop())
-        self._start_once()
+        self._start_once()  # before the append: a refused start leaves no read behind
         self._unfinished.append(job)
         self._jobs.put(job)
         await job.done
@@ -159,11 +159,15 @@ class ReadWorker:
         self._jobs.put(None)
 
     def _start_once(self) -> None:
+        """Start the thread unless it runs; a refused start is tried again next time.
+
+        The thread is kept only once it has started: the system can refuse one
+        for want of resources, and keeping it would stop any later attempt.
+        """
         if self._thread is None:
-            self._thread = threading.Thread(
-                target=self._serve, name=self._name, daemon=True
-            )
-            self._thread.start()
+            thread = threading.Thread(target=self._serve, name=self._name, daemon=True)
+            thread.start()
+            self._thread = thread
 
     def _serve(self) -> None:
         """Take jobs until shutdown; run in the worker thread."""

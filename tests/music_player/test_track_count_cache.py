@@ -141,6 +141,25 @@ class TestSerializedRefresh:
 
         assert cache.get(album.id) == 6
 
+    async def test_it_reads_again_after_the_thread_could_not_start(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One refused thread start must not freeze the counts for good."""
+
+        def _refuse(self: threading.Thread) -> None:
+            raise RuntimeError("can't start new thread")
+
+        album = album_of("aa11bb", tracks=0, on_disk=5)
+        cache = TrackCountCache()
+        with monkeypatch.context() as no_threads:
+            no_threads.setattr(threading.Thread, "start", _refuse)
+            with pytest.raises(RuntimeError, match="can't start new thread"):
+                await cache.serialized_refresh((album,))
+
+        await cache.serialized_refresh((album,))
+
+        assert cache.get(album.id) == 5
+
     async def test_two_concurrent_callers_never_overlap(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
