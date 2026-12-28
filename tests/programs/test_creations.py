@@ -177,7 +177,9 @@ class TestCatalogWrites:
         producer.release_all()
         await creations.join()
         prompts = [entry.prompt for entry in request.store.manifest().parts]
-        assert prompts == [request.spec_for(i).prompt for i in range(1, 13)]
+        assert prompts == [
+            spec.prompt for spec in request.specs_for(tuple(range(1, 13)))
+        ]
 
     async def test_a_failed_track_leaves_the_others_playable(
         self, tmp_path: Path

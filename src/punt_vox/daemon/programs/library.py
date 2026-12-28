@@ -20,12 +20,9 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.authored_track import AuthoredTrack
 from punt_vox.daemon.programs.catalog import Album
-from punt_vox.daemon.programs.part import PartStatus
-from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.part_location import PartLocation
-from punt_vox.daemon.programs.part_tags import PartTags
-from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
@@ -112,7 +109,7 @@ class MusicLibrary:
                 fingerprint=PromptFingerprint.from_prompts(reservation.prompt, ()),
                 taken_names=self._catalog.taken_names(),
             )
-            store = await self._materialise(draft, reservation.prompt)
+            store = await self._materialise(draft, reservation)
             self._catalog.add(Album(store.manifest(), draft.locator, self._store))
         return album_id
 
@@ -183,7 +180,9 @@ class MusicLibrary:
             if (album_id := AlbumId.try_from(locator.rpartition("-")[2])) is not None
         )
 
-    async def _materialise(self, draft: ManifestDraft, prompt: str) -> PartStore:
+    async def _materialise(
+        self, draft: ManifestDraft, reservation: AlbumReservation
+    ) -> PartStore:
         """Create the album directory and generate its Part, returning the store.
 
         A failure *after* this call created the directory discards it so no orphan
@@ -195,7 +194,8 @@ class MusicLibrary:
         """
         try:
             store = self._store.create(draft)
-            await self._generate(self._producer, store, prompt)
+            track = AuthoredTrack(reservation.prompt, reservation.tags.name or "")
+            await track.make(self._producer, store)
         except FileExistsError as exc:
             msg = f"album directory {draft.locator!r} already exists"
             raise ValueError(msg) from exc
@@ -210,22 +210,6 @@ class MusicLibrary:
             self._discard(draft.locator)
             raise
         return store
-
-    @staticmethod
-    async def _generate(producer: Producer, store: PartStore, prompt: str) -> None:
-        """Have ``producer`` make the one Part into the album, and record it ready."""
-        tags = store.manifest().tags
-        handle = tags.name or _AUTHORED_TAG
-        target = store.write_target(1)
-        spec = PartSpec(
-            prompt=prompt,
-            index=1,
-            tags=PartTags(
-                title=handle, album=handle, genre=tags.style, index=1, total=1
-            ),
-        )
-        await producer.produce(spec, target)
-        store.record(PartEntry(1, target.name, PartStatus.READY, prompt=prompt))
 
     def _discard(self, locator: str) -> None:
         """Best-effort remove a half-authored album directory after a failed gen."""

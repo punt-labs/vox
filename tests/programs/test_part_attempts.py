@@ -16,6 +16,7 @@ from punt_vox.daemon.programs.producer_errors import (
 )
 from punt_vox.daemon.wire_text import SafeText
 
+from .audio_files import SilentProducer
 from .conftest import FakeSleeper
 from .creation_fakes import (
     FaultyRecordStore,
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.creation import AlbumRequest
     from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.producer import Producer
     from punt_vox.daemon.programs.store import PartStore
 
 
@@ -40,13 +42,13 @@ def _entry(request: AlbumRequest, index: int) -> PartEntry:
 
 
 async def _make(
-    tmp_path: Path, producer: ScriptedProducer, sleeper: FakeSleeper | None = None
+    tmp_path: Path, producer: Producer, sleeper: FakeSleeper | None = None
 ) -> AlbumRequest:
     request = album_request(tmp_path)
     attempts = PartAttempts(
         producer, sleeper or FakeSleeper(), request.store, SafeText.scrub
     )
-    await attempts.make(request.spec_for(1))
+    await attempts.make(request.specs_for((1,))[0])
     return request
 
 
@@ -56,8 +58,20 @@ class TestFinishedPart:
         entry = _entry(request, 1)
         assert (entry.status, entry.prompt) == (
             PartStatus.READY,
-            request.spec_for(1).prompt,
+            request.specs_for((1,))[0].prompt,
         )
+
+    async def test_is_written_with_its_measured_length(self, tmp_path: Path) -> None:
+        request = await _make(tmp_path, SilentProducer(ms=2_000))
+        length = _entry(request, 1).duration_ms
+        assert length == pytest.approx(2_000, abs=60)
+
+    async def test_a_length_that_cannot_be_read_is_logged_and_left_out(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        request = await _make(tmp_path, ScriptedProducer(lambda _i, _c: None))
+        assert _entry(request, 1).duration_ms is None
+        assert "no length recorded for 001.mp3" in caplog.text
 
     async def test_two_transient_failures_then_success_is_ready(
         self, tmp_path: Path
@@ -117,7 +131,7 @@ class TestFailedPart:
 
     async def test_failed_part_keeps_its_prompt(self, tmp_path: Path) -> None:
         request = await _make(tmp_path, ScriptedProducer(refused(1)))
-        assert _entry(request, 1).prompt == request.spec_for(1).prompt
+        assert _entry(request, 1).prompt == request.specs_for((1,))[0].prompt
 
     async def test_failed_part_is_never_playable(self, tmp_path: Path) -> None:
         request = await _make(tmp_path, ScriptedProducer(refused(1)))
@@ -135,7 +149,9 @@ class TestUnmadePart:
             request.store,
             SafeText.scrub,
         )
-        assert await attempts.make(request.spec_for(1)) == "429 Too Many Requests"
+        assert (
+            await attempts.make(request.specs_for((1,))[0]) == "429 Too Many Requests"
+        )
 
     async def test_a_halted_creation_sends_no_further_request(
         self, tmp_path: Path
@@ -143,7 +159,9 @@ class TestUnmadePart:
         request = album_request(tmp_path)
         producer = ScriptedProducer(always_transient(1))
         attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
-        reason = await attempts.make(request.spec_for(1), lambda: "invalid api key")
+        reason = await attempts.make(
+            request.specs_for((1,))[0], lambda: "invalid api key"
+        )
         assert (reason, producer.calls[1], request.store.manifest().parts) == (
             "invalid api key",
             1,
@@ -158,7 +176,7 @@ class TestUnmadePart:
             request.store,
             SafeText.scrub,
         )
-        assert await attempts.make(request.spec_for(1)) is None
+        assert await attempts.make(request.specs_for((1,))[0]) is None
 
 
 class TestUnavailableProvider:
@@ -169,7 +187,7 @@ class TestUnavailableProvider:
         producer = ScriptedProducer(unavailable)
         attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
         with pytest.raises(ProducerUnavailableError, match="401"):
-            await attempts.make(request.spec_for(1))
+            await attempts.make(request.specs_for((1,))[0])
         assert (producer.calls[1], request.store.manifest().parts) == (1, ())
 
 
@@ -186,7 +204,7 @@ class TestUnrecordedPart:
             SafeText.scrub,
         )
         with pytest.raises(UnrecordedTrackError) as caught:
-            await attempts.make(request.spec_for(1))
+            await attempts.make(request.specs_for((1,))[0])
         assert "/home/jim" not in caught.value.track.describe()
 
     async def test_a_host_path_with_a_space_leaks_no_part_of_itself(
@@ -203,7 +221,7 @@ class TestUnrecordedPart:
             SafeText.scrub,
         )
         with pytest.raises(UnrecordedTrackError) as caught:
-            await attempts.make(request.spec_for(1))
+            await attempts.make(request.specs_for((1,))[0])
         reply = caught.value.track.describe()
         assert [word for word in ("jim", "secret", "music") if word in reply] == []
 
@@ -239,5 +257,5 @@ async def _unrecorded_reply(request: AlbumRequest, store: PartStore) -> str:
         ScriptedProducer(lambda _i, _c: None), FakeSleeper(), store, SafeText.scrub
     )
     with pytest.raises(UnrecordedTrackError) as caught:
-        await attempts.make(request.spec_for(1))
+        await attempts.make(request.specs_for((1,))[0])
     return caught.value.track.describe()
