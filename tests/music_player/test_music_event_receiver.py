@@ -11,7 +11,12 @@ import pytest
 from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
-from punt_vox.daemon.music_player.wire import MusicTab
+from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import (
+    AlbumNotPlayableError,
+    PlayRefusal,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -95,7 +100,7 @@ def test_command_refusal_is_surfaced_without_exception_values(
         presenter.present_transport_failure.side_effect = ValueError(_PRIVATE)
     MusicEventReceiver(service, presenter).receive("music.control", {"value": "pause"})
     service.pause.assert_called_once_with()
-    presenter.present_transport_failure.assert_called_once_with()
+    presenter.present_transport_failure.assert_called_once_with(TransportControl.PAUSE)
     assert "music operation could not play; showing it in the scene" in caplog.text
     assert ("could not surface the playback failure" in caplog.text) == surface_fails
     assert _PRIVATE not in caplog.text
@@ -120,7 +125,8 @@ def test_idle_transport_reprojects_without_a_fault(
         "music.control", {"value": command, "extra": _PRIVATE}
     )
     transport.assert_called_once_with()
-    presenter.present_transport_failure.assert_called_once_with()
+    presenter.present_transport_failure.assert_not_called()
+    presenter.notify_changed.assert_called_once_with()
     assert f"received music.control {command}; applying" in caplog.text
     assert [
         record.levelno
@@ -152,7 +158,7 @@ def test_unexpected_decode_fault_stays_an_error(
     service.replay_album.assert_not_called()
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert [r.getMessage() for r in errors] == [
-        "[lux] dropping music event: reason=unexpected_error"
+        "[lux] dropping music event: reason=unexpected_error (RuntimeError)"
     ]
     assert _PRIVATE not in caplog.text
 
@@ -228,3 +234,45 @@ def test_a_fault_in_reading_the_catalog_is_not_called_a_bad_event(
     assert "reason=invalid_event" not in caplog.text
     assert "reason=unexpected_error" in caplog.text
     presenter.release_row.assert_called_once_with()
+
+
+def test_a_refused_play_is_surfaced_with_its_reason_and_logged_with_its_cause(
+    service: Mock,
+    presenter: Mock,
+    album_of: Callable[..., Album],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service.catalog_albums.return_value = (album_of("aa11bb", name="Night Drive"),)
+    service.replay_album.side_effect = AlbumNotPlayableError(
+        AlbumId("aa11bb"), PlayRefusal.UNREADABLE, "could not read album aa11bb"
+    )
+
+    MusicEventReceiver(service, presenter).receive(
+        "music.play", {"anchor": "Night Drive"}
+    )
+
+    presenter.present_play_failure.assert_called_once_with(
+        AlbumId("aa11bb"), PlayRefusal.UNREADABLE
+    )
+    [refused] = [r for r in caplog.records if "could not read album" in r.getMessage()]
+    assert refused.levelno == logging.WARNING
+
+
+def test_a_play_that_fails_for_no_known_reason_claims_none(
+    service: Mock,
+    presenter: Mock,
+    album_of: Callable[..., Album],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service.catalog_albums.return_value = (album_of("aa11bb", name="Night Drive"),)
+    service.replay_album.side_effect = ConnectionError(_PRIVATE)
+
+    MusicEventReceiver(service, presenter).receive(
+        "music.play", {"anchor": "Night Drive"}
+    )
+
+    presenter.present_play_failure.assert_called_once_with(
+        AlbumId("aa11bb"), PlayRefusal.FAULT
+    )
+    assert "showing it in the scene (ConnectionError)" in caplog.text
+    assert _PRIVATE not in caplog.text

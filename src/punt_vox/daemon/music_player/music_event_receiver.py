@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
@@ -15,9 +16,10 @@ from punt_vox.daemon.music_player.wire import (
     MusicTopic,
     TransportControl,
 )
+from punt_vox.daemon.programs.nothing_to_play import AlbumNotPlayableError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from punt_vox.daemon.music_player.command_ports import ProgramSeam
     from punt_vox.daemon.music_player.player_events import PlayerEvent
@@ -96,21 +98,31 @@ class MusicEventReceiver:
         return topic if topic in MusicTopic else "unknown"
 
     def _apply(self, event: PlayerEvent) -> None:
-        """Apply an event and refresh the scene on a refusal or fault."""
-        refused = False
+        """Apply an event, and show in the scene that it did not happen, if so."""
+        accepted = True
         with LuxFaultBoundary(
             logger, "music operation could not play; showing it in the scene"
         ) as fault:
-            refused = event.apply(self._service) is False
-        if refused:
+            try:
+                accepted = event.apply(self._service) is not False
+            except AlbumNotPlayableError as exc:
+                logger.warning("[lux] could not play the clicked album: %s", exc)
+                self._surface(
+                    partial(
+                        self._presenter.present_play_failure, exc.album, exc.reason
+                    ),
+                )
+        if fault.failed():
+            self._surface(partial(event.surface_failure, self._presenter))
+        elif not accepted:
             logger.info("[lux] ignoring transport control: Nothing playing.")
-        if fault.failed() or refused:
-            self._surface_failure(event)
+            self._surface(self._presenter.notify_changed)
 
-    def _surface_failure(self, event: PlayerEvent) -> None:
-        """Present a refused operation without leaking exception details."""
+    @staticmethod
+    def _surface(present: Callable[[], None]) -> None:
+        """Repaint after a click that did nothing, without leaking exception details."""
         with LuxFaultBoundary(logger, "could not surface the playback failure"):
-            event.surface_failure(self._presenter)
+            present()
 
     def _surface_resolve_failure(self, anchor: str) -> None:
         """Present a stale selection without leaking it through exception chains."""

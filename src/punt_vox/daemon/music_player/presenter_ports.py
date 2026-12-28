@@ -17,8 +17,9 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.daemon.programs.change_listener import ChangeListener
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.music_player.wire import MusicTab
+    from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 __all__ = ["FailurePresenter", "ScenePresenter"]
 
@@ -32,8 +33,8 @@ class FailurePresenter(Protocol):
     subscription branching on the topic (oo.md *Polymorphism Over Conditionals*).
     """
 
-    def present_play_failure(self, album: AlbumId) -> None:
-        """Re-project the scene with a warning that ``album`` could not play."""
+    def present_play_failure(self, album: AlbumId, reason: PlayRefusal) -> None:
+        """Re-project the scene with a warning why ``album`` could not play."""
         ...
 
     def present_resolve_failure(self, anchor: str) -> None:
@@ -47,12 +48,11 @@ class FailurePresenter(Protocol):
         """
         ...
 
-    def present_transport_failure(self) -> None:
-        """Re-project the scene after a transport control (prev/next/pause/resume).
+    def present_transport_failure(self, control: TransportControl) -> None:
+        """Re-project the scene with a warning that ``control`` failed.
 
-        The transport commands mutate no album, so a refusal names no album to warn
-        about; a plain re-push keeps the scene truthful to the settled daemon state
-        rather than leaving a click looking silently ignored (client-observable).
+        For a fault only. A control the daemon merely refused, because nothing plays,
+        is answered with a quiet repaint.
         """
         ...
 

@@ -22,8 +22,9 @@ import pytest
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.player import MusicPlayer
-from punt_vox.daemon.music_player.wire import MusicTab
+from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -170,14 +171,14 @@ async def test_present_play_failure_surfaces_the_warning_then_a_change_clears_it
     publisher = _CapturingPublisher()
     player = MusicPlayer(service, publisher)
 
-    player.present_play_failure(AlbumId("aa11bb"))
+    player.present_play_failure(AlbumId("aa11bb"), PlayRefusal.EMPTY)
 
     failed = publisher.submitted[-1].elements
     assert _by_id(failed, "music.now.album")["content"] == "### Choose your vibe"  # I2
     assert _by_id(failed, "music.status") == {
         "kind": "text",
         "id": "music.status",
-        "content": "⚠ couldn't play Techno Mix — it has no tracks yet",
+        "content": "⚠ couldn't play Techno Mix — it has no finished tracks",
     }
 
     player.notify_changed()
@@ -195,7 +196,9 @@ async def test_present_play_failure_keeps_now_playing_when_a_source_plays(
     service = _FakeService(playing_of(playing, 2, 3), (playing,))
     publisher = _CapturingPublisher()
 
-    MusicPlayer(service, publisher).present_play_failure(AlbumId("ff99ee"))
+    MusicPlayer(service, publisher).present_play_failure(
+        AlbumId("ff99ee"), PlayRefusal.MISSING
+    )
 
     elements = publisher.submitted[-1].elements
     assert "Techno Mix" in str(_by_id(elements, "music.now.album")["content"])  # I2
@@ -241,9 +244,9 @@ class TestInstallVersusRefresh:
         service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
         player = MusicPlayer(service, publisher)
 
-        player.present_play_failure(AlbumId("aa11bb"))
+        player.present_play_failure(AlbumId("aa11bb"), PlayRefusal.EMPTY)
         player.present_resolve_failure("Ghost")
-        player.present_transport_failure()
+        player.present_transport_failure(TransportControl.PAUSE)
 
         assert len(publisher.submitted) == 3
         assert publisher.installed == []

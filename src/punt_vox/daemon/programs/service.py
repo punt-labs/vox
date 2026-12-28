@@ -28,7 +28,11 @@ from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.last_played import LastPlayed
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
-from punt_vox.daemon.programs.nothing_to_play import NothingToPlay
+from punt_vox.daemon.programs.nothing_to_play import (
+    AlbumNotPlayableError,
+    NothingToPlay,
+    PlayRefusal,
+)
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
 from punt_vox.daemon.programs.rotate_policy import RotatePolicy
@@ -251,22 +255,19 @@ class ProgramService:
         which one that is.
 
         Raises:
-            ValueError: If there is no last-played album, or the album is
-                missing or contains no playable parts.
+            AlbumNotPlayableError: If the album is missing or contains no
+                playable parts; its reason tells the cases apart.
+            ValueError: If there is no last-played album.
         """
         if album_id is None:
             album_id = self._last_played.require()
         album = self._catalog.by_id(album_id)
         if album is None:
-            msg = f"no album with id {album_id.value!r}"
-            raise ValueError(msg)
+            raise AlbumNotPlayableError(album_id, PlayRefusal.MISSING)
         selection = Selection.live([album])
         if not selection:
             being_made = album.locator in self._creator.locators()
-            raise ValueError(
-                selection.read_fault()
-                or NothingToPlay.for_album(album_id, being_made=being_made)
-            )
+            raise NothingToPlay.for_album(album, selection, being_made=being_made)
         self._last_played.remember(album_id)
         self._start_replay(selection, album.locator)
         return album

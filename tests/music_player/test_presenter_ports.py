@@ -24,7 +24,9 @@ from punt_vox.daemon.music_player.presenter_ports import (
     FailurePresenter,
     ScenePresenter,
 )
+from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -148,8 +150,12 @@ async def test_install_reinstalls_one_scene_in_the_presenters_frame() -> None:
 # Every presenter verb but install: each is a refresh, never a reinstall.
 _REFRESHES: dict[str, Callable[[ScenePresenter], None]] = {
     "notify_changed": lambda p: p.notify_changed(),
-    "present_play_failure": lambda p: p.present_play_failure(AlbumId("aa11bb")),
-    "present_transport_failure": lambda p: p.present_transport_failure(),
+    "present_play_failure": lambda p: p.present_play_failure(
+        AlbumId("aa11bb"), PlayRefusal.EMPTY
+    ),
+    "present_transport_failure": lambda p: p.present_transport_failure(
+        TransportControl.PAUSE
+    ),
     "present_resolve_failure": lambda p: p.present_resolve_failure("Gone Album"),
 }
 

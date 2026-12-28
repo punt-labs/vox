@@ -41,7 +41,9 @@ if TYPE_CHECKING:
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.daemon.music_player.hub_ports import HubListener
+    from punt_vox.daemon.music_player.wire import TransportControl
     from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
     type _ConnectHub = Callable[
         [EventHandler, CallbackHandler, ConnectHandler], HubListener
@@ -106,7 +108,7 @@ class _FakeOpener:
         self.opens = 0
         self.refreshes = 0
         self.play_failures: list[AlbumId] = []
-        self.transport_failures = 0
+        self.transport_failures: list[TransportControl] = []
         self.resolve_failures: list[str] = []
         self.tabs: list[MusicTab] = []
         self.released = 0
@@ -137,14 +139,14 @@ class _FakeOpener:
             msg = "projection blew up"
             raise RuntimeError(msg)
 
-    def present_play_failure(self, album: AlbumId) -> None:
+    def present_play_failure(self, album: AlbumId, reason: PlayRefusal) -> None:
         self.play_failures.append(album)
         if self._boom:
             msg = "surface blew up"
             raise RuntimeError(msg)
 
-    def present_transport_failure(self) -> None:
-        self.transport_failures += 1
+    def present_transport_failure(self, control: TransportControl) -> None:
+        self.transport_failures.append(control)
         if self._boom:
             msg = "surface blew up"
             raise RuntimeError(msg)

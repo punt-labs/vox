@@ -13,7 +13,9 @@ import pytest
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
+from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,17 +37,48 @@ def test_warning_notice_carries_its_message() -> None:
     assert notice.is_present is True
 
 
-def test_play_failed_names_a_catalogued_empty_album(album_of: AlbumFactory) -> None:
-    # Still in the crate but unplayable -> "no tracks yet", named by its curated name.
+@pytest.mark.parametrize(
+    ("reason", "text"),
+    [
+        (PlayRefusal.UNREADABLE, "⚠ couldn't play Techno Mix — it can't be read"),
+        (PlayRefusal.EMPTY, "⚠ couldn't play Techno Mix — it has no finished tracks"),
+        (
+            PlayRefusal.BEING_MADE,
+            "⚠ couldn't play Techno Mix — its first track is still being made",
+        ),
+        (PlayRefusal.MISSING, "⚠ couldn't play Techno Mix — no longer in the crate"),
+        (PlayRefusal.FAULT, "⚠ couldn't play Techno Mix"),
+    ],
+)
+def test_play_failed_gives_the_true_reason(
+    album_of: AlbumFactory, reason: PlayRefusal, text: str
+) -> None:
     album = album_of("aa11bb", name="Techno Mix")
-    notice = PlaybackNotice.play_failed(AlbumId("aa11bb"), (album,))
-    assert notice.message == "⚠ couldn't play Techno Mix — it has no tracks yet"
+    notice = PlaybackNotice.play_failed(AlbumId("aa11bb"), reason, (album,))
+    assert notice.message == text
+
+
+@pytest.mark.parametrize(
+    ("control", "text"),
+    [
+        (TransportControl.PREV, "⚠ couldn't go to the previous track"),
+        (TransportControl.PAUSE, "⚠ couldn't pause"),
+        (TransportControl.RESUME, "⚠ couldn't resume"),
+        (TransportControl.NEXT, "⚠ couldn't go to the next track"),
+    ],
+)
+def test_control_failed_says_what_did_not_happen(
+    control: TransportControl, text: str
+) -> None:
+    assert PlaybackNotice.control_failed(control).message == text
 
 
 def test_play_failed_reports_a_vanished_album_by_id(album_of: AlbumFactory) -> None:
     # No lookup finds it -> "no longer in the crate", falling back to the bare id.
     other = album_of("cc22dd", name="Ambient Drift")
-    notice = PlaybackNotice.play_failed(AlbumId("aa11bb"), (other,))
+    notice = PlaybackNotice.play_failed(
+        AlbumId("aa11bb"), PlayRefusal.MISSING, (other,)
+    )
     assert notice.message == "⚠ couldn't play aa11bb — no longer in the crate"
 
 
@@ -58,9 +91,9 @@ def test_a_refused_album_is_named_as_its_row_is(
     albums = (album_of("aa11bb", name=name), album_of("cc22dd", name=name))
     row = AlbumNames(albums).friendly(albums[1])
 
-    notice = PlaybackNotice.play_failed(AlbumId("cc22dd"), albums)
+    notice = PlaybackNotice.play_failed(AlbumId("cc22dd"), PlayRefusal.EMPTY, albums)
 
-    assert notice.message == f"⚠ couldn't play {row} — it has no tracks yet"
+    assert notice.message == f"⚠ couldn't play {row} — it has no finished tracks"
 
 
 def test_the_name_of_a_vanished_row_is_shown_without_the_blanks_of_its_key() -> None:

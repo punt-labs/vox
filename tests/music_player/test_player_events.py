@@ -17,7 +17,9 @@ from punt_vox.daemon.music_player.player_events import (
     Prev,
     Resume,
 )
+from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 
 @final
@@ -78,15 +80,15 @@ class _FakePresenter:
     """A FailurePresenter double recording which failure each event surfaces."""
 
     def __init__(self) -> None:
-        self.play_failures: list[AlbumId] = []
-        self.transport_failures = 0
+        self.play_failures: list[tuple[AlbumId, PlayRefusal]] = []
+        self.transport_failures: list[TransportControl] = []
         self.resolve_failures: list[str] = []
 
-    def present_play_failure(self, album: AlbumId) -> None:
-        self.play_failures.append(album)
+    def present_play_failure(self, album: AlbumId, reason: PlayRefusal) -> None:
+        self.play_failures.append((album, reason))
 
-    def present_transport_failure(self) -> None:
-        self.transport_failures += 1
+    def present_transport_failure(self, control: TransportControl) -> None:
+        self.transport_failures.append(control)
 
     def present_resolve_failure(self, anchor: str) -> None:
         self.resolve_failures.append(anchor)
@@ -96,12 +98,12 @@ def test_play_album_surfaces_its_own_play_failure() -> None:
     # Double dispatch: the event names its failure, no topic branch in the caller.
     presenter = _FakePresenter()
     PlayAlbum(AlbumId("aa11bb")).surface_failure(presenter)
-    assert presenter.play_failures == [AlbumId("aa11bb")]
+    assert presenter.play_failures == [(AlbumId("aa11bb"), PlayRefusal.FAULT)]
 
 
 def test_transport_events_surface_a_transport_failure() -> None:
     presenter = _FakePresenter()
-    for event in (Prev(), Next(), Pause(), Resume()):
+    for event in (Prev(), Pause(), Resume(), Next()):
         event.surface_failure(presenter)
-    assert presenter.transport_failures == 4
+    assert presenter.transport_failures == list(TransportControl)
     assert presenter.play_failures == []

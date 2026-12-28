@@ -9,7 +9,7 @@ from typing import Self, final
 
 @final
 class LuxFaultBoundary:
-    """Suppress ordinary boundary faults with a fixed, metadata-only diagnostic."""
+    """Suppress ordinary boundary faults with a fixed diagnostic and their type."""
 
     __slots__ = ("_failed", "_level", "_logger", "_message")
     _failed: bool
@@ -42,7 +42,8 @@ class LuxFaultBoundary:
         if not isinstance(exc, Exception):
             return False
         self._failed = True
-        self._logger.log(self._level, "[lux] %s", self._message)
+        name = type(exc).__name__  # the type alone: a message can hold private values
+        self._logger.log(self._level, "[lux] %s (%s)", self._message, name)
         return True
 
     def failed(self) -> bool:

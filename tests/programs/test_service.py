@@ -33,6 +33,10 @@ from punt_vox.daemon.programs.filesystem_store import (
     FilesystemProgramStore,
 )
 from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.nothing_to_play import (
+    AlbumNotPlayableError,
+    PlayRefusal,
+)
 from punt_vox.daemon.programs.playback_signal import Rotate
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
@@ -455,8 +459,9 @@ class TestReplay:
             _service(tmp_path).replay(TagQuery(style="ghost"))
 
     def test_replay_unknown_id_raises(self, tmp_path: Path) -> None:
-        with pytest.raises(ValueError, match="no album with id"):
+        with pytest.raises(AlbumNotPlayableError, match="no album with id") as refused:
             _service(tmp_path).replay_album(AlbumId("badbad"))
+        assert refused.value.reason is PlayRefusal.MISSING
 
     def test_an_empty_album_nothing_is_making_says_none_will_come(
         self, tmp_path: Path
@@ -464,8 +469,9 @@ class TestReplay:
         # No creation runs for it, so "yet" would promise tracks that never come.
         seed_album(tmp_path / "programs", style="trance", vibe="calm", album_id="a3")
         service = _service(tmp_path)
-        with pytest.raises(ValueError, match="has no finished tracks and none"):
+        with pytest.raises(AlbumNotPlayableError, match="tracks and none") as refused:
             service.replay_album(AlbumId("a3"))
+        assert refused.value.reason is PlayRefusal.EMPTY
 
     async def test_an_empty_album_being_made_says_tracks_are_coming(
         self, tmp_path: Path
@@ -475,8 +481,9 @@ class TestReplay:
                 StartRequest(style="lofi", vibe="calm", name=None, prompts=_ONE)
             )
             album = service.catalog_albums()[0]
-            with pytest.raises(ValueError, match="no finished tracks yet; its tracks"):
+            with pytest.raises(AlbumNotPlayableError, match="yet; its") as refused:
                 service.replay_album(album.id)
+            assert refused.value.reason is PlayRefusal.BEING_MADE
 
     def test_an_album_that_cannot_be_read_is_not_called_empty(
         self, tmp_path: Path
@@ -488,8 +495,20 @@ class TestReplay:
         path = root / locator / "manifest.json"
         path.unlink()
         path.mkdir()
-        with pytest.raises(ValueError, match="could not read album a3"):
+        with pytest.raises(AlbumNotPlayableError, match="could not read") as refused:
             service.replay_album(AlbumId("a3"))
+        assert refused.value.reason is PlayRefusal.UNREADABLE
+
+    def test_an_album_whose_folder_was_deleted_is_not_called_empty(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        locator = seed_album(root, 1, 2, album_id="a3")
+        service = _service(tmp_path)
+        shutil.rmtree(root / locator)
+        with pytest.raises(AlbumNotPlayableError, match="'a3' is gone") as refused:
+            service.replay_album(AlbumId("a3"))
+        assert refused.value.reason is PlayRefusal.MISSING
 
     def test_tag_play_tells_matching_albums_with_no_tracks_apart(
         self, tmp_path: Path

@@ -106,8 +106,18 @@ A failed click shows one line under the tabs and moves nothing. Every table leav
 room for that line. It uses the name
 of the row the user clicked.
 
-- The album has no finished tracks: "couldn't play Night Drive — it has no tracks yet".
-- The album is gone: "couldn't play Night Drive — no longer in the crate".
+| What happened | The line |
+|---------------|----------|
+| The album's files cannot be read | "couldn't play Night Drive — it can't be read" |
+| It has no finished tracks and none is being made | "couldn't play Night Drive — it has no finished tracks" |
+| Its first track is being made | "couldn't play Night Drive — its first track is still being made" |
+| It was deleted | "couldn't play Night Drive — no longer in the crate" |
+| Something else failed | "couldn't play Night Drive" |
+| A control failed | "couldn't pause", "couldn't resume", "couldn't go to the next track", "couldn't go to the previous track" |
+
+The daemon says which it is: `ProgramService.replay_album` raises
+`AlbumNotPlayableError` with a `PlayRefusal`. The cause is in the log. A control that
+is refused because nothing plays shows no line.
 
 When the files of the playing album are deleted, its current track sounds on to its
 end. Until then the window keeps the album's name, position and tracks.

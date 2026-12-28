@@ -3024,7 +3024,7 @@
     "avg_params": 1.5,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 36.0,
+    "module_size": 37.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3084,7 +3084,7 @@
     "avg_params": 1.2,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 87.0,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3111,20 +3111,20 @@
   },
   "src/punt_vox/daemon/music_player/playback_notice.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
+    "avg_params": 1.67,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 24.0,
+    "module_size": 41.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/daemon/music_player/player.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.59,
+    "avg_params": 0.71,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 108.0,
+    "module_size": 111.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3144,7 +3144,7 @@
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 52.0,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3171,10 +3171,10 @@
   },
   "src/punt_vox/daemon/music_player/presenter_ports.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.38,
+    "avg_params": 0.62,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 27.0,
+    "module_size": 28.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4081,10 +4081,10 @@
   },
   "src/punt_vox/daemon/programs/nothing_to_play.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
-    "max_complexity": 3.0,
+    "avg_params": 1.33,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 24.0,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4302,7 +4302,7 @@
   "src/punt_vox/daemon/programs/service.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.57,
-    "max_complexity": 5.0,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
     "module_size": 181.0,
     "init_violations": 0.0,

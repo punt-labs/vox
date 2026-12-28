@@ -14,6 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from punt_vox.daemon.music_player.wire import TransportControl
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
+
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.command_ports import PlayerCommands
     from punt_vox.daemon.music_player.presenter_ports import FailurePresenter
@@ -43,12 +46,11 @@ class PlayAlbum:
     def surface_failure(self, presenter: FailurePresenter) -> None:
         """Ask the scene to warn that this album could not play (double dispatch).
 
-        A play the user clicked can fail in :meth:`apply` -- the album vanished from
-        the crate, or has no ready tracks -- without changing daemon state, so nothing
-        else re-pushes the scene. The event names its own failure here rather than the
-        subscription branching on the topic (PY-OO-6).
+        Driven when :meth:`apply` failed for a reason that has nothing to do with the
+        album. An album the daemon refuses names its reason itself, in the
+        ``AlbumNotPlayableError`` it raises.
         """
-        presenter.present_play_failure(self.album)
+        presenter.present_play_failure(self.album, PlayRefusal.FAULT)
 
 
 @final
@@ -61,8 +63,8 @@ class Prev:
         return service.prev()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused prev (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that prev failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.PREV)
 
 
 @final
@@ -75,8 +77,8 @@ class Next:
         return service.advance()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused next (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that next failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.NEXT)
 
 
 @final
@@ -89,8 +91,8 @@ class Pause:
         return service.pause()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused pause (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that pause failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.PAUSE)
 
 
 @final
@@ -103,8 +105,8 @@ class Resume:
         return service.resume()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused resume (names no album; dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that resume failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.RESUME)
 
 
 type PlayerEvent = PlayAlbum | Prev | Next | Pause | Resume

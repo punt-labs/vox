@@ -35,9 +35,10 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.daemon.music_player.ports import PlayerService, ScenePublisher
-    from punt_vox.daemon.music_player.wire import MusicTab
+    from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 __all__ = ["MusicPlayer"]
 
@@ -135,15 +136,15 @@ class MusicPlayer:
         self._publisher.reinstall(self._render(albums, notice))
         self._schedule_parts_refresh()
 
-    def present_play_failure(self, album: AlbumId) -> None:
-        """Re-project the scene warning that ``album`` could not play (transient).
+    def present_play_failure(self, album: AlbumId, reason: PlayRefusal) -> None:
+        """Re-project the scene warning why ``album`` could not play (transient).
 
         A play that raised changed no daemon state, so the view is rebuilt from the
         unchanged status -- an idle play stays idle, preserving I2 -- and the warning
         rides beside it as the notice. The next legitimate change clears it.
         """
         albums = self._service.catalog_albums()
-        self._submit(albums, PlaybackNotice.play_failed(album, albums))
+        self._submit(albums, PlaybackNotice.play_failed(album, reason, albums))
 
     def present_resolve_failure(self, anchor: str) -> None:
         """Re-project with a warning that ``anchor`` names no album (transient).
@@ -157,14 +158,11 @@ class MusicPlayer:
             self._service.catalog_albums(), PlaybackNotice.resolve_failed(anchor)
         )
 
-    def present_transport_failure(self) -> None:
-        """Re-project the scene silently after a refused transport control.
-
-        A transport command (prev/next/pause/resume) names no album, so there is no
-        per-album warning to raise; a plain re-push from the unchanged status keeps
-        the scene truthful without a spurious notice.
-        """
-        self._submit(self._service.catalog_albums(), PlaybackNotice.silent())
+    def present_transport_failure(self, control: TransportControl) -> None:
+        """Re-project the scene warning that ``control`` failed (transient)."""
+        self._submit(
+            self._service.catalog_albums(), PlaybackNotice.control_failed(control)
+        )
 
     def select_tab(self, tab: MusicTab) -> None:
         """Pass on that the user clicked ``tab``; the scene itself has not changed."""
