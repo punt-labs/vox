@@ -185,7 +185,7 @@ so a malformed line never kills the reader.
 |----------|---------|-------------|
 | `eof` | the part ended | advance (post `Rotate`), unless playback is paused |
 | `stop` / `redirect` / `quit` | deliberate teardown or replacement | do not advance |
-| `error` | bad or corrupt file | record a `TRACK_ERROR` fault, advance past it |
+| `error` | bad or corrupt file | record a `TRACK_ERROR` fault, advance past it; a paused album stays on it |
 | `crashed` (synthetic) | the process died | do not advance; wait for ready, replay the current part |
 
 `crashed` is not an mpv event; the reader injects it into the ended-future on
@@ -212,7 +212,8 @@ channel's `interrupt` event (`InterruptRace`). `_finish` reads the result:
 - paused — return; an `eof` mpv buffered in the instant before a pause must not
   advance the cursor.
 - interrupted — return; the next step plays whatever the new source holds.
-- `error` — record the fault, then advance.
+- `error` — record the fault, then advance. While playback is paused, wait for
+  the pause to end first; a step, a switch or a stop leaves the part at once.
 - `eof` — advance: post `Rotate` to the `ControlChannel` and wait for the
   writer to apply it.
 
@@ -244,8 +245,9 @@ pause then lands on the part playing or on the next one, and both are correct.
 
 `PlaybackSuspension` holds the paused flag (the one place status reads it), a
 separate hold for a voice call, and `pause`/`resume`/`reset` that call the
-player. The loop reads `is_paused` at the advance decision and at `loadfile`
-time.
+player. The loop reads `is_paused` at the advance decision, at `loadfile` time,
+and before it moves past a part that cannot play, where it waits for playback to
+be released.
 
 ### Change notification
 
@@ -269,9 +271,13 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 | mpv crash mid-playback | socket EOF or process exit | `PLAYER_CRASH` while restarting; `PLAYER_FAILED` past the cap; the loop replays the current part |
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |
-| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part; the loop advances past it |
-| refused part file | the player finds it absent, a symlink or outside its album, before `loadfile` | `TRACK_ERROR` with that reason; the loop advances past it |
+| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part; the loop advances past it, once playback is not paused |
+| refused part file | the player finds it absent, a symlink, outside its album or not readable, before `loadfile` | `TRACK_ERROR` with that reason; the loop advances past it, once playback is not paused |
 | the selection's tracks are gone | `SelectionPlayback.rotate` finds an empty pool | `NOTHING_TO_PLAY`; the status line reads "stopped: no finished tracks are left to play" |
+
+After a failed load the loop waits 2 seconds before the next one. A step, a
+switch or a stop ends that wait. Status shows a `TRACK_ERROR` only while the
+cursor is on the track it is about.
 
 A supervisor fault outranks a per-part fault in status, and both outrank
 `NOTHING_TO_PLAY`.

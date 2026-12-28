@@ -163,31 +163,40 @@ class ProgramLoop:
     async def _skip_refused(self, cue: Cue, exc: ValueError) -> None:
         """Skip a part whose file the player refused before ``loadfile``.
 
-        The file is absent, a symlink, or outside the album directory. It is
+        The file is absent, unreadable, a symlink, or outside the album. It is
         handled like a bad file, so one poisoned part can neither open a file
         outside the album nor hot-spin the loop. mpv still holds the part before
-        it, which a resume would sound, so that is unloaded. The player strips
-        host paths from the reason; the raw one rides ``exc_info`` to the log.
+        it, which a resume would sound, so that is unloaded.
         """
         self._player.stop()
-        logger.warning("part %s was refused", cue.part.index, exc_info=exc)
-        await self._skip_unplayable(cue, str(exc))
+        await self._skip_unplayable(cue, str(exc), exc)
 
-    async def _skip_unplayable(self, cue: Cue, reason: str) -> None:
+    async def _skip_unplayable(
+        self,
+        cue: Cue,
+        reason: str,
+        cause: ValueError | None = None,  # None: mpv gives no more than its reason
+    ) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 
+        The player strips host paths from its reason, so it goes to status as
+        given; the raw one rides *cause* to the log.
         A part the player refused before loadfile and one mpv reported as bad
         both come here. The pause is read after the backoff, so one that lands
         during it holds the cursor too.
         """
-        await self._note_error_fault(cue.part, reason)
+        self._health.record(cue.part, reason, PlaybackFaultKind.TRACK_ERROR)
+        logger.warning(
+            "%r cannot be played: %s", cue.part.identity, reason, exc_info=cause
+        )
+        await self._back_off()
         await self._hold_while_paused()
         await self._advance_after(cue)
 
     async def _hold_while_paused(self) -> None:
         """Wait out a pause; a step, a switch or a stop ends the wait early."""
         while self._suspension.is_paused and not self._channel.interrupt.is_set():
-            await self._race.wait_for(self._suspension.released)
+            await self._race.wait_for(self._suspension.released.wait())
 
     async def _finish(self, cue: Cue, end: TrackEnd) -> None:
         """Act on how the part stopped: replay, hold, idle, or advance the cursor.
@@ -223,22 +232,19 @@ class ProgramLoop:
             PlaybackFaultKind.PLAYER_UNAVAILABLE,
         )
         logger.error(
-            "mpv load failed for part %s; backing off %ss",
-            target.index,
+            "mpv load failed for %r; backing off %ss",
+            target.identity,
             _LOAD_BACKOFF_SECONDS,
             exc_info=exc,
         )
-        await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
+        await self._back_off()
 
-    async def _note_error_fault(self, target: Part, reason: str) -> None:
-        """Record why a part cannot play observably, then pause so it cannot spin.
+    async def _back_off(self) -> None:
+        """Wait before the next load, so a run of failures cannot spin the loop.
 
-        The loop advances past the part; the backoff bounds the rate at which a
-        wholly-corrupt pool would rotate.
+        A step, a switch or a stop ends the wait at once: it chose something else.
         """
-        self._health.record(target, reason, PlaybackFaultKind.TRACK_ERROR)
-        logger.warning("part %s cannot be played: %s", target.index, reason)
-        await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
+        await self._race.wait_for(self._sleeper.sleep(_LOAD_BACKOFF_SECONDS))
 
     async def _advance_after(self, cue: Cue) -> None:
         """After a natural part end, post the advance unless the cursor moved.

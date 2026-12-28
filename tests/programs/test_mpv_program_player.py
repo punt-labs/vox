@@ -365,12 +365,23 @@ async def test_unresolvable_part_raises_without_the_host_path(
     make_player: _PlayerFactory,
 ) -> None:
     # Resolving the part's file can fail on the host (permissions, a symlink
-    # loop); that OSError reaches status through the loop too.
+    # loop). That is a fault of the track, not of mpv, so it is a refusal.
     player = make_player(_RecordingClient(), _UnreadableDirectory())
-    with pytest.raises(ConnectionError) as caught:
+    with pytest.raises(ValueError, match="cannot be opened") as caught:
         await player.play(_part(), paused=False)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
+
+
+async def test_a_file_without_read_permission_is_refused_before_loadfile(
+    make_player: _PlayerFactory, track: Path
+) -> None:
+    track.chmod(0)
+    client = _RecordingClient()
+    with pytest.raises(ValueError, match="cannot be opened") as caught:
+        await make_player(client).play(_part(), paused=False)
+    assert str(caught.value) == "the part file cannot be opened: Permission denied"
+    assert client.commands == []
 
 
 async def test_a_refused_part_raises_without_the_host_path(

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.daemon.programs.interrupt_race import InterruptRace
 
@@ -80,7 +82,9 @@ class TestWaitFor:
 
     async def test_it_blocks_until_the_event_is_set(self) -> None:
         event = asyncio.Event()
-        waiting = asyncio.create_task(InterruptRace(asyncio.Event()).wait_for(event))
+        waiting = asyncio.create_task(
+            InterruptRace(asyncio.Event()).wait_for(event.wait())
+        )
         await asyncio.sleep(0.01)
         assert not waiting.done()
         event.set()
@@ -89,16 +93,23 @@ class TestWaitFor:
     async def test_an_interrupt_ends_it(self) -> None:
         interrupt = asyncio.Event()
         waiting = asyncio.create_task(
-            InterruptRace(interrupt).wait_for(asyncio.Event())
+            InterruptRace(interrupt).wait_for(asyncio.Event().wait())
         )
         await asyncio.sleep(0.01)
         interrupt.set()
         await asyncio.wait_for(waiting, timeout=2.0)
 
+    async def test_what_the_wait_raises_is_raised(self) -> None:
+        async def broken() -> None:
+            raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            await InterruptRace(asyncio.Event()).wait_for(broken())
+
     async def test_cancelling_it_leaves_no_task_behind(self) -> None:
         before = asyncio.all_tasks()
         waiting = asyncio.create_task(
-            InterruptRace(asyncio.Event()).wait_for(asyncio.Event())
+            InterruptRace(asyncio.Event()).wait_for(asyncio.Event().wait())
         )
         await asyncio.sleep(0.01)
         waiting.cancel()

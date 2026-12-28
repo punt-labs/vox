@@ -41,6 +41,11 @@ class ProgramStatus:
     # True while the active source is suspended in place (transport pause); the
     # cursor is held and never auto-advances. Idle is never paused.
     paused: bool = False
+    # True while a voice call holds the music, which a resume cannot end.
+    call_held: bool = False
+    # True while the loaded track is no longer in the album: it is still playing
+    # or paused, but has no position, so ``now_playing`` is None.
+    unlisted: bool = False
     # Creation news from the catalog: albums being made, tracks failed or not
     # recorded, albums that cannot be read. One line each; empty when all is well.
     creation: tuple[str, ...] = ()
@@ -82,9 +87,11 @@ class ProgramStatus:
         """Return whether a Part is playing (the single audible gate).
 
         A selection whose tracks are gone keeps its name and mode with no part
-        under the cursor; that is not playing.
+        under the cursor; that is not playing. A track that left the album while
+        it was loaded still is.
         """
-        return self.mode is Mode.PLAYING and self.now_playing is not None
+        has_part = self.now_playing is not None or self.unlisted
+        return self.mode is Mode.PLAYING and has_part
 
     def summary(self) -> str:
         """Return the human render of this status: one headline line.
@@ -102,29 +109,42 @@ class ProgramStatus:
 
     @property
     def _transport(self) -> str:
-        """Return the transport phrase: a position or ``stopped``, and any fault."""
-        now, fault = self.now_playing, self.playback_error
-        phrase = "stopped" if now is None else now.position(paused=self.paused)
+        """Return the transport phrase: the place, and any fault."""
+        fault = self.playback_error
         if fault is None:
-            return phrase
-        if now is None or not self.paused or fault.kind is not _TRACK_ERROR:
-            return f"{phrase}: {fault.reason}"
+            return self._place
+        if not self.paused or fault.kind is not _TRACK_ERROR:
+            return f"{self._place}: {fault.reason}"
         # A pause holds the cursor on the bad track, so nothing moves by itself.
-        return (
-            f"{phrase}: this track cannot be played ({fault.reason}); "
-            f"{self._way_out(now)}"
-        )
+        bad = f"{self._place}: this track cannot be played ({fault.reason})"
+        return "; ".join((bad, *self._ways_out()))
 
-    @staticmethod
-    def _way_out(now: NowPlaying) -> str:
-        """Return what leaves a held track that cannot be played.
+    @property
+    def _place(self) -> str:
+        """Return where playback is: a position, off the album, or ``stopped``."""
+        if self.now_playing is not None:
+            return self.now_playing.position(paused=self.paused)
+        if self.unlisted:
+            verb = "paused on" if self.paused else "playing"
+            return f"{verb} a track no longer in the album"
+        return "stopped"
 
-        Next does nothing on the last track, and a program of one track has no
-        other to move on to.
+    def _ways_out(self) -> tuple[str, ...]:
+        """Return what leaves a held track that cannot be played, if anything does.
+
+        Next does nothing on the last track, a program of one track has no other
+        to move on to, and a resume cannot end the hold of a call. What a track
+        off the album would move to is not known here.
         """
+        now = self.now_playing
+        if now is None:
+            return ()
+        is_last = now.index == now.of
+        if self.call_held:
+            return () if is_last else ("next moves on",)
         if now.of == 1:
-            return "resume tries it again"
-        return "resume moves on" if now.index == now.of else "resume or next moves on"
+            return ("resume tries it again",)
+        return ("resume moves on" if is_last else "resume or next moves on",)
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
@@ -143,6 +163,8 @@ class ProgramStatus:
             if self.playback_error is None
             else self.playback_error.to_dict(),
             "paused": self.paused,
+            "call_held": self.call_held,
+            "unlisted": self.unlisted,
             "creation": list(self.creation),
         }
         if self.name is not None:
@@ -166,6 +188,8 @@ class ProgramStatus:
             now_playing=None if now is None else NowPlaying.from_wire(now),
             playback_error=None if fault is None else PlaybackFault.from_wire(fault),
             paused=obj.opt_bool("paused") or False,
+            call_held=obj.opt_bool("call_held") or False,
+            unlisted=obj.opt_bool("unlisted") or False,
             creation=obj.opt_strings("creation"),
         )
 

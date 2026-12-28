@@ -689,8 +689,10 @@ class TestPausedFaultHolds:
         fault = harness.health.fault
         assert fault is not None
         assert fault.reason == "part name escapes its root"
-        logged = [r.getMessage() for r in caplog.records]
-        assert "part 2 cannot be played: part name escapes its root" in logged
+        assert [r.getMessage() for r in caplog.records] == [
+            "'album/id002' cannot be played: part name escapes its root"
+        ]
+        assert caplog.records[0].exc_info is not None  # the raw cause, for the log
         await harness.stop()
 
     async def test_a_refused_part_unloads_the_one_before_it(

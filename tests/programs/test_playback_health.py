@@ -99,3 +99,17 @@ def test_fault_round_trips_through_wire() -> None:
 
     assert restored == original
     assert restored.kind is PlaybackFaultKind.PLAYER_FAILED
+
+
+def test_a_track_error_is_told_only_for_its_own_part() -> None:
+    health = PlaybackHealth()
+    health.record(Part("a/001.mp3", 1), "boom", PlaybackFaultKind.TRACK_ERROR)
+    # Two albums each have a track 1, so the number alone cannot tell them apart.
+    assert health.fault_for(Part("b/001.mp3", 1)) is None
+    assert health.fault_for(Part("a/001.mp3", 1)) == health.fault
+
+
+def test_a_player_fault_is_told_for_every_part() -> None:
+    health = PlaybackHealth()
+    health.record(Part("001.mp3", 1), "lost", PlaybackFaultKind.PLAYER_UNAVAILABLE)
+    assert health.fault_for(Part("002.mp3", 2)) == health.fault

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
@@ -12,7 +13,7 @@ from punt_vox.daemon.programs.status_sources import SelectionStatus
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.active_context import ActiveSelection
     from punt_vox.daemon.programs.source_slot import SourceSlot
-    from punt_vox.daemon.programs.status_sources import FaultSource
+    from punt_vox.daemon.programs.status_sources import FaultSource, TrackFaultSource
 
 __all__ = ["StatusProjection"]
 
@@ -28,19 +29,19 @@ class StatusProjection:
     service overlays the transport ``paused`` flag on the result.
 
     ``process`` holds the fault of the one mpv process; ``track`` holds the
-    last per-track fault.
+    last fault of a load; one about another track than the playing one is not shown.
     """
 
     __slots__ = ("_process", "_slot", "_track")
     _slot: SourceSlot
     _process: FaultSource
-    _track: FaultSource
+    _track: TrackFaultSource
 
     def __new__(
         cls,
         slot: SourceSlot,
         process: FaultSource,
-        track: FaultSource,
+        track: TrackFaultSource,
     ) -> Self:
         """Create a status projection."""
         self = super().__new__(cls)
@@ -54,9 +55,10 @@ class StatusProjection:
         source = self._slot.source
         if not isinstance(source, SelectionStatus):
             return ProgramStatus.idle()
-        return ProgramStatus.radio(
-            active.name, self._now_playing(source), self._fault(source)
-        )
+        now = self._now_playing(source)
+        status = ProgramStatus.radio(active.name, now, self._fault(source))
+        is_unlisted = now is None and source.stopped_reason is None
+        return replace(status, unlisted=is_unlisted)
 
     def _fault(self, source: SelectionStatus) -> PlaybackFault | None:
         """Return the standing fault a client sees, process-level first.
@@ -73,7 +75,7 @@ class StatusProjection:
             return PlaybackFault.process_level(
                 stopped, PlaybackFaultKind.NOTHING_TO_PLAY
             )
-        if (track := self._track.fault) is not None:
+        if (track := self._track.fault_for(source.playing)) is not None:
             return track
         if (unreadable := source.read_fault) is None:
             return None

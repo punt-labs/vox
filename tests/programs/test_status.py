@@ -57,6 +57,18 @@ def test_playback_error_surfaces_and_round_trips() -> None:
     assert restored.playback_error == fault
 
 
+def test_a_call_hold_and_a_track_off_the_album_round_trip() -> None:
+    status = ProgramStatus.radio(ProgramName("x"), None)
+    original = replace(status, paused=True, call_held=True, unlisted=True)
+    restored = ProgramStatus.from_wire(JsonObject.coerce(original.to_dict(), "status"))
+    assert restored == original
+
+
+def test_a_track_off_the_album_is_still_playing() -> None:
+    status = ProgramStatus.radio(ProgramName("x"), None)
+    assert replace(status, unlisted=True).is_playing is True
+
+
 def test_healthy_player_has_no_playback_error() -> None:
     assert _playing().to_dict()["playback_error"] is None
 

@@ -61,6 +61,11 @@ class PlaybackSuspension:
         return self._paused
 
     @property
+    def call_held(self) -> bool:
+        """Return whether a call holds playback, which no transport control ends."""
+        return self._call_held
+
+    @property
     def released(self) -> asyncio.Event:
         """Return the event set while playback is not suspended (the loop waits)."""
         return self._released

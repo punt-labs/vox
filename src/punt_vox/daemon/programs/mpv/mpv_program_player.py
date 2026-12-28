@@ -100,15 +100,17 @@ class MpvProgramPlayer:
         starts, so no genuine end is missed in the window.
 
         Raises:
-            ConnectionError: If mpv is not ready, rejects the load command, the
-                connection fails, or the host cannot open the part file. Its
-                message has every host path stripped, so the loop may put it on
-                the wire as given; the raw detail is its ``__cause__``.
-            ValueError: If the part file is absent, a symlink or outside its album.
+            ConnectionError: If mpv is not ready, rejects the load command or the
+                connection fails. Its message has every host path stripped, so the
+                loop may put it on the wire as given; the raw detail is its
+                ``__cause__``.
+            ValueError: If the part file is absent, a symlink, outside its album or
+                cannot be opened: a fault of the part, which no retry mends.
                 Its message is stripped of host paths in the same way.
         """
         client = self._require_client()
-        response = await self._load(client, self._directory, part, paused=paused)
+        path = self._part_path(part)
+        response = await self._load(client, path, paused=paused)
         if not response.ok:
             # The raw reply rides the cause, which only the host-local log shows.
             raw = ConnectionError(f"mpv rejected loadfile: {response.error}")
@@ -127,37 +129,42 @@ class MpvProgramPlayer:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
         self._send_control(MpvCommand.stop())
 
-    @staticmethod
-    async def _load(
-        client: MpvClient, directory: PlayerDirectory, part: Part, *, paused: bool
-    ) -> MpvResponse:
-        """Locate ``part``, set the pause state and send ``loadfile``.
+    def _part_path(self, part: Part) -> str:
+        """Return the path of *part*'s file once it is safe and can be opened.
 
-        Any ``OSError`` on the way -- resolving the file on the host or talking to
-        mpv -- is raised as ``ConnectionError`` with every host path stripped, and
-        so is the ``ValueError`` of a refused file.
+        The manifest file name is untrusted: one that is a symlink, absent, or
+        escapes the album directory is refused before ``loadfile``, so no crafted
+        path loads. The file is opened here because mpv would report one it may
+        not read only as a bad file, without saying why.
+
+        Raises:
+            ValueError: If the file is refused or the host cannot open it. Its
+                message has every host path stripped.
         """
         try:
-            # The manifest file name is untrusted: one that is a symlink, absent,
-            # or escapes the album directory raises ``ValueError`` before
-            # ``loadfile`` -- the loop treats that refusal like a bad file (skip),
-            # so no crafted path loads.
-            path = str(ContainmentRoot.part_file(directory.locate(part)))
+            path = ContainmentRoot.part_file(self._directory.locate(part))
+            with path.open("rb"):
+                return str(path)
+        except OSError as exc:
+            msg = f"the part file cannot be opened: {exc.strerror or exc}"
+            raise ValueError(SafeText.scrub(msg)) from exc
+        except ValueError as exc:
+            raise ValueError(SafeText.scrub(str(exc))) from exc
+
+    @staticmethod
+    async def _load(client: MpvClient, path: str, *, paused: bool) -> MpvResponse:
+        """Set the pause state and send ``loadfile``.
+
+        Any ``OSError`` in talking to mpv is raised as ``ConnectionError`` with
+        every host path stripped. ``TimeoutError()`` from a stuck mpv carries no
+        message, and status must still say what went wrong, so its type stands in.
+        """
+        try:
             client.write_command(MpvCommand.set_pause(paused=paused))
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
-            raise ConnectionError(MpvProgramPlayer._reason(exc)) from exc
-        except ValueError as exc:
-            raise ValueError(MpvProgramPlayer._reason(exc)) from exc
-
-    @staticmethod
-    def _reason(exc: OSError | ValueError) -> str:
-        """Return *exc*'s message without host paths, or its type when it has none.
-
-        ``TimeoutError()`` from a stuck mpv carries no message, and status must
-        still say what went wrong.
-        """
-        return SafeText.scrub(str(exc) or type(exc).__name__)
+            reason = SafeText.scrub(str(exc) or type(exc).__name__)
+            raise ConnectionError(reason) from exc
 
     def _require_client(self) -> MpvClient:
         """Return the ready connection, or raise so the loop backs off and retries."""

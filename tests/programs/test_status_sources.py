@@ -2,8 +2,8 @@
 
 ``SelectionStatus`` is how the projection tells a playing selection from the
 idle source without naming either class, so these tests pin which sources
-claim it. ``FaultSource`` is filled by the mpv supervisor and the track-health
-record; each is checked through the role.
+claim it. ``FaultSource`` is filled by the mpv supervisor and
+``TrackFaultSource`` by the track-health record; each is checked through the role.
 """
 
 from __future__ import annotations
@@ -18,7 +18,11 @@ from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
-from punt_vox.daemon.programs.status_sources import FaultSource, SelectionStatus
+from punt_vox.daemon.programs.status_sources import (
+    FaultSource,
+    SelectionStatus,
+    TrackFaultSource,
+)
 
 from .conftest import FakeSleeper
 
@@ -47,7 +51,7 @@ def test_a_fresh_supervisor_holds_no_fault(tmp_path: Path) -> None:
 def test_track_health_reports_its_recorded_fault() -> None:
     health = PlaybackHealth()
     health.record(Part("001.mp3", 1), "unplayable", PlaybackFaultKind.TRACK_ERROR)
-    track: FaultSource = health
-    fault = track.fault
+    track: TrackFaultSource = health
+    fault = track.fault_for(Part("001.mp3", 1))
     assert fault is not None
     assert fault.kind is PlaybackFaultKind.TRACK_ERROR

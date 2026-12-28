@@ -8,9 +8,9 @@ outright; otherwise the load's ended-future resolved with an
 ``crashed`` (mpv died; the loop replays the current part). The ended-future
 always resolves with a *result*, never an exception -- a crash resolves it with
 ``crashed`` -- so the race never has to retrieve a raised awaitable. The loop
-also waits here for a pause to end, which an interrupt must cut short the same
-way. :class:`~punt_vox.daemon.programs.loop.ProgramLoop` decides *what to do*;
-the race mechanics are owned here.
+also waits here for a pause or a backoff to end, which an interrupt must cut
+short the same way. :class:`~punt_vox.daemon.programs.loop.ProgramLoop` decides
+*what to do*; the race mechanics are owned here.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Literal, Self, final
 from punt_vox.daemon.programs.track_end import TrackEnd
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
     from punt_vox.daemon.programs.player import PlayHandle
 
 __all__ = ["InterruptRace"]
@@ -52,9 +54,11 @@ class InterruptRace:
             return TrackEnd(interrupted=False, reason=ended.result())
         return TrackEnd(interrupted=True, reason=None)
 
-    async def wait_for(self, event: asyncio.Event) -> None:
-        """Block until ``event`` is set or a control interrupt lands."""
-        await self._beats_interrupt(asyncio.ensure_future(event.wait()))
+    async def wait_for(self, wait: Awaitable[object]) -> None:
+        """Block until ``wait`` completes or a control interrupt lands."""
+        task = asyncio.ensure_future(wait)
+        if await self._beats_interrupt(task):
+            task.result()  # raise what the wait raised, never swallow it
 
     async def _beats_interrupt[T](self, task: asyncio.Future[T]) -> bool:
         """Return whether ``task`` finished, rather than the interrupt alone.
