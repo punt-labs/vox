@@ -59,6 +59,7 @@ class MusicPlayer:
         "_latest_notice",
         "_publisher",
         "_refresher",
+        "_row_clicks",
         "_service",
         "_view",
     )
@@ -74,6 +75,8 @@ class MusicPlayer:
     # a warning surfaced *after* scheduling is never clobbered by a refresh that
     # started before it, and a warning already cleared is never resurrected.
     _latest_notice: PlaybackNotice
+    # How many album rows were clicked; the table's row keys change with it.
+    _row_clicks: int
     # The last view rendered, which the next one follows from.
     _view: PlayerView
 
@@ -85,6 +88,7 @@ class MusicPlayer:
         self._cache = PartsCache(self._repaint_from_cache)
         self._refresher = SingleFlightRefresh()
         self._latest_notice = PlaybackNotice.silent()
+        self._row_clicks = 0
         self._view = PlayerView.idle()
         return self
 
@@ -160,6 +164,11 @@ class MusicPlayer:
         """Pass on that the user clicked ``tab``; the scene itself has not changed."""
         self._publisher.select_tab(tab)
 
+    def release_row(self) -> None:
+        """Give the rows new keys, so that the row the user clicked works again."""
+        self._row_clicks += 1
+        self._repaint_from_cache()
+
     def _submit(self, albums: tuple[Album, ...], notice: PlaybackNotice) -> None:
         """Project from ``albums`` and ``notice``; submit a refresh.
 
@@ -186,7 +195,9 @@ class MusicPlayer:
         status = self._service.status(user_pause_only=True)
         self._view = view = self._view.following(status, albums)
         parts = () if view.album is None else self._cache.get(view.album)
-        return AlbumListScene(albums, view, parts, notice).render_request()
+        return AlbumListScene(
+            albums, view, parts, notice, self._row_clicks
+        ).render_request()
 
     def _schedule_parts_refresh(self) -> None:
         """Best-effort: warm the cache off the hot path, then resubmit if it changes.

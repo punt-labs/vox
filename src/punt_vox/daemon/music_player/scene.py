@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 from punt_lux.wire.model import TextElement
 from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
-from punt_vox.daemon.music_player.album_table import AlbumTable
+from punt_vox.daemon.music_player.album_table import CURRENT_ROW, AlbumTable
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.tab_bar import TabBar
@@ -37,8 +37,7 @@ _TITLE = "Music"
 # The size the window opens at; the user's own resize is kept after that. Lux
 # covers the top of a frame taller than the screen, so this fits a small laptop.
 _SIZE = (682, 680)
-# How the part that plays stands out from the others in the Playing tab.
-_CURRENT: Final = {"color": "#FFFFFF", "bg": "#3A3A3A"}
+# The parts that do not play step back, so the one that does stands out.
 _OTHERS: Final = "#A8A8A8"
 
 
@@ -102,7 +101,7 @@ class PlayingTab:
         if cursor is None or cursor.index > len(self.parts):
             return []
         return [
-            {"row_id": str(cursor.index), "column": column, **_CURRENT}
+            {"row_id": str(cursor.index), "column": column, **CURRENT_ROW}
             for column in range(columns)
         ]
 
@@ -137,6 +136,7 @@ class AlbumListScene:
     view: PlayerView
     parts: tuple[PartEntry, ...] = ()  # the playing album's, as last read from disk
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
+    row_clicks: int = 0  # how many album rows the user has clicked
 
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""
@@ -165,7 +165,8 @@ class AlbumListScene:
 
         A paused source keeps its tab, and several albums have one as one does.
         """
-        music = (MusicTab.MUSIC, (AlbumTable(self.albums, self.view.album).to_dict(),))
+        table = AlbumTable(self.albums, self.view.album, self.row_clicks)
+        music = (MusicTab.MUSIC, (table.to_dict(),))
         if not self.view.mode.is_active:
             return (music,)
         playing = PlayingTab(self.view, self.parts).children()

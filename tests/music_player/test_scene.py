@@ -226,15 +226,15 @@ def test_album_table_rows_carry_name_and_genre(
     scene = _scene((album,), PlayerView.idle())
     table = _table(scene.render_request().elements)
 
-    assert table["rows"] == [["Techno Mix", "techno"]]
+    ((name, genre),) = cast("list[list[str]]", table["rows"])
+    assert (name.rstrip(), genre) == ("Techno Mix", "techno")
 
 
 def test_album_table_leaves_the_playing_row_name_unmarked(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    # The playing album's name cell carries no ▶ cue: a marker would sort the row
-    # to the bottom and corrupt the click key (the ▶-prefixed name resolves to no
-    # album). The now-playing block above already names what is playing.
+    # A visible marker in the name cell would move the row in the sort order and
+    # change the key a click sends. The row's colour marks it instead.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Ambient Drift")
     view = PlayerView.idle().following(playing_of(first, 2, 3), (first, second))
@@ -243,37 +243,22 @@ def test_album_table_leaves_the_playing_row_name_unmarked(
     rows = table["rows"]
     assert isinstance(rows, list)
 
-    assert rows[0][0] == "Techno Mix"  # the playing album's cell is a plain name
-    assert rows[1][0] == "Ambient Drift"
+    assert [row[0].rstrip() for row in rows] == ["Techno Mix", "Ambient Drift"]
 
 
-def test_playing_album_row_is_selected(
+def test_only_the_playing_albums_row_is_coloured(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    # The now-playing cue is a row selection, not a cell marker: the table's
-    # authoritative selection names the playing album's key cell (its friendly
-    # name), so lux highlights that row. Single-select carries exactly one id.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Ambient Drift")
     view = PlayerView.idle().following(playing_of(second, 2, 3), (first, second))
 
-    table = _table(_scene((first, second), view).render_request().elements)
+    playing = _table(_scene((first, second), view).render_request().elements)
+    idle = _table(_scene((first, second), PlayerView.idle()).render_request().elements)
 
-    assert table["selection_mode"] == "single"
-    assert table["selected_row_ids"] == ["Ambient Drift"]
-
-
-def test_idle_scene_selects_no_row(album_of: AlbumFactory) -> None:
-    # Idle highlights no row -- but the key is still emitted, empty. A field that
-    # vanishes between renders is a shape change no patch can express, so an
-    # omitted selection would strand the highlight on the row that stopped playing.
-    table = _table(
-        _scene((album_of("aa11bb", name="Techno Mix"),), PlayerView.idle())
-        .render_request()
-        .elements
-    )
-
-    assert table["selected_row_ids"] == []
+    styles = cast("list[dict[str, object]]", playing["cell_styles"])
+    assert {str(style["row_id"]).rstrip() for style in styles} == {"Ambient Drift"}
+    assert idle["cell_styles"] == []
 
 
 def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
@@ -284,7 +269,7 @@ def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
     )
     rows = table["rows"]
     assert isinstance(rows, list)
-    assert rows[0][0] == "Album"  # sole unnamed album titles cleanly as "Album"
+    assert rows[0][0].rstrip() == "Album"  # the only unnamed one
 
 
 def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:

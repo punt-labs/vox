@@ -63,6 +63,12 @@ def _files_listed(request: RenderRequest) -> list[object]:
     return [row[1] for row in rows]
 
 
+def _album_keys(request: RenderRequest) -> list[object]:
+    """Return the key cell of every row of the album table."""
+    rows = cast("list[list[object]]", _by_id(request.elements, "music.albums")["rows"])
+    return [row[0] for row in rows]
+
+
 def _files(count: int) -> list[object]:
     """Return the names of an album's first ``count`` files."""
     return [f"{n:03d}.mp3" for n in range(1, count + 1)]
@@ -664,3 +670,23 @@ def test_a_clicked_tab_is_passed_on_without_a_new_scene(album_of: AlbumFactory) 
 
     assert publisher.tabs == [MusicTab.MUSIC]
     assert publisher.submitted == []
+
+
+async def test_finding_3_a_clicked_row_gets_a_new_key_and_keeps_the_warning(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # The row of the album that plays has to work again after each click, and so
+    # does the row of an album that was just refused, whose warning must stay.
+    album = album_of("aa11bb", name="Night Drive")
+    service = _FakeService(playing_of(album, 1, 3), (album,))
+    publisher = _CapturingPublisher()
+    player = MusicPlayer(service, publisher)
+    player.present_resolve_failure("Ghost")
+
+    player.release_row()
+
+    before, after = publisher.submitted[-2:]
+    assert _album_keys(before) != _album_keys(after)
+    warning = _by_id(after.elements, "music.status")["content"]
+    assert warning == "⚠ couldn't play Ghost — no longer in the crate"
+    await _settle()

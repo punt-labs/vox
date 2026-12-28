@@ -81,16 +81,17 @@ class AlbumNames:
     def resolve(self, anchor: str) -> Album:
         """Return the album whose name cell the clicked ``anchor`` names, or raise.
 
-        ``anchor`` is the ``key_column`` cell of the selected row -- an album's
-        plain friendly name. An anchor that names no album is a stale or unknown
-        click and raises (PY-EH-8), so the receive boundary drops it rather than
-        playing the wrong album.
+        ``anchor`` is the ``key_column`` cell of the selected row -- an album's friendly
+        name, then the blanks :class:`AlbumTable` ends it with. An anchor that names no
+        album is a stale or unknown click and raises (PY-EH-8), so the receive boundary
+        drops it rather than playing the wrong album.
 
         Raises:
             ValueError: If no album matches the requested name.
         """
+        name = anchor.rstrip()
         for album in self._albums:
-            if self._by_id[album.id] == anchor:
+            if self._by_id[album.id] == name:
                 return album
         msg = f"music.play anchor {anchor!r} names no catalogued album"
         raise ValueError(msg)

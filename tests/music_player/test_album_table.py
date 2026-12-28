@@ -1,19 +1,8 @@
-"""Tests for AlbumTable: the click-to-play grid, and its selection.
-
-The scene reaches AlbumTable only with a catalogued playing id (PlayerView's T7
-guarantee), so these tests drive it directly to pin the two edges the scene cannot
-reach: a playing id absent from the table's own albums selects no row, and the
-selection names the playing album's friendly key cell.
-
-``selected_row_ids`` is always emitted, empty list and all. That is not cosmetic:
-a key present in one render and gone from the next is a shape change no patch can
-express, so a vanishing selection would leave the stale row highlighted until
-something forced a full re-install.
-"""
+"""Tests for ``AlbumTable``: the row keys, the coloured row and what lux decodes."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from punt_lux.wire.model.elements.table import TableElement
 
@@ -35,36 +24,71 @@ def _elements(
     return AlbumTable(albums, playing).to_dict()
 
 
-def test_no_playing_id_selects_no_row(album_of: AlbumFactory) -> None:
-    assert _elements((album_of("aa11bb", name="Techno Mix"),))["selected_row_ids"] == []
+def _coloured(table: dict[str, object]) -> set[object]:
+    """Return the keys of the rows the table colours."""
+    styles = cast("list[dict[str, object]]", table["cell_styles"])
+    return {style["row_id"] for style in styles}
 
 
-def test_playing_id_selects_that_albums_key_cell(album_of: AlbumFactory) -> None:
-    first = album_of("aa11bb", name="Techno Mix")
-    second = album_of("cc22dd", name="Ambient Drift")
-
-    table = _elements((first, second), second.id)
-
-    assert table["selected_row_ids"] == ["Ambient Drift"]
+def _keys(table: dict[str, object]) -> list[str]:
+    """Return every row's key, top to bottom."""
+    return [str(row[0]) for row in cast("list[list[object]]", table["rows"])]
 
 
-def test_playing_id_absent_from_the_catalog_selects_no_row(
+def test_the_playing_albums_row_is_coloured_and_no_other(
     album_of: AlbumFactory,
 ) -> None:
-    # A playing id the table's own albums do not carry names no row -- the selection
-    # empties rather than pointing at a row that is not there.
+    playing = album_of("cc22dd", name="Ambient Drift")
+    table = _elements((album_of("aa11bb", name="Techno Mix"), playing), playing.id)
+    assert _coloured(table) == {_keys(table)[1]}
+
+
+def test_no_row_is_coloured_when_no_one_album_plays(album_of: AlbumFactory) -> None:
     albums = (album_of("aa11bb", name="Techno Mix"),)
+    assert _coloured(_elements(albums)) == set()
+    assert _coloured(_elements(albums, AlbumId("ffffff"))) == set()  # just deleted
 
-    assert _elements(albums, AlbumId("ffffff"))["selected_row_ids"] == []
+
+def test_no_row_is_ever_selected(album_of: AlbumFactory) -> None:
+    """Lux says nothing about a click on a row that is selected already."""
+    album = album_of("aa11bb", name="Techno Mix")
+    assert _elements((album,), album.id)["selected_row_ids"] == []
 
 
-def test_rows_precede_the_selection_in_the_wire_dict(album_of: AlbumFactory) -> None:
-    # lux's setters run in this order on a patch, and the selection is intersected
-    # against the rows as they stand at setter time -- selection first would drop
-    # every id the old row set lacked.
-    table = _elements((album_of("aa11bb", name="Techno Mix"),))
-    fields = list(table)
+def test_finding_3_every_click_gives_the_rows_keys_never_used_before(
+    album_of: AlbumFactory,
+) -> None:
+    # Lux holds a clicked row selected by its key, and says nothing about another
+    # click on it. A key that came back would find its old row still held.
+    album = album_of("aa11bb", name="Techno Mix")
+    keys = [
+        _keys(AlbumTable((album,), album.id, clicks).to_dict())[0]
+        for clicks in range(200)
+    ]
+    assert len(set(keys)) == len(keys)
 
+
+def test_the_keys_look_like_the_albums_names_and_resolve_to_the_albums(
+    album_of: AlbumFactory,
+) -> None:
+    albums = (
+        album_of("aa11bb", name="Techno Mix"),
+        album_of("cc22dd", name="Techno Mix"),
+    )
+    names = AlbumNames(albums)
+    for clicks in (0, 1, 2, 37):
+        keys = _keys(AlbumTable(albums, None, clicks).to_dict())
+        assert [key.rstrip() for key in keys] == [names.friendly(a) for a in albums]
+        assert [names.resolve(key).id for key in keys] == [a.id for a in albums]
+
+
+def test_what_names_a_row_follows_the_rows_in_the_wire_dict(
+    album_of: AlbumFactory,
+) -> None:
+    # On a patch lux sets the fields in this order, and a style or a selection that
+    # names a row the table does not hold yet is refused or dropped.
+    fields = list(_elements((album_of("aa11bb", name="Techno Mix"),)))
+    assert fields.index("rows") < fields.index("cell_styles")
     assert fields.index("rows") < fields.index("selected_row_ids")
 
 

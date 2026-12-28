@@ -109,10 +109,14 @@ class _FakeOpener:
         self.transport_failures = 0
         self.resolve_failures: list[str] = []
         self.tabs: list[MusicTab] = []
+        self.released = 0
         self._boom = boom
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
+
+    def release_row(self) -> None:
+        self.released += 1
 
     def notify_changed(self) -> None:
         self.refreshes += 1

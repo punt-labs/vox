@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +12,11 @@ from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 from punt_vox.daemon.music_player.wire import MusicTab
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.daemon.programs.catalog import Album
 
 _PRIVATE = "SYNTHETIC-PRIVATE-ALBUM-34C1"
 
@@ -173,3 +179,21 @@ def test_a_report_of_an_unknown_tab_is_dropped(
     assert presenter.mock_calls == []
     assert "reason=invalid_event" in caplog.text
     assert _PRIVATE not in caplog.text
+
+
+@pytest.mark.parametrize("anchor", ["Night Drive", "Ghost", ""])
+def test_finding_3_every_row_click_releases_the_row_played_or_not(
+    service: Mock, presenter: Mock, album_of: Callable[..., Album], anchor: str
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    service.catalog_albums.return_value = (album,)
+
+    MusicEventReceiver(service, presenter).receive("music.play", {"anchor": anchor})
+
+    presenter.release_row.assert_called_once_with()
+    assert service.replay_album.called == (anchor == "Night Drive")
+
+
+def test_a_control_releases_no_row(service: Mock, presenter: Mock) -> None:
+    MusicEventReceiver(service, presenter).receive("music.control", {"value": "next"})
+    presenter.release_row.assert_not_called()

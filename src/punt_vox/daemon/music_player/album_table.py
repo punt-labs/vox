@@ -1,34 +1,21 @@
 """``AlbumTable`` -- the click-to-play album grid of the scene.
 
-One lux ``table`` of two sortable, resizable columns -- **Album · Genre**
--- one row per catalogued album. The table renders directly, not inside a
-``collapsing_header``: collapsing it only hid the grid while the lux frame stayed
-full-size, leaving an empty void. There is no id column and no now-playing marker *in
-the name cell* -- a ``▶`` prefix would change the cell's sort order and its identity
-as the click key. Instead the now-playing album is shown by *selecting its row*: the
-table's authoritative selection is set to the playing album's ``key_column`` cell, so
-lux renders that row highlighted -- the natural media-player indicator, and a row
-highlight, not a cell value, so it leaves column sort and the click-to-play key
-intact. The ``key_column`` is the Album (name) column, so a row selection publishes
-the clicked album's *friendly name*, which voxd resolves back to its id against its
-own catalog (:meth:`AlbumNames.resolve`). Friendly names are made catalogue-unique (a
-collision suffix on later albums), so the name is an unambiguous key.
+One lux ``table`` of two sortable, resizable columns, **Album · Genre**, with one row
+per catalogued album. The Album cell is the row's key. It shows the album's *friendly
+name*, which is unique in the catalog (:class:`AlbumNames`), so voxd resolves a clicked
+row back to one album. A visible marker in it would change the sort order.
 
-**Now-playing highlight.** The playing album (``playing``, an :class:`AlbumId` or
-``None`` when idle) maps to its row's key cell via :class:`AlbumNames`, and that
-name goes onto the wire as ``selected_row_ids`` -- lux seats it into the table's
-single-select model and highlights the row. When idle, or when the playing source
-is a multi-album radio the catalog cannot name to one row, no row is selected.
+**Click-to-play.** Lux publishes ``music.play`` with the row's key when a row becomes
+selected, and says nothing about a click on a row that is selected already. It holds
+the clicked row selected, by its key, even when told that no row is, because it takes
+that for its own click not having come back yet. A click on the album that plays must
+start it again, so after every click the keys change: each ends in blanks that spell
+the number of clicks so far. The blanks cannot be seen, sort the same in every row,
+and leave the sort order and the scroll position alone.
 
-**Click-to-play.** The table is ``selection_mode="single"`` with a ``publish``
-decorator on its row-selection event: selecting a row publishes ``music.play``, and
-lux delivers the selected row's key cell to voxd as ``payload['anchor']``. A user
-click both selects the row (lux's built-in selection sync) and plays the album; the
-next scene re-push then re-seats the selection onto the now-playing album. A lux
-whose publish path emits an empty payload delivers no ``anchor``, so the click is
-inert; a lux that passes the payload through delivers it, and click-to-play works
-with no change on this side. The wire shape is the same either way -- only the
-payload content differs.
+**Now-playing highlight.** The playing album's row is coloured instead, with cell
+styles, which leave the sort order and the key alone. No row is coloured when
+nothing plays or when several albums do.
 """
 
 from __future__ import annotations
@@ -43,10 +30,14 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["AlbumTable"]
+__all__ = ["CURRENT_ROW", "AlbumTable"]
 
+# How the row of what plays stands out, in every table of the window.
+CURRENT_ROW: Final = {"color": "#FFFFFF", "bg": "#3A3A3A"}
 _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre")
+# Two characters that both draw nothing, for the two digits.
+_BLANKS: Final = str.maketrans({"0": " ", "1": "\N{NO-BREAK SPACE}"})
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
 _ROW_EVENT: Final = "row_selection_changed"
 # Keep the default grid chrome (borders + row backgrounds), let the user drag a
@@ -60,23 +51,19 @@ _FLAGS: Final = ["borders", "row_bg", "resizable", "sortable"]
 class AlbumTable:
     """Project the catalog onto the single-select, sortable album table.
 
-    ``playing`` is the active album's id (or ``None`` when idle / an uncatalogued
-    radio): its row is pre-selected so lux highlights it as the now-playing cue.
+    ``playing`` is the id of the one album that plays, ``None`` when there is none.
+    ``clicks`` counts the row clicks so far, and no two counts give a row the same key.
     """
 
     albums: tuple[Album, ...]
     playing: AlbumId | None = None
+    clicks: int = 0
 
     def to_dict(self) -> dict[str, object]:
         """Return the single-select, sortable album table wire dict, with the publish.
 
-        The ``handlers`` entry attaches a ``publish`` decorator to the row-selection
-        event: a selection publishes ``music.play``, carrying the selected row's key
-        cell (the friendly album name) when lux passes the publish payload through.
-        ``key_column`` is the Album column, so ``anchor`` is that
-        name; voxd resolves it to an id catalogue-side. ``flags`` turns on column
-        resizing and the Display-local column sort while keeping the default
-        borders/row-backgrounds.
+        A selection publishes ``music.play`` carrying the row's key cell as ``anchor``;
+        voxd resolves that name to an album. The sort is local to the display.
         """
         names = AlbumNames(self.albums)
         return {
@@ -84,33 +71,29 @@ class AlbumTable:
             "id": _TABLE_ID,
             "columns": list(_COLUMNS),
             "rows": [
-                [names.friendly(album), album.manifest.tags.style]
+                [self._key(names.friendly(album)), album.manifest.tags.style]
                 for album in self.albums
             ],
             "key_column": _KEY_COLUMN,
             "selection_mode": "single",
             "flags": list(_FLAGS),
             "handlers": [{"event": _ROW_EVENT, "publish": [MusicTopic.PLAY.value]}],
-            # The selection is spread LAST, and must stay last: on a patch lux
-            # runs the setters in the order the fields arrive, and
-            # ``_set_selected_row_ids`` intersects the ids against the rows *as
-            # they stand at setter time*. A selection written before ``rows``
-            # would name ids the old row set lacks and be silently dropped.
-            **self._selection(names),
+            # Styles and selection name rows, and on a patch lux sets the fields in
+            # this order, so they follow the rows that they name.
+            "cell_styles": self._highlight(names),
+            "selected_row_ids": [],
         }
 
-    def _selection(self, names: AlbumNames) -> dict[str, object]:
-        """Return the now-playing selection wire fragment: one row id, or none.
+    def _highlight(self, names: AlbumNames) -> list[dict[str, object]]:
+        """Return the styles that colour the playing album's row, if it has one."""
+        playing = names.friendly_for_id(self.playing)
+        if playing is None:
+            return []
+        return [
+            {"row_id": self._key(playing), "column": column, **CURRENT_ROW}
+            for column in range(len(_COLUMNS))
+        ]
 
-        Selecting the playing album's row is how the scene marks now-playing --
-        lux highlights the selected row. The list is empty when idle or when the
-        active source is a radio the catalog names to no single row
-        (``friendly_for_id`` returns ``None``), so no row is highlighted.
-
-        The key is always present, empty list and all. A field that appears in one
-        render and vanishes from the next is a shape change no patch can express:
-        the differ would emit nothing and the stale highlight would survive on a
-        row that stopped playing.
-        """
-        selected = names.friendly_for_id(self.playing)
-        return {"selected_row_ids": [] if selected is None else [selected]}
+    def _key(self, name: str) -> str:
+        """Return ``name`` followed by the click count, in binary, as blanks."""
+        return name + f"{self.clicks:b}".translate(_BLANKS)

@@ -86,3 +86,7 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
     def select_tab(self, tab: MusicTab) -> None:
         """Take the tab the user clicked and answer by naming it."""
         ...
+
+    def release_row(self) -> None:
+        """Let the album row the user clicked be clicked again."""
+        ...

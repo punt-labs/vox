@@ -160,7 +160,11 @@ class _CountingPartStore(PartStore):
                 fmt=Format.PLAYLIST,
                 tags=snapshot.tags,
                 fingerprint=_FINGERPRINT,
-                parts=_entries(self._ready),
+                parts=(
+                    snapshot.parts
+                    if len(snapshot.parts) == self._ready
+                    else _entries(self._ready)
+                ),
             ),
             _EPOCH,
         )
