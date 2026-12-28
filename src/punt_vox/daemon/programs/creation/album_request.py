@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
-from punt_vox.daemon.programs.part import PartStatus
-from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioTags
+from punt_vox.daemon.programs.made_track import MadeTrack
 from punt_vox.daemon.programs.part_tags import PartTags
 from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.track_naming import DistinctNames, TrackPrompt
 
 if TYPE_CHECKING:
-    from collections.abc import Set as AbstractSet
+    from collections.abc import Iterator, Set as AbstractSet
 
     from punt_vox.core.types.programs.prompts import PromptSet
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.album_tags import AlbumTags
+    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["AlbumRequest"]
@@ -26,8 +30,8 @@ class AlbumRequest:
     """The album a creation writes into and the prompts its tracks are made from.
 
     Track ``i`` is made from the ``i``-th variation composed onto the base
-    prompt; its title is that variation clause, so a music player labels each
-    track distinctly rather than by its bare ``NNN`` file name.
+    prompt. The words that open the variation name it, so a music player labels
+    each track distinctly rather than by its bare ``NNN`` file name.
     """
 
     store: PartStore
@@ -68,27 +72,46 @@ class AlbumRequest:
         return target.is_file() and not target.is_symlink()
 
     def _ready_entry(self, index: int) -> PartEntry:
-        """Return the ready manifest entry for track ``index`` with its prompt."""
-        return PartEntry(
-            index,
-            self.store.write_target(index).name,
-            PartStatus.READY,
-            prompt=self.prompts.prompt_for(index - 1),
-        )
+        """Return the ready manifest entry for track ``index``, prompt and length."""
+        target = self.store.write_target(index)
+        return MadeTrack(index, target, self.prompts.prompt_for(index - 1)).entry()
 
-    def spec_for(self, index: int) -> PartSpec:
-        """Return the generation spec (prompt and ID3 tags) for 1-based ``index``."""
+    def specs_for(self, indices: tuple[int, ...]) -> tuple[PartSpec, ...]:
+        """Return the generation spec of each 1-based index, in order.
+
+        They are asked for together because their names must differ from each other
+        and from those of the album's finished tracks.
+        """
         manifest = self.store.manifest()
+        names = DistinctNames(self._finished_names(manifest))
         album = manifest.tags.name or manifest.tags.slug()
+        total = manifest.format.pool_size
+        return tuple(self._spec(i, names, album, total) for i in indices)
+
+    def _spec(
+        self, index: int, names: DistinctNames, album: str, total: int
+    ) -> PartSpec:
+        """Return the prompt and ID3 tags of track ``index``."""
         variations = self.prompts.variations
-        variation = variations[(index - 1) % len(variations)] if variations else ""
-        part_tags = PartTags(
-            title=variation or self.prompts.base or f"{album} {index}",
+        own = variations[(index - 1) % len(variations)] if variations else ""
+        prompt = TrackPrompt(own, self.prompts.base)
+        tags = PartTags(
+            title=names.claim(prompt.name or f"Track {index}"),
             album=album,
             genre=self.tags.style,
             index=index,
-            total=manifest.format.pool_size,
+            total=total,
+            bpm=prompt.bpm,
+            key=prompt.id3_key,
         )
-        return PartSpec(
-            prompt=self.prompts.prompt_for(index - 1), index=index, tags=part_tags
-        )
+        return PartSpec(self.prompts.prompt_for(index - 1), index, tags)
+
+    def _finished_names(self, manifest: AlbumManifest) -> Iterator[str]:
+        """Yield the name in each finished track's file.
+
+        A file that cannot be read has no name to clash with, so it stops nothing.
+        """
+        for entry in manifest.parts:
+            if entry.is_ready and self._has_regular_audio(entry.index):
+                with contextlib.suppress(*AUDIO_FAULTS):
+                    yield AudioTags.of(self.store.write_target(entry.index)).title

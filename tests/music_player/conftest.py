@@ -147,7 +147,7 @@ class _CountingPartStore(PartStore):
         return self._ready + 1
 
     def write_target(self, index: int) -> Path:
-        raise NotImplementedError
+        return Path("/nonexistent/album") / f"{index:03d}.mp3"
 
     def record(self, entry: PartEntry) -> None:
         raise NotImplementedError

@@ -15,6 +15,7 @@ import shutil
 from typing import TYPE_CHECKING, NamedTuple, Self, final
 
 import pytest
+from _audio_files import SilentProducer
 
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.mode import Mode
@@ -23,6 +24,7 @@ from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.audio_file import AudioTags
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
@@ -154,6 +156,28 @@ class TestMusicNew:
         assert album is not None
         assert album.read().parts[0].prompt == "warm analog pads, D minor"
 
+    async def test_new_records_length_name_tempo_and_key(self, tmp_path: Path) -> None:
+        fx = _fx(tmp_path, SilentProducer(ms=2_000))
+        album_id = await fx.library.new("warm pads at 90 BPM in D minor", name=None)
+        album = fx.service.catalog.by_id(album_id)
+        assert album is not None
+        tags = AudioTags.of(fx.root / album.locator / "001.mp3")
+        assert (tags.title, tags.tempo, tags.key) == (
+            "Warm Pads",
+            "90 BPM",
+            "D minor",
+        )
+        assert album.read().parts[0].duration_ms == pytest.approx(2_000, abs=60)
+
+    async def test_new_titles_the_track_with_a_curated_name(
+        self, tmp_path: Path
+    ) -> None:
+        fx = _fx(tmp_path, SilentProducer())
+        album_id = await fx.library.new("warm pads at 90 BPM", name="my-track")
+        album = fx.service.catalog.by_id(album_id)
+        assert album is not None
+        assert AudioTags.of(fx.root / album.locator / "001.mp3").title == "my-track"
+
     async def test_new_mints_a_six_hex_id(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
@@ -250,7 +274,9 @@ class TestMaterialiseDiscard:
         (existing / "keep.txt").write_bytes(b"precious")
 
         with pytest.raises(ValueError, match="already exists"):
-            await fx.library._materialise(draft, "prompt")  # pyright: ignore[reportPrivateUsage]
+            await fx.library._materialise(  # pyright: ignore[reportPrivateUsage]
+                draft, fx.library.reserve("prompt", "dup")
+            )
 
         assert (existing / "keep.txt").read_bytes() == b"precious"
 

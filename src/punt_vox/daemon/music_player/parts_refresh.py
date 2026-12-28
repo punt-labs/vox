@@ -30,6 +30,7 @@ from punt_vox.daemon.music_player.retry_timer import RetryTimer
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from punt_vox.daemon.programs.album_details import AlbumDetails
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part_entry import PartEntry
@@ -155,6 +156,10 @@ class PartsRefresher:
     def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:
         """Return the album's finished parts as last read; never reads the disk."""
         return self._cache.get(album_id)
+
+    def details(self, album_id: AlbumId) -> AlbumDetails:
+        """Return the names, tempos, lengths and covers of :meth:`get`'s parts."""
+        return self._cache.details(album_id)
 
     def state(self, album_id: AlbumId) -> PartsState:
         """Return why :meth:`get` has the parts it has.

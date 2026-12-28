@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+from _audio_files import write_audio
+
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_tags import AlbumTags
 from punt_vox.daemon.programs.creation import AlbumRequest
@@ -16,6 +19,18 @@ from .creation_fakes import twelve_prompts
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+_REAL = PromptSet.from_agent(
+    "polished production",
+    [
+        "outrun driver at 118 BPM in A minor, punchy gated snare",
+        "dreamwave at 100 BPM in C major, lush pad chords",
+        "darksynth at 128 BPM in E minor, distorted bass growl",
+        "chillsynth at 90 BPM in D major, mellow pads",
+        *["reel at 116 BPM in D major, fiddle lead"] * 8,
+    ],
+)
 
 
 def _request(
@@ -56,6 +71,13 @@ class TestUnrecordedAudio:
         request.store.write_target(3).write_bytes(b"audio")
         assert [e.index for e in request.unrecorded_audio(set())] == [3]
 
+    def test_a_recovered_track_has_its_length_and_prompt(self, tmp_path: Path) -> None:
+        request = _request(tmp_path)
+        write_audio(request.store.write_target(3), ms=2_000)
+        (entry,) = request.unrecorded_audio(set())
+        assert entry.prompt == twelve_prompts().prompt_for(2)
+        assert entry.duration_ms == pytest.approx(2_000, abs=60)
+
     def test_a_symlink_is_not_recovered(self, tmp_path: Path) -> None:
         request = _request(tmp_path)
         real = tmp_path / "elsewhere.mp3"
@@ -66,25 +88,54 @@ class TestUnrecordedAudio:
 
 class TestSpecFor:
     def test_track_i_is_made_from_the_ith_variation(self, tmp_path: Path) -> None:
-        spec = _request(tmp_path).spec_for(3)
+        spec = _request(tmp_path).specs_for((3,))[0]
         assert spec.prompt == twelve_prompts().prompt_for(2)
 
-    def test_the_title_is_the_variation_clause(self, tmp_path: Path) -> None:
-        assert _request(tmp_path).spec_for(3).tags.title == "jazz variation 3"
+    def test_the_title_is_the_short_name(self, tmp_path: Path) -> None:
+        tags = _request(tmp_path).specs_for((3,))[0].tags
+        assert tags.title == "Jazz Variation 3"
+
+    def test_the_tempo_and_key_come_from_the_prompt(self, tmp_path: Path) -> None:
+        tags = _request(tmp_path, prompts=_REAL).specs_for((2,))[0].tags
+        assert (tags.title, tags.bpm, tags.key) == ("Dreamwave", 100, "C")
+
+    def test_no_two_tracks_of_an_album_share_a_name(self, tmp_path: Path) -> None:
+        specs = _request(tmp_path, prompts=_REAL).specs_for(tuple(range(1, 13)))
+        titles = [spec.tags.title for spec in specs]
+        assert titles[4:] == ["Reel", *(f"Reel {n}" for n in range(2, 9))]
+
+    def test_a_name_a_finished_track_carries_is_not_given_again(
+        self, tmp_path: Path
+    ) -> None:
+        request = _request(tmp_path, 1, prompts=_REAL)
+        write_audio(request.store.write_target(1), title="Dreamwave")
+        assert request.specs_for((2,))[0].tags.title == "Dreamwave 2"
+
+    def test_a_finished_track_that_cannot_be_read_stops_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        request = _request(tmp_path, 1, prompts=_REAL)
+        request.store.write_target(1).unlink()
+        assert request.specs_for((2,))[0].tags.title == "Dreamwave"
+
+    def test_a_prompt_that_names_nothing_is_numbered(self, tmp_path: Path) -> None:
+        prompts = PromptSet(base="120 BPM", variations=())
+        spec = _request(tmp_path, prompts=prompts).specs_for((4,))[0]
+        assert spec.tags.title == "Track 4"
 
     def test_the_album_tag_is_the_album_name(self, tmp_path: Path) -> None:
-        spec = _request(tmp_path, name="Focus Beats").spec_for(1)
+        spec = _request(tmp_path, name="Focus Beats").specs_for((1,))[0]
         assert spec.tags.album == "Focus Beats"
 
     def test_the_genre_tag_is_the_style(self, tmp_path: Path) -> None:
-        assert _request(tmp_path).spec_for(1).tags.genre == "techno"
+        assert _request(tmp_path).specs_for((1,))[0].tags.genre == "techno"
 
     def test_the_track_position_is_index_of_twelve(self, tmp_path: Path) -> None:
-        tags = _request(tmp_path).spec_for(7).tags
+        tags = _request(tmp_path).specs_for((7,))[0].tags
         assert (tags.index, tags.total) == (7, 12)
 
     def test_a_base_only_prompt_set_titles_with_the_base(self, tmp_path: Path) -> None:
         prompts = PromptSet(base="warm pads", variations=())
-        assert _request(tmp_path, prompts=prompts).spec_for(1).tags.title == (
-            "warm pads"
+        assert _request(tmp_path, prompts=prompts).specs_for((1,))[0].tags.title == (
+            "Warm Pads"
         )
