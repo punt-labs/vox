@@ -17,8 +17,6 @@ from __future__ import annotations
 import logging
 from typing import Self, final
 
-from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
-
 __all__ = ["MpvOutage"]
 
 logger = logging.getLogger(__name__)
@@ -73,20 +71,19 @@ class MpvOutage:
         """Return whether the outage is still within the restart cap (I4)."""
         return self._failures <= self._max_restarts
 
-    def gave_up(self) -> PlaybackFaultKind:
-        """Log the ``failed`` outcome and return the standing fault's kind.
+    def gave_up(self) -> str:
+        """Log the ``failed`` outcome and return the reason people read.
 
-        An mpv that never ran is ``PLAYER_UNAVAILABLE`` -- a missing or broken
-        install, logged at WARNING; one that ran and then died for good is
-        ``PLAYER_FAILED``, logged at ERROR.
+        An mpv that never ran is a missing or broken install, logged at WARNING;
+        one that ran and then died for good is logged at ERROR.
         """
         if self._ever_ready:
-            kind, level = PlaybackFaultKind.PLAYER_FAILED, logging.ERROR
+            reason, level = "mpv could not be kept running", logging.ERROR
         else:
-            kind, level = PlaybackFaultKind.PLAYER_UNAVAILABLE, logging.WARNING
+            reason, level = "mpv could not be started", logging.WARNING
         logger.log(
             level,
             "mpv outcome=failed failures=%d; music playback unavailable",
             self._failures,
         )
-        return kind
+        return reason

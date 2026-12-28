@@ -8,7 +8,7 @@ reader signals socket EOF), and restarts with a bounded backoff and a cap. It
 The lifecycle is the six-mode machine of ``docs/mpv-program-player.tex``:
 ``down -> starting -> ready``; a crash or a failed bring-up routes through
 ``crashed -> restarting`` and, at the cap, terminates in ``failed`` (the standing
-``PLAYER_UNAVAILABLE``/``PLAYER_FAILED`` fault the client sees). A successful
+``PLAYER_FAILED`` fault the client sees). A successful
 ``Connect`` ends the outage (:class:`MpvOutage`), so the cap counts only *consecutive*
 attempts that never reached ``ready`` -- a cold start that never connects and a
 crash loop that never reconnects both terminate, while a crash that recovers does
@@ -182,9 +182,7 @@ class MpvSupervisor:
                     await self._park()  # blocks until shutdown cancels run
         except Exception:
             logger.exception("mpv supervisor: unexpected error; standing failed")
-            self._stand_failed(
-                "mpv supervisor failed unexpectedly", PlaybackFaultKind.PLAYER_FAILED
-            )
+            self._stand_failed("mpv supervisor failed unexpectedly")
             await self._park()
 
     async def _park(self) -> None:
@@ -297,7 +295,7 @@ class MpvSupervisor:
         """Retry a failed bring-up within the cap, else give up (``False``, I4)."""
         if not self._outage.may_restart():
             # For good: the cap is exceeded and the program tier is dead.
-            self._stand_failed("mpv could not be kept running", self._outage.gave_up())
+            self._stand_failed(self._outage.gave_up())
             return False
         await self._back_off()
         return True
@@ -312,11 +310,11 @@ class MpvSupervisor:
         if self._stopping:
             await self._park()
 
-    def _stand_failed(self, reason: str, kind: PlaybackFaultKind) -> None:
+    def _stand_failed(self, reason: str) -> None:
         """Clear readiness and stand a hard process-level fault at ``failed``."""
         self._ready.clear()
         self._state = MpvState.FAILED
-        self._fault.stand_process(reason, kind)
+        self._fault.stand_process(reason, PlaybackFaultKind.PLAYER_FAILED)
 
     async def _teardown(self) -> None:
         """Quit mpv gracefully then hard-kill the process (graceful, then fallback).

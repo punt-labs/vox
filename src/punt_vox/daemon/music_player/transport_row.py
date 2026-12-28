@@ -16,8 +16,9 @@ What each control shows, and whether it can be clicked, is a pure function of th
   starts the track again;
 * next does nothing on the last track, but works while a track that left its album
   plays, as it then starts the album's first one;
-* with nothing playing, or with mpv unable to play it, no control works. An album
-  row starts playback.
+* with nothing playing no control works, and an album row starts playback. With mpv
+  gone for good none works either. While mpv is only being started again they all do,
+  and it does what they say once it is back.
 """
 
 from __future__ import annotations

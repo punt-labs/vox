@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs.mpv.mpv_outage import MpvOutage
 
 if TYPE_CHECKING:
@@ -23,7 +22,7 @@ def _records(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
     return [(r.levelno, r.getMessage()) for r in caplog.records if r.name == _LOGGER]
 
 
-def test_a_never_ready_mpv_fails_as_unavailable_at_warning(
+def test_a_never_ready_mpv_was_not_started_at_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     outage = MpvOutage(1)
@@ -32,8 +31,8 @@ def test_a_never_ready_mpv_fails_as_unavailable_at_warning(
         assert outage.may_restart()
         outage.bring_up_failed()
         assert not outage.may_restart()
-        kind = outage.gave_up()
-    assert kind is PlaybackFaultKind.PLAYER_UNAVAILABLE
+        reason = outage.gave_up()
+    assert reason == "mpv could not be started"
     assert _records(caplog) == [
         (
             logging.WARNING,
@@ -52,8 +51,8 @@ def test_an_mpv_that_ran_then_died_fails_as_failed_at_error(
         outage.ready()
         outage.crashed()
         assert not outage.may_restart()
-        kind = outage.gave_up()
-    assert kind is PlaybackFaultKind.PLAYER_FAILED
+        reason = outage.gave_up()
+    assert reason == "mpv could not be kept running"
     assert _records(caplog) == [
         (logging.INFO, "mpv ready"),
         (

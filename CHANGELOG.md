@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Music window shows a playback fault and its reason for as long as it lasts, as in "stopped: mpv could not be kept running" (PL-2726). Before, it showed the track as playing while mpv was missing or had failed, and gave no reason when an album ran out of tracks.
 - A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.
+- A step, another album or a stop while mpv is being restarted takes effect at once when mpv is back. Before, the old track was loaded first for a moment.
+- When mpv never starts, the fault says "mpv could not be started", not "could not be kept running", and its kind is `player_failed`.
 - The Music window stays in use after Lux refuses one update. Before, Vox took any refusal for a closed window and stopped updating it.
 - The Vox Player window shows an album's name as it was given: "Hard-Won Calm", not "Hard Won Calm", and "Detroit to Berlin", not "Detroit To Berlin". A name vox made itself still loses its time stamp and hyphens (PL-2694).
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.

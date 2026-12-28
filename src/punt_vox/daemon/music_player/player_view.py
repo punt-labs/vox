@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ class PlayerMode(StrEnum):
     IDLE = "idle"
     PLAYING = "playing"
     PAUSED = "paused"
-    STOPPED = "stopped"  # a source is loaded, but mpv cannot sound it
+    STOPPED = "stopped"  # a source is loaded, but mpv is gone for good
 
     @property
     def is_active(self) -> bool:
@@ -132,7 +133,7 @@ class PlayerView:
         view keeps the name it last knew of that source.
         """
         cursor, mode = status.now_playing, self._mode_of(status)
-        trouble = self._trouble_of(status.playback_error, mode)
+        trouble = self._trouble_of(status.playback_error)
         if status.name is None or (cursor is None and not status.unlisted):
             return replace(self.idle(), trouble=trouble)
         handle = status.name.value
@@ -149,16 +150,19 @@ class PlayerView:
 
     @staticmethod
     def _mode_of(status: ProgramStatus) -> PlayerMode:
-        """Return the mode of a loaded source; without sound it is never playing."""
+        """Return the mode of a loaded source.
+
+        While mpv is down but may come back, a source keeps its mode: a pause, a
+        resume or a step given then is what mpv does when it is back.
+        """
         fault = status.playback_error
-        if fault is not None and fault.kind.is_silent:
+        if fault is not None and fault.kind is PlaybackFaultKind.PLAYER_FAILED:
             return PlayerMode.STOPPED
         return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
 
     @staticmethod
-    def _trouble_of(fault: PlaybackFault | None, mode: PlayerMode) -> str:
+    def _trouble_of(fault: PlaybackFault | None) -> str:
         """Return the words for ``fault``, or none for a healthy player."""
         if fault is None:
             return ""
-        stopped = mode is PlayerMode.STOPPED
-        return f"stopped: {fault.reason}" if stopped else fault.reason
+        return f"stopped: {fault.reason}" if fault.kind.is_silent else fault.reason

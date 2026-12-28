@@ -44,7 +44,8 @@ eager spawn gives one place to detect "mpv missing" before any music command
 runs.
 
 A spawn failure does not crash the daemon. It stands a `PLAYER_UNAVAILABLE`
-fault that `ProgramStatus.playback_error` reports.
+fault that `ProgramStatus.playback_error` reports, and `PLAYER_FAILED` once the
+supervisor gives up.
 
 ### Reaping an orphan by socket, never by pid
 
@@ -101,7 +102,8 @@ The reader sees socket EOF, or the process exits. Then:
    stands `PLAYER_FAILED` and stops restarting.
 3. **The loop replays the current part.** `crashed` does not advance the
    cursor. The loop waits for mpv to be ready again and reloads the **current**
-   part from offset 0, paused if playback is paused.
+   part from offset 0, paused if playback is paused. A step, a switch or a stop given
+   while mpv is away counts: the loop loads what is current when mpv is back.
 
 Offset 0, not the pre-crash position: recovering the position would mean
 polling `time-pos` continuously, and a crash is rare.
@@ -268,7 +270,7 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 
 | Situation | Detection | Surfaced as |
 |-----------|-----------|-------------|
-| mpv missing or too old | spawn, version check or connect fails | restarts up to the cap, then `PLAYER_UNAVAILABLE`; the daemon and notifications stay up |
+| mpv missing or too old | spawn, version check or connect fails | `PLAYER_UNAVAILABLE` while it is tried again, then `PLAYER_FAILED`; the daemon and notifications stay up |
 | mpv crash mid-playback | socket EOF or process exit | `PLAYER_CRASH` while restarting; `PLAYER_FAILED` past the cap; the loop replays the current part |
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |

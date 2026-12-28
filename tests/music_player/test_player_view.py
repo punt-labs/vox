@@ -191,22 +191,37 @@ def test_an_idle_view_has_neither_source_nor_position() -> None:
         PlayerView(PlayerMode.IDLE, None, None, unlisted=True)
 
 
-_CRASH = PlaybackFault(0, "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH)
-
-
 @pytest.mark.parametrize(
-    "kind",
-    [
-        PlaybackFaultKind.PLAYER_UNAVAILABLE,
-        PlaybackFaultKind.PLAYER_CRASH,
-        PlaybackFaultKind.PLAYER_FAILED,
-    ],
+    ("paused", "mode"), [(False, PlayerMode.PLAYING), (True, PlayerMode.PAUSED)]
 )
-@pytest.mark.parametrize("paused", [False, True])
-def test_a_source_mpv_cannot_sound_is_stopped_where_it_was(
+@pytest.mark.parametrize(
+    "kind", [PlaybackFaultKind.PLAYER_UNAVAILABLE, PlaybackFaultKind.PLAYER_CRASH]
+)
+def test_while_mpv_may_come_back_the_controls_say_what_it_will_do(
     album_of: AlbumFactory,
     playing_of: PlayingFactory,
     kind: PlaybackFaultKind,
+    mode: PlayerMode,
+    *,
+    paused: bool,
+) -> None:
+    album = album_of("aa11bb")
+    fault = PlaybackFault(0, "no sound", kind)
+    status = replace(playing_of(album, 2, 3), paused=paused, playback_error=fault)
+
+    view = _IDLE.following(status, (album,))
+
+    assert view.mode is mode
+    assert view.trouble == "stopped: no sound"
+
+
+_CRASH = PlaybackFault(0, "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH)
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_a_source_mpv_will_never_sound_is_stopped_where_it_was(
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
     *,
     paused: bool,
 ) -> None:
@@ -214,7 +229,7 @@ def test_a_source_mpv_cannot_sound_is_stopped_where_it_was(
     status = replace(
         playing_of(album, 2, 3),
         paused=paused,
-        playback_error=PlaybackFault(0, "no sound", kind),
+        playback_error=PlaybackFault(0, "no sound", PlaybackFaultKind.PLAYER_FAILED),
     )
 
     view = _IDLE.following(status, (album,))

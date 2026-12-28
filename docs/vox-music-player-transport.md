@@ -19,7 +19,8 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 | Nothing playing | "Choose your vibe" | the number of albums, or how to make the first one | drawn dim, none works |
 | Playing | the album's name | "2 of 12" | previous, pause, next |
 | Paused | the album's name | "2 of 12" | previous, play, next |
-| mpv missing, failed or restarting | the album's name | "2 of 12" | drawn dim, none works |
+| mpv being started again | the album's name | "2 of 12" | as while playing or paused; mpv does what they say once it is back |
+| mpv gone for good | the album's name | "2 of 12" | drawn dim, none works |
 
 - The name is the one the album's row shows. It stays on one line; the whole of a
   longer one is in the tooltip. Playback of several albums at once is called
@@ -128,7 +129,7 @@ next change.
 
 | What happened | The line |
 |---------------|----------|
-| mpv is missing, failed, or is being restarted | "stopped: mpv could not be kept running", "stopped: mpv crashed; restarting" |
+| mpv is missing, failed, or is being restarted | "stopped: mpv could not be started", "stopped: mpv could not be kept running", "stopped: mpv crashed; restarting" |
 | No track of the album is left | "stopped: no finished tracks are left to play" |
 | One track cannot be played, or the album cannot be read again | the reason alone, as playback goes on |
 

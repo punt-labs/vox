@@ -106,11 +106,11 @@ def test_min_version_is_a_pinned_three_tuple() -> None:
     assert all(isinstance(part, int) for part in MPV_MIN_VERSION)
 
 
-async def test_cold_start_that_never_connects_reaches_failed_unavailable(
+async def test_cold_start_that_never_connects_reaches_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # I4: consecutive attempts that never reach ready climb the cap and terminate
-    # at ``failed``; I3: the standing fault is PLAYER_UNAVAILABLE (never was ready);
+    # at ``failed``; I3: the standing fault is PLAYER_FAILED, for good;
     # I2: one spawn per attempt (cap+1), never two live processes at once.
     spawns: list[int] = []
     _patch_spawn(monkeypatch, spawns)
@@ -128,7 +128,8 @@ async def test_cold_start_that_never_connects_reaches_failed_unavailable(
     assert supervisor.is_ready is False
     fault = supervisor.fault
     assert fault is not None
-    assert fault.kind is PlaybackFaultKind.PLAYER_UNAVAILABLE
+    assert fault.kind is PlaybackFaultKind.PLAYER_FAILED
+    assert fault.reason == "mpv could not be started"
     assert fault.part_index == 0  # a process-level fault names no part
     assert len(spawns) == sup_mod._MAX_RESTARTS + 1
     await _cancel(run)
@@ -441,7 +442,7 @@ async def test_eacces_orphan_probe_aborts_bring_up_without_spawning(
     # An orphan socket whose probe is denied (EACCES) must NOT let a second mpv
     # spawn (I2). reap raises OrphanUnreachableError, so _bring_up aborts BEFORE
     # the spawn and folds into the restart-to-failed path: zero spawns, and the
-    # standing fault is PLAYER_UNAVAILABLE (mpv never came up).
+    # standing fault is PLAYER_FAILED (mpv never came up).
     def _denied(_self: OrphanReaper) -> None:
         msg = "denied"
         raise OrphanUnreachableError(msg)
@@ -457,5 +458,6 @@ async def test_eacces_orphan_probe_aborts_bring_up_without_spawning(
     assert spawns == []  # never spawned an mpv while an orphan may hold the socket
     fault = supervisor.fault
     assert fault is not None
-    assert fault.kind is PlaybackFaultKind.PLAYER_UNAVAILABLE
+    assert fault.kind is PlaybackFaultKind.PLAYER_FAILED
+    assert fault.reason == "mpv could not be started"
     await _cancel(run)

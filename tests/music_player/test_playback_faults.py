@@ -172,9 +172,7 @@ async def test_a_missing_mpv_is_never_shown_as_playing(
 
     async with _playing(tmp_path, engine) as (window, service):
         # Nothing but the supervisor giving up causes this last repaint.
-        await _until(
-            lambda: window.status == "⚠ stopped: mpv could not be kept running"
-        )
+        await _until(lambda: window.status == "⚠ stopped: mpv could not be started")
 
         assert window.heading == ("### Night Drive", "1 of 3")
         assert window.controls == []
@@ -200,8 +198,117 @@ async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
 
         engine.faults.stand(None)
         after = window.status, window.controls
-        assert during == ("⚠ stopped: mpv crashed; restarting", [])
+        works = ["prev", "pause", "next"]
+        assert during == ("⚠ stopped: mpv crashed; restarting", works)
         assert after == ("", ["prev", "pause", "next"])
+
+
+def _crash(engine: _ScriptedEngine) -> None:
+    """Take mpv away as a crash does: the track ends, and none can be loaded."""
+    engine.speaker.become_not_ready()
+    engine.faults.stand_process(
+        "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+    )
+    engine.speaker.handles[-1].crash()
+
+
+def _come_back(engine: _ScriptedEngine) -> None:
+    engine.speaker.become_ready()
+    engine.faults.stand(None)
+
+
+async def _settled() -> None:
+    """Let the loop reach its wait for mpv, or the end of what it was told."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+async def test_a_pause_while_mpv_is_down_holds_the_track_when_it_is_back(
+    tmp_path: Path,
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        _crash(engine)
+        await _settled()
+
+        service.pause()
+        assert window.controls == ["prev", "resume", "next"]
+        assert window.status == "⚠ stopped: mpv crashed; restarting"
+
+        _come_back(engine)
+        await engine.speaker.wait_for(2)
+        assert engine.speaker.parts[1] == engine.speaker.parts[0]
+        assert engine.speaker.paused_flags == [False, True]
+
+
+async def test_a_resume_while_mpv_is_down_plays_the_track_when_it_is_back(
+    tmp_path: Path,
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        service.pause()
+        _crash(engine)
+        await _settled()
+
+        service.resume()
+        assert window.controls == ["prev", "pause", "next"]
+
+        _come_back(engine)
+        await engine.speaker.wait_for(2)
+        assert engine.speaker.parts[1] == engine.speaker.parts[0]
+        assert engine.speaker.paused_flags == [False, False]
+
+
+@pytest.mark.parametrize("paused", [False, True])
+@pytest.mark.parametrize(
+    ("step", "place"), [(ProgramService.advance, 3), (ProgramService.prev, 1)]
+)
+async def test_a_step_while_mpv_is_down_loads_only_the_new_track(
+    tmp_path: Path,
+    step: Callable[[ProgramService], bool],
+    place: int,
+    *,
+    paused: bool,
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        service.advance()
+        await engine.speaker.wait_for(2)
+        if paused:
+            service.pause()
+        _crash(engine)
+        await _settled()
+
+        step(service)
+        await _settled()
+        assert window.heading == ("### Night Drive", f"{place} of 3")
+
+        _come_back(engine)
+        await engine.speaker.wait_for(3)
+        await _settled()
+        loaded = [part.identity[-7:] for part in engine.speaker.parts[2:]]
+        assert loaded == [f"{place:03}.mp3"]
+        assert engine.speaker.paused_flags[2:] == [paused]
+
+
+async def test_a_stop_while_mpv_is_down_loads_nothing_when_it_is_back(
+    tmp_path: Path,
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (_window, service):
+        await engine.speaker.wait_for(1)
+        _crash(engine)
+        await _settled()
+
+        service.stop()
+        await _settled()
+        _come_back(engine)
+        await _settled()
+
+        assert len(engine.speaker.parts) == 1
 
 
 async def test_the_status_command_says_what_the_window_says(tmp_path: Path) -> None:

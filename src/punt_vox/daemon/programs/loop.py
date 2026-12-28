@@ -129,7 +129,8 @@ class ProgramLoop:
         """Wait for mpv, load the cue's part, settle its end, then act.
 
         The ready wait parks until mpv is up (startup or post-crash); the load
-        is paused per the suspension flag. A load mpv will not accept
+        is paused per the suspension flag. A cue replaced during that wait is not
+        loaded: its part would sound for a moment. A load mpv will not accept
         becomes an observable fault plus a bounded backoff rather than a raise
         into ``run``'s guard, which would spin on the same unplayable target.
         The post-settle decision is ``_finish``.
@@ -137,6 +138,8 @@ class ProgramLoop:
         target = cue.part
         self._channel.interrupt.clear()
         await self._player.await_ready()
+        if self._channel.source.cue is not cue:
+            return  # a step, a switch or a stop came while mpv was away
         # Read once: a pause landing during mpv's reply must not change what the
         # log says this load was given.
         paused = self._suspension.is_paused
