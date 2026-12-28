@@ -90,7 +90,7 @@ class TestRendering:
     @pytest.mark.parametrize(
         ("call", "phrase"),
         [
-            (VERB_CALLS[1][1], "Previous part."),
+            (VERB_CALLS[1][1], "Previous."),
             (VERB_CALLS[2][1], "Paused."),
             (VERB_CALLS[3][1], "Resumed."),
         ],

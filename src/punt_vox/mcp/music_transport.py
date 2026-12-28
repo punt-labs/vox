@@ -56,7 +56,7 @@ class TransportVerbs:
 
     def prev(self) -> str:
         """Step back one part, or start this one again if it is the first."""
-        return self._run(self._gateway_factory().prev, "Previous part.")
+        return self._run(self._gateway_factory().prev, "Previous.")
 
     def pause(self) -> str:
         """Suspend the active source in place."""

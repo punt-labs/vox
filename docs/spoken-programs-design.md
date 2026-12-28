@@ -804,7 +804,7 @@ Events from the player:
 |-----------|--------|--------------|--------|
 | `PartStarts(i)` | the load of part `i` | `phase = on` | `heard ∪= {i}`; `history` gains `i`; the place records `i` as started. |
 | `PartEnds` | `Rotate` | the cursor's part is playing | The part joins `finished` in the place. There is a next part: `cursor :=` it, offsets 0. There is none: `phase := off`, `at_end := true`. |
-| `AudioLost(i)` | `PartUnplayable` | part `i` is the cursor's part and its file is missing or mpv could not play it | `unplayable ∪= {i}`; section 7.6. |
+| `AudioLost(i)` | `PartUnplayable` | part `i` is the cursor's part and its file is missing or mpv could not play it, and no pause or hold is on | `unplayable ∪= {i}`; section 7.6. Under a pause or a hold the fault is recorded at once and this operation waits for the end of it. |
 
 Voices:
 
@@ -853,17 +853,21 @@ Rules worth stating in words:
   cursor's part from the saved offset, paused when a hold is on.
 - **An `eof` that arrives under a hold** does not advance (the existing
   `is_paused` guard in `ProgramLoop._finish`). A faulted end is not an `eof`:
-  `_finish` tests for it before the guard, so a decode error during a pause
-  or a speech hold still posts `PartUnplayable` and the part does not load
-  again.
+  `_finish` tests for it before the guard, so the part does not load again.
+- **A paused program never moves on by itself.** A lost part or a decode error
+  under a pause or a hold records its fault, and the cursor stays. When
+  playback is released, `PartUnplayable` is posted and the program moves on.
+  `Next`, `Prev`, `Play` of another program and `Stop` leave the part without
+  waiting.
 
 `ProgramLoop` changes in two places. `_play` builds
 `PartLoad(part, paused=suspension.is_paused, start_ms=source.start_offset_ms(part))`
 and `MpvProgramPlayer.play(load)` adds the per-file `start` option to
 `loadfile` beside the existing `pause` option. `_finish` tests for a faulted
 end first, before its `is_paused` guard, so that a faulted end under a hold
-is handled; it and `_skip_unplayable` post `PartUnplayable(part)` in place of the `Rotate` they
-post now (section 7.6). They still go through `_advance_after`, so the test
+records its fault and does not load the part again. `_skip_unplayable` waits in
+`_hold_while_paused` until playback is released, then posts
+`PartUnplayable(part)` in place of the `Rotate` it posts now (section 7.6). It still goes through `_advance_after`, so the test
 `source.cue is cue` stays in front of the signal: an end advances nothing once
 its start of the part has been replaced. `_step` already idles mpv and waits on `channel.changed` when
 `playing` is `None`, which is what `off` needs.
@@ -983,6 +987,9 @@ the program directory, or will not decode.
 - **Found while playing.** mpv ends the part with reason `error`, or
   `MpvProgramPlayer.play` refuses the path. `ProgramLoop` records the fault in
   `PlaybackHealth` as it does now and posts `PartUnplayable(part)`.
+- **Found under a pause or a hold.** The fault is recorded and reported at
+  once, and the cursor stays on the part. `PartUnplayable(part)` is posted when
+  playback is released, unless the cursor has moved by then.
 - **`AudioLost(i)`:** the fault goes to `PlaybackHealth`, as
   `ProgramLoop._note_error_fault` records it now, `i` joins `heard` and
   `unplayable`, and the cursor moves on as `PartEnds` does, to a candidate
