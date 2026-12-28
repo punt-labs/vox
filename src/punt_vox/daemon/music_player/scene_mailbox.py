@@ -77,6 +77,15 @@ class SceneMailbox:
         """Drop a pending install: the user closed the window after clicking."""
         self._install = False
 
+    @property
+    def holds_install(self) -> bool:
+        """Return whether the scene waiting here is to open the window."""
+        return self._install
+
+    async def filled(self) -> None:
+        """Wait until there is a scene to take, and leave it here."""
+        await self._ready.wait()
+
     async def get(self) -> SceneDelivery:
         """Await and return the newest submitted scene, coalescing intermediates.
 

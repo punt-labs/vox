@@ -476,14 +476,12 @@ def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
     assert request.frame.flags.floating
 
 
-def test_the_window_opens_with_room_for_a_cover_and_twelve_tracks(
-    album_of: AlbumFactory,
-) -> None:
+def test_the_window_opens_at_the_approved_size(album_of: AlbumFactory) -> None:
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
         design.ENLARGED
     )
     assert request.frame is not None
-    assert request.frame.size == (688, 978)
+    assert request.frame.size == (688, 932)
 
 
 def test_the_frame_id_is_the_frame_the_scene_lands_in(

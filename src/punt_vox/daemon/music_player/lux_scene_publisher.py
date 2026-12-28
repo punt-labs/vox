@@ -18,11 +18,13 @@ The Music frame is owner-ended: the user's close reaches :meth:`end`, the handle
 the hub listener's end server runs, which records the window closed and removes
 its content. A push luxd refuses because the scene is gone, as after a lux restart,
 closes the window the same way and is never answered with an install. Any other
-refusal means that the scene is wrong and the window still on screen: it stays open
-and the next scene goes out whole. From a close on, every refresh puts nothing on the
-wire, so a new track never brings the window back; only the menu click does.
+refusal means that lux could not draw the scene and the window is still on screen: it
+stays open, and the scene is sent again, whole, as after an outage. From a close on,
+every refresh puts nothing on the wire, so a new track never brings the window back;
+only the menu click does.
 :meth:`end` and each push hold one lock, so a push planned before the close can never
-land after it.
+land after it. Neither waits for the text size, which :class:`TextSize` asks for on a
+task beside this one; only a menu click gives it a moment, before it takes the lock.
 
 A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
 to what luxd last confirmed. The scene is then sent again, after a delay
@@ -74,7 +76,7 @@ _PROBE: Final = AlbumListScene.STATUS_ID
 # How luxd refuses a scene it does not have. Every other code is about a window that
 # is on screen.
 _WINDOW_GONE: Final = "not_found"
-# The wait before a scene lux was away for is sent again the first time.
+# The wait before a scene lux was away for, or refused, is sent again the first time.
 _RETRY_SECONDS = 1.0
 
 
@@ -150,7 +152,7 @@ class LuxScenePublisher:
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
-        self._text_size = TextSize()
+        self._text_size = TextSize(self._ensure_client, self._mailbox.resend)
         self._unsure = False
         return self
 
@@ -213,13 +215,25 @@ class LuxScenePublisher:
         )
 
     async def run(self) -> None:
+        """Push each newest scene to luxd forever, and keep up with its text size."""
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(self._text_size.run())
+            tasks.create_task(self._drain())
+
+    async def _drain(self) -> None:
         """Drain the mailbox forever, rendering each newest scene to luxd.
+
+        The scene of a menu click stays in the mailbox while the text size is asked
+        for, so that a close in the meantime still withdraws the click.
 
         The per-scene guard is the last line of defence: any unexpected error
         rendering one scene is logged and the loop continues, so a display fault
         never kills the publisher task (and playback is untouched regardless).
         """
         while True:
+            await self._mailbox.filled()
+            if self._mailbox.holds_install:
+                await self._text_size.settle()
             delivery = await self._mailbox.get()
             with LuxFaultBoundary(
                 logger, "scene publisher: unexpected rendering error"
@@ -229,13 +243,12 @@ class LuxScenePublisher:
                 # An unexpected fault leaves no guarantee about what landed on
                 # luxd: step back to what it last confirmed, as an outage does.
                 self._live.retract()
+                self._send_again()
 
     async def _publish(self, delivery: SceneDelivery) -> None:
         """Connect if needed and complete the planned push, or arrange to retry it."""
         try:
             async with self._lock:
-                if delivery.install or self._live.is_open:
-                    await self._text_size.ask(self._ensure_client)
                 client = self._ensure_client()
                 push = self._plan(delivery)
                 # Stays set if the push raises: whether it landed is then unknown.
@@ -251,10 +264,12 @@ class LuxScenePublisher:
             )
             self._retry.failed()
             return
-        self._retry.succeeded()
         if refusal is not None:
             self._refused(refusal)
             return
+        self._retry.succeeded()
+        if self._live.is_open:
+            self._text_size.refresh()
         _trace.log(
             logging.DEBUG if self._is_routine(push) else logging.INFO,
             "%s",
@@ -272,20 +287,30 @@ class LuxScenePublisher:
         """Close a window luxd no longer has; keep any other one open."""
         if refusal.code == _WINDOW_GONE:
             self._live.close()
+            self._retry.succeeded()
             _trace.warning(
                 "%s: %s; window closed until the user opens it",
                 refusal.code,
                 refusal.reason,
             )
             return
-        # Lux says no to the scene, not to the window, so the scene is a defect.
+        # Lux says no to the scene, not to the window.
         self._live.retract()
         self._unsure = True
-        _trace.error(
-            "invalid scene refused (%s: %s); sending the next one whole",
+        _trace.log(
+            logging.DEBUG if self._retry.is_failing else logging.ERROR,
+            "scene refused (%s: %s); sending it whole later",
             refusal.code,
             refusal.reason,
         )
+        self._send_again()
+
+    def _send_again(self) -> None:
+        """Arrange for the scene to go out again, if there is a window for it."""
+        if self._live.is_open:
+            self._retry.failed()
+        else:
+            self._retry.succeeded()
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:
         """Return the push this delivery asked for: a demanded install, or the plan."""

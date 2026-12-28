@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from _lux_display_fake import FakeDisplay
-from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
+from punt_lux.wire.model.frame_generation import FrameGeneration
+from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.controls_place import ControlsPlace
@@ -117,21 +118,33 @@ class _Window:
     """A lux with the user's text size, which records what is drawn in it."""
 
     def __init__(self, font_scale: float) -> None:
-        self.scene = self
+        self.scene = self.frame = self
         self.display = FakeDisplay(font_scale)
         self.widths: list[object] = []
+        self.pushes = 0
         self.publisher = LuxScenePublisher(lambda: cast("LuxClient", self))
 
     async def show(self, request: RenderRequest) -> SceneShown:
+        self.pushes += 1
         bar = next(e for e in request.elements if e["id"] == ProgressBar.ELEMENT_ID)
         self.widths.append(bar["width"])
         return SceneShown(scene_id=request.scene_id)
 
     async def update(self, scene_id: str, request: UpdateRequest) -> SceneShown:
+        self.pushes += 1
         for patch in request.to_wire():
             if patch["id"] == ProgressBar.ELEMENT_ID:
                 self.widths.append(cast("dict[str, object]", patch["set"])["width"])
         return SceneShown(scene_id=scene_id)
+
+    async def remove(self, frame_id: str) -> Ok:
+        return Ok()
+
+    async def close(self) -> None:
+        """Close the window as the user does, who waits for nothing."""
+        generation = FrameGeneration(boot="b", serial=1)
+        async with asyncio.timeout(1):
+            await self.publisher.end(AlbumListScene.FRAME_ID, generation)
 
     async def deliver(self) -> None:
         """Let the publisher send what it holds."""
@@ -185,3 +198,59 @@ class TestTheWindowTakesTheUsersTextSize:
         assert window.widths == [318]
         # Said once, however often it is asked while the bar moves.
         assert [r.getMessage().count("text size") for r in caplog.records] == [1]
+
+
+class TestADisplayThatIsSlowToSayItsTextSize:
+    """Only the size waits for it: not a push, a close or, for long, a click."""
+
+    async def test_a_push_goes_out_before_the_answer(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        window.display.answers.clear()
+        task = asyncio.create_task(window.publisher.run())
+        await asyncio.sleep(0.02)
+        for index in (3, 1):
+            view = replace(_PLAYING, now_playing=NowPlaying(index=index, of=3))
+            window.publisher.submit(AlbumListScene((), view).render_request)
+            await asyncio.sleep(0.02)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert window.pushes == 3
+
+    async def test_a_close_does_not_wait(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        window.display.answers.clear()
+        task = asyncio.create_task(window.publisher.run())
+        view = replace(_PLAYING, now_playing=NowPlaying(index=3, of=3))
+        window.publisher.submit(AlbumListScene((), view).render_request)
+        await asyncio.sleep(0.02)
+        await window.close()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    async def test_a_click_opens_the_window_all_the_same(self) -> None:
+        window = _Window(font_scale=2.0)
+        window.display.answers.clear()
+        task = asyncio.create_task(window.publisher.run())
+        window.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
+        await asyncio.sleep(0.6)
+        assert window.widths == [662]
+        window.display.answers.set()
+        await asyncio.sleep(0.02)
+        assert window.widths == [662, 318]
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    async def test_a_window_closed_before_the_answer_stays_closed(self) -> None:
+        window = _Window(font_scale=1.0)
+        window.display.answers.clear()
+        task = asyncio.create_task(window.publisher.run())
+        window.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
+        await asyncio.sleep(0.02)
+        await window.close()
+        window.display.answers.set()
+        await asyncio.sleep(0.02)
+        assert window.widths == []
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
