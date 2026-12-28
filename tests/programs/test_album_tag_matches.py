@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -46,16 +45,12 @@ class TestAlbumTagMatches:
         matches = AlbumTagMatches(store.scan(), TagQuery(style="techno"))
 
         with patch(
-            "punt_vox.daemon.programs.album_manifest_file.os",
-            O_RDONLY=os.O_RDONLY,
-            O_NOFOLLOW=os.O_NOFOLLOW,
-        ) as manifest_os:
-            manifest_os.open.side_effect = FileNotFoundError("manifest disappeared")
+            "punt_vox.daemon.programs.album_manifest_file.open_regular_file",
+            side_effect=FileNotFoundError("manifest disappeared"),
+        ) as opened:
             assert not matches.select()
 
-        manifest_os.open.assert_called_once_with(
-            tmp_path / locator / "manifest.json", os.O_RDONLY | os.O_NOFOLLOW
-        )
+        opened.assert_called_once_with(tmp_path / locator / "manifest.json")
         assert (
             "punt_vox.daemon.programs.selection_shelf",
             logging.WARNING,

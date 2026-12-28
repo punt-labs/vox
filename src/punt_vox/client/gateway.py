@@ -68,7 +68,7 @@ class ClientProgramGateway:
         return self._driver.drive(lambda c: self._programs(c).advance())
 
     def prev(self) -> CommandOutcome:
-        """User transport prev: step the replay cursor back one part."""
+        """User transport prev: step back one part, or start the first one again."""
         return self._driver.drive(lambda c: self._programs(c).prev())
 
     def pause(self) -> CommandOutcome:

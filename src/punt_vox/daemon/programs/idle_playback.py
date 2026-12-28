@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.playback_source import Cue
 
 __all__ = ["IdlePlayback"]
 
@@ -25,6 +26,12 @@ class IdlePlayback:
         """Return ``None``: nothing plays."""
         return None
 
+    # None is the documented "nothing plays" contract.
+    @property
+    def cue(self) -> Cue | None:
+        """Return ``None``: nothing was started, so nothing can end."""
+        return None
+
     def rotate(self) -> None:
         """Do nothing: there is no cursor to move."""
 
@@ -34,11 +41,6 @@ class IdlePlayback:
 
     def step_back(self) -> bool:
         """Refuse a backward step: there is nothing to step through."""
-        return False
-
-    @property
-    def advances_on_end(self) -> bool:
-        """Return ``False``: nothing plays, so nothing ends."""
         return False
 
     @property

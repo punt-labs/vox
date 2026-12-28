@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import final
 
 from punt_vox.daemon.programs.part import Part
-from punt_vox.daemon.programs.playback_source import PlaybackSource
+from punt_vox.daemon.programs.playback_source import Cue, PlaybackSource
 
 
 @final
@@ -30,6 +30,10 @@ class _ConformingSource:
     def playing(self) -> Part | None:
         return self._playing
 
+    @property
+    def cue(self) -> Cue | None:
+        return None if self._playing is None else Cue(self._playing)
+
     def rotate(self) -> None:
         return None
 
@@ -40,17 +44,13 @@ class _ConformingSource:
         return False
 
     @property
-    def advances_on_end(self) -> bool:
-        return self._playing is not None
-
-    @property
     def is_off(self) -> bool:
         return False
 
 
 @final
 class _MissingMembers:
-    """A source missing the step, ``advances_on_end`` and ``is_off`` members."""
+    """A source missing the ``cue``, step and ``is_off`` members."""
 
     __slots__ = ()
 
@@ -70,6 +70,9 @@ class TestProtocolConformance:
     def test_source_missing_members_is_not_instance(self) -> None:
         assert not isinstance(_MissingMembers(), PlaybackSource)
 
-    def test_advances_on_end_tracks_the_cursor(self) -> None:
-        assert _ConformingSource(Part("001.mp3", 1)).advances_on_end is True
-        assert _ConformingSource(None).advances_on_end is False
+
+class TestCue:
+    def test_two_starts_of_one_part_are_not_equal(self) -> None:
+        part = Part("001.mp3", 1)
+        first, second = Cue(part), Cue(part)
+        assert first != second

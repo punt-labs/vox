@@ -55,8 +55,8 @@ class TransportVerbs:
         return self._run(self._gateway_factory().advance, self._marquee.skip())
 
     def prev(self) -> str:
-        """Step the replay cursor back one part."""
-        return self._run(self._gateway_factory().prev, "Previous part.")
+        """Step back one part, or start this one again if it is the first."""
+        return self._run(self._gateway_factory().prev, "Previous.")
 
     def pause(self) -> str:
         """Suspend the active source in place."""

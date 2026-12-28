@@ -213,7 +213,7 @@ async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) ->
         # The next track is drawn at random, but it is never the same one.
         await _until(lambda: window.heading[1] != "1 of 3" and window.status == "")
 
-        assert "⚠ mpv could not play the part file" in seen
+        assert "⚠ outside the album" in seen
         assert window.controls[:2] == ["prev", "pause"]
 
 

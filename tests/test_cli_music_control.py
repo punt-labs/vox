@@ -9,7 +9,7 @@ import typer
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.cli.music_control import ProgramControl
-from punt_vox.cli.music_control_verb import PLAY, STOP
+from punt_vox.cli.music_control_verb import PLAY, PREV, STOP
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import SelectionRequest
 
@@ -72,3 +72,8 @@ def test_replay_last_keeps_the_first_error_when_the_catalog_also_fails(
     with pytest.raises(typer.Exit):
         _control(gateway).replay_last(PLAY, SelectionRequest())
     assert json.loads(capsys.readouterr().out) == {"error": "nothing has played yet"}
+
+
+def test_prev_is_worded_for_the_first_track_too() -> None:
+    # On the first track prev starts it again, so no phrase may claim a move.
+    assert PREV.phrase == "Previous."

@@ -74,15 +74,20 @@ class PlaybackHealth:
     has been attempted). A recorded fault persists until the next successful spawn
     clears it, so a client polling ``status`` sees a *standing* problem, not a
     single edge that scrolled past in a log.
+
+    A ``TRACK_ERROR`` is about one part. The cursor may have left that part before
+    the next load clears the slot, so :meth:`fault_for` answers for a given part.
     """
 
-    __slots__ = ("_slot",)
+    __slots__ = ("_part", "_slot")
     _slot: FaultSlot
+    _part: Part | None  # None until a fault is recorded
 
     def __new__(cls) -> Self:
         """Create a playback health."""
         self = super().__new__(cls)
         self._slot = FaultSlot()
+        self._part = None
         return self
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
@@ -91,6 +96,7 @@ class PlaybackHealth:
 
     def record(self, part: Part, reason: str, kind: PlaybackFaultKind) -> None:
         """Record a ``kind`` fault for ``part`` so status can surface it."""
+        self._part = part
         self._slot.stand(PlaybackFault(part_index=part.index, reason=reason, kind=kind))
 
     def clear(self) -> None:
@@ -101,3 +107,11 @@ class PlaybackHealth:
     def fault(self) -> PlaybackFault | None:
         """Return the standing fault, or ``None`` when the player is healthy."""
         return self._slot.fault
+
+    # None is the documented "nothing wrong with this part" contract.
+    def fault_for(self, part: Part | None) -> PlaybackFault | None:
+        """Return the standing fault unless it is about a track other than *part*."""
+        fault = self.fault
+        if fault is None or fault.kind is not PlaybackFaultKind.TRACK_ERROR:
+            return fault
+        return fault if part == self._part else None

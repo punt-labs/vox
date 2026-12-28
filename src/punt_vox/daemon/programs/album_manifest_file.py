@@ -1,12 +1,12 @@
-"""Read a saved album manifest without following links or unbounded reads."""
+"""Read a saved album manifest: no links followed, no waits, no unbounded reads."""
 
 from __future__ import annotations
 
-import os
 import stat
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.regular_file import open_regular_file
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,12 +71,6 @@ class AlbumManifestFile:
             raise OSError(msg) from exc
 
     def _read_bytes(self) -> bytes:
-        """Adopt the raw descriptor or close it if adoption fails."""
-        fd = os.open(self._path, os.O_RDONLY | os.O_NOFOLLOW)
-        try:
-            handle = os.fdopen(fd, "rb")
-        except OSError:
-            os.close(fd)
-            raise
-        with handle:
+        """Read up to one byte past the ceiling; a pipe is refused, not waited on."""
+        with open_regular_file(self._path) as handle:
             return handle.read(_MAX_MANIFEST_BYTES + 1)

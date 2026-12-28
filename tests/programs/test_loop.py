@@ -17,18 +17,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs import Part
-from punt_vox.daemon.programs.active_context import ActiveContext
+from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
-from punt_vox.daemon.programs.playback_signal import Rotate, StepForward
+from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
+from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -37,6 +39,8 @@ from ._mpv_fakes import FakePlayer, FakePlayHandle
 from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     import pytest
 
     from punt_vox.daemon.programs.playback_source import PlaybackSource
@@ -263,7 +267,7 @@ class TestSkipInterrupts:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
-        harness.channel.post(Rotate())  # a user skip interrupts
+        harness.channel.post(StepForward())  # a user next interrupts
         await harness.player.wait_for(2)
         assert harness.player.parts[1] != first  # loaded the advanced part
         await harness.stop()
@@ -313,6 +317,185 @@ class TestPauseResume:
         assert harness.player.parts[1] != first  # played the newly-cursored part
         assert harness.player.paused_flags[1] is True  # loaded paused (Fork B / I6)
         await harness.stop()
+
+
+class TestPreviousRestartsTheFirstPart:
+    """Previous on the first part loads that part again, from its beginning."""
+
+    async def test_it_loads_the_same_part_again(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.channel.post(StepBack())
+        await _settle()
+        assert [part.index for part in harness.player.parts] == [1, 1]
+        assert harness.player.paused_flags[1] is False
+        await harness.stop()
+
+    async def test_a_paused_album_stays_paused(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.channel.post(StepBack())
+        await _settle()
+        assert [part.index for part in harness.player.parts] == [1, 1]
+        assert harness.player.paused_flags[1] is True
+        await harness.stop()
+
+    async def test_the_restarted_part_still_advances_at_its_end(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.channel.post(StepBack())
+        await harness.player.wait_for(2)
+        harness.player.handles[1].finish(EndFileReason.EOF)
+        await harness.player.wait_for(3)
+        assert harness.player.parts[2].index != 1
+        await harness.stop()
+
+
+class TestAnEndBeforeARestartDoesNotAdvance:
+    """An end seen before the part was started again must not move the cursor.
+
+    The part is the same on both sides of a restart, so comparing parts cannot
+    tell the old end from a new one. Each test forces the order: the restart is
+    first in the queue, and the loop posts its advance behind it.
+    """
+
+    @staticmethod
+    async def _end_behind(source: SelectionPlayback, *, switch: bool) -> list[int]:
+        """Queue a restart, end the part, then apply both; return what loaded."""
+        channel = ControlChannel(source)
+        player = FakePlayer()
+        loop = ProgramLoop(
+            channel, player, FakeSleeper(), PlaybackHealth(), PlaybackSuspension(player)
+        )
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        if switch:
+            again = SelectionPlayback(source.selection, AvoidRepeatPolicy())
+            active = ActiveSelection(Path("/music"), source.selection, "radio")
+            channel.post(SwitchSelection(channel, ActiveContext(), again, active))
+        else:
+            channel.post(StepBack())
+        player.handles[0].finish(EndFileReason.EOF)
+        await _settle()  # no writer yet: the loop has seen the end and posted
+        serve = asyncio.create_task(channel.serve())
+        await _settle()
+        await _stop(run, serve)
+        return [part.index for part in player.parts]
+
+    async def test_previous_on_the_first_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        assert await self._end_behind(rotating, switch=False) == [1, 1]
+
+    async def test_playing_the_album_that_is_already_playing(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        assert await self._end_behind(rotating, switch=True) == [1, 1]
+
+    async def test_a_restart_during_the_backoff_of_a_bad_file(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        channel = ControlChannel(rotating)
+        player = FakePlayer()
+        sleeper = _GateSleeper()
+        loop = ProgramLoop(
+            channel, player, sleeper, PlaybackHealth(), PlaybackSuspension(player)
+        )
+        serve = asyncio.create_task(channel.serve())
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        player.handles[0].finish(EndFileReason.ERROR)
+        await _settle()
+        assert sleeper.sleeps  # the end is seen; its advance is not posted yet
+        channel.post(StepBack())
+        await _settle()
+        sleeper.release()
+        await _settle()
+        assert [part.index for part in player.parts] == [1, 1]
+        await _stop(run, serve)
+
+
+class TestAPauseBeforeThePostedAdvance:
+    """A pause applied before the writer reaches the Rotate drops the advance.
+
+    The writer is started only after the pause, so the loop has already seen the
+    part end while playing and posted its advance.
+    """
+
+    @staticmethod
+    @contextlib.asynccontextmanager
+    async def _paused_behind_the_advance(
+        source: SelectionPlayback, reason: EndFileReason
+    ) -> AsyncGenerator[tuple[FakePlayer, PlaybackSuspension, PlaybackHealth]]:
+        channel = ControlChannel(source)
+        player = FakePlayer()
+        health = PlaybackHealth()
+        suspension = PlaybackSuspension(player)
+        loop = ProgramLoop(channel, player, FakeSleeper(), health, suspension)
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        player.handles[0].finish(reason)
+        await _settle()  # no writer yet: the advance is posted, not applied
+        suspension.pause()
+        serve = asyncio.create_task(channel.serve())
+        await _settle()
+        yield player, suspension, health
+        await _stop(run, serve)
+
+    async def test_a_clean_end_reloads_the_part_paused_once(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.EOF) as (
+            player,
+            _,
+            _,
+        ):
+            assert [part.index for part in player.parts] == [1, 1]
+            assert player.paused_flags == [False, True]
+
+    async def test_a_clean_end_still_advances_after_the_resume(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.EOF) as (
+            player,
+            suspension,
+            _,
+        ):
+            suspension.resume()
+            player.handles[-1].finish(EndFileReason.EOF)
+            await _settle()
+            assert player.parts[-1].index != 1
+
+    async def test_a_bad_file_is_held_with_its_fault(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.ERROR) as (
+            player,
+            _,
+            health,
+        ):
+            assert (rotating.position, len(player.parts)) == (1, 1)
+            assert health.fault_for(rotating.playing) is not None
+
+    async def test_a_held_bad_file_is_left_on_resume(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.ERROR) as (
+            player,
+            suspension,
+            _,
+        ):
+            suspension.resume()
+            await _settle()
+            assert len(player.parts) == 2
+            assert player.parts[1].index != 1
 
 
 class TestPausedEofGuard:
@@ -432,6 +615,20 @@ class TestLoadFailure:
             assert player.parts  # recovered and loaded after the failed load
         await _stop(run, serve)
 
+    async def test_a_failed_load_unloads_the_part_before_it(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        # mpv may still hold the old part, which a resume would sound under the
+        # new part's name.
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.player.fail_next_load(ConnectionError("Permission denied"))
+        harness.channel.post(StepForward())
+        await harness.player.wait_for(2)
+        assert harness.player.stops == 1
+        await harness.stop()
+
     async def test_rejected_loadfile_surfaces_player_unavailable(
         self, rotating: SelectionPlayback
     ) -> None:
@@ -524,6 +721,133 @@ class TestContainmentRefusalAdvances:
         sleeper.release()  # let the loop advance past the refused part
         await player.wait_for(1)
         assert player.parts  # advanced to (and loaded) a following part
+        await _stop(run, serve)
+
+
+class TestPausedFaultHolds:
+    """A part that cannot play is not skipped while paused: the user decides.
+
+    The fault is recorded, the cursor holds and the file is not loaded again.
+    Resuming skips the part, and a step or a switch leaves it.
+    """
+
+    @staticmethod
+    async def _held_on_a_refused_part(source: PlaybackSource) -> _Harness:
+        """Pause, then press Next onto a part the player refuses to load."""
+        harness = _Harness(source)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.player.fail_next_load(ValueError("part name escapes its root"))
+        harness.channel.post(StepForward())
+        await _settle()
+        return harness
+
+    async def test_a_refused_part_holds_the_cursor(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = await self._held_on_a_refused_part(rotating)
+        assert rotating.position == 2  # the part Next chose, and no further
+        assert len(harness.player.parts) == 1  # and no reload while it holds
+        await harness.stop()
+
+    async def test_the_fault_stands_while_the_cursor_holds(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = await self._held_on_a_refused_part(rotating)
+        fault = harness.health.fault
+        assert fault is not None
+        assert (fault.part_index, fault.kind) == (2, PlaybackFaultKind.TRACK_ERROR)
+        await harness.stop()
+
+    async def test_the_fault_says_why_the_part_was_refused(
+        self, rotating: SelectionPlayback, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.programs.loop"):
+            harness = await self._held_on_a_refused_part(rotating)
+        fault = harness.health.fault
+        assert fault is not None
+        assert fault.reason == "part name escapes its root"
+        assert [r.getMessage() for r in caplog.records] == [
+            "'album/id002' cannot be played: part name escapes its root"
+        ]
+        assert caplog.records[0].exc_info is not None  # the raw cause, for the log
+        await harness.stop()
+
+    async def test_a_refused_part_unloads_the_one_before_it(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        # The refusal comes before ``loadfile``, so mpv still holds the old part
+        # and a resume would sound it.
+        harness = await self._held_on_a_refused_part(rotating)
+        assert harness.player.stops == 1
+        await harness.stop()
+
+    async def test_resume_skips_the_refused_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = await self._held_on_a_refused_part(rotating)
+        harness.suspension.resume()
+        await harness.player.wait_for(2)
+        assert harness.player.parts[1].index != 2
+        assert harness.player.paused_flags[1] is False
+        await harness.stop()
+
+    async def test_a_step_leaves_the_refused_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = await self._held_on_a_refused_part(rotating)
+        harness.channel.post(StepForward())
+        await harness.player.wait_for(2)
+        await _settle()
+        assert [part.index for part in harness.player.parts] == [1, 3]
+        assert harness.player.paused_flags[1] is True  # still paused
+        await harness.stop()
+
+    async def test_stop_leaves_the_refused_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = await self._held_on_a_refused_part(rotating)
+        harness.suspension.reset()
+        harness.channel.post(_turn_off(harness.channel))
+        await _settle()
+        assert harness.channel.source.is_off
+        assert len(harness.player.parts) == 1
+        await harness.stop()
+
+    async def test_a_bad_file_under_pause_holds_without_reloading(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        # mpv accepts the load and reports the bad file afterwards.
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.player.handles[0].finish(EndFileReason.ERROR)
+        await _settle()
+        assert (rotating.position, len(harness.player.parts)) == (1, 1)
+        fault = harness.health.fault
+        assert fault is not None
+        assert fault.kind is PlaybackFaultKind.TRACK_ERROR
+        await harness.stop()
+
+    async def test_a_pause_during_the_backoff_holds_the_cursor(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        channel = ControlChannel(rotating)
+        player = FakePlayer()
+        sleeper = _GateSleeper()
+        suspension = PlaybackSuspension(player)
+        loop = ProgramLoop(channel, player, sleeper, PlaybackHealth(), suspension)
+        serve = asyncio.create_task(channel.serve())
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        player.handles[0].finish(EndFileReason.ERROR)
+        await _settle()
+        assert sleeper.sleeps  # backing off, not paused yet
+
+        suspension.pause()
+        sleeper.release()
+        await _settle()
+        assert (rotating.position, len(player.parts)) == (1, 1)
         await _stop(run, serve)
 
 

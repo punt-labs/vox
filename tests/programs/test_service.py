@@ -766,7 +766,11 @@ class TestPlaybackThatRanOut:
         service.replay_album(AlbumId("d1d1d1"))
         await service.run_once()
         shutil.rmtree(tmp_path / "programs" / locator)
-        service._channel.post(Rotate())  # the loop's end-of-part advance
+        cue = service._channel.source.cue
+        assert cue is not None
+        service._channel.post(
+            Rotate(cue, service._suspension)
+        )  # the loop's end-of-part advance
         await service.run_once()
         return service, locator
 

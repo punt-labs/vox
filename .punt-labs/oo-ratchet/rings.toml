@@ -313,6 +313,7 @@ application = [
     "punt_vox.daemon.programs.selection_playback",
     "punt_vox.daemon.programs.service",
     "punt_vox.daemon.programs.step_admission",
+    "punt_vox.daemon.regular_file",
     "punt_vox.daemon.speech_preparation",
     "punt_vox.daemon.synthesis",
     "punt_vox.daemon.temp_synthesis",

@@ -56,7 +56,7 @@ write the prompts. Without the skill, two rules still hold:
 - `/music play` -- with no argument, play the last-played album (errors and lists the catalog if nothing has played yet)
 - `/music stop` -- stop playback; a creation in progress carries on
 - `/music next` -- step to the next finished track now, holding at the last (playback also advances on its own)
-- `/music prev` -- step back to the previous track of the playing album
+- `/music prev` -- step back to the previous track of the playing album, or start this one again if it is the first
 - `/music pause` -- suspend the playing album in place
 - `/music resume` -- resume the suspended album in place
 - `/music list` -- show saved albums: finished and total tracks, and failed tracks with the last failure reason
@@ -127,7 +127,7 @@ holding at the last. It makes nothing.
 ### `prev`
 
 Call `music` with `subcommand="prev"`. Steps back to the previous track of the
-playing album.
+playing album, or starts this one again if it is the first.
 
 ### `pause`
 
