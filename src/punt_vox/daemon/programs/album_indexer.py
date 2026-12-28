@@ -39,8 +39,8 @@ _MANIFEST: Final = "manifest.json"
 # How vox names an album's folder.
 _VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
 
-# The subject a failed round is logged under; no folder can have this name.
-_ROUND: Final = "/"
+# Where a fault of no single folder is logged; no folder can have this name.
+_ROOT: Final = "/"
 
 
 class IndexStore(Protocol):
@@ -161,7 +161,8 @@ class AlbumIndexer:
     _store: IndexStore
     _changes: ChangeSignal
     _creations: UnrecordedTracks
-    _logged: dict[str, str]  # what a fault befell -> the reason last logged for it
+    # By folder, or _ROOT: what a fault befell -> the reason last logged for it.
+    _logged: dict[str, dict[str, str]]
     _unsettled: set[Path]  # folders to read once more when their files are whole
 
     def __new__(
@@ -189,11 +190,11 @@ class AlbumIndexer:
         while True:
             try:
                 await self.refresh()
-                self._logged.pop(_ROUND, None)
+                self._logged.get(_ROOT, {}).pop("round", None)
             except Exception as exc:  # PY-EH-6 task boundary: the job must outlive it
                 # The place, not the message: that may differ in every round.
                 place = traceback.extract_tb(exc.__traceback__)[-1]
-                if self._is_news(_ROUND, f"{type(exc)} {place}"):
+                if self._is_news(_ROOT, "round", f"{type(exc)} {place}"):
                     logger.exception("music: looking for new music failed")
             await asyncio.sleep(REFRESH_SECONDS)
 
@@ -203,7 +204,7 @@ class AlbumIndexer:
         try:
             stale = await asyncio.to_thread(self._stale, begun)
         except OSError as exc:
-            self._log_once(f"cannot look for new music: {exc}")
+            self._log_once(_ROOT, f"cannot look for new music: {exc}")
             return
         indexed = [await self._index(folder, begun) for folder in stale]
         if any(indexed):
@@ -215,7 +216,11 @@ class AlbumIndexer:
         Raises:
             OSError: If the root cannot be listed.
         """
-        found = [self._look(folder, begun) for folder in self._folders()]
+        folders = self._folders()
+        # A new folder of the same name is to have its faults logged again.
+        for gone in self._logged.keys() - {_ROOT, *(f.name for f in folders)}:
+            del self._logged[gone]
+        found = [self._look(folder, begun) for folder in folders]
         return [stale for stale in found if stale is not None]
 
     def _folders(self) -> list[Path]:
@@ -236,7 +241,9 @@ class AlbumIndexer:
                 else self._recount(folder, begun)
             )
         except OSError as exc:
-            self._log_once(f"cannot read the music folder {folder.name!r}: {exc}")
+            self._log_once(
+                folder.name, f"cannot read the music folder {folder.name!r}: {exc}"
+            )
             return None
 
     def _recount(self, folder: Path, begun: _Round) -> _Stale | None:
@@ -285,7 +292,7 @@ class AlbumIndexer:
             track_number(path.name) for path in paths
         )
         if waits:
-            self._log_once(f"waiting for the manifest of {folder.name!r}")
+            self._log_once(folder.name, f"waiting for the manifest of {folder.name!r}")
         return waits
 
     async def _index(self, stale: _Stale, begun: _Round) -> bool:
@@ -296,13 +303,13 @@ class AlbumIndexer:
                 FolderTracks.read, stale.folder, stale.paths
             )
             for file, reason in (tracks.broken | tracks.unread).items():
-                self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
+                self._log_once(name, f"skipping {f'{name}/{file}'!r}: {reason}")
             known = self._current(stale, tracks, begun)
             is_saved = known is not None and self._save(stale, tracks, known, begun)
             self._unsettled.discard(stale.folder)
             if not tracks.is_settled:
                 self._unsettled.add(stale.folder)
-            self._logged.pop(name, None)
+            self._logged.get(name, {}).pop("index", None)
             return is_saved
         except (OSError, ValueError, LookupError) as exc:
             self._log_unindexed(stale, exc)
@@ -372,18 +379,19 @@ class AlbumIndexer:
             "its album is not listed" if stale.is_new else "its album is out of date"
         )
         name = stale.folder.name
-        if self._is_news(name, reason):
+        if self._is_news(name, "index", reason):
             logger.warning(
                 "music: cannot index the folder %r, so %s: %s", name, effect, reason
             )
 
-    def _log_once(self, fault: str) -> None:
-        """Log ``fault`` the first time it is met."""
-        if self._is_news(fault, fault):
+    def _log_once(self, folder: str, fault: str) -> None:
+        """Log ``fault`` the first time it is met while ``folder`` is there."""
+        if self._is_news(folder, fault, fault):
             logger.warning("music: %s", fault)
 
-    def _is_news(self, subject: str, reason: str) -> bool:
+    def _is_news(self, folder: str, subject: str, reason: str) -> bool:
         """Return whether ``reason`` is not the one last logged for ``subject``."""
-        is_news = self._logged.get(subject) != reason
-        self._logged[subject] = reason
+        logged = self._logged.setdefault(folder, {})
+        is_news = logged.get(subject) != reason
+        logged[subject] = reason
         return is_news

@@ -667,3 +667,43 @@ async def test_a_copied_folder_is_no_error_in_the_log(
         ("INFO", "one album is in more than one folder (Mix, Mix 2); listing 'Mix'"),
         ("INFO", "music: the copy in 'Mix 2' is now an album of its own, 'Mix 2'"),
     ]
+
+
+async def test_a_fault_is_logged_again_for_a_new_folder_of_the_same_name(
+    music: _Music, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = music.root / "Mix"
+    counts: list[int] = []
+    with pytest.MonkeyPatch.context() as patch:
+
+        def refused(_file: AtomicFile, _text: str) -> None:
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+        patch.setattr(AtomicFile, "replace", refused)
+        for _ in range(2):
+            write_mp3(folder / "a.mp3")
+            write_broken(folder / "b.mp3")
+            await music.indexer.refresh()
+            await music.indexer.refresh()
+            counts.append(len(caplog.records))
+            shutil.rmtree(folder)
+            await music.indexer.refresh()
+    # The broken file and the folder: once each time the folder is there.
+    assert counts == [2, 4]
+
+
+async def test_a_root_that_stays_unlistable_is_logged_once(
+    music: _Music, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    rounds: list[int] = []
+
+    def refused(_indexer: AlbumIndexer) -> list[Path]:
+        rounds.append(1)
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(album_indexer, "REFRESH_SECONDS", 0.001)
+    monkeypatch.setattr(AlbumIndexer, "_folders", refused)
+    job = asyncio.create_task(music.indexer.run())
+    await until(lambda: len(rounds) > 3)
+    job.cancel()
+    assert len([r for r in caplog.records if "cannot look" in r.getMessage()]) == 1
