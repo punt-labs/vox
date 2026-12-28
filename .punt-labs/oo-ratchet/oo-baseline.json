@@ -3112,9 +3112,9 @@
   "src/punt_vox/daemon/music_player/playback_notice.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.5,
-    "max_complexity": 5.0,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 21.0,
+    "module_size": 24.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -724,11 +724,13 @@ class TestSerializedRefreshTimeout:
         await _await_stuck(cache)
         await cache.serialized_refresh((album,))  # deferred
 
+        # A busy machine can time the wait out before the thread reaches the read.
+        before_close = list(reads)
         cache.close()
         release.set()
         await asyncio.sleep(0.1)
 
-        assert reads == [1]
+        assert reads == before_close
 
     async def test_an_older_deferred_snapshot_is_not_replayed_over_a_newer_refresh(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch

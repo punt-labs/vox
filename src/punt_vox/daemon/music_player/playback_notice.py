@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.lux_common import LuxNotice
+from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -38,13 +39,14 @@ class PlaybackNotice(LuxNotice):
 
         Catalog presence -- not the exception text -- tells the two cases apart: a
         still-catalogued album that refused to play had no ready tracks; an album no
-        lookup finds vanished from the crate.
+        lookup finds vanished from the crate. The catalogued one goes by the name its
+        row shows.
         """
         match = next((a for a in albums if a.id == album), None)
         if match is None:
             gone = f"⚠ couldn't play {album.value} — no longer in the crate"
             return cls.warning(gone)
-        name = match.manifest.tags.name or f"album {album.value}"
+        name = AlbumNames(albums).friendly(match)
         return cls.warning(f"⚠ couldn't play {name} — it has no tracks yet")
 
     @classmethod
@@ -56,6 +58,8 @@ class PlaybackNotice(LuxNotice):
         click resolved against). Different from :meth:`play_failed`, which
         names an already-resolved album that refused to play; here nothing
         resolved in the first place, so the message names the anchor text the
-        user clicked, not an album id.
+        user clicked, not an album id. The blanks that end a row's key are left off.
         """
-        return cls.warning(f"⚠ couldn't play {anchor} — no longer in the crate")
+        return cls.warning(
+            f"⚠ couldn't play {anchor.rstrip()} — no longer in the crate"
+        )
