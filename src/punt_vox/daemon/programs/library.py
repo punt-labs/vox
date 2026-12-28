@@ -15,6 +15,7 @@ deletes an album that nothing uses any more.
 from __future__ import annotations
 
 import contextlib
+import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
@@ -40,6 +41,8 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 __all__ = ["MusicLibrary"]
+
+logger = logging.getLogger(__name__)
 
 # A hand-authored ``music new`` track has no vibe/style classification; it lands
 # under one neutral tag so the whole authored-track set groups together in
@@ -210,12 +213,26 @@ class MusicLibrary:
         """Make ``track`` outside the album's folder, then save it where that is now.
 
         The request takes minutes, and the folder can be renamed meanwhile.
+
+        Raises:
+            ValueError: If the finished track cannot be saved. The message names
+                the audio file, which is left for the user: it is paid for.
         """
         staged = StagedTrack(album.open().write_target(1).name)
         entry = await track.make(self._producer, album.manifest.tags, staged.path)
-        store = self._opened(album)
-        staged.save_as(store.write_target(entry.index))
-        store.record(entry)
+        try:
+            store = self._opened(album)
+            staged.save_as(store.write_target(entry.index))
+            store.record(entry)
+        except (OSError, ValueError, AlbumNotFoundError) as exc:
+            audio = staged.keep()
+            logger.error("music: cannot save %s: %s", audio, exc)
+            self._discard(album)
+            # The system's words alone: an error's full text names host paths.
+            reason = exc.strerror if isinstance(exc, OSError) else None
+            why = reason or "its folder cannot be used"
+            msg = f"the track was made but could not be saved ({why})"
+            raise ValueError(f"{msg}; its audio is in {audio}") from exc
         return Album(store.manifest(), album.locator, self._store)
 
     def _opened(self, album: Album) -> PartStore:

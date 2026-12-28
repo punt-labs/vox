@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import shutil
+import tempfile
 from threading import Event
 from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
@@ -233,3 +235,33 @@ async def test_a_refused_music_new_leaves_no_renamed_folder(tmp_path: Path) -> N
         reply = await asked
         assert reply["type"] == "error"
         assert list(tmp_path.iterdir()) == []
+
+
+async def test_a_track_of_music_new_that_cannot_be_saved_is_left_for_the_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "music"
+    root.mkdir()
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    provider = _Provider(at_once=0)
+    async with running(root, provider.producer) as daemon:
+        asked = asyncio.create_task(daemon.ask("music_new", base_prompt="warm pads"))
+        await until(lambda: len(provider.paid) == 1)
+        (folder,) = root.iterdir()
+        folder.chmod(0o555)
+        provider.answer.set()
+        try:
+            reply = await asked
+        finally:
+            folder.chmod(0o755)
+    del asked
+    gc.collect()
+    (audio,) = temporary.glob("*/*.mp3")
+    assert reply["type"] == "error"
+    assert reply["message"] == (
+        "the track was made but could not be saved (Permission denied); "
+        f"its audio is in {audio}"
+    )
+    assert audio.read_bytes().endswith(b"audio")

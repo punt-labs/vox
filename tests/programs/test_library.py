@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import tempfile
 from typing import TYPE_CHECKING, NamedTuple, Self, final
 
 import pytest
@@ -553,13 +554,16 @@ class TestDuplicateName:
 class TestNewOrphanCleanup:
     """A write fault during ``music_new`` leaves no orphan album directory."""
 
-    async def test_oserror_during_write_leaves_no_orphan(self, tmp_path: Path) -> None:
+    async def test_oserror_during_write_leaves_no_orphan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
         root = tmp_path / "programs"
         inner = FilesystemProgramStore(root)
         catalog = Catalog(inner.scan())
         library = MusicLibrary(catalog, _RecordFailsStore(inner), root, QuietProducer())
 
-        with pytest.raises(OSError, match="disk full"):
+        with pytest.raises(ValueError, match="made but could not be saved"):
             await library.new("a prompt", name=None)
 
         # The just-created directory was discarded: no orphan on disk or in scan.
