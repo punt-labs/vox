@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.daemon.programs.creation.staged_track import StagedTrack
 from punt_vox.daemon.programs.creation.unrecorded_track import (
     UnrecordedTrack,
     UnrecordedTrackError,
@@ -22,7 +24,6 @@ from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from punt_vox.daemon.programs.producer import PartSpec, Producer
     from punt_vox.daemon.programs.sleeper import Sleeper
@@ -103,6 +104,7 @@ class PartAttempts:
         blocked, and the part was left unmade.
 
         Raises:
+            AlbumNotFoundError: If the album has gone before a request is sent.
             ProducerUnavailableError: If the provider cannot make any part.
             UnrecordedTrackError: If the part's outcome could not be written.
         """
@@ -144,9 +146,10 @@ class PartAttempts:
         ``None`` means the part is settled -- finished or failed for good -- and
         a returned reason means a transient failure the caller may retry.
         """
-        target = self._store.write_target(spec.index)
+        # Asked before each request: nothing is paid for an album that has gone.
+        staged = StagedTrack(self._store.write_target(spec.index).name)
         try:
-            await self._producer.produce(spec, target)
+            await self._producer.produce(spec, staged.path)
         except ProducerTransientError as exc:
             return self._reason(self._scrub, exc, "transient")
         except ProducerBadInputError as exc:
@@ -161,7 +164,7 @@ class PartAttempts:
             logger.exception("music: unexpected error making part %d", spec.index)
             self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
         else:
-            await self._finished(spec, target)
+            await self._finished(spec, staged)
         return None
 
     def give_up(self, spec: PartSpec, exc: Exception) -> None:
@@ -172,10 +175,10 @@ class PartAttempts:
         """
         self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
 
-    async def _finished(self, spec: PartSpec, target: Path) -> None:
-        """Write the finished part, with its length and prompt, to the manifest."""
-        made = MadeTrack(spec.index, target, spec.prompt)
-        self._record(await asyncio.to_thread(made.entry))
+    async def _finished(self, spec: PartSpec, staged: StagedTrack) -> None:
+        """Save the finished part, and write its length and prompt to the manifest."""
+        made = MadeTrack(spec.index, staged.path, spec.prompt)
+        self._record(await asyncio.to_thread(made.entry), staged)
         logger.info("music: made part %d", spec.index)
 
     def _failed(self, spec: PartSpec, reason: str) -> None:
@@ -188,27 +191,30 @@ class PartAttempts:
         )
         logger.warning("music: part %d failed: %s", spec.index, reason)
 
-    def _record(self, entry: PartEntry) -> None:
-        """Write ``entry``, trying once more if the first write fails.
+    # An audio of None: the part failed, so there is none.
+    def _record(self, entry: PartEntry, audio: StagedTrack | None = None) -> None:
+        """Write ``audio`` and ``entry``, trying once more if the first write fails.
 
         A made track's audio is already paid for, so one failed write must not
-        lose it; a second failure is raised for the creation to remember.
+        lose it. The second write looks for the album's folder again, which may have
+        been renamed during the first. A second failure is raised for the creation
+        to remember, with the audio.
 
         Raises:
             UnrecordedTrackError: If both writes fail.
         """
+        track = UnrecordedTrack.of(entry, "", audio)
         try:
-            self._store.record(entry)
+            track.write_to(self._store)
         except STORE_FAULTS as first:
             logger.warning(
                 "music: writing part %d failed, trying again: %s", entry.index, first
             )
             try:
-                self._store.record(entry)
+                track.write_to(self._store)
             except STORE_FAULTS as exc:
                 reason = self._scrub(self.fault_text(exc, self._store))
-                track = UnrecordedTrack.of(entry, reason)
-                raise UnrecordedTrackError.of(track) from exc
+                raise UnrecordedTrackError.of(replace(track, error=reason)) from exc
 
     @staticmethod
     def fault_text(exc: Exception, store: PartStore) -> str:
@@ -223,7 +229,10 @@ class PartAttempts:
         if isinstance(exc, OSError) and exc.filename is not None:
             errno = f"[Errno {exc.errno}] " if exc.errno else ""
             return f"{errno}{exc.strerror}: <path>"
-        album = store.write_target(1).parent
+        try:
+            album = store.write_target(1).parent
+        except AlbumNotFoundError:
+            return str(exc)  # the album has gone, so no path is known
         known = sorted({str(album), str(album.parent)}, key=len, reverse=True)
         text = str(exc)
         for path in known:

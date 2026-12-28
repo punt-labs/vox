@@ -264,7 +264,7 @@ class ProgramService:
             raise AlbumNotPlayableError(album_id, PlayRefusal.MISSING)
         selection = Selection.live([album])
         if not selection:
-            being_made = album.locator in self._creator.locators()
+            being_made = album.id in self._creator.making()
             raise NothingToPlay.for_album(album, selection, being_made=being_made)
         self._last_played.remember(album_id)
         title = album.manifest.tags.display_title()

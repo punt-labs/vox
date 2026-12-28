@@ -2,27 +2,113 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.daemon.programs.album_binder import AlbumBinder
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.daemon.programs.creation import AlbumRequest, AlbumTally, CreationStart
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_id import AlbumId
-    from punt_vox.daemon.programs.catalog import Catalog
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.catalog import Album, Catalog
     from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
-    from punt_vox.daemon.programs.store import ProgramStore
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
-__all__ = ["AlbumCreator"]
+__all__ = ["AlbumCreator", "FollowedAlbum"]
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_STYLE: Final = "ambient"
 _NO_PROMPTS: Final = (
     "music needs prompts: pass base_prompt and 12 variations written for the style"
 )
+
+
+@final
+class FollowedAlbum:
+    """An album's parts, in whichever folder the album is now.
+
+    A creation runs for minutes, and its album's folder can be renamed meanwhile.
+    The catalog finds the folder by the album's id, so each call goes to it. Every
+    method raises ``AlbumNotFoundError`` once the catalog no longer has the album.
+    """
+
+    __slots__ = ("_album_id", "_catalog", "_locator", "_store")
+    _catalog: Catalog
+    _album_id: AlbumId
+    _locator: str  # the folder ``_store`` opened
+    _store: PartStore
+
+    def __new__(cls, catalog: Catalog, album: Album) -> Self:
+        """Open ``album`` where it is now.
+
+        Raises:
+            AlbumNotFoundError: If no folder holds the album.
+            OSError: If its manifest cannot be read.
+            ValueError: If its manifest is damaged.
+        """
+        self = super().__new__(cls)
+        self._catalog = catalog
+        self._album_id = album.id
+        self._store = album.open()
+        self._locator = album.locator
+        return self
+
+    def _here(self) -> PartStore:
+        """Return the album's folder, opened again if it has another name now.
+
+        One whose manifest a sync is still bringing cannot be opened yet: the old
+        folder is returned, so a write fails and is tried again later.
+
+        Raises:
+            AlbumNotFoundError: If the album has gone.
+        """
+        album = self._catalog.by_id(self._album_id)
+        if album is None:
+            msg = f"album {self._album_id} is not in the music folder any more"
+            raise AlbumNotFoundError(msg)
+        if album.locator != self._locator:
+            try:
+                self._store = album.open()
+            except (OSError, ValueError) as exc:
+                logger.warning("music: cannot open %s: %s", album.locator, exc)
+            else:
+                self._locator = album.locator
+        return self._store
+
+    def ready_parts(self) -> tuple[Part, ...]:
+        """Return the ready Parts, ordered by intrinsic index."""
+        return self._here().ready_parts()
+
+    def next_index(self) -> int:
+        """Return the 1-based index the next recorded Part will take."""
+        return self._here().next_index()
+
+    def write_target(self, index: int) -> Path:
+        """Return where the audio of the Part at ``index`` belongs now."""
+        return self._here().write_target(index)
+
+    def record(self, entry: PartEntry) -> None:
+        """Append ``entry`` to the manifest and persist it durably."""
+        self._here().record(entry)
+
+    def manifest(self) -> AlbumManifest:
+        """Return the current manifest."""
+        return self._here().manifest()
+
+    def prepare(self) -> None:
+        """Ensure the backing storage exists before a write."""
+        self._here().prepare()
 
 
 @final
@@ -33,10 +119,9 @@ class AlbumCreator:
     store and reads nothing that plays.
     """
 
-    __slots__ = ("_binder", "_catalog", "_creations", "_store")
+    __slots__ = ("_binder", "_catalog", "_creations")
     _binder: AlbumBinder
     _catalog: Catalog
-    _store: ProgramStore
     _creations: Creations
 
     def __new__(
@@ -46,7 +131,6 @@ class AlbumCreator:
         self = super().__new__(cls)
         self._binder = AlbumBinder(catalog, store)
         self._catalog = catalog
-        self._store = store
         self._creations = creations
         return self
 
@@ -56,7 +140,7 @@ class AlbumCreator:
         A :class:`ChangeListener`: the catalog fires after every add and
         remove, so a removed album's unrecorded tracks go with it.
         """
-        live = frozenset(album.locator for album in self._catalog.by_tags(TagQuery()))
+        live = frozenset(album.id for album in self._catalog.by_tags(TagQuery()))
         self._creations.forget_except(live)
 
     def create(self, request: StartRequest) -> CreationStart:
@@ -87,15 +171,15 @@ class AlbumCreator:
             AlbumTags(style=clean_style, vibe=clean_vibe, name=request.name),
             fingerprint,
         )
-        store = self._store.open(album.locator)
+        store = FollowedAlbum(self._catalog, album)
         job = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
-        indices = self._creations.start(album.locator, job)
+        indices = self._creations.start(album.id, job)
         if indices:
             return CreationStart.started(
                 album.manifest.tags, indices, album_id=album.id.value
             )
-        held = album.locator in self._creations.locators()
-        lost = len(self._creations.unrecorded(album.locator))
+        held = album.id in self._creations.making()
+        lost = len(self._creations.unrecorded(album.id))
         manifest = store.manifest()
         ready = len(manifest.ready_parts())
         return CreationStart.nothing_to_make(
@@ -122,21 +206,21 @@ class AlbumCreator:
         """Stop making the album's tracks; return once nothing writes them."""
         await self._creations.cancel(album_id)
 
-    def locators(self) -> frozenset[str]:
+    def making(self) -> frozenset[AlbumId]:
         """Return the albums a creation is writing into right now."""
-        return self._creations.locators()
+        return self._creations.making()
 
-    def held(self, locator: str) -> int:
+    def held(self, album_id: AlbumId) -> int:
         """Return how many of the album's tracks creations are making now."""
-        return self._creations.held(locator)
+        return self._creations.held(album_id)
 
-    def unmade(self, locator: str) -> dict[int, str]:
+    def unmade(self, album_id: AlbumId) -> dict[int, str]:
         """Return the tracks an outage left unmade, with the last reason each."""
-        return self._creations.unmade(locator)
+        return self._creations.unmade(album_id)
 
-    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+    def unrecorded(self, album_id: AlbumId) -> tuple[UnrecordedTrack, ...]:
         """Return the album's tracks whose outcome could not be written."""
-        return self._creations.unrecorded(locator)
+        return self._creations.unrecorded(album_id)
 
     def shutdown(self) -> None:
         """Cancel every running creation: the daemon is stopping."""

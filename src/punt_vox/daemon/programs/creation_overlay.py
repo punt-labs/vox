@@ -46,10 +46,9 @@ class CreationOverlay:
     def __new__(cls, service: ProgramService, album: Album) -> Self:
         """Read ``album``'s creation state from ``service``; call on the loop."""
         self = super().__new__(cls)
-        locator = album.locator
-        self._making = service.creator.held(locator) > 0
-        self._unmade = service.creator.unmade(locator)
-        self._unrecorded = [t.describe() for t in service.creator.unrecorded(locator)]
+        self._making = service.creator.held(album.id) > 0
+        self._unmade = service.creator.unmade(album.id)
+        self._unrecorded = [t.describe() for t in service.creator.unrecorded(album.id)]
         return self
 
     def apply(self, row: AlbumListRow, earlier: CreationOverlay) -> None:

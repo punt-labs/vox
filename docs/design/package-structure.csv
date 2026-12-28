@@ -378,6 +378,7 @@ src/punt_vox/daemon/programs/creation/creation_run.py,daemon,application,src/pun
 src/punt_vox/daemon/programs/creation/creation_start.py,daemon,domain,src/punt_vox/daemon/programs/creation/creation_start.py
 src/punt_vox/daemon/programs/creation/creations.py,daemon,application,src/punt_vox/daemon/programs/creation/creations.py
 src/punt_vox/daemon/programs/creation/part_attempts.py,daemon,application,src/punt_vox/daemon/programs/creation/part_attempts.py
+src/punt_vox/daemon/programs/creation/staged_track.py,daemon,application,src/punt_vox/daemon/programs/creation/staged_track.py
 src/punt_vox/daemon/programs/creation/track_recovery.py,daemon,application,src/punt_vox/daemon/programs/creation/track_recovery.py
 src/punt_vox/daemon/programs/creation/unrecorded_track.py,daemon,domain,src/punt_vox/daemon/programs/creation/unrecorded_track.py
 src/punt_vox/daemon/programs/creation_notes.py,daemon,adapters,src/punt_vox/daemon/programs/creation_notes.py
