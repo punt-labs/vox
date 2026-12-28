@@ -129,7 +129,8 @@ saying so.
 - `mic:music subcommand="stop"` — stop playback; a creation carries on.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
   advances on its own).
-- `mic:music subcommand="prev"` — step to the previous track of the playing album.
+- `mic:music subcommand="prev"` — step to the previous track of the playing
+  album, or start this one again if it is the first.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="list"` — list saved albums with finished and total

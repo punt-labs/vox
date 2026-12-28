@@ -49,7 +49,7 @@ class ProgramGateway(Protocol):
         ...
 
     def prev(self) -> CommandOutcome:
-        """User transport prev: step the replay cursor back one part."""
+        """User transport prev: step back one part, or start the first one again."""
         ...
 
     def pause(self) -> CommandOutcome:

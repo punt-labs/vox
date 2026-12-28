@@ -258,7 +258,7 @@ its program's finished parts from the manifest. Its members:
 |--------|-------------------|
 | `playing` | the cursor's part, while on |
 | `rotate()` | `PartEnds` |
-| `advances_on_end` | a part is playing |
+| `cue` | the current start of the cursor's part, while on; every move and every restart makes a new one |
 | `step_forward()`, `step_back()` | `Next`, `Prev` |
 | `set_shuffle(on)`, `set_repeat(on)` | `SetShuffle`, `SetRepeat` |
 | `part_unplayable(part)` | `AudioLost` (section 7.6) |
@@ -864,8 +864,8 @@ and `MpvProgramPlayer.play(load)` adds the per-file `start` option to
 end first, before its `is_paused` guard, so that a faulted end under a hold
 is handled; it and `_skip_unplayable` post `PartUnplayable(part)` in place of the `Rotate` they
 post now (section 7.6). They still go through `_advance_after`, so the test
-`source.playing == target and source.advances_on_end` stays in front of the
-signal. `_step` already idles mpv and waits on `channel.changed` when
+`source.cue is cue` stays in front of the signal: an end advances nothing once
+its start of the part has been replaced. `_step` already idles mpv and waits on `channel.changed` when
 `playing` is `None`, which is what `off` needs.
 
 ### 7.3 Every playback command in every state

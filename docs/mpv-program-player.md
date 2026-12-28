@@ -229,8 +229,8 @@ switches to a source with a part.
 | Operation | Signal | Player effect |
 |-----------|--------|---------------|
 | **play** (`SwitchSelection`) | the channel retargets to a new `SelectionPlayback` and interrupts the loop | `loadfile` the selection's first track; the suspension is reset, so the new album does not inherit a pause |
-| **advance at track end** (`Rotate`) | posted by the loop after `eof` | `loadfile` the part the rotation policy picked; an emptied selection stops the cursor instead, and the loop idles |
-| **next / prev** (`StepForward` / `StepBack`) | the cursor moves, holding at the first and last track | `loadfile` the new part, paused when playback is paused |
+| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start | `loadfile` the part the rotation policy picked; an emptied selection stops the cursor instead, and the loop idles |
+| **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next holds at the last track, and prev at the first starts that track again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
 
