@@ -32,7 +32,7 @@ from punt_vox.daemon.music_player.parts_refresh import PartsRefresher
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
-from punt_vox.daemon.music_player.progress_clock import ProgressClock
+from punt_vox.daemon.music_player.progress_bar import ProgressClock
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.programs.track_details import TrackDetails
 

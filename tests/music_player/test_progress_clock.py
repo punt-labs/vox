@@ -8,7 +8,7 @@ import time
 import pytest
 
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
-from punt_vox.daemon.music_player.progress_clock import ProgressClock
+from punt_vox.daemon.music_player.progress_bar import ProgressClock
 
 
 @pytest.mark.parametrize(

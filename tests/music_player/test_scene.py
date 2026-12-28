@@ -21,8 +21,7 @@ from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
-from punt_vox.daemon.music_player.playing_tab import PlayingTab
-from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.scene import AlbumListScene, PlayingTab
 from punt_vox.daemon.programs.track_details import TrackDetails
 
 if TYPE_CHECKING:

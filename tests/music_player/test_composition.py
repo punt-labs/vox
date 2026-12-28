@@ -295,6 +295,12 @@ async def _run(sub: MusicPlayerSubsystem, *, settle: float) -> asyncio.Task[None
     return task
 
 
+async def _until(happened: Callable[[], bool]) -> None:
+    async with asyncio.timeout(10):
+        while not happened():
+            await asyncio.sleep(0.005)
+
+
 async def _stop(task: asyncio.Task[None]) -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -333,21 +339,18 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
     with caplog.at_level(logging.INFO):
         task = await _run(sub, settle=0.1)
         await clients.click_music()
-        await asyncio.sleep(0.1)
-        assert len(client.rendered) == 1  # the clicked vox.music scene
+        await _until(lambda: len(client.rendered) == 1)  # the clicked vox.music scene
 
         service.set_status(playing_of(album, 1, 3))
         changes.emit()  # a state change, as the control channel / catalog fires it
-        await asyncio.sleep(0.1)
-        assert len(client.rendered) == 2  # playback adds the Playing tab
-        # The patch that asks for the window, and the tab once the parts are read.
-        assert len(client.patched) == 2
+        # Playback adds the Playing tab. The patches are the one that asks for the
+        # window, and the tab's once the parts are read.
+        await _until(lambda: (len(client.rendered), len(client.patched)) == (2, 2))
 
         service.set_status(playing_of(album, 2, 3))
         changes.emit()
-        await asyncio.sleep(0.1)
+        await _until(lambda: len(client.patched) == 3)  # patched in place
         assert len(client.rendered) == 2  # NOT re-installed
-        assert len(client.patched) == 3  # patched in place instead
 
         await _stop(task)
     assert all(r.scene_id == "vox.music" for r in client.rendered)

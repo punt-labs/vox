@@ -14,7 +14,7 @@ from punt_vox.daemon.music_player.player_view import (
     PlayerView,
     PlayingSource,
 )
-from punt_vox.daemon.music_player.playing_tab import PlayingTab
+from punt_vox.daemon.music_player.scene import PlayingTab
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.track_details import TrackDetails
 

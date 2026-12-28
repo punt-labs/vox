@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from itertools import pairwise
 
 from punt_vox.daemon.music_player.retry_timer import RetryTimer
 
@@ -26,18 +27,26 @@ async def test_failures_before_the_action_runs_count_once() -> None:
 
 
 async def test_each_failure_in_a_row_waits_longer() -> None:
-    calls: list[int] = []
+    loop = asyncio.get_running_loop()
+    times = [loop.time()]
+    enough = asyncio.Event()
 
     def _fail_again() -> None:
-        calls.append(1)
+        times.append(loop.time())
+        if len(times) == 5:
+            enough.set()
         timer.failed()
 
     timer = RetryTimer(_fail_again, 0.02)
     timer.failed()
-    await asyncio.sleep(0.5)
+    async with asyncio.timeout(10):
+        await enough.wait()
     timer.succeeded()
-    # 0.02, 0.06, 0.14, 0.30: a fixed delay would give 25 calls.
-    assert 2 <= len(calls) <= 5
+    waits = [later - sooner for sooner, later in pairwise(times)]
+    # A busy machine makes a wait longer, never shorter; the loop's clock may round.
+    assert [
+        w >= d - 0.005 for w, d in zip(waits, (0.02, 0.04, 0.08, 0.16), strict=True)
+    ] == [True] * 4
 
 
 async def test_success_ends_the_retries() -> None:
