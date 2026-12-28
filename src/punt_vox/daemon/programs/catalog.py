@@ -49,9 +49,10 @@ class Album:
     snapshot's own ``parts`` are never consulted for playback state.
     """
 
-    __slots__ = ("_home", "_manifest")
+    __slots__ = ("_home", "_is_deleted", "_manifest")
     _manifest: AlbumManifest
     _home: AlbumHome
+    _is_deleted: bool
 
     def __new__(
         cls, manifest: AlbumManifest, locator: str, store: ProgramStore
@@ -60,6 +61,7 @@ class Album:
         self = super().__new__(cls)
         self._manifest = manifest
         self._home = AlbumHome(store, locator, manifest.id)
+        self._is_deleted = False
         return self
 
     @property
@@ -106,6 +108,12 @@ class Album:
             OSError: If the root cannot be listed or the folder deleted.
         """
         self._home.delete()
+        self._is_deleted = True
+
+    @property
+    def is_deleted(self) -> bool:
+        """Return whether :meth:`delete` took the folder, so its absence is no fault."""
+        return self._is_deleted
 
     def settle(self, folders: Collection[str]) -> bool:
         """Stay in, or move to, one of ``folders``; ``False`` if none can be home.

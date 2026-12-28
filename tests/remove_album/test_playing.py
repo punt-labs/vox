@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from typing import TYPE_CHECKING, Self, final
 
 import pytest
@@ -158,6 +159,29 @@ class TestAnotherAlbumPlays:
             now = daemon.service.status().now_playing
             assert now is not None
             assert (now.index, now.of) == (1, 1)
+
+    @pytest.mark.parametrize("asked", [True, False])
+    async def test_only_an_album_that_vanished_by_itself_is_an_error(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, *, asked: bool
+    ) -> None:
+        folders = {
+            album_id: tmp_path / seed_album(tmp_path, 1, style="dub", album_id=album_id)
+            for album_id in (_LIVE, _OTHER)
+        }
+        async with running(tmp_path, QuietProducer()) as daemon:
+            await daemon.ask("program_select", style="dub")
+            await daemon.player.wait_for(1)
+            playing = SelectedPart.album_of(daemon.player.parts[0])
+            (silent,) = folders.keys() - {playing}
+            if asked:
+                await daemon.remove(silent)
+            else:
+                shutil.rmtree(folders[silent])
+            fault = daemon.service.status().playback_error
+        errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+        gone = [m for m in errors if m.startswith(f"album {silent} is gone")]
+        assert (len(gone), len(errors)) == ((0, 0) if asked else (1, 1))
+        assert (fault is None) is asked
 
 
 async def test_an_unknown_id_is_an_error(tmp_path: Path) -> None:
