@@ -96,10 +96,9 @@ def test_voxd_keeps_voxd_as_its_program_name(
     assert identity.name == "voxd"
 
 
-def test_lux_calls_voxd_vox_player_everywhere_it_names_the_program(
+def test_the_identitys_program_answers_the_friendly_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Lux titles a client's Details window with its program name.
     identity = _identity_on("studio", monkeypatch)
     assert identity.program == "Vox Player"
 
