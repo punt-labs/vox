@@ -935,7 +935,11 @@ click on a running Lux.
     fallen back to the leftmost tab, even if the last scene named another.
     \texttt{voxd} keeps its known tab and names it again. The stored render
     already names that tab, so \texttt{plan} would find no difference and send
-    nothing; this answer must be sent regardless.
+    nothing; this answer must be sent regardless. \texttt{voxd} does not send
+    it, and need not while Music is the only library tab: the tab it knows is
+    then the leftmost one, where Lux has gone by itself, so both agree. With a
+    second library tab they can differ, as the Books mutant above shows. The
+    answer must be sent before the Books tab ships.
   \item \textbf{a late click on a tab that came back is accepted.} If playback
     stops and starts while a click on Playing is on its way, the user is taken
     to Playing. No attempt is made to tie a report to a scene.
@@ -943,7 +947,7 @@ click on a running Lux.
     explicit \texttt{id}: \texttt{SceneTree} treats an element without one as
     impossible to patch, and every change would be a whole scene. Every tab
     needs a constant label: Lux does not index tabs as elements, so a patch to
-    one is refused, and \texttt{voxd} then takes the window for closed. A label
+    one is refused, and \texttt{voxd} then has to send the whole scene. A label
     must not carry a count or a title. \texttt{active\_tab} must be present in
     every render.
   \item \textbf{a menu click keeps the selected tab.} It sends the scene whole,

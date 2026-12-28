@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from punt_lux.wire.operations import RenderRequest
 
@@ -49,3 +51,18 @@ def test_naming_a_tab_leaves_the_given_scene_alone() -> None:
 def test_a_scene_without_the_bar_is_a_defect() -> None:
     with pytest.raises(StopIteration):
         TabSelection().name_in(RenderRequest(scene_id="s", elements=[_ROW]))
+
+
+def test_a_report_of_a_tab_that_has_gone_changes_nothing_but_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    selection = TabSelection()
+    with caplog.at_level(logging.DEBUG):
+        selection.report(MusicTab.PLAYING)
+
+    assert _named(selection.name_in(_scene(MusicTab.MUSIC, MusicTab.PLAYING))) == (
+        "music"
+    )
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("DEBUG", "music window: a click on the playing tab came after it had gone")
+    ]

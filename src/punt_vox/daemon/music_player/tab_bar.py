@@ -7,6 +7,7 @@ the user's own last click. Playback never moves the user to another tab.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
 __all__ = ["TabBar", "TabSelection"]
+
+logger = logging.getLogger(__name__)
 
 _BAR_ID: Final = "music.tabs"
 
@@ -72,6 +75,10 @@ class TabSelection:
         """Take lux's word that the user clicked ``tab``."""
         if tab in self._shown:
             self._known = tab
+            return
+        logger.debug(
+            "music window: a click on the %s tab came after it had gone", tab.value
+        )
 
     def name_in(self, request: RenderRequest) -> RenderRequest:
         """Return ``request`` naming the user's tab, as it is about to be sent.
