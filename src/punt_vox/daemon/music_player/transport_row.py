@@ -1,6 +1,6 @@
 """``TransportRow`` -- previous, play or pause, next, and the speed, in one picture.
 
-A lux button takes the theme's colours, so the white play button cannot be made of
+A lux button takes the theme's colours, so the bold play button cannot be made of
 one. One drawing with three click regions can. It has the same size in every state,
 so nothing moves when playback starts or stops, and it fills the width it stands in,
 so the controls stand exactly where :class:`ControlsPlace` puts them.
@@ -31,7 +31,7 @@ from punt_vox.daemon.music_player.wire import MusicTopic, TransportControl
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.design_canvas import DesignCanvas, DrawCommand
-    from punt_vox.daemon.music_player.window_size import WindowSize
+    from punt_vox.daemon.music_player.window_look import Palette, WindowLook
 
 __all__ = ["TransportIcons", "TransportRow"]
 
@@ -51,13 +51,9 @@ class TransportIcons:
 
     _BUTTON: ClassVar[float] = 52
     _STEP: ClassVar[float] = 22
-    _BRIGHT: ClassVar[str] = "#FFFFFF"
-    _DARK: ClassVar[str] = "#1C1C1C"
-    _DIM: ClassVar[str] = "#4A4A4A"
-    _BUTTON_OFF: ClassVar[str] = "#3A3A3A"
-    _PLAY_OFF: ClassVar[str] = "#7A7A7A"
 
     canvas: DesignCanvas
+    palette: Palette
     middle: float
     scale: float = 1
 
@@ -73,7 +69,7 @@ class TransportIcons:
 
     def previous(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a bar and a triangle pointing back at it."""
-        color = self._BRIGHT if enabled else self._DIM
+        color = self.palette.ink if enabled else self.palette.off
         return [
             self._bar(left, (0, 4), 10, color),
             self._arrow(left, (self._STEP, 6), 10, color),
@@ -81,7 +77,7 @@ class TransportIcons:
 
     def next(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a triangle and the bar it points at."""
-        color = self._BRIGHT if enabled else self._DIM
+        color = self.palette.ink if enabled else self.palette.off
         return [
             self._arrow(left, (0, 16), 10, color),
             self._bar(left, (18, self._STEP), 10, color),
@@ -90,17 +86,17 @@ class TransportIcons:
     def pause(self, left: float) -> list[DrawCommand]:
         """Return the square with two bars: a click pauses."""
         return [
-            self._button(left, self._BRIGHT),
-            self._bar(left, (16, 23), 12, self._DARK),
-            self._bar(left, (29, 36), 12, self._DARK),
+            self._button(left, self.palette.ink),
+            self._bar(left, (16, 23), 12, self.palette.sign),
+            self._bar(left, (29, 36), 12, self.palette.sign),
         ]
 
     def play(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return the square with a triangle: a click resumes, or nothing plays."""
         square, arrow = (
-            (self._BRIGHT, self._DARK)
+            (self.palette.ink, self.palette.sign)
             if enabled
-            else (self._BUTTON_OFF, self._PLAY_OFF)
+            else (self.palette.off_square, self.palette.off_sign)
         )
         return [
             self._button(left, square),
@@ -134,10 +130,9 @@ class TransportRow:
     """Project the player view onto the drawn transport controls and the speed."""
 
     _SPEED: ClassVar[str] = "1.0x"
-    _SPEED_COLOR: ClassVar[str] = "#9A9A9A"
 
     view: PlayerView
-    size: WindowSize
+    look: WindowLook
 
     def to_dict(self) -> dict[str, object]:
         """Return the drawing, with a click region for each control that works."""
@@ -171,12 +166,14 @@ class TransportRow:
 
     @property
     def _place(self) -> ControlsPlace:
-        return ControlsPlace.of(self.view, self.size)
+        return ControlsPlace.of(self.view, self.look.size)
 
     @property
     def _icons(self) -> TransportIcons:
         place = self._place
-        return TransportIcons(place.controls_canvas, place.middle, place.icons)
+        return TransportIcons(
+            place.controls_canvas, self.look.palette, place.middle, place.icons
+        )
 
     def _play_button(self) -> list[DrawCommand]:
         """Return the bold button showing what a click on it does."""
@@ -193,7 +190,7 @@ class TransportRow:
         if not place.has_speed:
             return []
         canvas = place.controls_canvas
-        return [canvas.text_around(place.speed, self._SPEED, self._SPEED_COLOR)]
+        return [canvas.text_around(place.speed, self._SPEED, self.look.palette.detail)]
 
     def _regions(self) -> list[dict[str, object]]:
         """Return one region per working control, named by what a click does."""

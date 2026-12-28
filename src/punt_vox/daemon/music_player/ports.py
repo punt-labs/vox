@@ -16,15 +16,15 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
-    from punt_vox.daemon.music_player.window_size import WindowSize
+    from punt_vox.daemon.music_player.window_look import WindowLook
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["PlayerService", "SceneAtSize", "ScenePublisher"]
+__all__ = ["PlayerService", "ScenePublisher", "SceneWithLook"]
 
-# A scene that is drawn once the size of the window is known: only the publisher talks
-# to lux, and so only it can know the size.
-type SceneAtSize = Callable[[WindowSize], RenderRequest]
+# A scene that is drawn once the look of the window is known: only the publisher talks
+# to lux, and so only it can know that.
+type SceneWithLook = Callable[[WindowLook], RenderRequest]
 
 
 @runtime_checkable
@@ -55,11 +55,11 @@ class ScenePublisher(Protocol):
         """Return whether the window is open and lux takes what is sent to it."""
         ...
 
-    def submit(self, scene: SceneAtSize) -> None:
+    def submit(self, scene: SceneWithLook) -> None:
         """Accept the newest scene as a refresh, without blocking the caller."""
         ...
 
-    def reinstall(self, scene: SceneAtSize) -> None:
+    def reinstall(self, scene: SceneWithLook) -> None:
         """Accept the newest scene as an install -- shown in full, not patched."""
         ...
 

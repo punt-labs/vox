@@ -20,9 +20,6 @@ from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
 from punt_vox.core.types.programs.playback_position import clock_time
 from punt_vox.daemon.music_player.album_table import (
-    CURRENT_ROW,
-    DETAIL,
-    NAME,
     STATUS_LINES,
     AlbumTable,
 )
@@ -31,7 +28,8 @@ from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_header import PlayerHeader
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.window_size import WINDOW_WIDTH, WindowSize
+from punt_vox.daemon.music_player.window_look import PALETTES, Palette, WindowLook
+from punt_vox.daemon.music_player.window_size import WINDOW_WIDTH
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
@@ -64,7 +62,7 @@ class _Column:
     heading: str
     width: float  # its share of the width of the table
     cells: tuple[object, ...]
-    color: str = DETAIL
+    is_name: bool = False  # and so brighter than the rest
     align: str = "left"
     mark: str = ""  # what it adds to the id of a table that has it
 
@@ -86,6 +84,7 @@ class PlayingTab:
     view: PlayerView
     tracks: tuple[TrackDetails, ...]
     state: PartsState  # why there are these tracks, or none
+    palette: Palette = PALETTES["dark"]
 
     def children(self) -> tuple[dict[str, object], ...]:
         """Return the one element the tab shows."""
@@ -117,7 +116,7 @@ class PlayingTab:
             "key_column": 0,
             "column_widths": [column.width for column in columns],
             "column_align": [column.align for column in columns],
-            "column_colors": [column.color for column in columns],
+            "column_colors": self._colors(columns),
             "cell_styles": self._marks(len(columns)),
             "scroll_reserve_lines": STATUS_LINES,
             "flags": ["borders", "row_bg", "resizable"],
@@ -138,9 +137,14 @@ class PlayingTab:
         lengths = tuple(map(self._length, self.tracks))
         length = _Column("Length", 1.4, lengths, align="right", mark=".timed")
         # The name takes the room of the tempo when no track has one.
-        name = _Column("Track", 4 if tempo.is_filled else 8, titles, NAME)
+        name = _Column("Track", 4 if tempo.is_filled else 8, titles, is_name=True)
         optional = [column for column in (tempo, length) if column.is_filled]
         return [_Column("#", 0.7, numbers), name, *optional]
+
+    def _colors(self, columns: list[_Column]) -> list[str]:
+        """Return each column's colour: the names stand out from what goes with them."""
+        palette = self.palette
+        return [palette.name if c.is_name else palette.detail for c in columns]
 
     def _marks(self, columns: int) -> list[dict[str, object]]:
         """Return the styles that mark the current track's row.
@@ -153,7 +157,7 @@ class PlayingTab:
         if cursor is None or cursor.index > len(self.tracks):
             return []
         return [
-            {"row_id": str(cursor.index), "column": column, **CURRENT_ROW}
+            {"row_id": str(cursor.index), "column": column, **self.palette.current}
             for column in range(columns)
         ]
 
@@ -175,7 +179,7 @@ class AlbumListScene:
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
-    view, tracks, parts_state, notice, row_clicks, now)`` and the text size.
+    view, tracks, parts_state, notice, row_clicks, now)`` and the look.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
@@ -189,15 +193,15 @@ class AlbumListScene:
     row_clicks: int = 0  # goes up by one with each click on an album row
     now: float = 0  # the moment shown, on the clock the position was read by
 
-    def render_request(self, size: WindowSize) -> RenderRequest:
-        """Return the whole scene for a window of ``size``.
+    def render_request(self, look: WindowLook) -> RenderRequest:
+        """Return the whole scene for a window with ``look``.
 
         That is what plays, the controls and the tabs.
         """
-        header = PlayerHeader(self.view, self.albums, self._track(), self.now, size)
+        header = PlayerHeader(self.view, self.albums, self._track(), self.now, look)
         elements: list[dict[str, object]] = [
             *header.elements(),
-            TabBar(self._tabs()).to_dict(),
+            TabBar(self._tabs(look.palette)).to_dict(),
             self._status(),
         ]
         # The owner ends the frame, so the user's close reaches voxd and the window
@@ -242,14 +246,18 @@ class AlbumListScene:
             return None
         return self.tracks[cursor.index - 1]
 
-    def _tabs(self) -> tuple[tuple[MusicTab, tuple[dict[str, object], ...]], ...]:
+    def _tabs(
+        self, palette: Palette
+    ) -> tuple[tuple[MusicTab, tuple[dict[str, object], ...]], ...]:
         """Return the Music tab and, rightmost, the Playing tab while something plays.
 
         A paused source keeps its tab, and several albums have one as one does.
         """
-        table = AlbumTable(self.albums, self.view.album, self.row_clicks)
+        table = AlbumTable(self.albums, self.view.album, self.row_clicks, palette)
         music = (MusicTab.MUSIC, (table.to_dict(),))
         if not self.view.mode.is_active:
             return (music,)
-        playing = PlayingTab(self.view, self.tracks, self.parts_state).children()
+        playing = PlayingTab(
+            self.view, self.tracks, self.parts_state, palette
+        ).children()
         return (music, (MusicTab.PLAYING, playing))

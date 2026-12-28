@@ -39,8 +39,8 @@ from punt_vox.daemon.programs.album_details import AlbumDetails
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.ports import (
         PlayerService,
-        SceneAtSize,
         ScenePublisher,
+        SceneWithLook,
     )
     from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -202,7 +202,9 @@ class MusicPlayer:
         self._publisher.submit(self._render(albums, notice))
         self._parts.schedule()
 
-    def _render(self, albums: tuple[Album, ...], notice: PlaybackNotice) -> SceneAtSize:
+    def _render(
+        self, albums: tuple[Album, ...], notice: PlaybackNotice
+    ) -> SceneWithLook:
         """Return the scene projected from fresh status, ``albums`` and ``notice``.
 
         The parts come from :attr:`_parts` -- a dict lookup, never a disk read --

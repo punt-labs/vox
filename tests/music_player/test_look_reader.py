@@ -1,4 +1,4 @@
-"""Tests for ``SizeReader`` -- alone, and through the publisher that draws for it."""
+"""Tests for ``LookReader`` -- alone, and through the publisher that draws for it."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.daemon.music_player import look_reader
+from punt_vox.daemon.music_player.look_reader import LookReader
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
@@ -22,9 +24,11 @@ from punt_vox.daemon.music_player.player_view import (
 )
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.music_player.size_reader import SizeReader
+from punt_vox.daemon.music_player.window_look import PALETTES, WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
+
+from . import design
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -46,22 +50,31 @@ class _Window:
         self.scene = self.frame = self
         self.display = FakeDisplay(font_scale)
         self.widths: list[object] = []
+        self.colors: list[object] = []
         self.pushes = 0
         self.is_behind = False
         self.publisher = LuxScenePublisher(lambda: cast("LuxClient", self))
 
     async def show(self, request: RenderRequest) -> SceneShown:
         self.pushes += 1
-        bar = next(e for e in request.elements if e["id"] == ProgressBar.ELEMENT_ID)
-        self.widths.append(bar["width"])
+        self._draw(
+            next(e for e in request.elements if e["id"] == ProgressBar.ELEMENT_ID)
+        )
         return SceneShown(scene_id=request.scene_id)
 
     async def update(self, scene_id: str, request: UpdateRequest) -> SceneShown:
         self.pushes += 1
         for patch in request.to_wire():
             if patch["id"] == ProgressBar.ELEMENT_ID:
-                self.widths.append(cast("dict[str, object]", patch["set"])["width"])
+                self._draw(cast("dict[str, object]", patch["set"]))
         return SceneShown(scene_id=scene_id)
+
+    def _draw(self, bar: dict[str, object]) -> None:
+        """Keep what is new of the bar: its width, its colour or both."""
+        if "width" in bar:
+            self.widths.append(bar["width"])
+        if "commands" in bar:
+            self.colors.append(design.commands(bar)[0]["color"])
 
     async def inspect(
         self, scene_id: str, facts: InspectScope
@@ -105,9 +118,11 @@ class _Window:
 
 
 @contextlib.asynccontextmanager
-async def _reader(window: _Window, told: list[str]) -> AsyncGenerator[SizeReader]:
+async def _reader(window: _Window, told: list[str]) -> AsyncGenerator[LookReader]:
     """Run a reader of ``window`` that adds to ``told`` when the size is new."""
-    reader = SizeReader(lambda: cast("LuxClient", window), lambda: told.append("new"))
+    reader = LookReader(
+        lambda: cast("LuxClient", window), lambda: told.append("new"), lambda: True
+    )
     task = asyncio.create_task(reader.run())
     yield reader
     task.cancel()
@@ -120,10 +135,10 @@ class TestTheReaderAlone:
     async def test_a_new_size_is_told_once(self) -> None:
         told: list[str] = []
         async with _reader(_Window(font_scale=2.0), told) as reader:
-            assert reader.size == WindowSize()
+            assert reader.look == WindowLook()
             await reader.settle()
             await reader.settle()
-            assert (reader.size, told) == (WindowSize(2.0), ["new"])
+            assert (reader.look, told) == (WindowLook(WindowSize(2.0)), ["new"])
 
     async def test_a_display_that_does_not_answer_holds_no_click_up(self) -> None:
         told: list[str] = []
@@ -131,7 +146,7 @@ class TestTheReaderAlone:
         window.display.answers.clear()
         async with _reader(window, told) as reader, asyncio.timeout(5):
             await reader.settle()
-            assert (reader.size, told) == (WindowSize(), [])
+            assert (reader.look, told) == (WindowLook(), [])
 
 
 class TestTheWindowTakesTheUsersTextSize:
@@ -253,3 +268,64 @@ class TestTheRoomTheWindowReallyHas:
         window.is_behind = True
         await window.change()
         assert window.widths == [662, 318]
+
+
+class TestAnOpenWindowThatStandsStill:
+    """Nothing is pushed while paused, so lux is asked every so often."""
+
+    _DARK = PALETTES["dark"].rest
+    _LIGHT = PALETTES["light"].rest
+
+    @pytest.fixture(autouse=True)
+    def _often(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(look_reader, "_EVERY_SECONDS", 0.02)
+
+    async def test_the_first_scene_has_the_colours_of_the_theme(self) -> None:
+        window = _Window(font_scale=1.0)
+        window.display.theme = "light"
+        await window.open()
+        assert window.colors == [self._LIGHT]
+
+    async def test_a_theme_the_user_changes_reaches_it(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        window.display.theme = "light"
+        await window.deliver(0.2)
+        assert window.colors == [self._DARK, self._LIGHT]
+
+    async def test_a_width_the_user_changes_reaches_it(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        window.display.frame_width = 400
+        await window.deliver(0.4)
+        assert window.widths == [662, 374]
+
+    async def test_nothing_is_pushed_when_nothing_changed(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        before = window.display.asked
+        await window.deliver(0.2)
+        assert window.display.asked > before + 2
+        assert window.pushes == 1
+
+    @pytest.mark.parametrize("away", [False, True])
+    async def test_a_failed_read_keeps_the_theme(self, away: bool) -> None:
+        window = _Window(font_scale=1.0)
+        window.display.theme = "light"
+        await window.open()
+        window.display.down = away
+        window.display.refusal = OpError(code="timeout", reason="no answer")
+        await window.deliver(0.2)
+        assert (window.colors, window.pushes) == ([self._LIGHT], 1)
+
+    async def test_a_closed_window_is_asked_nothing(self) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        await window.close()
+        before = window.display.asked
+        await window.deliver(0.2)
+        assert window.display.asked == before
+
+
+def test_two_seconds_pass_between_two_questions() -> None:
+    assert look_reader._EVERY_SECONDS == 2

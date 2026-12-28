@@ -16,6 +16,7 @@ from punt_vox.daemon.music_player.player_view import (
     PlayerView,
     PlayingSource,
 )
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.track_details import TrackDetails
@@ -32,7 +33,7 @@ _ROWS = ["music.now.album", "music.now.position", "music.progress", "music.trans
 def _elements(
     view: PlayerView, track: TrackDetails | None = None
 ) -> list[dict[str, object]]:
-    return PlayerHeader(view, (), track, now=100.0, size=design.SIZE).elements()
+    return PlayerHeader(view, (), track, now=100.0, look=design.LOOK).elements()
 
 
 def _times(view: PlayerView) -> list[tuple[object, object]]:
@@ -82,7 +83,9 @@ def test_a_cover_is_a_square_no_wider_than_its_column(
     covered = replace(_PLAYING, source=replace(_SOURCE, cover=_COVER))
     size = WindowSize(text_scale, width)
 
-    [header] = PlayerHeader(covered, (), None, now=100.0, size=size).elements()
+    [header] = PlayerHeader(
+        covered, (), None, now=100.0, look=WindowLook(size)
+    ).elements()
     cover, _ = cast("list[dict[str, object]]", header["children"])
 
     assert (cover["width"], cover["height"]) == (side, side)

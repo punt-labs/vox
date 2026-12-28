@@ -63,7 +63,7 @@ def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]
 
 def _tab_ids(scene: AlbumListScene) -> list[object]:
     """Return the ids of the tabs the scene has, left to right."""
-    bar = _by_id(scene.render_request(design.SIZE).elements, "music.tabs")
+    bar = _by_id(scene.render_request(design.LOOK).elements, "music.tabs")
     return [tab["id"] for tab in cast("list[dict[str, object]]", bar["tabs"])]
 
 
@@ -81,7 +81,7 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
     # The idle roster is the active roster: same ids, same order, same count. That
     # is what lets pressing play refresh the widget instead of re-installing it.
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
-        design.SIZE
+        design.LOOK
     )
 
     assert request.scene_id == "vox.music"
@@ -103,7 +103,7 @@ def test_now_playing_block_shows_track_album_and_position(
     album = album_of("aa11bb", name="Techno Mix")
     view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
 
-    elements = _scene((album,), view).render_request(design.SIZE).elements
+    elements = _scene((album,), view).render_request(design.LOOK).elements
 
     title = _by_id(elements, "music.now.album")
     assert (title["kind"], title["content"]) == ("markdown", "### Song 1")
@@ -125,7 +125,7 @@ def test_now_playing_name_is_the_playing_twins_own_row_name(
     second = album_of("cc22dd", name="Techno Mix")
     view = PlayerView.idle().following(playing_of(second, 1, 3), (first, second))
 
-    elements = _scene((first, second), view).render_request(design.SIZE).elements
+    elements = _scene((first, second), view).render_request(design.LOOK).elements
 
     line = _by_id(elements, "music.now.position")["content"]
     assert line == "Techno Mix (cc22dd)  \N{MIDDLE DOT}  1 of 3"
@@ -140,7 +140,7 @@ def test_now_playing_album_name_is_markdown_escaped(
     album = album_of("aa11bb", name="Pwn *x* #h [a](b)")
     view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
 
-    elements = AlbumListScene((album,), view).render_request(design.SIZE).elements
+    elements = AlbumListScene((album,), view).render_request(design.LOOK).elements
 
     content = _by_id(elements, "music.now.album")["content"]
     assert content == "### Pwn \\*x\\* \\#h \\[a\\]\\(b\\)"
@@ -165,8 +165,8 @@ def test_playing_and_paused_offer_opposite_controls(
     playing = _scene((album,), PlayerView.idle().following(status, (album,)))
     paused = _scene((album,), PlayerView.idle().following(_paused(status), (album,)))
 
-    assert "pause" in _controls(playing.render_request(design.SIZE).elements)
-    assert "resume" in _controls(paused.render_request(design.SIZE).elements)
+    assert "pause" in _controls(playing.render_request(design.LOOK).elements)
+    assert "resume" in _controls(paused.render_request(design.LOOK).elements)
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ def test_idle_invites_a_choice_and_counts_the_albums(
     album_of: AlbumFactory, count: int, line: str
 ) -> None:
     albums = tuple(album_of(f"aa{i:04x}", name=f"Album {i}") for i in range(count))
-    elements = _scene(albums, PlayerView.idle()).render_request(design.SIZE).elements
+    elements = _scene(albums, PlayerView.idle()).render_request(design.LOOK).elements
 
     assert _by_id(elements, "music.now.album")["content"] == "### Choose your vibe"
     assert _by_id(elements, "music.now.position")["content"] == line
@@ -196,7 +196,7 @@ def test_starting_and_stopping_moves_no_control(
     album = album_of("aa11bb", name="A name that goes on and on " * 5)
     playing = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
     for view in (PlayerView.idle(), playing):
-        elements = _scene((album,), view).render_request(design.SIZE).elements
+        elements = _scene((album,), view).render_request(design.LOOK).elements
         assert [e["id"] for e in elements[:4]] == [
             "music.now.album",
             "music.now.position",
@@ -213,7 +213,7 @@ def test_album_table_columns_key_column_and_play_publish(
 ) -> None:
     albums = (album_of("aa11bb", name="Techno Mix"), album_of("cc22dd", name="Ambient"))
     table = _table(
-        _scene(albums, PlayerView.idle()).render_request(design.SIZE).elements
+        _scene(albums, PlayerView.idle()).render_request(design.LOOK).elements
     )
 
     assert table["kind"] == "table"
@@ -235,7 +235,7 @@ def test_album_table_is_sortable_with_resizable_columns(
     # Display-local column sort; the default borders/row-backgrounds ride alongside.
     table = _table(
         _scene((album_of("aa11bb"),), PlayerView.idle())
-        .render_request(design.SIZE)
+        .render_request(design.LOOK)
         .elements
     )
     assert table["flags"] == ["borders", "row_bg", "resizable", "sortable"]
@@ -246,7 +246,7 @@ def test_album_table_rows_carry_name_and_genre(
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix", tracks=7)
     scene = _scene((album,), PlayerView.idle())
-    table = _table(scene.render_request(design.SIZE).elements)
+    table = _table(scene.render_request(design.LOOK).elements)
 
     ((name, genre),) = cast("list[list[str]]", table["rows"])
     assert (name.rstrip(), genre) == ("Techno Mix", "techno")
@@ -261,7 +261,7 @@ def test_album_table_leaves_the_playing_row_name_unmarked(
     second = album_of("cc22dd", name="Ambient Drift")
     view = PlayerView.idle().following(playing_of(first, 2, 3), (first, second))
 
-    table = _table(_scene((first, second), view).render_request(design.SIZE).elements)
+    table = _table(_scene((first, second), view).render_request(design.LOOK).elements)
     rows = table["rows"]
     assert isinstance(rows, list)
 
@@ -275,9 +275,9 @@ def test_only_the_playing_albums_row_is_coloured(
     second = album_of("cc22dd", name="Ambient Drift")
     view = PlayerView.idle().following(playing_of(second, 2, 3), (first, second))
 
-    playing = _table(_scene((first, second), view).render_request(design.SIZE).elements)
+    playing = _table(_scene((first, second), view).render_request(design.LOOK).elements)
     idle = _table(
-        _scene((first, second), PlayerView.idle()).render_request(design.SIZE).elements
+        _scene((first, second), PlayerView.idle()).render_request(design.LOOK).elements
     )
 
     styles = cast("list[dict[str, object]]", playing["cell_styles"])
@@ -288,7 +288,7 @@ def test_only_the_playing_albums_row_is_coloured(
 def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
     table = _table(
         _scene((album_of("aa11bb", name=None),), PlayerView.idle())
-        .render_request(design.SIZE)
+        .render_request(design.LOOK)
         .elements
     )
     rows = table["rows"]
@@ -305,7 +305,7 @@ def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:
     warning = "⚠ couldn't play Techno Mix — it has no tracks yet"
     scene = _scene((album,), PlayerView.idle(), PlaybackNotice.warning(warning))
 
-    assert _by_id(scene.render_request(design.SIZE).elements, "music.status") == {
+    assert _by_id(scene.render_request(design.LOOK).elements, "music.status") == {
         "kind": "text",
         "id": "music.status",
         "content": warning,
@@ -318,7 +318,7 @@ def test_a_long_fault_stays_on_one_line_with_all_of_it_in_the_tooltip(
     album_of: AlbumFactory,
 ) -> None:
     view = replace(PlayerView.idle(), trouble=f"stopped: {'mpv said no; ' * 12}")
-    elements = _scene((album_of("aa11bb"),), view).render_request(design.SIZE).elements
+    elements = _scene((album_of("aa11bb"),), view).render_request(design.LOOK).elements
     status = _by_id(elements, "music.status")
 
     shown = str(status["content"])
@@ -335,7 +335,7 @@ def test_silent_notice_leaves_the_status_line_empty(album_of: AlbumFactory) -> N
     scene = _scene((album_of("aa11bb"),), PlayerView.idle())
 
     assert (
-        _by_id(scene.render_request(design.SIZE).elements, "music.status")["content"]
+        _by_id(scene.render_request(design.LOOK).elements, "music.status")["content"]
         == ""
     )
 
@@ -373,8 +373,8 @@ class TestSuccessiveRendersArePatchable:
         )
 
         patched = self._patched(
-            second.render_request(design.SIZE),
-            third.render_request(design.SIZE),
+            second.render_request(design.LOOK),
+            third.render_request(design.LOOK),
         )
 
         assert patched["music.now.position"] == {
@@ -400,7 +400,7 @@ class TestSuccessiveRendersArePatchable:
         )
 
         patched = self._patched(
-            before.render_request(design.SIZE), last.render_request(design.SIZE)
+            before.render_request(design.LOOK), last.render_request(design.LOOK)
         )
 
         assert set(patched["music.transport"]) == {"commands", "regions"}
@@ -428,7 +428,7 @@ class TestSuccessiveRendersArePatchable:
 
         scene = _scene((album,), view)
 
-        elements = scene.render_request(design.SIZE).elements
+        elements = scene.render_request(design.LOOK).elements
         assert _tab_ids(scene) == ["music", "playing"]
         assert _by_id(elements, "music.now.album")["content"] == "### Several albums"
         regions = _by_id(elements, "music.transport")["regions"]
@@ -446,8 +446,8 @@ class TestSuccessiveRendersArePatchable:
         )
 
         patched = self._patched(
-            playing.render_request(design.SIZE),
-            paused.render_request(design.SIZE),
+            playing.render_request(design.LOOK),
+            paused.render_request(design.LOOK),
         )
 
         assert {name: set(fields) for name, fields in patched.items()} == {
@@ -457,7 +457,7 @@ class TestSuccessiveRendersArePatchable:
 
 def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
-        design.SIZE
+        design.LOOK
     )
     assert request.frame is not None
     assert request.frame.flags is not None
@@ -466,7 +466,7 @@ def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
 
 def test_the_window_opens_at_the_approved_size(album_of: AlbumFactory) -> None:
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
-        design.SIZE
+        design.LOOK
     )
     assert request.frame is not None
     assert request.frame.size == (688, 932)
@@ -479,7 +479,7 @@ def test_the_frame_id_is_the_frame_the_scene_lands_in(
     # were ever pushed into a differently-named frame, the entry would reopen
     # nothing.
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
-        design.SIZE
+        design.LOOK
     )
     named = request.frame.frame_id if request.frame is not None else None
     assert (named or request.scene_id) == AlbumListScene.FRAME_ID
@@ -498,7 +498,7 @@ def test_the_tabs_are_under_the_header_with_the_cover(
     view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
     covered = _with_cover(view, Path("/covers/night-drive.png"))
 
-    elements = _scene((album,), covered).render_request(design.SIZE).elements
+    elements = _scene((album,), covered).render_request(design.LOOK).elements
 
     assert [e["id"] for e in elements] == ["music.header", "music.tabs", "music.status"]
 
@@ -515,7 +515,7 @@ def test_a_title_in_wide_letters_is_cut_to_one_line(
 
     tracks = (TrackDetails(name),)
     elements = (
-        AlbumListScene((album,), view, tracks).render_request(design.SIZE).elements
+        AlbumListScene((album,), view, tracks).render_request(design.LOOK).elements
     )
     if covered:
         _, beside = cast("list[dict[str, object]]", elements[0]["children"])
@@ -552,7 +552,7 @@ def test_lux_accepts_the_scene_with_a_cover(
     view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
     covered = _with_cover(view, Path("/covers/night-drive.png"))
     header = _by_id(
-        _scene((album,), covered).render_request(design.SIZE).elements,
+        _scene((album,), covered).render_request(design.LOOK).elements,
         "music.header",
     )
     cover = cast("list[dict[str, object]]", header["children"])[0]
@@ -578,7 +578,7 @@ def test_every_table_leaves_a_line_free_for_the_warning(
     # out of the window and give the window a second scroll bar.
     album = album_of("aa11bb", name="Night Drive")
     view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
-    elements = _scene((album,), view).render_request(design.SIZE).elements
+    elements = _scene((album,), view).render_request(design.LOOK).elements
 
     tables = [_by_id(elements, name) for name in ("music.albums", "music.playing")]
     assert [table["scroll_reserve_lines"] for table in tables] == [1, 1]
@@ -589,7 +589,7 @@ def test_names_are_brighter_than_what_goes_with_them(
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
     view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
-    elements = _scene((album,), view).render_request(design.SIZE).elements
+    elements = _scene((album,), view).render_request(design.LOOK).elements
 
     albums, parts = (_by_id(elements, i) for i in ("music.albums", "music.playing"))
     assert albums["column_colors"] == ["#B4B4B4", "#9A9A9A"]
@@ -605,7 +605,7 @@ def test_a_track_that_left_its_album_is_still_what_plays(
         playing_of(album, 2, 3), now_playing=None, unlisted=True, paused=paused
     )
     scene = _scene((album,), PlayerView.idle().following(status, (album,)))
-    elements = scene.render_request(design.SIZE).elements
+    elements = scene.render_request(design.LOOK).elements
 
     assert _tab_ids(scene) == ["music", "playing"]
     assert _by_id(elements, "music.now.album")["content"] == "### Night Drive"
@@ -623,7 +623,7 @@ def test_a_track_that_left_its_album_marks_no_row(
     view = PlayerView.idle().following(status, (album,))
     left = replace(status, now_playing=None, unlisted=True)
     gone = view.following(left, (album,))
-    elements = _scene((album,), gone).render_request(design.SIZE).elements
+    elements = _scene((album,), gone).render_request(design.LOOK).elements
 
     position = _by_id(elements, "music.now.position")["content"]
     assert position == "A track no longer in the album"
