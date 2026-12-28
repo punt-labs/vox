@@ -26,12 +26,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final, final
 
 from punt_vox.daemon.music_player.controls_place import ControlsPlace
-from punt_vox.daemon.music_player.design_canvas import DesignCanvas
 from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
 from punt_vox.daemon.music_player.wire import MusicTopic, TransportControl
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.music_player.design_canvas import DrawCommand
+    from punt_vox.daemon.music_player.design_canvas import DesignCanvas, DrawCommand
 
 __all__ = ["TransportIcons", "TransportRow"]
 
@@ -112,9 +111,9 @@ class TransportRow:
 
     _SPEED: ClassVar[str] = "1.0x"
     _SPEED_COLOR: ClassVar[str] = "#9A9A9A"
-    _HALF_TEXT: ClassVar[float] = 11  # from the top of a text to its middle
 
     view: PlayerView
+    text_scale: float  # the user's text size as a multiple of lux's default one
 
     def to_dict(self) -> dict[str, object]:
         """Return the drawing, with a click region for each control that works."""
@@ -148,12 +147,12 @@ class TransportRow:
 
     @property
     def _place(self) -> ControlsPlace:
-        return ControlsPlace.of(self.view)
+        return ControlsPlace.of(self.view, self.text_scale)
 
     @property
     def _icons(self) -> TransportIcons:
         place = self._place
-        return TransportIcons(DesignCanvas(place.controls_top), place.middle)
+        return TransportIcons(place.controls_canvas, place.middle)
 
     def _play_button(self) -> list[DrawCommand]:
         """Return the bold button showing what a click on it does."""
@@ -163,10 +162,10 @@ class TransportRow:
 
     def _speed(self) -> DrawCommand:
         """Return the speed, between the places of the controls that will change it."""
-        canvas = self._icons.canvas
-        across, down = self._place.speed
-        corner = (across - canvas.width_of(self._SPEED) / 2, down - self._HALF_TEXT)
-        return canvas.text(corner, self._SPEED, self._SPEED_COLOR)
+        place = self._place
+        return place.controls_canvas.text_around(
+            place.speed, self._SPEED, self._SPEED_COLOR
+        )
 
     def _regions(self) -> list[dict[str, object]]:
         """Return one region per working control, named by what a click does."""

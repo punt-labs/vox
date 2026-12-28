@@ -25,6 +25,7 @@ from punt_vox.daemon.music_player.album_table import (
     STATUS_LINES,
     AlbumTable,
 )
+from punt_vox.daemon.music_player.controls_place import WINDOW_WIDTH
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
@@ -45,7 +46,7 @@ _TITLE = "Music"
 # The size the window opens at, its frame included; the user's own resize is kept after
 # that. On a screen too low for it lux makes it as tall as the screen has room for, and
 # the table shows fewer rows.
-_SIZE = (688, 932)
+_SIZE = (WINDOW_WIDTH, 932)
 # What the Playing tab says when it has no track to list.
 _NO_PARTS: Final = {
     PartsState.UNREAD: "Reading the tracks…",
@@ -174,7 +175,7 @@ class AlbumListScene:
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
-    view, tracks, parts_state, notice, row_clicks, now)``.
+    view, tracks, parts_state, notice, row_clicks, now)`` and the text size.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
@@ -188,9 +189,14 @@ class AlbumListScene:
     row_clicks: int = 0  # goes up by one with each click on an album row
     now: float = 0  # the moment shown, on the clock the position was read by
 
-    def render_request(self) -> RenderRequest:
-        """Return the whole scene: what plays, the controls, the tabs."""
-        header = PlayerHeader(self.view, self.albums, self._track(), self.now)
+    def render_request(self, text_scale: float) -> RenderRequest:
+        """Return the whole scene: what plays, the controls, the tabs.
+
+        ``text_scale`` is the user's text size as a multiple of lux's default one.
+        """
+        header = PlayerHeader(
+            self.view, self.albums, self._track(), self.now, text_scale
+        )
         elements: list[dict[str, object]] = [
             *header.elements(),
             TabBar(self._tabs()).to_dict(),

@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.wire.operations import RenderRequest
 
+    from punt_vox.daemon.music_player.ports import SceneAtSize
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
@@ -117,8 +118,8 @@ class _CapturingPublisher:
         self.installed: list[RenderRequest] = []
         self.tabs: list[MusicTab] = []
 
-    def submit(self, request: RenderRequest) -> None:
-        self.submitted.append(request)
+    def submit(self, scene: SceneAtSize) -> None:
+        self.submitted.append(scene(1))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -130,8 +131,8 @@ class _CapturingPublisher:
     def reconnected(self) -> None:
         return None
 
-    def reinstall(self, request: RenderRequest) -> None:
-        self.installed.append(request)
+    def reinstall(self, scene: SceneAtSize) -> None:
+        self.installed.append(scene(1))
 
 
 async def test_notify_changed_projects_the_playing_scene_and_submits_once(

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
     from punt_lux.wire.operations import RenderRequest
 
+    from punt_vox.daemon.music_player.ports import SceneAtSize
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.part import Part
@@ -63,11 +64,11 @@ class _Window:
         self._scene = None
         return self
 
-    def submit(self, request: RenderRequest) -> None:
-        self._scene = request
+    def submit(self, scene: SceneAtSize) -> None:
+        self._scene = scene(1)
 
-    def reinstall(self, request: RenderRequest) -> None:
-        self._scene = request
+    def reinstall(self, scene: SceneAtSize) -> None:
+        self._scene = scene(1)
 
     def select_tab(self, tab: MusicTab) -> None: ...
 

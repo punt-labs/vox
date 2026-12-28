@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from _lux_display_fake import FakeDisplay
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
@@ -42,6 +43,7 @@ class _Lux:
         self.patched: list[set[str]] = []
         self.is_away = False
         self.attempts = 0
+        self.display = FakeDisplay()
 
     @property
     def scene(self) -> _Lux:

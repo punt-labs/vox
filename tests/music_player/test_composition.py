@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast, final
 from unittest.mock import MagicMock
 
 import pytest
+from _lux_display_fake import FakeDisplay
 from _waiting import until
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
@@ -154,6 +155,7 @@ class _FakeClient:
         self.patched: list[list[dict[str, object]]] = []
         self.menus: list[tuple[str, str, str | None]] = []
         self.scene = _FakeSceneAccessor(self)
+        self.display = FakeDisplay()
         self.callback = _FakeCallbackAccessor(self)
 
 
@@ -184,6 +186,7 @@ class _BlockingClient:
 
     def __init__(self) -> None:
         self.scene = _BlockingSceneAccessor()
+        self.display = FakeDisplay()
         self.callback = _BlockingCallbackAccessor()
 
 

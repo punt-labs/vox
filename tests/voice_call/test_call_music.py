@@ -191,7 +191,7 @@ def _pause_from_the_window(programs: ProgramSubsystem) -> None:
         programs.service.status(user_pause_only=True),
         programs.service.catalog_albums(),
     )
-    regions = TransportRow(view).to_dict()["regions"]
+    regions = TransportRow(view, 1).to_dict()["regions"]
     assert isinstance(regions, list)
     (pause,) = [region["id"] for region in regions if region["id"] == "pause"]
     presenter = Mock(spec=ScenePresenter)

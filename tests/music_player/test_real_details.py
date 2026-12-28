@@ -21,10 +21,12 @@ from punt_vox.daemon.programs.part_entry import PartEntry
 from .conftest import playing_status
 
 if TYPE_CHECKING:
-    from punt_lux.wire.operations import RenderRequest
-
     from punt_vox.core.types.programs.status import ProgramStatus
-    from punt_vox.daemon.music_player.ports import PlayerService, ScenePublisher
+    from punt_vox.daemon.music_player.ports import (
+        PlayerService,
+        SceneAtSize,
+        ScenePublisher,
+    )
 
 type _Element = dict[str, object]
 
@@ -55,10 +57,10 @@ class _Window:
         self.read = asyncio.Event()
         self.elements: list[_Element] = []
 
-    def submit(self, request: RenderRequest) -> None:
+    def submit(self, scene: SceneAtSize) -> None:
         if self.elements:  # the first scene is drawn before the files are read
             self.read.set()
-        self.elements = list(self._flat(request.elements))
+        self.elements = list(self._flat(scene(1).elements))
 
     def _flat(self, elements: object) -> list[_Element]:
         found: list[_Element] = []

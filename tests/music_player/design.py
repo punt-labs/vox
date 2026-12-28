@@ -57,8 +57,10 @@ def commands(drawing: Drawing) -> list[dict[str, object]]:
     return cast("list[dict[str, object]]", drawing["commands"])
 
 
-def box(shapes: list[dict[str, object]], top: float = 0) -> tuple[float, ...]:
-    """Return the edges around ``shapes`` in design pixels, ``top`` units lower."""
+def box(
+    shapes: list[dict[str, object]], top: float = 0, *, enlarged: float = ENLARGED
+) -> tuple[float, ...]:
+    """Return the edges around ``shapes`` in pixels, ``top`` units lower."""
     points = [
         cast("list[float]", shape[key])
         for shape in shapes
@@ -67,11 +69,13 @@ def box(shapes: list[dict[str, object]], top: float = 0) -> tuple[float, ...]:
     ]
     xs, ys = zip(*points, strict=True)
     return tuple(
-        edge * ENLARGED for edge in (min(xs), min(ys) + top, max(xs), max(ys) + top)
+        edge * enlarged for edge in (min(xs), min(ys) + top, max(xs), max(ys) + top)
     )
 
 
-def corner(text: dict[str, object], top: float = 0) -> tuple[float, float]:
-    """Return the top left corner of a drawn text in design pixels."""
+def corner(
+    text: dict[str, object], top: float = 0, *, enlarged: float = ENLARGED
+) -> tuple[float, float]:
+    """Return the top left corner of a drawn text in pixels."""
     x, y = cast("list[float]", text["pos"])
-    return x * ENLARGED, (y + top) * ENLARGED
+    return x * enlarged, (y + top) * enlarged

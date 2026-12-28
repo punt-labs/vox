@@ -1,19 +1,16 @@
 """``DesignCanvas`` -- draw commands given in the pixels of the approved design.
 
-The design was drawn at Jim's text size. Lux multiplies every length in a drawing by
-the text size the user chose over its default one, so a length goes to lux divided by
-that much, and nothing may scale it again.
+Lux multiplies every length in a drawing by its text size over the default one, so a
+length goes to lux divided by that much and comes out on the screen as it is in the
+design, whatever text size the user chose. Only the texts follow the user's choice.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Final, final
+from typing import ClassVar, final
 
 __all__ = ["DesignCanvas", "DrawCommand"]
-
-# The default text size over the one of the design, in points.
-_UNITS_PER_PIXEL: Final = 10.5 / 15.4
 
 type _Point = tuple[float, float]
 # One lux draw command; its fields differ by command, so it stays a wire dict.
@@ -23,7 +20,10 @@ type DrawCommand = dict[str, object]
 @final
 @dataclass(frozen=True, slots=True)
 class DesignCanvas:
-    """Draw on a canvas that starts ``top`` lux units below the design's own."""
+    """Draw on a canvas that starts ``top`` lux units below the design's own.
+
+    ``text_scale`` is the user's text size as a multiple of lux's default one.
+    """
 
     # How wide each letter of a time or a speed is, over the height of its line.
     _ADVANCES: ClassVar[dict[str, float]] = {
@@ -33,16 +33,19 @@ class DesignCanvas:
         ".": 0.238,
         "x": 0.451,
     }
-    _LINE: ClassVar[float] = 15.4 * 96 / 72  # the height of a line in the design
+    # How high a line of text is at the default size, and how far down its middle is.
+    _LINE: ClassVar[float] = 14
+    _LINE_MIDDLE: ClassVar[float] = 7.5
 
+    text_scale: float
     top: int = 0
 
     def point(self, at: _Point) -> list[float]:
         """Return a place in the design as lux wants it."""
         x, y = at
         return [
-            round(x * _UNITS_PER_PIXEL, 3),
-            round(y * _UNITS_PER_PIXEL - self.top, 3),
+            round(x / self.text_scale, 3),
+            round(y / self.text_scale - self.top, 3),
         ]
 
     def rect(self, low: _Point, high: _Point, color: str) -> DrawCommand:
@@ -72,7 +75,13 @@ class DesignCanvas:
         """Return ``words`` with their top left corner at ``at``."""
         return {"cmd": "text", "pos": self.point(at), "text": words, "color": color}
 
-    @classmethod
-    def width_of(cls, digits: str) -> float:
-        """Return how wide a time or a speed is drawn, in design pixels."""
-        return cls._LINE * sum(cls._ADVANCES[letter] for letter in digits)
+    def text_around(self, middle: _Point, digits: str, color: str) -> DrawCommand:
+        """Return a time or a speed with its middle at ``middle``."""
+        x, y = middle
+        left = x - self.width_of(digits) / 2
+        return self.text((left, y - self._LINE_MIDDLE * self.text_scale), digits, color)
+
+    def width_of(self, digits: str) -> float:
+        """Return how wide a time or a speed is drawn, in pixels."""
+        advance = sum(self._ADVANCES[letter] for letter in digits)
+        return self._LINE * self.text_scale * advance

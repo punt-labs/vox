@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, cast, final
 
+from _lux_display_fake import FakeDisplay
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
@@ -130,6 +131,7 @@ class _Client:
 
     def __init__(self, hub: _Hub) -> None:
         self.scene = _Scenes(hub)
+        self.display = FakeDisplay()
         self.callback = _Callbacks(hub)
         self.frame = _Frames(hub)
 

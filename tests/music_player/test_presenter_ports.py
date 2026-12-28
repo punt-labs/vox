@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import MenuEntry
+    from punt_vox.daemon.music_player.ports import SceneAtSize
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
@@ -75,8 +76,8 @@ class _CapturingPublisher:
         self.published: list[tuple[_Operation, RenderRequest]] = []
         self.tabs: list[MusicTab] = []
 
-    def submit(self, request: RenderRequest) -> None:
-        self.published.append(("submit", request))
+    def submit(self, scene: SceneAtSize) -> None:
+        self.published.append(("submit", scene(1)))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -88,8 +89,8 @@ class _CapturingPublisher:
     def reconnected(self) -> None:
         return None
 
-    def reinstall(self, request: RenderRequest) -> None:
-        self.published.append(("reinstall", request))
+    def reinstall(self, scene: SceneAtSize) -> None:
+        self.published.append(("reinstall", scene(1)))
 
     def landed(self) -> list[tuple[_Operation, str]]:
         """Return each publish's operation and the frame lux derives for it."""

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from punt_lux.wire.operations import RenderRequest
+    from punt_vox.daemon.music_player.ports import SceneAtSize
 
 __all__ = ["SceneDelivery", "SceneMailbox"]
 
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 class SceneDelivery:
     """One drained scene and whether it must be installed rather than patched."""
 
-    request: RenderRequest
+    scene: SceneAtSize
     install: bool
 
 
@@ -48,7 +48,7 @@ class SceneMailbox:
 
     __slots__ = ("_install", "_latest", "_ready")
     # PY-TS-14: ``None`` is the pre-first-submit state, not a missing value.
-    _latest: RenderRequest | None
+    _latest: SceneAtSize | None
     _install: bool
     _ready: asyncio.Event
 
@@ -60,13 +60,13 @@ class SceneMailbox:
         self._ready = asyncio.Event()
         return self
 
-    def submit(self, request: RenderRequest) -> None:
-        """Store ``request`` as the newest scene and wake the drainer (non-blocking)."""
-        self._store(request, install=False)
+    def submit(self, scene: SceneAtSize) -> None:
+        """Store ``scene`` as the newest scene and wake the drainer (non-blocking)."""
+        self._store(scene, install=False)
 
-    def reinstall(self, request: RenderRequest) -> None:
-        """Store ``request``, demanding a full install -- the user's menu click."""
-        self._store(request, install=True)
+    def reinstall(self, scene: SceneAtSize) -> None:
+        """Store ``scene``, demanding a full install -- the user's menu click."""
+        self._store(scene, install=True)
 
     def resend(self) -> None:
         """Wake the drainer for the scene already held; nothing before the first."""
@@ -94,15 +94,15 @@ class SceneMailbox:
         while True:
             await self._ready.wait()
             self._ready.clear()
-            request = self._latest
-            if request is not None:
-                delivery = SceneDelivery(request, self._install)
+            scene = self._latest
+            if scene is not None:
+                delivery = SceneDelivery(scene, self._install)
                 self._install = False
                 return delivery
             logger.warning("scene mailbox woke with no scene; awaiting next submit")
 
-    def _store(self, request: RenderRequest, *, install: bool) -> None:
+    def _store(self, scene: SceneAtSize, *, install: bool) -> None:
         """Replace the held scene, keeping any install intent already asked for."""
-        self._latest = request
+        self._latest = scene
         self._install = self._install or install
         self._ready.set()

@@ -18,6 +18,7 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
+from _lux_display_fake import FakeDisplay
 from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import UpdateRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
+    from punt_vox.daemon.music_player.ports import SceneAtSize
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
@@ -59,6 +61,15 @@ def _scene(scene_id: str, content: str = "") -> RenderRequest:
         ],
         title="Music",
     )
+
+
+def _always(request: RenderRequest) -> SceneAtSize:
+    """Return a scene that is ``request`` at every text size."""
+    return lambda _: request
+
+
+def _shown(scene_id: str, content: str = "") -> SceneAtSize:
+    return _always(_scene(scene_id, content))
 
 
 @final
@@ -87,6 +98,7 @@ class _FakeClient:
 
     def __init__(self) -> None:
         self.scene = _FakeSceneAccessor()
+        self.display = FakeDisplay()
 
 
 @final
@@ -106,6 +118,7 @@ class _DownClient:
 
     def __init__(self) -> None:
         self.scene = _DownSceneAccessor()
+        self.display = FakeDisplay()
 
 
 @final
@@ -123,6 +136,7 @@ class _RejectingSceneAccessor:
 class _RejectingClient:
     def __init__(self) -> None:
         self.scene = _RejectingSceneAccessor()
+        self.display = FakeDisplay()
 
 
 @final
@@ -148,6 +162,7 @@ class _RestartedSceneAccessor:
 class _RestartedClient:
     def __init__(self) -> None:
         self.scene = _RestartedSceneAccessor()
+        self.display = FakeDisplay()
 
 
 @final
@@ -167,6 +182,7 @@ class _BlockingSceneAccessor:
 class _BlockingClient:
     def __init__(self) -> None:
         self.scene = _BlockingSceneAccessor()
+        self.display = FakeDisplay()
 
 
 def _as_client(fake: object) -> LuxClient:
@@ -184,7 +200,7 @@ async def _drain_once(publisher: LuxScenePublisher, *, settle: float = 0.1) -> N
 async def test_run_renders_the_submitted_scene() -> None:
     client = _FakeClient()
     publisher = LuxScenePublisher(lambda: _as_client(client))
-    publisher.reinstall(_scene("vox.music"))
+    publisher.reinstall(_shown("vox.music"))
     await _drain_once(publisher)
     assert [r.scene_id for r in client.scene.rendered] == ["vox.music"]
 
@@ -192,7 +208,7 @@ async def test_run_renders_the_submitted_scene() -> None:
 async def test_a_refresh_of_a_window_never_opened_puts_nothing_on_the_wire() -> None:
     client = _FakeClient()
     publisher = LuxScenePublisher(lambda: _as_client(client))
-    publisher.submit(_scene("vox.music"))
+    publisher.submit(_shown("vox.music"))
     await _drain_once(publisher)
     assert (client.scene.rendered, client.scene.patched) == ([], [])
 
@@ -202,7 +218,7 @@ async def test_run_logs_the_push_with_element_count(
 ) -> None:
     client = _FakeClient()
     publisher = LuxScenePublisher(lambda: _as_client(client))
-    publisher.reinstall(_scene("vox.music"))
+    publisher.reinstall(_shown("vox.music"))
     with caplog.at_level(logging.INFO):
         await _drain_once(publisher)
     pushed = [
@@ -222,7 +238,7 @@ async def test_submit_neither_connects_nor_renders() -> None:
         connected = True
         return _as_client(_FakeClient())
 
-    LuxScenePublisher(_connect).submit(_scene("vox.music"))  # no run() -> no drain
+    LuxScenePublisher(_connect).submit(_shown("vox.music"))  # no run() -> no drain
     assert connected is False  # submit only touches the mailbox
 
 
@@ -235,9 +251,9 @@ class TestRefreshDoesNotReinstall:
         publisher = LuxScenePublisher(lambda: _as_client(client))
         task = asyncio.create_task(publisher.run())
 
-        publisher.reinstall(_scene("vox.music", "1 of 12"))
+        publisher.reinstall(_shown("vox.music", "1 of 12"))
         await asyncio.sleep(0.05)
-        publisher.submit(_scene("vox.music", "2 of 12"))
+        publisher.submit(_shown("vox.music", "2 of 12"))
         await asyncio.sleep(0.05)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -255,10 +271,10 @@ class TestRefreshDoesNotReinstall:
         task = asyncio.create_task(publisher.run())
 
         with caplog.at_level(logging.DEBUG):
-            publisher.reinstall(_scene("vox.music", "same"))
+            publisher.reinstall(_shown("vox.music", "same"))
             await asyncio.sleep(0.05)
             for _ in range(5):
-                publisher.submit(_scene("vox.music", "same"))
+                publisher.submit(_shown("vox.music", "same"))
                 await asyncio.sleep(0.05)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -282,9 +298,9 @@ class TestRefreshDoesNotReinstall:
         publisher = LuxScenePublisher(lambda: _as_client(client))
         task = asyncio.create_task(publisher.run())
 
-        publisher.reinstall(_scene("vox.music", "same"))
+        publisher.reinstall(_shown("vox.music", "same"))
         await asyncio.sleep(0.05)
-        publisher.reinstall(_scene("vox.music", "same"))
+        publisher.reinstall(_shown("vox.music", "same"))
         await asyncio.sleep(0.05)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -308,7 +324,7 @@ class TestTheClickRegionsReachTheWire:
             if status is None
             else PlayerView.idle().following(status, (album,))
         )
-        return AlbumListScene((album,), view).render_request()
+        return AlbumListScene((album,), view).render_request(1)
 
     @staticmethod
     def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:
@@ -339,10 +355,10 @@ class TestTheClickRegionsReachTheWire:
         publisher = LuxScenePublisher(lambda: _as_client(client))
         task = asyncio.create_task(publisher.run())
 
-        publisher.reinstall(self._render(album, None))
+        publisher.reinstall(_always(self._render(album, None)))
         await asyncio.sleep(0.05)
         for status in (playing, replace(playing, paused=True)):
-            publisher.submit(self._render(album, status))
+            publisher.submit(_always(self._render(album, status)))
             await asyncio.sleep(0.05)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -366,9 +382,9 @@ async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:
     publisher = LuxScenePublisher(lambda: next(clients))
 
     task = asyncio.create_task(publisher.run())
-    publisher.reinstall(_scene("first"))
+    publisher.reinstall(_shown("first"))
     await asyncio.sleep(0.1)  # drain 1: down -> dropped, client reset
-    publisher.submit(_scene("second"))
+    publisher.submit(_shown("second"))
     await asyncio.sleep(0.1)  # drain 2: the window is closed -> nothing
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -380,7 +396,7 @@ async def test_a_scene_lux_refuses_is_logged_as_an_error_not_raised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
-    publisher.reinstall(_scene("vox.music"))
+    publisher.reinstall(_shown("vox.music"))
     with caplog.at_level(logging.DEBUG):
         await _drain_once(publisher)
     rejected = [
@@ -397,7 +413,7 @@ async def test_a_rejection_log_names_the_refusals_code_and_reason(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
-    publisher.reinstall(_scene("vox.music"))
+    publisher.reinstall(_shown("vox.music"))
     with caplog.at_level(logging.WARNING):
         await _drain_once(publisher)
     assert any("(rejected: scene refused)" in r.getMessage() for r in caplog.records)
@@ -444,10 +460,10 @@ async def test_a_restarted_luxd_closes_the_window_instead_of_reinstalling() -> N
     publisher = LuxScenePublisher(lambda: _as_client(client))
     task = asyncio.create_task(publisher.run())
 
-    publisher.reinstall(_scene("vox.music", "1 of 12"))
+    publisher.reinstall(_shown("vox.music", "1 of 12"))
     await asyncio.sleep(0.05)
     for position in ("2 of 12", "3 of 12"):
-        publisher.submit(_scene("vox.music", position))
+        publisher.submit(_shown("vox.music", position))
         await asyncio.sleep(0.05)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -486,20 +502,21 @@ async def test_an_unexpected_error_steps_back_to_the_confirmed_render() -> None:
     class _BoomOnceOnUpdateClient:
         def __init__(self) -> None:
             self.scene = _BoomOnceOnUpdateSceneAccessor()
+            self.display = FakeDisplay()
 
     client = _BoomOnceOnUpdateClient()
     publisher = LuxScenePublisher(lambda: _as_client(client))
     task = asyncio.create_task(publisher.run())
 
-    publisher.reinstall(_scene("vox.music", "1 of 12"))
+    publisher.reinstall(_shown("vox.music", "1 of 12"))
     await asyncio.sleep(0.05)
     assert client.scene.shown == 1  # the first push installed cleanly
 
     client.scene.boom_next_update = True
-    publisher.submit(_scene("vox.music", "2 of 12"))  # patch path -> update() raises
+    publisher.submit(_shown("vox.music", "2 of 12"))  # patch path -> update() raises
     await asyncio.sleep(0.05)
 
-    publisher.submit(_scene("vox.music", "3 of 12"))
+    publisher.submit(_shown("vox.music", "3 of 12"))
     await asyncio.sleep(0.05)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -510,7 +527,7 @@ async def test_an_unexpected_error_steps_back_to_the_confirmed_render() -> None:
 async def test_a_slow_render_does_not_block_the_event_loop() -> None:
     client = _BlockingClient()
     publisher = LuxScenePublisher(lambda: _as_client(client))
-    publisher.reinstall(_scene("vox.music"))
+    publisher.reinstall(_shown("vox.music"))
     task = asyncio.create_task(publisher.run())
 
     await asyncio.wait_for(client.scene.started.wait(), timeout=1.0)
@@ -532,7 +549,7 @@ class TestTheTabTheSceneNames:
         client = _FakeClient()
         publisher = LuxScenePublisher(lambda: _as_client(client))
 
-        publisher.reinstall(_scene("vox.music"))
+        publisher.reinstall(_shown("vox.music"))
         await _drain_once(publisher)
 
         assert client.scene.rendered[0].elements[1]["active_tab"] == "music"
@@ -540,7 +557,7 @@ class TestTheTabTheSceneNames:
     async def test_a_report_while_the_window_is_closed_sends_nothing(self) -> None:
         client = _FakeClient()
         publisher = LuxScenePublisher(lambda: _as_client(client))
-        publisher.submit(_scene("vox.music"))
+        publisher.submit(_shown("vox.music"))
 
         publisher.select_tab(MusicTab.MUSIC)
         await _drain_once(publisher)
@@ -554,6 +571,7 @@ class _Window:
 
     def __init__(self) -> None:
         self.scene = self  # the client and its scene accessor are one object here
+        self.display = FakeDisplay()
         self.wholes: list[RenderRequest] = []
         self.patches: list[dict[str, object]] = []
         self.down = False
@@ -590,7 +608,7 @@ class _Window:
         source = PlayingSource("night-drive", "Night Drive", self._album)
         view = PlayerView(PlayerMode.PLAYING, source, NowPlaying(index=part, of=12))
         shown = view if part else PlayerView.idle()
-        return AlbumListScene((), shown).render_request()
+        return AlbumListScene((), shown).render_request(1)
 
     async def send(self) -> None:
         """Let the publisher deliver what was submitted last."""
@@ -598,13 +616,13 @@ class _Window:
 
     async def open(self, part: int = 0) -> None:
         """Click the menu entry; ``part`` 0 means that nothing plays."""
-        self._publisher.reinstall(self._scene(part))
+        self._publisher.reinstall(_always(self._scene(part)))
         await self.send()
         self.patches.clear()
 
     async def play(self, part: int = 1) -> None:
         """Report that ``part`` plays."""
-        self._publisher.submit(self._scene(part))
+        self._publisher.submit(_always(self._scene(part)))
         await self.send()
 
     async def stop(self) -> None:
@@ -619,7 +637,7 @@ class _Window:
 
     def submit(self, part: int) -> None:
         """Report a change without letting the publisher deliver it yet."""
-        self._publisher.submit(self._scene(part))
+        self._publisher.submit(_always(self._scene(part)))
 
 
 class TestTheTabsFollowPlayback:
@@ -768,6 +786,7 @@ class _Outage:
 
     def __init__(self) -> None:
         self.scene = self
+        self.display = FakeDisplay()
         self.frame = self
         self.down = False
         self.calls = 0
@@ -800,7 +819,7 @@ class _Outage:
     async def running(self) -> AsyncGenerator[None]:
         """Open the window on "playing", with the publisher's task running."""
         task = asyncio.create_task(self.publisher.run())
-        self.publisher.reinstall(_scene("vox.music", "playing"))
+        self.publisher.reinstall(_shown("vox.music", "playing"))
         await asyncio.sleep(0.02)
         try:
             yield
@@ -811,7 +830,7 @@ class _Outage:
     async def lose(self, content: str) -> None:
         """Go away for the one push that carries ``content``."""
         self.down = True
-        self.publisher.submit(_scene("vox.music", content))
+        self.publisher.submit(_shown("vox.music", content))
         await asyncio.sleep(0.02)
 
 
@@ -892,6 +911,7 @@ class _Judge:
 
     def __init__(self) -> None:
         self.scene = self
+        self.display = FakeDisplay()
         self.shows: OpError | None = None
         self.updates: OpError | None = None
         self.wholes = 0
@@ -911,13 +931,13 @@ class _Judge:
     async def push(self, content: str, title: str = "Music") -> None:
         """Submit a scene; another ``title`` cannot be patched, so it goes whole."""
         self.publisher.submit(
-            _scene("vox.music", content).model_copy(update={"title": title})
+            _always(_scene("vox.music", content).model_copy(update={"title": title}))
         )
         await _drain_once(self.publisher, settle=0.02)
 
     async def open(self) -> None:
         """Open the window as the user does."""
-        self.publisher.reinstall(_scene("vox.music", "one"))
+        self.publisher.reinstall(_shown("vox.music", "one"))
         await _drain_once(self.publisher, settle=0.02)
 
 

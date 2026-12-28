@@ -29,14 +29,15 @@ class PlayerHeader:
     albums: tuple[Album, ...]
     track: TrackDetails | None  # None when no single track is known
     now: float  # the moment shown, on the clock the position was read by
+    text_scale: float  # the user's text size as a multiple of lux's default one
 
     def elements(self) -> list[dict[str, object]]:
         """Return the header's elements from top to bottom."""
-        place = ControlsPlace.of(self.view)
+        place = ControlsPlace.of(self.view, self.text_scale)
         lines = [
             *NowPlayingBlock(self.view, self.albums, self.track).elements(),
             ProgressBar(place, self.view.position, self.now).to_dict(),
-            TransportRow(self.view).to_dict(),
+            TransportRow(self.view, self.text_scale).to_dict(),
         ]
         cover = self.view.cover
         if cover is None:
