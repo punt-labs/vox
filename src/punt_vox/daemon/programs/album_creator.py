@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.daemon.programs.album_binder import AlbumBinder
-from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.daemon.programs.creation import AlbumRequest, AlbumTally, CreationStart
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
@@ -134,15 +134,6 @@ class AlbumCreator:
         self._creations = creations
         return self
 
-    def notify_changed(self) -> None:
-        """Forget the creation bookkeeping of albums the catalog no longer has.
-
-        A :class:`ChangeListener`: the catalog fires after every add and
-        remove, so a removed album's unrecorded tracks go with it.
-        """
-        live = frozenset(album.id for album in self._catalog.by_tags(TagQuery()))
-        self._creations.forget_except(live)
-
     def create(self, request: StartRequest) -> CreationStart:
         """Bind or mint the album and start making its missing tracks.
 
@@ -205,6 +196,10 @@ class AlbumCreator:
     async def cancel(self, album_id: AlbumId) -> None:
         """Stop making the album's tracks; return once nothing writes them."""
         await self._creations.cancel(album_id)
+
+    def forget(self, album_id: AlbumId) -> None:
+        """Drop what is kept for an album the user has removed."""
+        self._creations.forget(album_id)
 
     def making(self) -> frozenset[AlbumId]:
         """Return the albums a creation is writing into right now."""
