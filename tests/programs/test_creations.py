@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import tempfile
 import threading
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -566,6 +567,30 @@ class TestLedgerLifetime:
         await creations.join()
         creations.forget(_ALBUM)
         assert creations.unrecorded(_ALBUM) == ()
+
+
+class TestNoTemporaryFolder:
+    async def test_the_tracks_are_left_unmade_and_made_by_the_next_creation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        producer = ScriptedProducer(lambda _track, _call: None)
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        reason = (
+            "cannot make a temporary folder: "
+            "[Errno 2] No such file or directory: <path>"
+        )
+        assert creations.unmade(_ALBUM) == dict.fromkeys(range(1, 13), reason)
+        assert request.store.manifest().failed_parts() == ()
+        assert producer.calls == {}  # nothing was asked for, so nothing was paid
+
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        assert len(request.store.ready_parts()) == 12
 
 
 class TestStoreFault:
