@@ -29,6 +29,14 @@ SCRIPT = ROOT / "scripts/wait-for-main-coverage.sh"
 WORKFLOW = ROOT / ".github/workflows/test.yml"
 SHA = "9237f17a3dc045adf8e2ddb2ee83d7d7d95124eb"
 
+RUN_TIMEOUT_S = 60
+AMPLE_WAIT_S = 45
+"""A wait limit for runs that end on an answer, never on the limit.
+
+Slow `gh` calls on a loaded machine use up a limit of a few seconds before the
+queued answers are read, and the script then gives up with exit 0. It stays
+under RUN_TIMEOUT_S, so a run that does reach it still prints why it gave up."""
+
 
 class _FakeGh:
     """A `gh` on PATH: each subcommand pops a queued answer, last one repeats.
@@ -108,7 +116,7 @@ def _script_env(
 
 def _run(
     tmp_path: Path,
-    max_wait: int = 5,
+    max_wait: int = AMPLE_WAIT_S,
     poll: int = 0,
     extra_env: dict[str, str] | None = None,
     path: str | None = None,
@@ -121,7 +129,7 @@ def _run(
         capture_output=True,
         text=True,
         env=env,
-        timeout=60,
+        timeout=RUN_TIMEOUT_S,
     )
 
 
@@ -158,7 +166,7 @@ def test_the_cache_entry_ends_the_wait_even_while_main_is_still_running(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("cache")) == 3
+    assert len(gh.calls("cache")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
     assert f"--key coverage-baseline-{SHA}" in gh.calls("cache")[0]
     assert "**hit**" in _summary(tmp_path)
@@ -179,7 +187,7 @@ def test_waits_while_main_runs_its_test_job_and_the_cache_is_absent(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run view")) == 3
+    assert len(gh.calls("run view")) == 3, result.stdout
     assert "waiting for its coverage baseline" in result.stdout
     run_call = gh.calls("run list")[0]
     for flag in (f"--commit {SHA}", "--branch main", "--event push"):
@@ -268,10 +276,10 @@ def test_a_succeeded_test_job_gets_the_grace_for_the_cache_to_appear(
         tmp_path, runs=[run], jobs=["completed success"], caches=["0", "0", "1"]
     )
 
-    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": "30"})
+    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": str(AMPLE_WAIT_S)})
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("cache")) == 3
+    assert len(gh.calls("cache")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
     assert "**hit**" in _summary(tmp_path)
 
@@ -316,7 +324,7 @@ def test_a_run_not_yet_registered_is_retried_before_giving_up(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run list")) == 3
+    assert len(gh.calls("run list")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
 
 
