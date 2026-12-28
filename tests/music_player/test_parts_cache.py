@@ -25,11 +25,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.daemon.music_player import (
-    deferred_refresh as deferred_refresh_module,
-    parts_cache as parts_cache_module,
-)
+from punt_vox.daemon.music_player import parts_cache as parts_cache_module
 from punt_vox.daemon.music_player.parts_cache import PartsCache
+from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.read_worker import ReadWorker
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -57,6 +55,7 @@ async def _await_stuck(cache: PartsCache) -> None:
 class TestGet:
     def test_an_unread_album_has_no_parts(self) -> None:
         assert PartsCache().get(AlbumId("aa11bb")) == ()
+        assert PartsCache().state(AlbumId("aa11bb")) is PartsState.UNREAD
 
 
 class TestRefresh:
@@ -92,14 +91,13 @@ class TestRefresh:
 
         cache._refresh((kept, gone))
         assert len(cache.get(kept.id)) == 4
-        assert len(cache.get(gone.id)) == 0  # never cached, not a real zero
+        assert cache.get(gone.id) == ()
+        assert cache.state(gone.id) is PartsState.DELETED
 
-    def test_a_deleted_album_does_not_evict_a_stale_but_still_valid_entry(
+    def test_a_deleted_album_keeps_the_parts_last_read(
         self, album_of: AlbumFactory
     ) -> None:
-        # A prior refresh cached Gone's count; a later refresh that fails for
-        # Gone alone must not wipe Kept's entry -- the whole dict is rebuilt
-        # fresh each refresh, per-album, not merged.
+        # Its part sounds on to the end, so the list the user sees stays too.
         kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=4)
         first_pass = album_of("cc22dd", name="Gone", tracks=0, on_disk=2)
         cache = PartsCache()
@@ -110,7 +108,18 @@ class TestRefresh:
         gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
         cache._refresh((kept, gone))
         assert len(cache.get(kept.id)) == 4
-        assert len(cache.get(gone.id)) == 0
+        assert len(cache.get(gone.id)) == 2
+        assert cache.state(gone.id) is PartsState.DELETED
+
+    def test_a_deletion_is_logged_as_a_warning_once(
+        self, album_of: AlbumFactory, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        gone = album_of("cc22dd", fails_with=LookupError("deleted"))
+        cache = PartsCache()
+        for _ in range(3):
+            cache._refresh((gone,))
+        [record] = [r for r in caplog.records if "no longer on disk" in r.getMessage()]
+        assert record.levelno == logging.WARNING
 
     def test_a_real_fault_propagates_rather_than_freezing_the_count(
         self, album_of: AlbumFactory
@@ -119,6 +128,7 @@ class TestRefresh:
         cache = PartsCache()
         with pytest.raises(OSError, match="EMFILE"):
             cache._refresh((album,))
+        assert cache.state(album.id) is PartsState.UNREADABLE
 
 
 class TestSerializedRefresh:
@@ -555,7 +565,7 @@ class TestSerializedRefreshTimeout:
 
         assert reads == [("aa11bb",), ("aa11bb", "cc22dd")]
 
-    async def test_a_stuck_read_marks_the_cache_degraded_with_its_start_time(
+    async def test_a_stuck_read_is_reported_with_its_start_time(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
@@ -567,25 +577,22 @@ class TestSerializedRefreshTimeout:
         monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
         cache = PartsCache()
-        healthy_at_first = (cache.is_degraded, cache.stuck_since)
-        assert healthy_at_first == (False, None)
+        at_first = cache.stuck_since
         before = time.monotonic()
 
         try:
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
             await _await_stuck(cache)
-            during = (cache.is_degraded, cache.stuck_since)
+            during = cache.stuck_since
         finally:
             release.set()
         async with asyncio.timeout(5):
-            while cache.is_degraded:
+            while cache.stuck_since is not None:
                 await asyncio.sleep(0.01)
-        after = (cache.is_degraded, cache.stuck_since)
 
-        assert during[0] is True
-        assert during[1] is not None
-        assert before <= during[1] <= time.monotonic()
-        assert after == (False, None)
+        assert (at_first, cache.stuck_since) == (None, None)
+        assert during is not None
+        assert before <= during <= time.monotonic()
 
     async def test_the_skip_warning_is_rate_limited(
         self,
@@ -604,7 +611,7 @@ class TestSerializedRefreshTimeout:
         cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
-        logger_name = deferred_refresh_module.__name__
+        logger_name = parts_cache_module.__name__
 
         try:
             with caplog.at_level(logging.DEBUG, logger=logger_name):
@@ -623,7 +630,7 @@ class TestSerializedRefreshTimeout:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
-        monkeypatch.setattr(deferred_refresh_module, "_WARNING_INTERVAL_SECONDS", 0.0)
+        monkeypatch.setattr(parts_cache_module, "_WARNING_INTERVAL_SECONDS", 0.0)
         release = threading.Event()
 
         def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
@@ -634,7 +641,7 @@ class TestSerializedRefreshTimeout:
         cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
-        logger_name = deferred_refresh_module.__name__
+        logger_name = parts_cache_module.__name__
 
         try:
             with caplog.at_level(logging.WARNING, logger=logger_name):

@@ -74,6 +74,11 @@ columns sort and resize, and the playing album's row is highlighted.
 - For one album it lists the tracks by number and file name, and highlights the
   current one. The length column is there when the manifest records a length for at
   least one track.
+- When there is no track to list, its one row says why: "Reading the tracks…", "No
+  finished tracks", "The tracks can't be read; trying again" or "The album's files were
+  deleted". Tracks read earlier stay listed instead.
+- A read that failed is made again after 1 second, then after twice as long each time,
+  up to 30 seconds, while that album plays. A deleted album is not read again.
 - For several albums it says so in one line, because the daemon's status does not
   list their tracks.
 - The rows cannot be clicked.
@@ -140,4 +145,5 @@ Everything is in `src/punt_vox/daemon/music_player/`.
 | `music_event_receiver.py`, `player_event_codec.py`, `player_events.py` | a click, from Lux to the daemon call |
 | `player.py` | builds the scene again when playback or the catalog changes |
 | `lux_scene_publisher.py` | sends it, as a patch or whole |
-| `parts_cache.py` | the playing album's tracks, read off the event loop |
+| `parts_refresh.py`, `parts_cache.py`, `parts_store.py` | the playing album's tracks, read off the event loop, and why there are none |
+| `retry_timer.py` | the growing delay before a lost scene or a failed read is tried again |

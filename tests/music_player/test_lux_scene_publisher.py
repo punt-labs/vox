@@ -24,7 +24,7 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.daemon.music_player import scene_mailbox
+from punt_vox.daemon.music_player import lux_scene_publisher
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
@@ -824,7 +824,7 @@ class TestAPushLostToAnOutage:
     async def test_it_is_sent_again_by_itself(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.05)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.05)
         lux = _Outage()
         async with lux.running():
             await lux.lose("stopped")
@@ -835,7 +835,7 @@ class TestAPushLostToAnOutage:
     async def test_the_attempts_grow_further_apart(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.02)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
         lux = _Outage()
         async with lux.running():
             opened = lux.calls
@@ -847,7 +847,7 @@ class TestAPushLostToAnOutage:
     async def test_a_reconnect_sends_it_at_once(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 30.0)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 30.0)
         lux = _Outage()
         async with lux.running():
             await lux.lose("stopped")
@@ -867,7 +867,7 @@ class TestAPushLostToAnOutage:
     async def test_a_window_whose_opening_was_lost_stays_closed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.02)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
         lux = _Outage()
         lux.down = True
         async with lux.running():
@@ -878,7 +878,7 @@ class TestAPushLostToAnOutage:
     async def test_a_window_the_user_closed_meanwhile_stays_closed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(scene_mailbox, "_RETRY_SECONDS", 0.05)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.05)
         lux = _Outage()
         async with lux.running():
             await lux.lose("stopped")

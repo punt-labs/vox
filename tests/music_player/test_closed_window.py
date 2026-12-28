@@ -344,7 +344,8 @@ async def test_a_reopened_window_follows_the_track_again(
     await _play_two_tracks(service, changes, playing_of)
     await _stop(task)
 
-    assert len(hub.patched) == patched_before + 2
+    # The check for the window, the tab once the parts are read, and the next track.
+    assert len(hub.patched) == patched_before + 3
 
 
 async def test_voxd_starting_does_not_open_the_window(album_of: AlbumFactory) -> None:
@@ -453,4 +454,5 @@ async def test_finding_18_only_the_start_of_playback_sends_an_open_window_a_scen
     await _play_two_tracks(service, changes, playing_of)
     await _stop(task)
 
-    assert (len(hub.shown), len(hub.patched)) == (shown_before + 1, 2)
+    # The check for the window, the tab once the parts are read, and the next track.
+    assert (len(hub.shown), len(hub.patched)) == (shown_before + 1, 3)

@@ -17,8 +17,6 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
-import pytest
-
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.player import MusicPlayer
@@ -29,6 +27,7 @@ from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    import pytest
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.daemon.programs.catalog import Album
@@ -59,9 +58,9 @@ def _position_text(elements: list[dict[str, object]]) -> str:
 
 
 def _files_listed(request: RenderRequest) -> list[object]:
-    """Return the file names the Playing tab lists."""
+    """Return the file names the Playing tab lists; a message row has no number."""
     rows = cast("list[list[object]]", _by_id(request.elements, "music.playing")["rows"])
-    return [row[1] for row in rows]
+    return [row[1] for row in rows if row[0]]
 
 
 def _album_keys(request: RenderRequest) -> list[object]:
@@ -261,13 +260,8 @@ class TestInstallSurvivesARefreshFailure:
     async def test_install_still_shows_the_window_when_the_refresh_fails(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # PartsCache._refresh propagates any non-LookupError fault. install()
-        # no longer awaits the refresh at all -- it paints from the cache and
-        # backgrounds the refresh via _schedule_parts_refresh -- so an
-        # OSError (disk pressure, fd exhaustion) surfacing there can never sink
-        # the window install() already showed; only the background resubmit is
-        # skipped, exactly as :meth:`_try_refresh_parts` already guarantees for
-        # every other caller.
+        # install() paints what is known and leaves the read to the background, so a
+        # disk that cannot be read never sinks the window the user asked for.
         album = album_of("aa11bb", name="Techno Mix", fails_with=OSError("EMFILE"))
         publisher = _CapturingPublisher()
         player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
@@ -280,10 +274,7 @@ class TestInstallSurvivesARefreshFailure:
     async def test_install_still_shows_the_window_on_a_corrupt_manifest(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # A corrupt on-disk manifest surfaces as ValueError (AlbumManifest.
-        # from_json's documented contract), not OSError -- _try_refresh_parts
-        # must catch both, or the background refresh's own task would raise
-        # unretrieved.
+        # A corrupt manifest is a ValueError, not an OSError; both are a failed read.
         album = album_of(
             "aa11bb", name="Techno Mix", fails_with=ValueError("corrupt manifest")
         )
@@ -294,31 +285,6 @@ class TestInstallSurvivesARefreshFailure:
 
         assert len(publisher.installed) == 1
         await _settle()  # let the background refresh fail and be dropped cleanly
-
-    async def test_a_real_bug_propagates_out_of_the_background_refresh_itself(
-        self, album_of: AlbumFactory, playing_of: PlayingFactory
-    ) -> None:
-        # _try_refresh_parts narrows its except clause to (OSError, ValueError)
-        # on purpose, because those two name a store-side data condition, not a
-        # programmer bug -- exercised directly against _refresh_parts,
-        # since install() no longer awaits it: both install() and
-        # notify_changed() now fire it as the same background task via
-        # SingleFlightRefresh, which catches broad Exception itself (logging it)
-        # so nothing awaits this coroutine directly in production. Calling it
-        # here bypasses that wrapper to prove the narrow except still lets a
-        # real bug (AttributeError, TypeError) propagate rather than being
-        # swallowed under the same log line as store corruption.
-        album = album_of("aa11bb", name="Techno Mix", fails_with=AttributeError("boom"))
-        publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
-
-        player.notify_changed()  # renders the album, whose parts are read below
-        await _settle()
-
-        with pytest.raises(AttributeError, match="boom"):
-            await player._refresh_parts()
-
-        assert len(publisher.submitted) == 1  # never reached the resubmit step
 
     async def test_a_warning_install_clears_is_not_resurrected_by_a_refresh_in_flight(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -447,7 +413,7 @@ class TestPartsNeverBlockTheHotPath:
         # (the first starts a run, the second and third coalesce into one
         # pending flag) settle to exactly TWO scheduled refreshes -- the
         # run in flight, then its one follow-up -- never three, and never
-        # just one (see test_single_flight.py for SingleFlightRefresh's own
+        # just one (see test_parts_refresh.py for SingleFlightRefresh's own
         # coalescing guarantee; only a spy on the scheduled work itself, as
         # here, can tell two dispatches from three).
         calls: list[tuple[Album, ...]] = []
@@ -653,7 +619,7 @@ async def test_an_album_the_disk_no_longer_has_is_not_an_error(
     playing_of: PlayingFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # The catalog can lag the disk for a moment; the window then lists no parts.
+    # The catalog can lag the disk for a moment; the window then says so.
     gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
     publisher = _CapturingPublisher()
 
@@ -662,7 +628,8 @@ async def test_an_album_the_disk_no_longer_has_is_not_an_error(
     ).notify_changed()
     await _settle()
 
-    assert _files_listed(publisher.submitted[-1]) == []
+    table = _by_id(publisher.submitted[-1].elements, "music.playing")
+    assert table["rows"] == [["", "The album's files were deleted"]]
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 

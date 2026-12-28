@@ -26,6 +26,7 @@ from punt_vox.daemon.music_player.album_table import (
     AlbumTable,
 )
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
+from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.tab_bar import TabBar
 from punt_vox.daemon.music_player.transport_row import TransportRow
@@ -48,6 +49,13 @@ _COVER: Final = 300  # the side of the cover, a square
 # opens at and the text size it was designed for.
 _ACROSS_WINDOW: Final = (14, 1)
 _BESIDE_COVER: Final = (5, 2)
+# What the Playing tab says when it has no part to list.
+_NO_PARTS: Final = {
+    PartsState.UNREAD: "Reading the tracks…",
+    PartsState.READ: "No finished tracks",
+    PartsState.UNREADABLE: "The tracks can't be read; trying again",
+    PartsState.DELETED: "The album's files were deleted",
+}
 
 
 @final
@@ -61,6 +69,7 @@ class PlayingTab:
 
     view: PlayerView
     parts: tuple[PartEntry, ...]
+    state: PartsState  # why there are these parts, or none
 
     def children(self) -> tuple[dict[str, object], ...]:
         """Return the one element the tab shows."""
@@ -87,6 +96,9 @@ class PlayingTab:
         timed = any(part.duration_ms is not None for part in self.parts)
         columns = ["#", "File", "Length"] if timed else ["#", "File"]
         rows = [self._row(n, part) for n, part in enumerate(self.parts, 1)]
+        if not rows:
+            # In a row, so that parts arriving are a patch and move nothing.
+            rows = [["", _NO_PARTS[self.state]]]
         return {
             "kind": "table",
             "id": "music.playing.timed" if timed else "music.playing",
@@ -137,7 +149,7 @@ class AlbumListScene:
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
-    view, parts, notice)``.
+    view, parts, parts_state, notice, row_clicks)``.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
@@ -146,6 +158,7 @@ class AlbumListScene:
     albums: tuple[Album, ...]
     view: PlayerView
     parts: tuple[PartEntry, ...] = ()  # the playing album's, as last read from disk
+    parts_state: PartsState = PartsState.UNREAD
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
     row_clicks: int = 0  # goes up by one with each click on an album row
 
@@ -222,5 +235,5 @@ class AlbumListScene:
         music = (MusicTab.MUSIC, (table.to_dict(),))
         if not self.view.mode.is_active:
             return (music,)
-        playing = PlayingTab(self.view, self.parts).children()
+        playing = PlayingTab(self.view, self.parts, self.parts_state).children()
         return (music, (MusicTab.PLAYING, playing))

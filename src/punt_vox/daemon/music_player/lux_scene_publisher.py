@@ -25,7 +25,7 @@ wire, so a new track never brings the window back; only the menu click does.
 land after it.
 
 A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
-to what luxd last confirmed. The mailbox then delivers the scene again, after a delay
+to what luxd last confirmed. The scene is then sent again, after a delay
 that doubles up to a cap, or at once when the hub connection returns, so the window
 catches up without waiting for another change. When that was a whole scene, the next
 one goes out whole too: patches worked out against the wrong tree would leave the
@@ -47,6 +47,7 @@ from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import InstallScene, NoPush
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
+from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
 from punt_vox.daemon.music_player.tab_bar import TabSelection
@@ -71,6 +72,8 @@ _PROBE: Final = AlbumListScene.STATUS_ID
 # How luxd refuses a scene it does not have. Every other code is about a window that
 # is on screen.
 _WINDOW_GONE: Final = "not_found"
+# The wait before a scene lux was away for is sent again the first time.
+_RETRY_SECONDS = 1.0
 
 
 @final
@@ -116,12 +119,14 @@ class LuxScenePublisher:
         "_live",
         "_lock",
         "_mailbox",
+        "_retry",
         "_tabs",
         "_unsure",
     )
     _connect: Callable[[], LuxClient]
     _client: LuxClient | None  # None until first connect / after a drop
     _mailbox: SceneMailbox
+    _retry: RetryTimer
     _live: LiveScene
     # Held across plan-and-apply and across an end, so a close and a push never
     # interleave on the wire.
@@ -137,6 +142,7 @@ class LuxScenePublisher:
         self._connect = connect
         self._client = None
         self._mailbox = SceneMailbox()
+        self._retry = RetryTimer(self._mailbox.resend, _RETRY_SECONDS)
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
@@ -163,7 +169,7 @@ class LuxScenePublisher:
 
     def reconnected(self) -> None:
         """Send a scene lost while lux was away now, rather than after its delay."""
-        self._mailbox.reconnected()
+        self._retry.hurry()
 
     async def end(self, frame_id: str, generation: FrameGeneration) -> None:
         """End the Music window the user closed: record it closed, clear its content.
@@ -225,13 +231,13 @@ class LuxScenePublisher:
             self._client = None  # force a reconnect on the next scene
             self._live.retract()  # re-send next time what may not have landed
             _trace.log(
-                logging.DEBUG if self._mailbox.is_retrying else logging.WARNING,
+                logging.DEBUG if self._retry.is_failing else logging.WARNING,
                 "luxd unavailable; %s scene push lost, sending it again later",
                 request.scene_id,
             )
-            self._mailbox.retry()
+            self._retry.failed()
             return
-        self._mailbox.landed()
+        self._retry.succeeded()
         if refusal is not None:
             self._refused(refusal)
             return

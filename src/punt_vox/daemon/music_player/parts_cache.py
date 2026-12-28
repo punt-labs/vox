@@ -19,8 +19,8 @@ import time
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon.music_player.deferred_refresh import DeferredRefresh
 from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer, nobody
+from punt_vox.daemon.music_player.parts_store import PartsState, PartsStore
 from punt_vox.daemon.music_player.read_worker import ReadWorker
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part_entry import PartEntry
 
-__all__ = ["PartsCache", "PartsStore"]
+__all__ = ["DeferredRefresh", "PartsCache"]
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,10 @@ _REFRESH_TIMEOUT_SECONDS: float = 5.0
 # stuck, because the skipped refresh is remembered and runs when the thread frees.
 _STUCK_FRACTION: float = 0.5
 
+# While reads stay stuck, deferrals are logged at WARNING this often at most:
+# the first, then one per interval, the rest at DEBUG.
+_WARNING_INTERVAL_SECONDS: float = 60.0
+
 
 def _stuck_after() -> float:
     """Return how long a read may be unfinished before it is stuck, at call time."""
@@ -54,57 +58,63 @@ def _stuck_after() -> float:
 
 
 @final
-class PartsStore:
-    """Finished parts per album, replaced wholesale by each read.
+class DeferredRefresh:
+    """Hold the newest deferred refresh, and say so without flooding the log.
 
-    A read replaces the mapping in one assignment, so a reader on another thread
-    sees it before or after, never half done.
+    A refresh asked for while a read is stuck cannot run, but dropping it would
+    leave an album started meanwhile without its parts. Only the newest request
+    matters: each read replaces what is held, so an older one is superseded.
     """
 
-    __slots__ = ("_parts",)
-    _parts: dict[AlbumId, tuple[PartEntry, ...]]
+    __slots__ = ("_last_warning", "_pending")
+
+    # The albums of the newest deferred refresh; ``None`` is the state "nothing
+    # is waiting", not a missing value.
+    _pending: tuple[Album, ...] | None
+    # Monotonic time of the last WARNING; ``None`` before the first.
+    _last_warning: float | None
 
     def __new__(cls) -> Self:
-        """Create an empty store."""
+        """Create an empty holder."""
         self = super().__new__(cls)
-        self._parts = {}
+        self._pending = None
+        self._last_warning = None
         return self
 
-    def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:
-        """Return the album's last-read parts, in order; none if never read."""
-        return self._parts.get(album_id, ())
+    def defer(self, albums: tuple[Album, ...], stuck_for: float) -> None:
+        """Remember *albums*, replacing any earlier deferral, and log it."""
+        self._pending = albums
+        now = time.monotonic()
+        last = self._last_warning
+        if last is not None and now - last < _WARNING_INTERVAL_SECONDS:
+            logger.debug("music: refresh for %d albums deferred", len(albums))
+            return
+        self._last_warning = now
+        logger.warning(
+            "music: a read of an album's parts has been stuck for %.1fs; "
+            "deferring the refresh for %d albums until it returns",
+            stuck_for,
+            len(albums),
+        )
 
-    def read(self, albums: tuple[Album, ...]) -> None:
-        """Read each album's manifest from disk and hold its finished parts.
+    def discard(self) -> None:
+        """Forget any deferred refresh: a newer one has run, or the cache closed."""
+        self._pending = None
 
-        Blocking, one disk read per album. ``LookupError`` is the catalog's
-        documented "this was deleted" contract: such an album is skipped, and when
-        no album is left the parts already held stay, because a deleted album sounds
-        on to the end of its part. Every other fault propagates rather than freezing
-        the parts at their last-known value with nothing to say why.
-        """
-        fresh: dict[AlbumId, tuple[PartEntry, ...]] = {}
-        for album in albums:
-            try:
-                parts = album.read().parts
-            except LookupError:
-                logger.debug("album %s is no longer on disk", album.id)
-                continue
-            fresh[album.id] = tuple(part for part in parts if part.is_ready)
-        if fresh:
-            self._parts = fresh
+    def take(self) -> tuple[Album, ...] | None:
+        """Return the deferred albums and forget them; ``None`` if none waits."""
+        albums, self._pending = self._pending, None
+        if albums is not None:
+            self._last_warning = None
+        return albums
 
 
 @final
 class PartsCache:
     """The last-read finished parts of the playing album, refreshed off the hot path.
 
-    ``@final``, with a leading underscore on every method but :meth:`get`,
-    :meth:`serialized_refresh`, :meth:`close` and the two state properties, to
-    signal internal-use-only -- Python enforces no such thing, and a caller
-    holding this instance can still call :meth:`_refresh` directly, which runs
-    inline and blocks its event loop. The convention is what keeps it
-    internal-only in practice.
+    :meth:`_refresh` is internal: called directly it runs inline and blocks its
+    caller's event loop.
     """
 
     __slots__ = (
@@ -135,8 +145,8 @@ class PartsCache:
     # run time: a request made since the snapshot was taken is newer than it.
     _requests: int
 
-    def __new__(cls, on_late_landing: Callable[[], None] = nobody) -> Self:
-        """Build the cache; *on_late_landing* is how it asks for a repaint.
+    def __new__(cls, on_landing: Callable[[], None] = nobody) -> Self:
+        """Build the cache; *on_landing* is how it asks for a repaint.
 
         Called on the event loop when a refresh the caller had already given
         up waiting for finally lands its parts -- see
@@ -146,7 +156,7 @@ class PartsCache:
         self = super().__new__(cls)
         self._store = PartsStore()
         self._lock = asyncio.Lock()
-        self._announcer = LandingAnnouncer(on_late_landing)
+        self._announcer = LandingAnnouncer(on_landing)
         self._worker = ReadWorker("music-parts-cache", self._resume_pending)
         self._deferred = DeferredRefresh()
         self._requests = 0
@@ -160,11 +170,6 @@ class PartsCache:
         unfinished longer than the stuck threshold.
         """
         return self._worker.stuck_since(_stuck_after())
-
-    @property
-    def is_degraded(self) -> bool:
-        """Return whether parts are stale because a read is stuck."""
-        return self.stuck_since is not None
 
     def close(self) -> None:
         """Stop the worker at daemon shutdown and silence everything it feeds.
@@ -181,22 +186,17 @@ class PartsCache:
         """Return the last-read finished parts of ``album_id``; none if never read."""
         return self._store.get(album_id)
 
+    def state(self, album_id: AlbumId) -> PartsState:
+        """Return what became of the last read of ``album_id``'s parts."""
+        return self._store.state(album_id)
+
     async def serialized_refresh(self, albums: tuple[Album, ...]) -> None:
         """Refresh off the event loop via :meth:`_refresh`, one caller at a time.
 
-        This is the entry point the real, async path always uses. The one production
-        caller today, the single-flighted background repaint, only ever has one logical
-        refresh in flight at a time -- but that guarantee is the caller's, not this
-        method's: a timed-out call's orphaned dispatch (see module docstring) keeps
-        running and keeps holding the lock well after its own caller gave up, so the
-        very next call from that same single-flighted caller still has to wait its turn
-        behind it rather than race it. Without serialization, both would read their own
-        snapshot and unconditionally overwrite the store -- whichever thread happens to
-        finish LAST wins, not whichever started most recently. The lock is acquired
-        here, on the event loop, before the thread dispatch -- never inside
-        :meth:`_refresh` itself, which runs in a worker thread once dispatched and
-        cannot await an ``asyncio.Lock`` there -- so a caller that arrives while the
-        orphan is still running simply waits its turn instead of racing it.
+        The lock is acquired here, on the event loop, before the thread dispatch, so
+        a caller waits its turn behind a read whose own caller gave up. Two reads at
+        once would each replace the store, and the one that finished last would win,
+        not the one that started last.
 
         Bounded by :data:`_REFRESH_TIMEOUT_SECONDS`: a stuck disk read gives up
         the wait rather than blocking this caller (and everyone serialized
@@ -211,17 +211,11 @@ class PartsCache:
         remembered earlier, and :meth:`_resume_pending` runs them the moment
         the thread is free.
 
-        Only OUR deadline is swallowed. A real disk-level timeout (``OSError``
-        with ``errno.ETIMEDOUT``, e.g. a hung NFS mount) is also a
-        ``TimeoutError`` in Python (a built-in ``OSError`` subclass), and would
-        be caught by an unqualified ``except TimeoutError`` just the same --
-        silently misreporting a genuine fault as "gave up waiting" and hiding
-        it from :meth:`~punt_vox.daemon.music_player.player.MusicPlayer.
-        _try_refresh_parts`. :meth:`asyncio.wait_for` only cancels its inner
-        task when ITS OWN deadline elapses, so checking ``task.cancelled()``
-        distinguishes the two: cancelled means the deadline fired and this is
-        our timeout; not cancelled means the task ran to completion and raised
-        that ``TimeoutError`` itself, which is re-raised unchanged.
+        Only OUR deadline is swallowed. A disk-level timeout (``OSError`` with
+        ``errno.ETIMEDOUT``, e.g. a hung NFS mount) is also a ``TimeoutError`` in
+        Python and must reach the caller, which reports it and tries again.
+        :meth:`asyncio.wait_for` cancels its inner task only when its own deadline
+        elapses, so ``task.cancelled()`` tells the two apart.
         """
         self._requests += 1
         if (began := self.stuck_since) is not None:
@@ -296,9 +290,11 @@ class PartsCache:
 
         Intended to run only via :meth:`serialized_refresh` -- a direct call runs
         inline, blocking whatever event loop called it, and races any concurrent
-        :meth:`serialized_refresh` in flight. A fault in the read propagates. What was
-        read is held, and announces itself: whether a caller is still waiting is the
-        caller's state, not this cache's.
+        :meth:`serialized_refresh` in flight. A fault in the read propagates. Read or
+        not, the outcome is held and announces itself: whether a caller is still
+        waiting is the caller's state, not this cache's.
         """
-        self._store.read(albums)
-        self._announcer.announce()
+        try:
+            self._store.read(albums)
+        finally:
+            self._announcer.announce()

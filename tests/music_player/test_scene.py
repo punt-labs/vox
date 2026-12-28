@@ -39,7 +39,7 @@ def _scene(
 ) -> AlbumListScene:
     """Build the scene the way the player does: with the playing album's parts."""
     parts = next((a.read().parts for a in albums if a.id == view.album), ())
-    return AlbumListScene(albums, view, parts, notice or PlaybackNotice.silent())
+    return AlbumListScene(albums, view, parts, notice=notice or PlaybackNotice.silent())
 
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:

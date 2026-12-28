@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import cast
 
+import pytest
 from punt_lux.wire.model.elements.table import TableElement
 
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
     PlayerView,
@@ -35,7 +37,9 @@ def _parts(*lengths: int | None) -> tuple[PartEntry, ...]:
 
 
 def _table(index: int, parts: tuple[PartEntry, ...]) -> dict[str, object]:
-    (table,) = PlayingTab(_view(_ONE, index, max(1, len(parts))), parts).children()
+    (table,) = PlayingTab(
+        _view(_ONE, index, max(1, len(parts))), parts, PartsState.READ
+    ).children()
     return table
 
 
@@ -64,10 +68,30 @@ def test_a_table_with_lengths_is_another_table_to_lux() -> None:
     assert _table(1, _parts(None))["id"] != _table(1, _parts(1000))["id"]
 
 
-def test_no_row_is_marked_until_the_current_part_is_listed() -> None:
-    (table,) = PlayingTab(_view(_ONE, 3, 3), ()).children()
-    assert table["rows"] == []
+@pytest.mark.parametrize(
+    ("state", "text"),
+    [
+        (PartsState.UNREAD, "Reading the tracks…"),
+        (PartsState.READ, "No finished tracks"),
+        (PartsState.UNREADABLE, "The tracks can't be read; trying again"),
+        (PartsState.DELETED, "The album's files were deleted"),
+    ],
+)
+def test_without_parts_the_one_row_says_why_and_is_not_marked(
+    state: PartsState, text: str
+) -> None:
+    (table,) = PlayingTab(_view(_ONE, 1, 3), (), state).children()
+    assert table["rows"] == [["", text]]
     assert table["cell_styles"] == []
+    assert TableElement.from_dict(table).id == "music.playing"
+
+
+@pytest.mark.parametrize("state", list(PartsState))
+def test_parts_already_read_stay_listed_whatever_happened_since(
+    state: PartsState,
+) -> None:
+    (table,) = PlayingTab(_view(_ONE, 1, 2), _parts(None, None), state).children()
+    assert table["rows"] == [[1, "001.mp3"], [2, "002.mp3"]]
 
 
 def test_lux_accepts_the_table() -> None:
@@ -82,6 +106,6 @@ def test_a_click_on_a_part_sends_nothing() -> None:
 
 
 def test_finding_7_several_albums_list_no_parts_and_mark_no_row() -> None:
-    (line,) = PlayingTab(_view(_SEVERAL, 5, 36), ()).children()
+    (line,) = PlayingTab(_view(_SEVERAL, 5, 36), (), PartsState.UNREAD).children()
     assert line["kind"] == "text"
     assert line["content"] == "Playing the tracks of several albums."
