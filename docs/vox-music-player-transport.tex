@@ -193,8 +193,9 @@ The conjuncts discharge the invariants as follows.
     exactly the mistake the brief warns against, so it is recorded instead as
     the precondition line of every operation schema.
   \item[\texttt{T5} --- cursor bounds.] The active-mode conjunct fixes
-    $1 \leq index \leq of$. The no-op boundary cases --- \texttt{prev} at part~1,
-    \texttt{next} at part~$of$ --- are properties of those two operations
+    $1 \leq index \leq of$. The boundary cases --- \texttt{prev} at part~1
+    starts that part again, \texttt{next} at part~$of$ is a no-op --- are
+    properties of those two operations
     (Sections~\ref{sec:prev}--\ref{sec:next}), stated there as total
     definitions.
   \item[\texttt{T6} --- glyph reflects state.] The three glyph biconditionals.
@@ -379,18 +380,23 @@ the cursor moves. The writer applies the execution guard and boundary rules
 when it drains the step. A refused step is not enqueued and returns
 \texttt{applied: false} with \texttt{Nothing playing.}
 
-\subsection{Prev --- previous part, floored at 1}
+\subsection{Prev --- previous part, or the first part again}
 \label{sec:prev}
 
 From either active mode, \texttt{prev} steps the cursor back one part. At part~1
-it is a no-op --- the total definition the brief asks for: \texttt{prev} is
-enabled in every active state, and its effect at the floor is the identity.
-\texttt{T4}: enabled from $\{ playing, paused \}$. The mode is held: a paused
-player stays paused, a playing player stays playing; \texttt{prev} moves the
-cursor, it does not resume.
+there is no earlier part, and \texttt{prev} starts part~1 again from its
+beginning. \texttt{T4}: enabled from $\{ playing, paused \}$, at part~1 as at any
+other, so the Prev button is disabled only when \texttt{idle}. The mode is held: a
+paused player stays paused, at the start of the part; a playing player stays
+playing. \texttt{prev} does not resume.
+
+The cursor alone cannot tell starting part~1 again from doing nothing. The output
+\texttt{starts!} can: it is $ztrue$ when the operation starts a part from its
+beginning, and $zfalse$ when it leaves the current part as it is.
 
 \begin{schema}{Prev}
-  \Delta PlayerView
+  \Delta PlayerView \\
+  starts! : ZBOOL
   \where
   mode \in \{ playing, paused \} \\
   catalogued' = catalogued \\
@@ -398,13 +404,14 @@ cursor, it does not resume.
   album' = album \\
   of' = of \\
   (index > 1 \implies index' = index - 1) \\
-  (index = 1 \implies index' = index)
+  (index = 1 \implies index' = index) \\
+  starts! = ztrue
 \end{schema}
 
 Since $index \geq 1$ in every active state, the two cases are exhaustive. When
 $index > 1$, $index' = index - 1 \geq 1$; when $index = 1$, $index' = 1$; either
-way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part~1 is
-exactly the $index = 1$ case.
+way $1 \leq index' \leq of$, so \texttt{T5} holds. In both cases a part starts from
+its beginning.
 
 \subsection{Next --- next part, capped at M}
 \label{sec:next}
@@ -417,7 +424,8 @@ $\{ playing, paused \}$. The mode is held, as for \texttt{prev}. This is the
 it stalls at the last part.
 
 \begin{schema}{Next}
-  \Delta PlayerView
+  \Delta PlayerView \\
+  starts! : ZBOOL
   \where
   mode \in \{ playing, paused \} \\
   catalogued' = catalogued \\
@@ -425,13 +433,14 @@ it stalls at the last part.
   album' = album \\
   of' = of \\
   (index < of \implies index' = index + 1) \\
-  (index = of \implies index' = index)
+  (index = of \implies index' = index) \\
+  (starts! = ztrue \iff index < of)
 \end{schema}
 
 Since $index \leq of$ in every active state, the two cases are exhaustive. When
 $index < of$, $index' = index + 1 \leq of$; when $index = of$, $index' = of$;
 either way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part
-$M$ is the $index = of$ case.
+$M$ is the $index = of$ case, the only one in which $starts! = zfalse$.
 
 \subsection{AutoAdvance --- the end-of-part advance}
 \label{sec:autoadvance}
