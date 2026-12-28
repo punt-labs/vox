@@ -174,16 +174,13 @@ class Creations:
         """Return the albums with any creation bookkeeping held in memory."""
         return frozenset(self._ledgers)
 
-    def forget_except(self, live: frozenset[AlbumId]) -> None:
-        """Drop the bookkeeping of every idle album not in ``live``.
+    def forget(self, album_id: AlbumId) -> None:
+        """Drop a removed album's bookkeeping, and the paid audio it keeps.
 
-        The catalog calls this through its change signal, so an album removed
-        from the catalog takes its unrecorded tracks with it. A busy album is
-        kept until its creation has ended.
+        Only for an album the user removed. One the catalog merely misses may be
+        a folder on its way to another name, and its tracks are paid for.
         """
-        for album_id in tuple(self._ledgers):
-            if album_id not in live and not self._ledgers[album_id].is_busy:
-                del self._ledgers[album_id]
+        self._ledgers.pop(album_id, None)
 
     async def cancel(self, album_id: AlbumId) -> None:
         """Stop making the album's tracks; return once its tasks have ended.

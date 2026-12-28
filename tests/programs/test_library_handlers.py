@@ -46,6 +46,11 @@ async def _nothing_uses_it(_album: Album) -> None:
     """Release an album nothing is making or playing."""
 
 
+def _remover(library: MusicLibrary) -> MusicRemoveHandler:
+    """Return a remove handler for albums nothing uses or keeps tracks for."""
+    return MusicRemoveHandler(library, _nothing_uses_it, lambda _album_id: None)
+
+
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
     """Return a fake WebSocket and the list its ``send_json`` appends to."""
     sent: list[dict[str, object]] = []
@@ -315,7 +320,7 @@ class TestMusicManifestHandler:
                 tasks.create_task(MusicManifestHandler(library)(msg, ws))
                 try:
                     await reading.wait()
-                    await MusicRemoveHandler(library, _nothing_uses_it)(msg, remove_ws)
+                    await _remover(library)(msg, remove_ws)
                 finally:
                     removed.set()
 
@@ -382,7 +387,7 @@ class TestMusicRemoveHandler:
         library = _library(root)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"type": "music_remove", "id": "r1", "album": "a3f1c9"}
-        asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
+        asyncio.run(_remover(library)(msg, ws))
 
         assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
         assert not (root / locator).exists()
@@ -399,7 +404,7 @@ class TestMusicRemoveHandler:
         for hostile in ("../../victim", "/etc/passwd", "a/b"):
             msg: dict[str, object] = {"type": "music_remove", "album": hostile}
             with caplog.at_level(logging.WARNING):
-                asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
+                asyncio.run(_remover(library)(msg, ws))
             assert sent[-1]["type"] == "error"
         assert outside.read_text() == "keep me"
 
@@ -481,7 +486,7 @@ class TestLibraryFaultClassification:
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"type": "music_remove", "id": "r9", "album": "a3f1c9"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
-            asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
+            asyncio.run(_remover(library)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert any(
             r.levelno == logging.ERROR and "operation failed" in r.getMessage()

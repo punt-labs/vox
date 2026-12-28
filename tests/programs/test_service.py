@@ -193,8 +193,8 @@ class TestCreate:
         assert names == {"Mix", "Mix1"}
 
 
-class TestUnrecordedAfterRemove:
-    async def test_removing_an_album_forgets_its_unrecorded_tracks(
+class TestUnrecordedOfAMissingAlbum:
+    async def test_an_album_the_catalog_misses_keeps_its_unrecorded_tracks(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         real = FilesystemPartStore.record
@@ -213,10 +213,8 @@ class TestUnrecordedAfterRemove:
             (album,) = service.catalog_albums()
             lost_before = service.creator.unrecorded(album.id)
             service.catalog.remove(album.id)
-            assert (len(lost_before), service.creator.unrecorded(album.id)) == (
-                1,
-                (),
-            )
+            assert len(lost_before) == 1
+            assert service.creator.unrecorded(album.id) == lost_before
 
 
 class TestCreationsAreIndependent:

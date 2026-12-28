@@ -116,17 +116,28 @@ class MusicManifestHandler:
 class MusicRemoveHandler:
     """Handle ``music_remove``: delete an album, whatever is using it."""
 
-    __slots__ = ("_library", "_release")
+    __slots__ = ("_forget", "_library", "_release")
     _library: MusicLibrary
     _release: Callable[[Album], Awaitable[None]]
+    _forget: Callable[[AlbumId], None]
 
     def __new__(
-        cls, library: MusicLibrary, release: Callable[[Album], Awaitable[None]]
+        cls,
+        library: MusicLibrary,
+        release: Callable[[Album], Awaitable[None]],
+        forget: Callable[[AlbumId], None],
     ) -> Self:
-        """Create a remove handler; ``release`` stops whatever uses an album."""
+        """Create a remove handler.
+
+        Args:
+            library: Deletes the album.
+            release: Stops whatever uses the album, before it is deleted.
+            forget: Drops what is kept in memory for it, once it is deleted.
+        """
         self = super().__new__(cls)
         self._library = library
         self._release = release
+        self._forget = forget
         return self
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
@@ -140,6 +151,7 @@ class MusicRemoveHandler:
             album_id = AlbumId(album)
             await self._release(self._library.album(album_id))
             self._library.remove(album_id)
+            self._forget(album_id)
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return

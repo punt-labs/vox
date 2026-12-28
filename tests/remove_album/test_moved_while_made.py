@@ -136,3 +136,54 @@ async def test_a_renamed_folder_whose_manifest_is_half_there_loses_no_track(
         (row,) = (await daemon.listed()).values()
         assert (row["ready"], row["unrecorded"]) == (12, [])
         assert (_mp3s(renamed), len(provider.paid)) == (_TRACKS, 12)
+
+
+async def _eleven_kept(daemon: MusicDaemon, provider: _Provider, root: Path) -> Path:
+    """Make an album in a locked folder, so eleven paid tracks wait to be saved."""
+    folder = await _one_made(daemon, provider, root)
+    folder.chmod(0o555)
+    provider.answer.set()
+    await _ended(daemon)
+    return folder
+
+
+async def test_an_album_moved_out_and_back_keeps_its_paid_tracks(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "music"
+    root.mkdir()
+    provider = _Provider()
+    async with running(root, provider.producer) as daemon:
+        folder = await _eleven_kept(daemon, provider, root)
+        folder.chmod(0o755)
+        away = folder.rename(tmp_path / "away")
+        assert await daemon.listed() == {}
+        daemon.service.changes.emit()  # any change while the folder is away
+        away.rename(folder)
+        (row,) = (await daemon.listed()).values()
+        lost = row["unrecorded"]
+        assert isinstance(lost, list)
+        assert len(lost) == 11
+
+        await daemon.create("techno")
+        (row,) = (await daemon.listed()).values()
+        assert (row["ready"], row["unrecorded"]) == (12, [])
+        assert (_mp3s(folder), len(provider.paid)) == (_TRACKS, 12)
+
+
+async def test_only_a_remove_that_succeeds_forgets_the_paid_tracks(
+    tmp_path: Path,
+) -> None:
+    provider = _Provider()
+    async with running(tmp_path, provider.producer) as daemon:
+        folder = await _eleven_kept(daemon, provider, tmp_path)
+        (album,) = daemon.service.catalog_albums()
+        creator = daemon.service.creator
+        try:
+            refused = await daemon.remove(album.id.value)
+            kept = len(creator.unrecorded(album.id))
+        finally:
+            folder.chmod(0o755)
+        assert (refused, kept) == ("error", 11)
+        assert await daemon.remove(album.id.value) == "removed"
+        assert creator.unrecorded(album.id) == ()

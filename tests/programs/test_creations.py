@@ -564,7 +564,7 @@ class TestLedgerLifetime:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))
         _start(creations, _ALBUM, faulty_record_request(tmp_path, 3))
         await creations.join()
-        creations.forget_except(frozenset())  # the catalog no longer has it
+        creations.forget(_ALBUM)
         assert creations.unrecorded(_ALBUM) == ()
 
 
