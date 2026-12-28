@@ -434,6 +434,7 @@ src/punt_vox/daemon/programs/stop_handler.py,daemon,adapters,src/punt_vox/daemon
 src/punt_vox/daemon/programs/store.py,daemon,domain,src/punt_vox/daemon/programs/store.py
 src/punt_vox/daemon/programs/store_errors.py,daemon,domain,src/punt_vox/daemon/programs/store_errors.py
 src/punt_vox/daemon/programs/suspension.py,daemon,domain,src/punt_vox/daemon/programs/suspension.py
+src/punt_vox/daemon/programs/track_details.py,daemon,domain,src/punt_vox/daemon/programs/track_details.py
 src/punt_vox/daemon/programs/track_end.py,daemon,domain,src/punt_vox/daemon/programs/track_end.py
 src/punt_vox/daemon/programs/transport_handler.py,daemon,adapters,src/punt_vox/daemon/programs/transport_handler.py
 src/punt_vox/daemon/programs/types.py,daemon,adapters,src/punt_vox/daemon/programs/types.py
