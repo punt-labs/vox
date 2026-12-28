@@ -144,6 +144,15 @@ handoff-runtime = ["uv_build==0.14.0"]
 requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
+# REMOVE BEFORE VOX IS RELEASED, once the Lux release that carries this commit is
+# the published range in `dependencies`. The new player window is built against an
+# unreleased Lux. uv reads these sources only in this checkout: a wheel keeps the
+# published range, so an installed vox resolves the released Lux, not this commit.
+# punt-lux-client and punt-service are workspace members of the same repository, and
+# uv takes them from the commit that punt-lux is pinned to.
+[tool.uv.sources]
+punt-lux = { git = "https://github.com/punt-labs/lux", rev = "a34096e718efb0ce81d6c27036a9ff605e5be2df" }
+
 # The parser distributions share an import namespace; install only the fork.
 [[tool.uv.dependency-metadata]]
 name = "cyclopts"
