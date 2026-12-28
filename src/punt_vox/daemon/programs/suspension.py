@@ -8,12 +8,13 @@ and delegates the click-free IPC to the injected :class:`Player`.
 
 The loop reads the effective pause, a user pause or a call hold, at
 three points: at the advance decision, as the ``T3`` guard against an in-flight
-``eof`` advancing under "paused"; before it skips a part that cannot play, where
-it waits on ``released`` so a paused album stays put; and at load time, to decide
-whether a reload loads paused (Fork B / I6) -- for a prev/next while paused and
-for a post-crash reload while paused. ``reset`` (a switch or off) clears the user
-pause; the loop's ``stop`` or next ``loadfile`` settles the mpv side, so
-``reset`` issues no IPC.
+``eof`` advancing under "paused", and the posted advance reads it again on the
+single writer, for a pause that lands in between; before it skips a part that
+cannot play, where it waits on ``released`` so a paused album stays put; and at
+load time, to decide whether a reload loads paused (Fork B / I6) -- for a
+prev/next while paused and for a post-crash reload while paused. ``reset`` (a
+switch or off) clears the user pause; the loop's ``stop`` or next ``loadfile``
+settles the mpv side, so ``reset`` issues no IPC.
 """
 
 from __future__ import annotations

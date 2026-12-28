@@ -11,12 +11,15 @@ from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForwa
 from punt_vox.daemon.programs.playback_source import Cue
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.step_admission import StepAdmission
+from punt_vox.daemon.programs.suspension import PlaybackSuspension
+
+from ._mpv_fakes import FakePlayer
 
 
 async def test_only_pending_starts_admit_steps_while_off() -> None:
     idle = IdlePlayback()
     queue = ControlQueue(StepAdmission())
-    rotate = Rotate(Cue(Part("001.mp3", 1)))
+    rotate = Rotate(Cue(Part("001.mp3", 1)), PlaybackSuspension(FakePlayer()))
     first = create_autospec(SwitchSelection, instance=True)
     second = create_autospec(SwitchSelection, instance=True)
     step = StepForward()

@@ -190,8 +190,13 @@ class ProgramLoop:
             "%r cannot be played: %s", cue.part.identity, reason, exc_info=cause
         )
         await self._back_off()
-        await self._hold_while_paused()
-        await self._advance_after(cue)
+        while True:
+            await self._hold_while_paused()
+            await self._advance_after(cue)
+            # A pause may have dropped the advance: hold again, since loading the
+            # bad file would only fail again.
+            if not (self._suspension.is_paused and self._channel.source.cue is cue):
+                return
 
     async def _hold_while_paused(self) -> None:
         """Wait out a pause; a step, a switch or a stop ends the wait early."""
@@ -253,9 +258,10 @@ class ProgramLoop:
         and wait for the single writer; the loop then plays what the source holds.
         If a step, a switch or a restart already replaced the cue, the loop
         re-reads and plays the new one -- no advance. One applied after this check
-        and before the Rotate is caught by the Rotate itself.
+        and before the Rotate is caught by the Rotate itself, and so is a pause:
+        the cursor then stays, and the caller decides what to do with the part.
         """
         if self._channel.source.cue is cue:
             self._channel.changed.clear()
-            self._channel.post(Rotate(cue))
+            self._channel.post(Rotate(cue, self._suspension))
             await self._channel.changed.wait()

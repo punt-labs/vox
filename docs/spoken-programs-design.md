@@ -991,7 +991,7 @@ the program directory, or will not decode.
   once, and the cursor stays on the part. `PartUnplayable(part)` is posted when
   playback is released, unless the cursor has moved by then.
 - **`AudioLost(i)`:** the fault goes to `PlaybackHealth`, as
-  `ProgramLoop._note_error_fault` records it now, `i` joins `heard` and
+  `ProgramLoop._skip_unplayable` records it now, `i` joins `heard` and
   `unplayable`, and the cursor moves on as `PartEnds` does, to a candidate
   (section 7.1). With repeat on, a part in `unplayable` is not picked again,
   so a lost sole part does not loop: when no candidate is left, playback ends

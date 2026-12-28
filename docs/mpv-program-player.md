@@ -230,7 +230,7 @@ switches to a source with a part.
 | Operation | Signal | Player effect |
 |-----------|--------|---------------|
 | **play** (`SwitchSelection`) | the channel retargets to a new `SelectionPlayback` and interrupts the loop | `loadfile` the selection's first track; the suspension is reset, so the new album does not inherit a pause |
-| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start | `loadfile` the part the rotation policy picked; an emptied selection stops the cursor instead, and the loop idles |
+| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part the rotation policy picked; an emptied selection stops the cursor instead, and the loop idles |
 | **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next holds at the last track, and prev at the first starts that track again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
@@ -240,8 +240,9 @@ switches to a source with a part.
 `ProgramService.pause()`/`resume()` call `PlaybackSuspension` directly; they
 are not posted to the `ControlChannel`. They change no source state — only
 mpv's pause and the one `is_paused` flag — so there is nothing for the single
-writer to serialise. A pause can interleave with an `eof`-driven `Rotate`; the
-pause then lands on the part playing or on the next one, and both are correct.
+writer to serialise. A pause can land after the loop posts a `Rotate` and before
+the writer applies it; the `Rotate` is then dropped. A part that ended is loaded
+again, paused, and a part that cannot play is held with its fault shown.
 
 `PlaybackSuspension` holds the paused flag (the one place status reads it), a
 separate hold for a voice call, and `pause`/`resume`/`reset` that call the

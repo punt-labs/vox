@@ -23,6 +23,9 @@ from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.suspension import PlaybackSuspension
+
+from ._mpv_fakes import FakePlayer
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.playback_source import PlaybackSource
@@ -53,7 +56,7 @@ def _switch_to(channel: ControlChannel, playback: SelectionPlayback) -> SwitchSe
 def _advance(playback: SelectionPlayback) -> Rotate:
     """Return the advance the loop posts when the playing part ends."""
     assert playback.cue is not None
-    return Rotate(playback.cue)
+    return Rotate(playback.cue, PlaybackSuspension(FakePlayer()))
 
 
 class TestSingleWriter:

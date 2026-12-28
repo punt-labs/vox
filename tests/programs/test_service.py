@@ -749,7 +749,9 @@ class TestPlaybackThatRanOut:
         shutil.rmtree(tmp_path / "programs" / locator)
         cue = service._channel.source.cue
         assert cue is not None
-        service._channel.post(Rotate(cue))  # the loop's end-of-part advance
+        service._channel.post(
+            Rotate(cue, service._suspension)
+        )  # the loop's end-of-part advance
         await service.run_once()
         return service, locator
 

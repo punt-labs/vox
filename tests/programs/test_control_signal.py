@@ -14,6 +14,9 @@ from punt_vox.daemon.programs.playback_source import Cue
 from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.suspension import PlaybackSuspension
+
+from ._mpv_fakes import FakePlayer
 
 
 def _selection() -> Selection:
@@ -24,6 +27,10 @@ def _selection() -> Selection:
 
 def _playing() -> SelectionPlayback:
     return SelectionPlayback(_selection(), RotatePolicy())
+
+
+def _suspension() -> PlaybackSuspension:
+    return PlaybackSuspension(FakePlayer())
 
 
 class TestTurnOff:
@@ -44,7 +51,7 @@ class TestTransport:
         source = _playing()
         before = source.cue
         assert before is not None
-        assert Rotate(before).apply(source) is True
+        assert Rotate(before, _suspension()).apply(source) is True
         assert source.playing != before.part
 
     def test_rotate_for_a_replaced_start_changes_nothing(self) -> None:
@@ -53,8 +60,17 @@ class TestTransport:
         assert ended is not None
         source.step_back()  # the same part, started again
         restarted = source.cue
-        assert Rotate(ended).apply(source) is False
+        assert Rotate(ended, _suspension()).apply(source) is False
         assert source.cue is restarted
+
+    def test_rotate_while_paused_changes_nothing(self) -> None:
+        source = _playing()
+        ended = source.cue
+        assert ended is not None
+        suspension = _suspension()
+        suspension.pause()
+        assert Rotate(ended, suspension).apply(source) is False
+        assert source.cue is ended
 
     def test_step_forward_moves_to_the_next_part(self) -> None:
         source = _playing()
@@ -72,5 +88,10 @@ class TestInterrupts:
     def test_every_transport_command_interrupts(self) -> None:
         channel = ControlChannel(IdlePlayback())
         off = TurnOff(channel, ActiveContext(), IdlePlayback())
-        commands = (Rotate(Cue(Part("001.mp3", 1))), StepForward(), StepBack(), off)
+        commands = (
+            Rotate(Cue(Part("001.mp3", 1)), _suspension()),
+            StepForward(),
+            StepBack(),
+            off,
+        )
         assert all(command.interrupts for command in commands)

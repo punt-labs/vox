@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Next, Previous, a switch or a stop acts at once after a track that could not be loaded. Before, it waited up to 2 seconds.
 - The status of a track that is no longer in its album says that it is playing or paused. Before, it said the music had stopped.
 - The log names the album of a track that cannot be played.
+- The music window names the album, and its buttons work, while a track that is no longer in the album plays or is paused. Before, it showed "Nothing playing" with every button greyed out.
+- A pause just as a track ends no longer lets the album move to the next track (PL-2694).
 - Next and Previous start the album's first track when the current track is no longer in the album. Before, they did nothing.
 
 ## [6.0.0] - 2026-12-24

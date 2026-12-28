@@ -9,8 +9,9 @@ Fork B), and a control command issued while mpv is not ready is dropped (I1).
 from __future__ import annotations
 
 import asyncio
+import errno
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Self, cast, final
+from typing import TYPE_CHECKING, NoReturn, Protocol, Self, cast, final
 
 import pytest
 
@@ -374,9 +375,13 @@ async def test_unresolvable_part_raises_without_the_host_path(
 
 
 async def test_a_file_without_read_permission_is_refused_before_loadfile(
-    make_player: _PlayerFactory, track: Path
+    make_player: _PlayerFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    track.chmod(0)
+    # Raised by hand: root may read any file, whatever its mode.
+    def denied(path: Path, *_args: object, **_kwargs: object) -> NoReturn:
+        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+
+    monkeypatch.setattr(Path, "open", denied)
     client = _RecordingClient()
     with pytest.raises(ValueError, match="cannot be opened") as caught:
         await make_player(client).play(_part(), paused=False)

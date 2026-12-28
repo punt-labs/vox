@@ -8,7 +8,8 @@ so the loop or the mpv supervisor records the fault and
 daemon log is never a client interface.
 
 Two families of fault share this surface, tagged by :class:`PlaybackFaultKind`:
-a *per-part* fault (``TRACK_ERROR`` -- mpv reported a bad or corrupt part file),
+a *per-part* fault (``TRACK_ERROR`` -- the part file is missing, refused
+or unreadable, or mpv reported it bad),
 and the *process-level* mpv faults that describe the one persistent player's
 lifecycle -- ``PLAYER_UNAVAILABLE`` (mpv missing, too old, or never brought up),
 ``PLAYER_CRASH`` (mpv died and is being restarted), and ``PLAYER_FAILED`` (the
@@ -38,7 +39,8 @@ _PROCESS_LEVEL_INDEX = 0
 class PlaybackFaultKind(StrEnum):
     """Which class of player fault a :class:`PlaybackFault` records."""
 
-    TRACK_ERROR = "track_error"  # mpv reported a bad/corrupt part file (end-file error)
+    # The part file is missing, refused or unreadable, or mpv reported it bad.
+    TRACK_ERROR = "track_error"
     PLAYER_UNAVAILABLE = "player_unavailable"  # mpv missing/too-old/never brought up
     PLAYER_CRASH = "player_crash"  # mpv died mid-playback; a restart is under way
     PLAYER_FAILED = "player_failed"  # the restart cap was exceeded; tier is dead

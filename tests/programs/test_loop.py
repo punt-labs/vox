@@ -39,6 +39,8 @@ from ._mpv_fakes import FakePlayer, FakePlayHandle
 from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     import pytest
 
     from punt_vox.daemon.programs.playback_source import PlaybackSource
@@ -418,6 +420,82 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         await _settle()
         assert [part.index for part in player.parts] == [1, 1]
         await _stop(run, serve)
+
+
+class TestAPauseBeforeThePostedAdvance:
+    """A pause applied before the writer reaches the Rotate drops the advance.
+
+    The writer is started only after the pause, so the loop has already seen the
+    part end while playing and posted its advance.
+    """
+
+    @staticmethod
+    @contextlib.asynccontextmanager
+    async def _paused_behind_the_advance(
+        source: SelectionPlayback, reason: EndFileReason
+    ) -> AsyncGenerator[tuple[FakePlayer, PlaybackSuspension, PlaybackHealth]]:
+        channel = ControlChannel(source)
+        player = FakePlayer()
+        health = PlaybackHealth()
+        suspension = PlaybackSuspension(player)
+        loop = ProgramLoop(channel, player, FakeSleeper(), health, suspension)
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        player.handles[0].finish(reason)
+        await _settle()  # no writer yet: the advance is posted, not applied
+        suspension.pause()
+        serve = asyncio.create_task(channel.serve())
+        await _settle()
+        yield player, suspension, health
+        await _stop(run, serve)
+
+    async def test_a_clean_end_reloads_the_part_paused_once(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.EOF) as (
+            player,
+            _,
+            _,
+        ):
+            assert [part.index for part in player.parts] == [1, 1]
+            assert player.paused_flags == [False, True]
+
+    async def test_a_clean_end_still_advances_after_the_resume(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.EOF) as (
+            player,
+            suspension,
+            _,
+        ):
+            suspension.resume()
+            player.handles[-1].finish(EndFileReason.EOF)
+            await _settle()
+            assert player.parts[-1].index != 1
+
+    async def test_a_bad_file_is_held_with_its_fault(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.ERROR) as (
+            player,
+            _,
+            health,
+        ):
+            assert (rotating.position, len(player.parts)) == (1, 1)
+            assert health.fault_for(rotating.playing) is not None
+
+    async def test_a_held_bad_file_is_left_on_resume(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        async with self._paused_behind_the_advance(rotating, EndFileReason.ERROR) as (
+            player,
+            suspension,
+            _,
+        ):
+            suspension.resume()
+            await _settle()
+            assert len(player.parts) == 2
+            assert player.parts[1].index != 1
 
 
 class TestPausedEofGuard:

@@ -105,7 +105,9 @@ class MpvProgramPlayer:
                 loop may put it on the wire as given; the raw detail is its
                 ``__cause__``.
             ValueError: If the part file is absent, a symlink, outside its album or
-                cannot be opened: a fault of the part, which no retry mends.
+                cannot be opened. The loop takes any of these as a fault of the
+                part and skips it, even one that might pass, such as a shortage of
+                file descriptors.
                 Its message is stripped of host paths in the same way.
         """
         client = self._require_client()
