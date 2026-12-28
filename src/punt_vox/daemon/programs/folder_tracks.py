@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import re
+import time
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
@@ -14,11 +17,13 @@ from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
     from collections.abc import Container, Iterable
-    from pathlib import Path
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
 
-__all__ = ["UNPROMPTED", "FolderTracks", "is_mp3"]
+__all__ = ["REFRESH_SECONDS", "UNPROMPTED", "FolderTracks", "tracks_in"]
+
+REFRESH_SECONDS: Final = 5.0
+"""How often the folders are looked at, and how long a file must lie unchanged."""
 
 UNPROMPTED: Final = PromptFingerprint.from_prompts("", ())
 """The fingerprint of an album no prompts made: its folder was copied in."""
@@ -27,9 +32,27 @@ UNPROMPTED: Final = PromptFingerprint.from_prompts("", ())
 _MADE_TRACK: Final = re.compile(r"(\d{3})\.mp3")
 
 
-def is_mp3(name: str) -> bool:
-    """Return whether a file of this name counts as a track of its folder."""
-    return name.lower().endswith(".mp3")
+def tracks_in(folder: Path, listed: Container[str]) -> list[Path]:
+    """Return the MP3s in ``folder`` that count; this blocks.
+
+    One written to within the last ``REFRESH_SECONDS`` may still be being copied,
+    so it does not count yet, unless its name is in ``listed``: it is indexed.
+
+    Raises:
+        OSError: If the folder cannot be read.
+    """
+    now = time.time()
+    with os.scandir(folder) as entries:
+        return [
+            Path(entry.path)
+            for entry in entries
+            if entry.name.lower().endswith(".mp3")
+            and entry.is_file()
+            and (
+                entry.name in listed
+                or not 0 <= now - entry.stat().st_mtime < REFRESH_SECONDS
+            )
+        ]
 
 
 @final
@@ -58,15 +81,11 @@ class FolderTracks:
     skipped: dict[str, str]  # why each broken file could not be read, by name
 
     @classmethod
-    def read(cls, folder: Path) -> Self:
-        """Read the tags and length of every MP3 in ``folder``; this blocks.
-
-        Raises:
-            OSError: If the folder cannot be listed.
-        """
+    def read(cls, folder: Path, paths: Iterable[Path]) -> Self:
+        """Read the tags and length of each MP3 of ``folder``; this blocks."""
         files: list[TaggedFile] = []
         skipped: dict[str, str] = {}
-        for path in filter(lambda p: is_mp3(p.name) and p.is_file(), folder.iterdir()):
+        for path in paths:
             try:
                 length = AudioLength(path).read()
                 files.append(TaggedFile(path.name, AudioTags.of(path), length))

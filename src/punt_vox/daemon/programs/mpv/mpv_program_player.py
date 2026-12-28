@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.regular_file import open_regular_file
 from punt_vox.daemon.wire_text import SafeText
 
@@ -105,7 +106,7 @@ class MpvProgramPlayer:
                 connection fails. Its message has every host path stripped, so the
                 loop may put it on the wire as given; the raw detail is its
                 ``__cause__``.
-            ValueError: If the part file is absent, a symlink, outside its album or
+            ValueError: If the part file is absent, not a regular file, or
                 cannot be opened. The loop takes any of these as a fault of the
                 part and skips it, even one that might pass, such as a shortage of
                 file descriptors.
@@ -135,18 +136,21 @@ class MpvProgramPlayer:
     def _part_path(self, part: Part) -> str:
         """Return the path of *part*'s file once it is safe and can be opened.
 
-        The manifest file name is untrusted: one that is a symlink, absent, or
-        escapes the album directory is refused before ``loadfile``, so no crafted
-        path loads. The file is opened here because mpv would report one it may
-        not read only as a bad file, without saying why. The open never waits, so
-        a pipe swapped in after the check cannot stop the event loop.
+        A file the user linked into the album is played from where it is. One that
+        is absent, or whose name is a path, is refused before ``loadfile``. The
+        file is opened here because mpv would report one it may not read only as
+        a bad file, without saying why. The open never waits, so a pipe swapped in
+        after the check cannot stop the event loop.
 
         Raises:
             ValueError: If the file is refused or the host cannot open it. Its
                 message has every host path stripped.
         """
         try:
-            path = ContainmentRoot.part_file(self._directory.locate(part))
+            named = self._directory.locate(part)
+            root = ContainmentRoot.for_album(named.album_dir)
+            file = root.contained_child(named.file).resolve()
+            path = ContainmentRoot.part_file(PartLocation(file.parent, file.name))
             with open_regular_file(path):
                 return str(path)
         except OSError as exc:

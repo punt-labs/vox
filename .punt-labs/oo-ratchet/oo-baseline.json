@@ -3601,10 +3601,10 @@
   },
   "src/punt_vox/daemon/programs/album_indexer.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.21,
     "max_complexity": 7.0,
-    "complexity_excess": 4.0,
-    "module_size": 117.0,
+    "complexity_excess": 5.0,
+    "module_size": 133.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3901,10 +3901,10 @@
   },
   "src/punt_vox/daemon/programs/folder_tracks.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.22,
     "max_complexity": 7.0,
-    "complexity_excess": 4.0,
-    "module_size": 89.0,
+    "complexity_excess": 5.0,
+    "module_size": 104.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4094,7 +4094,7 @@
     "avg_params": 0.83,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 81.0,
+    "module_size": 85.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

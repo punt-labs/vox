@@ -19,9 +19,10 @@ from punt_vox.daemon.programs.folder_tracks import FolderTracks
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
-from .conftest import write_mp3
+from .conftest import settle, silence, write_broken, write_mp3
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
@@ -52,10 +53,10 @@ class _Music:
         self.threads = set()
         real = FolderTracks.read
 
-        def read(folder: Path) -> FolderTracks:
+        def read(folder: Path, paths: Iterable[Path]) -> FolderTracks:
             self.reads.append(folder.name)
             self.threads.add(threading.current_thread())
-            return real(folder)
+            return real(folder, paths)
 
         monkeypatch.setattr(FolderTracks, "read", read)
         return self
@@ -151,7 +152,7 @@ async def test_a_name_in_use_is_suffixed_and_stays_so(music: _Music) -> None:
 
 async def test_tags_are_read_only_when_the_count_changes(music: _Music) -> None:
     write_mp3(music.root / "Mix" / "a.mp3", album="Old")
-    (music.root / "Mix" / "broken.mp3").write_text("no audio")
+    write_broken(music.root / "Mix" / "broken.mp3")
     await music.album()
     assert (music.reads, music.redraws) == (["Mix"], 1)
     write_mp3(music.root / "Mix" / "a.mp3", album="New")
@@ -164,7 +165,7 @@ async def test_a_broken_file_is_skipped_and_logged_once(
     music: _Music, caplog: pytest.LogCaptureFixture
 ) -> None:
     write_mp3(music.root / "Mix" / "a.mp3")
-    (music.root / "Mix" / "broken.mp3").write_text("no audio")
+    write_broken(music.root / "Mix" / "broken.mp3")
     await music.album()
     write_mp3(music.root / "Mix" / "b.mp3")
     assert _files(await music.album()) == [(1, "a.mp3"), (2, "b.mp3")]
@@ -172,8 +173,7 @@ async def test_a_broken_file_is_skipped_and_logged_once(
 
 
 async def test_a_folder_of_broken_files_is_no_album(music: _Music) -> None:
-    (music.root / "Mix").mkdir()
-    (music.root / "Mix" / "broken.mp3").write_text("no audio")
+    write_broken(music.root / "Mix" / "broken.mp3")
     await music.indexer.refresh()
     assert music.catalog.by_tags(TagQuery()) == ()
 
@@ -215,8 +215,8 @@ async def test_a_track_recorded_while_tags_are_read_is_kept(
     write_mp3(folder / "bonus.mp3", album="Night")
     read = FolderTracks.read
 
-    def during(path: Path) -> FolderTracks:
-        found = read(path)
+    def during(path: Path, paths: Iterable[Path]) -> FolderTracks:
+        found = read(path, paths)
         file = write_mp3(path / "002.mp3", album="Night")
         entry = PartEntry(2, file.name, PartStatus.READY, 1, prompt="p2")
         music.store.open(path.name).record(entry)
@@ -263,6 +263,51 @@ async def test_the_manifest_counts_skipped_files_only_when_there_are_some(
     await music.album()
     manifest = music.root / "Mix" / "manifest.json"
     assert "skipped" not in json.loads(manifest.read_text())
-    (music.root / "Mix" / "broken.mp3").write_text("no audio")
+    write_broken(music.root / "Mix" / "broken.mp3")
     await music.album()
     assert json.loads(manifest.read_text())["skipped"] == 1
+
+
+async def test_a_file_still_being_copied_joins_once_it_stops_growing(
+    music: _Music,
+) -> None:
+    write_mp3(music.root / "Mix" / "a.mp3")
+    whole = silence(2_000)
+    growing = music.root / "Mix" / "big.mp3"
+    growing.write_bytes(whole[: len(whole) // 3])
+    assert _files(await music.album()) == [(1, "a.mp3")]
+    with growing.open("ab") as copy:
+        copy.write(whole[len(whole) // 3 :])
+    assert _files(await music.album()) == [(1, "a.mp3")]
+    assert music.reads == ["Mix"]
+    settle(growing)
+    grown = await music.album()
+    assert _files(grown) == [(1, "a.mp3"), (2, "big.mp3")]
+    assert grown.parts[1].duration_ms == pytest.approx(2_000, abs=60)
+
+
+async def test_a_file_dated_in_the_future_is_indexed(music: _Music) -> None:
+    settle(write_mp3(music.root / "Mix" / "a.mp3"), age=-86_400)
+    assert _files(await music.album()) == [(1, "a.mp3")]
+
+
+async def test_a_track_just_made_does_not_index_its_album_again(
+    music: _Music,
+) -> None:
+    folder = music.make(1, 2)
+    settle(folder / "002.mp3", age=0)
+    assert _files(await music.album()) == [(1, "001.mp3"), (2, "002.mp3")]
+    assert music.reads == []
+
+
+async def test_a_synced_album_waits_for_its_manifest(music: _Music) -> None:
+    write_mp3(music.root / "calm-jazz-1a2b3c" / "001.mp3")
+    await music.indexer.refresh()
+    assert not (music.root / "calm-jazz-1a2b3c" / "manifest.json").exists()
+
+
+async def test_a_linked_file_is_indexed(music: _Music) -> None:
+    real = write_mp3(music.root.parent / "elsewhere.mp3")
+    (music.root / "Mix").mkdir()
+    (music.root / "Mix" / "link.mp3").symlink_to(real)
+    assert _files(await music.album()) == [(1, "link.mp3")]

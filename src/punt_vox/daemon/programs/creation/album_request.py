@@ -66,7 +66,7 @@ class AlbumRequest:
     def _has_regular_audio(self, index: int) -> bool:
         """Return whether track ``index`` is a regular file, never a symlink to one.
 
-        Playback rejects a symlinked track, so recovery must not record it ready.
+        A link is a file the user put there, not a track a creation made.
         """
         target = self.store.write_target(index)
         return target.is_file() and not target.is_symlink()

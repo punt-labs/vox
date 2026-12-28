@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,12 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
-from punt_vox.daemon.programs.folder_tracks import UNPROMPTED, FolderTracks, is_mp3
+from punt_vox.daemon.programs.folder_tracks import (
+    REFRESH_SECONDS,
+    UNPROMPTED,
+    FolderTracks,
+    tracks_in,
+)
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
@@ -25,7 +31,8 @@ __all__ = ["AlbumIndexer", "IndexStore"]
 
 logger = logging.getLogger(__name__)
 
-_INTERVAL_SECONDS: Final = 5.0
+# How vox names an album's folder.
+_VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
 
 
 class IndexStore(Protocol):
@@ -91,14 +98,14 @@ class AlbumIndexer:
         """Refresh every index now and at each interval, until cancelled."""
         while True:
             await self.refresh()
-            await asyncio.sleep(_INTERVAL_SECONDS)
+            await asyncio.sleep(REFRESH_SECONDS)
 
     async def refresh(self) -> None:
         """Index each folder whose number of MP3s differs from its last index."""
         albums = self._catalog.by_tags(TagQuery())
-        counts = {album.locator: album.manifest.mp3_count for album in albums}
+        known = {album.locator: album.manifest for album in albums}
         try:
-            stale = await asyncio.to_thread(self._stale, counts)
+            stale = await asyncio.to_thread(self._stale, known)
         except OSError as exc:
             self._fault(f"cannot look for new music: {exc}")
             return
@@ -109,44 +116,58 @@ class AlbumIndexer:
         used = _Used(
             set(self._catalog.reserved_names()), {album.id for album in albums}
         )
-        indexed = [await self._index(folder, used) for folder in stale]
+        indexed = [await self._index(folder, paths, used) for folder, paths in stale]
         if any(indexed):
             self._changes.emit()
 
-    def _stale(self, counts: dict[str, int]) -> list[Path]:
-        """Return the folders to index: a new count, or MP3s and no manifest.
+    def _stale(self, known: dict[str, AlbumManifest]) -> list[tuple[Path, list[Path]]]:
+        """Return the folders to index, each with its MP3s.
 
         Raises:
             OSError: If the root cannot be listed.
         """
+        folders = [
+            folder
+            for folder in self._folders()
+            if folder.name in known or self._is_unindexed(folder)
+        ]
+        found = [(f, self._changed(f, known.get(f.name))) for f in folders]
+        return [(folder, paths) for folder, paths in found if paths is not None]
+
+    def _folders(self) -> list[Path]:
+        """Return the folders in the root; links to folders are left out."""
         root = self._store.root
         if not root.is_dir():
             return []
         with os.scandir(root) as entries:
-            folders = [Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)]
-        return [f for f in folders if self._is_stale(f, counts.get(f.name))]
+            return [Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)]
 
     # None: the catalog holds no album in this folder.
-    def _is_stale(self, folder: Path, indexed: int | None) -> bool:
-        """Return whether ``folder`` holds another number of MP3s than ``indexed``.
-
-        A folder with a manifest the catalog does not hold is left alone: it is
-        torn, or its album is still being made.
-        """
+    def _changed(self, folder: Path, known: AlbumManifest | None) -> list[Path] | None:
+        """Return the MP3s of ``folder`` if their number is not the one in ``known``."""
+        parts = known.parts if known else ()
+        indexed = known.mp3_count if known else 0
         try:
-            with os.scandir(folder) as entries:
-                count = sum(is_mp3(e.name) and e.is_file() for e in entries)
+            paths = tracks_in(folder, {part.file for part in parts})
         except OSError as exc:
             self._fault(f"cannot read the music folder {folder.name!r}: {exc}")
-            return False
-        if indexed is not None:
-            return count != indexed
-        return count > 0 and not (folder / "manifest.json").exists()
+            return None
+        return None if len(paths) == indexed else paths
 
-    async def _index(self, folder: Path, used: _Used) -> bool:
+    @staticmethod
+    def _is_unindexed(folder: Path) -> bool:
+        """Return whether a folder the catalog holds no album in may get an index.
+
+        One with a manifest is torn, or its album is still being made. One vox named
+        waits for the manifest a sync has yet to bring.
+        """
+        has_manifest = (folder / "manifest.json").exists()
+        return not has_manifest and not _VOX_FOLDER.fullmatch(folder.name)
+
+    async def _index(self, folder: Path, paths: list[Path], used: _Used) -> bool:
         """Read the folder's tags, then save its index; return whether it was saved."""
         try:
-            tracks = await asyncio.to_thread(FolderTracks.read, folder)
+            tracks = await asyncio.to_thread(FolderTracks.read, folder, paths)
             for name, reason in tracks.skipped.items():
                 self._fault(f"skipping {f'{folder.name}/{name}'!r}: {reason}")
             return self._save(tracks, used)

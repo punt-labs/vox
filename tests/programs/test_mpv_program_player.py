@@ -454,20 +454,18 @@ async def test_stale_eof_during_loadfile_does_not_finish_the_new_track(
     assert await asyncio.wait_for(handle.ended(), 1.0) is EndFileReason.ERROR
 
 
-async def test_a_symlinked_part_is_refused_before_loadfile(
+async def test_a_symlinked_part_plays_the_file_it_points_at(
     make_player: _PlayerFactory, tmp_path: Path
 ) -> None:
-    # The manifest file name is untrusted: a part whose file is a symlink out of
-    # the album is refused, so a crafted saved album cannot redirect loadfile.
+    # The user may link a track into an album folder; it is listed, so it plays.
     album = tmp_path / "linked"
     album.mkdir()
     (tmp_path / "outside.mp3").write_bytes(b"outside")
     (album / "1.mp3").symlink_to(tmp_path / "outside.mp3")
     client = _RecordingClient()
     player = make_player(client, _FakeDirectory(album / "1.mp3"))
-    with pytest.raises(ValueError, match="part name"):
-        await player.play(_part(), paused=False)
-    assert client.commands == []
+    await player.play(_part(), paused=False)
+    assert client.commands[-1][:2] == ("loadfile", str(tmp_path / "outside.mp3"))
 
 
 async def test_a_name_escaping_the_album_is_refused_before_loadfile(
