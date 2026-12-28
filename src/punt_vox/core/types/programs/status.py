@@ -117,7 +117,8 @@ class ProgramStatus:
             return f"{self._place}: {fault.reason}"
         # A pause holds the cursor on the bad track, so nothing moves by itself.
         bad = f"{self._place}: this track cannot be played ({fault.reason})"
-        return "; ".join((bad, *self._ways_out()))
+        way_out = self._way_out()
+        return bad if way_out is None else f"{bad}; {way_out}"
 
     @property
     def _place(self) -> str:
@@ -129,7 +130,8 @@ class ProgramStatus:
             return f"{verb} a track no longer in the album"
         return "stopped"
 
-    def _ways_out(self) -> tuple[str, ...]:
+    # None: nothing leaves the track, or what would is not known.
+    def _way_out(self) -> str | None:
         """Return what leaves a held track that cannot be played, if anything does.
 
         Next does nothing on the last track, a program of one track has no other
@@ -138,13 +140,13 @@ class ProgramStatus:
         """
         now = self.now_playing
         if now is None:
-            return ()
+            return None
         is_last = now.index == now.of
         if self.call_held:
-            return () if is_last else ("next moves on",)
+            return None if is_last else "next moves on"
         if now.of == 1:
-            return ("resume tries it again",)
-        return ("resume moves on" if is_last else "resume or next moves on",)
+            return "resume tries it again"
+        return "resume moves on" if is_last else "resume or next moves on"
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.

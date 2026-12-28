@@ -74,4 +74,5 @@ class TestProtocolConformance:
 class TestCue:
     def test_two_starts_of_one_part_are_not_equal(self) -> None:
         part = Part("001.mp3", 1)
-        assert Cue(part) != Cue(part)
+        first, second = Cue(part), Cue(part)
+        assert first != second
