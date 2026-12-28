@@ -1441,7 +1441,7 @@ any file is written.
 | `program_list` | `kind` | a row per program of that kind | Each row carries the id, title, the count of finished parts, the credits of those parts, whether a creation for it is running, and the saved part. |
 | `program_show` | `kind`, `program` | a `ProgramView` | The title, finished parts, saved place, and a `CreationView` for each running creation: each part queued, making with its attempts, finished, or failed with its reason. For an ended creation it lists each of its failed parts that is still not finished, with the reason from `creations.json`; a flagged part whose remake failed is listed that way. A program with no finished part is named by its id. |
 | `program_get` | `kind`, `program` | the export manifest: the program's finished parts, the file name and size of each, and any part missing | The existing music `get` path (`AlbumContents`, `AlbumExportReader`, `ExportManifest`). The audio is not in this reply: the client fetches each part's file with a separate `fetch` message, as the music export does today, and writes it into the folder it names, wherever the daemon runs. Same for every kind. |
-| `program_remove` | `kind`, `program` | acknowledgement | Deletes the program, its place and its creation record. Refused while it is playing or being created (section 7.8). |
+| `program_remove` | `kind`, `program` | acknowledgement | Deletes the program, its place and its creation record. Ends its creations and stops it first (section 7.8). |
 | `status` | none | the existing status, with a `PlaybackView` | Reports what is playing: the state, the kind, the program, the part, the position, shuffle and repeat. |
 | `catalog_usage` | none | count and bytes per kind | For `vox doctor`. |
 
