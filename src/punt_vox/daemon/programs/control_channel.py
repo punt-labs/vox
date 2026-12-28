@@ -156,7 +156,7 @@ class ControlChannel:
         finally:
             self._queue.task_done()
             # A command that declares ``interrupts`` but took no effect -- a lost
-            # race or a step stalled at a boundary -- must NOT fire the interrupt:
+            # race or a next stalled at the last part -- must NOT fire the interrupt:
             # that would reload the current track from zero while the cursor
             # stayed put, a restart that sounds like a stutter.
             if applied and signal.interrupts:
@@ -177,7 +177,7 @@ class ControlChannel:
 
         ``False`` covers two no-effect outcomes that must not fire the interrupt:
         a lost race (a rejected guard, caught here) and a modelled no-op the
-        command itself reports (a transport step stalled at a pool boundary),
+        command itself reports (a next stalled at the last part, a stale advance),
         which :meth:`ControlSignal.apply` signals by returning ``False``.
         """
         try:

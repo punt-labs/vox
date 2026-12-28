@@ -20,8 +20,8 @@ def test_is_the_off_source() -> None:
     assert IdlePlayback().is_off is True
 
 
-def test_never_advances_on_a_track_end() -> None:
-    assert IdlePlayback().advances_on_end is False
+def test_has_no_cue_to_end() -> None:
+    assert IdlePlayback().cue is None
 
 
 def test_rotate_leaves_nothing_playing() -> None:

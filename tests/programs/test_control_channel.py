@@ -50,6 +50,12 @@ def _switch_to(channel: ControlChannel, playback: SelectionPlayback) -> SwitchSe
     return SwitchSelection(channel, ActiveContext(), playback, active)
 
 
+def _advance(playback: SelectionPlayback) -> Rotate:
+    """Return the advance the loop posts when the playing part ends."""
+    assert playback.cue is not None
+    return Rotate(playback.cue)
+
+
 class TestSingleWriter:
     async def test_applies_a_command(self, rotating: SelectionPlayback) -> None:
         channel = ControlChannel(IdlePlayback())
@@ -61,7 +67,7 @@ class TestSingleWriter:
         self, rotating: SelectionPlayback
     ) -> None:
         channel = ControlChannel(rotating)
-        channel.post(Rotate())
+        channel.post(_advance(rotating))
         await channel.apply_next()
         assert channel.changed.is_set()
 
@@ -75,7 +81,7 @@ class TestSingleWriter:
         recorder = _ChangeRecorder()
         signal.subscribe(recorder)
         channel.attach_change_signal(signal)
-        channel.post(Rotate())
+        channel.post(_advance(rotating))
         await channel.apply_next()
         assert recorder.count == 1
 
@@ -99,16 +105,16 @@ class TestAppliedInterrupt:
     ) -> None:
         channel = ControlChannel(rotating)
         channel.interrupt.clear()
-        channel.post(Rotate())
+        channel.post(_advance(rotating))
         await channel.apply_next()
         assert channel.interrupt.is_set()
 
 
 class TestBoundaryStepDoesNotInterrupt:
-    """A next at the last pool slot / prev at the first is a modelled no-op (T5).
+    """A next at the last pool slot is a no-op (T5); a prev at the first is not.
 
-    ``StepForward``/``StepBack`` declare ``interrupts``, but at a pool boundary the
-    cursor does not move. If the interrupt fired anyway, the loop would kill and
+    ``StepForward`` declares ``interrupts``, but at the last slot the cursor does
+    not move. If the interrupt fired anyway, the loop would kill and
     reload the current part from the start -- a silent restart of a track the user
     expected to keep playing. ``changed`` still fires so the loop is never blocked.
     """
@@ -130,13 +136,13 @@ class TestBoundaryStepDoesNotInterrupt:
         assert not channel.interrupt.is_set()  # the last part keeps playing
         assert channel.changed.is_set()  # but the loop is still woken
 
-    async def test_prev_at_first_slot_does_not_interrupt(self) -> None:
+    async def test_prev_at_first_slot_interrupts_to_restart_it(self) -> None:
         source = self._two_track_replay()  # begins at the first slot
         channel = ControlChannel(source)
         channel.interrupt.clear()
         channel.post(StepBack())
         await channel.apply_next()
-        assert not channel.interrupt.is_set()  # the first part keeps playing
+        assert channel.interrupt.is_set()  # the loop loads the first part again
         assert channel.changed.is_set()
 
     async def test_a_step_that_moves_still_interrupts(self) -> None:

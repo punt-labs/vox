@@ -17,18 +17,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs import Part
-from punt_vox.daemon.programs.active_context import ActiveContext
+from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
-from punt_vox.daemon.programs.playback_signal import Rotate, StepForward
+from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
+from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -263,7 +265,7 @@ class TestSkipInterrupts:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
-        harness.channel.post(Rotate())  # a user skip interrupts
+        harness.channel.post(StepForward())  # a user next interrupts
         await harness.player.wait_for(2)
         assert harness.player.parts[1] != first  # loaded the advanced part
         await harness.stop()
@@ -313,6 +315,109 @@ class TestPauseResume:
         assert harness.player.parts[1] != first  # played the newly-cursored part
         assert harness.player.paused_flags[1] is True  # loaded paused (Fork B / I6)
         await harness.stop()
+
+
+class TestPreviousRestartsTheFirstPart:
+    """Previous on the first part loads that part again, from its beginning."""
+
+    async def test_it_loads_the_same_part_again(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.channel.post(StepBack())
+        await _settle()
+        assert [part.index for part in harness.player.parts] == [1, 1]
+        assert harness.player.paused_flags[1] is False
+        await harness.stop()
+
+    async def test_a_paused_album_stays_paused(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.suspension.pause()
+        harness.channel.post(StepBack())
+        await _settle()
+        assert [part.index for part in harness.player.parts] == [1, 1]
+        assert harness.player.paused_flags[1] is True
+        await harness.stop()
+
+    async def test_the_restarted_part_still_advances_at_its_end(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        harness = _Harness(rotating)
+        await harness.player.wait_for(1)
+        harness.channel.post(StepBack())
+        await harness.player.wait_for(2)
+        harness.player.handles[1].finish(EndFileReason.EOF)
+        await harness.player.wait_for(3)
+        assert harness.player.parts[2].index != 1
+        await harness.stop()
+
+
+class TestAnEndBeforeARestartDoesNotAdvance:
+    """An end seen before the part was started again must not move the cursor.
+
+    The part is the same on both sides of a restart, so comparing parts cannot
+    tell the old end from a new one. Each test forces the order: the restart is
+    first in the queue, and the loop posts its advance behind it.
+    """
+
+    @staticmethod
+    async def _end_behind(source: SelectionPlayback, *, switch: bool) -> list[int]:
+        """Queue a restart, end the part, then apply both; return what loaded."""
+        channel = ControlChannel(source)
+        player = FakePlayer()
+        loop = ProgramLoop(
+            channel, player, FakeSleeper(), PlaybackHealth(), PlaybackSuspension(player)
+        )
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        if switch:
+            again = SelectionPlayback(source.selection, AvoidRepeatPolicy())
+            active = ActiveSelection(Path("/music"), source.selection, "radio")
+            channel.post(SwitchSelection(channel, ActiveContext(), again, active))
+        else:
+            channel.post(StepBack())
+        player.handles[0].finish(EndFileReason.EOF)
+        await _settle()  # no writer yet: the loop has seen the end and posted
+        serve = asyncio.create_task(channel.serve())
+        await _settle()
+        await _stop(run, serve)
+        return [part.index for part in player.parts]
+
+    async def test_previous_on_the_first_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        assert await self._end_behind(rotating, switch=False) == [1, 1]
+
+    async def test_playing_the_album_that_is_already_playing(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        assert await self._end_behind(rotating, switch=True) == [1, 1]
+
+    async def test_a_restart_during_the_backoff_of_a_bad_file(
+        self, rotating: SelectionPlayback
+    ) -> None:
+        channel = ControlChannel(rotating)
+        player = FakePlayer()
+        sleeper = _GateSleeper()
+        loop = ProgramLoop(
+            channel, player, sleeper, PlaybackHealth(), PlaybackSuspension(player)
+        )
+        serve = asyncio.create_task(channel.serve())
+        run = asyncio.create_task(loop.run())
+        await player.wait_for(1)
+        player.handles[0].finish(EndFileReason.ERROR)
+        await _settle()
+        assert sleeper.sleeps  # the end is seen; its advance is not posted yet
+        channel.post(StepBack())
+        await _settle()
+        sleeper.release()
+        await _settle()
+        assert [part.index for part in player.parts] == [1, 1]
+        await _stop(run, serve)
 
 
 class TestPausedEofGuard:

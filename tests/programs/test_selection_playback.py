@@ -31,7 +31,6 @@ class TestConstruction:
         selection = _union()
         source = SelectionPlayback(selection, RotatePolicy())
         assert source.playing == selection.playable_pool()[0]
-        assert source.last_played is None
 
     def test_conforms_to_playback_source(self) -> None:
         source = SelectionPlayback(_union(), RotatePolicy())
@@ -53,7 +52,6 @@ class TestRotate:
             before = source.playing
             source.rotate()
             assert source.playing != before
-            assert source.last_played == before
 
     def test_singleton_selection_replays(self) -> None:
         selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
@@ -102,15 +100,24 @@ class TestReadsFinishedTracksAtEachPick:
         source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
         assert source.playing is None
 
-    def test_advances_on_end_tracks_the_cursor(self) -> None:
-        assert SelectionPlayback(_union(), RotatePolicy()).advances_on_end is True
+    def test_the_cue_holds_the_playing_part(self) -> None:
+        source = SelectionPlayback(_union(), RotatePolicy())
+        assert source.cue is not None
+        assert source.cue.part == source.playing
+
+    def test_replaying_a_sole_part_is_a_new_cue(self) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        before = source.cue
+        source.rotate()
+        assert source.cue is not before
 
 
 class TestEmptyBoundary:
     def test_empty_selection_holds_no_cursor(self) -> None:
         source = SelectionPlayback(Selection.from_albums([]), RotatePolicy())
         assert source.playing is None
-        assert source.advances_on_end is False
+        assert source.cue is None
 
     def test_rotate_on_empty_is_a_no_op(self) -> None:
         source = SelectionPlayback(Selection.from_albums([]), RotatePolicy())
@@ -126,12 +133,12 @@ class TestEmptyBoundary:
         source.rotate()
         assert source.playing is None
 
-    def test_an_emptied_selection_no_longer_advances_on_end(self) -> None:
+    def test_an_emptied_selection_has_no_cue(self) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
         source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
         shelf.parts.clear()
         source.rotate()
-        assert source.advances_on_end is False
+        assert source.cue is None
 
     def test_an_emptied_selection_says_why_it_stopped(self) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
@@ -151,7 +158,8 @@ class TestDeterministicStep:
     """The user transport step (Z ``Next``/``Prev``): deterministic, stalls at bounds.
 
     Distinct from :meth:`rotate` (the loop's shuffle auto-advance, Fork C): the
-    step walks the ordered pool by one and is a no-op at the boundary (``T5``).
+    step walks the ordered pool by one. Next is a no-op at the last part (``T5``)
+    and prev starts the first part again.
     """
 
     def test_step_forward_advances_by_one(self) -> None:
@@ -178,12 +186,13 @@ class TestDeterministicStep:
         assert source.position == 3
         assert source.playing == held
 
-    def test_t5_prev_at_first_part_is_a_no_op(self) -> None:
+    def test_prev_at_the_first_part_starts_it_again(self) -> None:
         source = SelectionPlayback(_single_album(), RotatePolicy())
-        held = source.playing
-        source.step_back()  # prev at 1 stalls
-        assert source.position == 1
-        assert source.playing == held
+        before = source.cue
+        assert before is not None
+        assert source.step_back() is True
+        assert source.playing == before.part
+        assert source.cue is not before
 
     def test_step_on_empty_is_a_no_op(self) -> None:
         source = SelectionPlayback(Selection.from_albums([]), RotatePolicy())

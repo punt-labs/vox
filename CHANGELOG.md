@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vox now requires `punt-lux` 0.41 (at least 0.41.0, below 0.42) (PL-2705).
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.15.0`. Since 0.12 it finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 24.
 - Update dependencies: elevenlabs 2.86.0, openai 3.75.0, markdown-it-py 4.4.0, mypy 2.5.0, types-markdown 3.11.4.20261217 and the AWS credentials action 6.3.3.
+- Previous on the first track starts that track again (`mic:music prev`, `vox music prev`). A paused album stays paused, at the start of the track. Before, nothing happened (PL-2694).
 
 ### Fixed
 
@@ -20,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.
 - voxd no longer starts mpv again and resumes the music while it is stopping. That happened when a spoken reply held the stop open for more than 2 seconds.
 - A paused album no longer moves on by itself when a track's file cannot be played. It stays on that track, with the fault shown in the status, until you resume, step, switch album or stop (PL-2694).
+- Playing the album that is already playing, just as its first track ends, starts that track again. Before, the album could jump to another track instead (PL-2694).
 - Stepping to a track whose file voxd refuses to open stops the track before it. Before, the old track played on until voxd moved past the refused one.
 
 ## [6.0.0] - 2026-12-24

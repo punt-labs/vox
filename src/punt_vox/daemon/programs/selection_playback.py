@@ -12,6 +12,7 @@ from typing import Final, Self, final
 
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.playback_policy import Advance, PlaybackPolicy
+from punt_vox.daemon.programs.playback_source import Cue
 from punt_vox.daemon.programs.selection import Selection
 
 __all__ = ["SelectionPlayback"]
@@ -25,16 +26,15 @@ class SelectionPlayback:
 
     The pool is read from the selection at every pick, never cached: a track
     a creation finishes while this plays is there at the next advance. The
-    cursor is the playing part itself, and its position is found in the pool
+    cursor is the cue of the playing part, and its position is found in the pool
     as it is now, so a track that lands earlier in index order shifts the
-    position rather than the part.
+    position rather than the part. Every move, and every restart, makes a new cue.
     """
 
-    __slots__ = ("_last_played", "_playing", "_policy", "_selection")
+    __slots__ = ("_cue", "_policy", "_selection")
     _selection: Selection
     _policy: PlaybackPolicy
-    _playing: Part | None
-    _last_played: Part | None
+    _cue: Cue | None  # None means nothing plays -- the documented contract
 
     def __new__(cls, selection: Selection, policy: PlaybackPolicy) -> Self:
         """Create a selection playback at the selection's first finished part."""
@@ -42,8 +42,7 @@ class SelectionPlayback:
         self._selection = selection
         self._policy = policy
         pool = selection.playable_pool()
-        self._playing = pool[0] if pool else None
-        self._last_played = None
+        self._cue = Cue(pool[0]) if pool else None
         return self
 
     @property
@@ -54,7 +53,13 @@ class SelectionPlayback:
     @property
     def playing(self) -> Part | None:
         """Return the (selection-unique) Part currently playing, or ``None``."""
-        return self._playing
+        return None if self._cue is None else self._cue.part
+
+    # None is the documented "nothing plays" contract.
+    @property
+    def cue(self) -> Cue | None:
+        """Return the current start of the playing part, or ``None``."""
+        return self._cue
 
     @property
     def position(self) -> int | None:
@@ -81,21 +86,16 @@ class SelectionPlayback:
         Once the cursor has stopped nothing reads the albums for playback, so
         an older fault would describe a read no one is making.
         """
-        return None if self._playing is None else self._selection.read_fault()
+        return None if self._cue is None else self._selection.read_fault()
 
     # None is the documented "still playing" contract: there is no reason.
     @property
     def stopped_reason(self) -> str | None:
         """Return why nothing plays, or ``None`` while a part is playing."""
-        return None if self._playing is not None else _NOTHING_LEFT
-
-    @property
-    def last_played(self) -> Part | None:
-        """Return the Part played immediately before, or ``None``."""
-        return self._last_played
+        return None if self._cue is not None else _NOTHING_LEFT
 
     def rotate(self) -> None:
-        """Advance to another finished part (auto-advance, next, skip).
+        """Advance to another finished part (the end-of-part advance).
 
         The policy's anti-repeat rule picks from the pool as it is now; a
         singleton pool replays its sole member. A pool that is empty now --
@@ -108,44 +108,45 @@ class SelectionPlayback:
         """
         pool = self._selection.playable_pool()
         if not pool:
-            self._last_played, self._playing = self._playing, None
+            self._cue = None
             return
-        result = self._policy.next_part(pool, self._playing)
+        result = self._policy.next_part(pool, self.playing)
         if not isinstance(result, Advance):
             msg = "selection policy signalled COMPLETE, which a radio has no end for"
             raise AssertionError(msg)
-        self._last_played = self._playing
-        self._playing = result.part
+        self._cue = Cue(result.part)
 
     def step_forward(self) -> bool:
-        """Move the cursor to the next part, stalling at the last."""
-        return self._step(+1)
+        """Move the cursor to the next part, stalling at the last.
 
-    def step_back(self) -> bool:
-        """Move the cursor to the previous part, stalling at the first."""
-        return self._step(-1)
-
-    def _step(self, delta: int) -> bool:
-        """Move the cursor by ``delta`` within the pool; return whether it moved.
-
-        A boundary step and an empty pool are the modelled no-ops: the cursor
-        holds and ``False`` is returned, so the single writer fires no interrupt
-        and the current part plays on.
+        A stall and an empty pool are the modelled no-ops: ``False`` is returned,
+        so the single writer fires no interrupt and the current part plays on.
         """
         pool = self._selection.playable_pool()
         index = self._index(pool)
-        if index is None or not 0 <= index + delta < len(pool):
+        if index is None or index + 1 == len(pool):
             return False
-        self._last_played = self._playing
-        self._playing = pool[index + delta]
+        self._cue = Cue(pool[index + 1])
+        return True
+
+    def step_back(self) -> bool:
+        """Move the cursor to the previous part, or start the first one again.
+
+        Return ``False``, a no-op, only when the playing part is not in the pool.
+        """
+        pool = self._selection.playable_pool()
+        index = self._index(pool)
+        if index is None:
+            return False
+        self._cue = Cue(pool[max(index - 1, 0)])
         return True
 
     # None is the documented "not in the pool" contract: nothing plays.
     def _index(self, pool: tuple[Part, ...]) -> int | None:
         """Return the playing part's 0-based place in ``pool``, or ``None``."""
-        if self._playing is None or self._playing not in pool:
+        if self._cue is None or self._cue.part not in pool:
             return None
-        return pool.index(self._playing)
+        return pool.index(self._cue.part)
 
     @property
     def is_off(self) -> bool:
@@ -154,9 +155,4 @@ class SelectionPlayback:
         Once its albums are gone the cursor holds no part, so it protects no
         album from removal and refuses pause and resume, as a stopped one does.
         """
-        return self._playing is None
-
-    @property
-    def advances_on_end(self) -> bool:
-        """Whether the loop should auto-advance this radio on a track end."""
-        return self._playing is not None
+        return self._cue is None

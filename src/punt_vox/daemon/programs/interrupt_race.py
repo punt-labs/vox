@@ -16,7 +16,7 @@ the race mechanics are owned here.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.daemon.programs.track_end import TrackEnd
 
@@ -63,8 +63,10 @@ class InterruptRace:
         even when the loop itself is cancelled at shutdown.
         """
         interrupt = asyncio.ensure_future(self._interrupt.wait())
+        waits: set[asyncio.Future[T] | asyncio.Future[Literal[True]]]
+        waits = {task, interrupt}
         try:
-            await asyncio.wait({task, interrupt}, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
             return task.done()
         finally:
             task.cancel()

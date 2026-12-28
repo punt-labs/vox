@@ -1,10 +1,10 @@
 """The playback loop -- play the current Part, auto-advance, race controls.
 
 ``ProgramLoop`` owns the mpv player and nothing else: it waits for mpv to be
-ready, loads ``source.playing``, and when the part ends *posts a Rotate message*
-(never mutating the source directly) so the single :class:`ControlChannel`
-writer advances the cursor, then loads the new ``source.playing``. It never
-makes a track and never reads creation. A skip, a step, a switch or a stop
+ready, loads the part of ``source.cue``, and when the part ends *posts a Rotate
+message* (never mutating the source directly) so the single
+:class:`ControlChannel` writer advances the cursor, then loads the new one. It
+never makes a track and never reads creation. A skip, a step, a switch or a stop
 interrupts the current part at once (the channel's ``interrupt`` event).
 
 The blocking point is the mpv-``ready`` gate (:meth:`Player.await_ready`), the
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.control_channel import ControlChannel
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.playback_health import PlaybackHealth
+    from punt_vox.daemon.programs.playback_source import Cue
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -50,7 +51,7 @@ _LOAD_BACKOFF_SECONDS = 2.0
 
 @final
 class ProgramLoop:
-    """Play ``source.playing`` over mpv and advance when the part ends."""
+    """Play the source's current cue over mpv and advance when the part ends."""
 
     __slots__ = (
         "_channel",
@@ -107,9 +108,9 @@ class ProgramLoop:
         the loop stops mpv (returning it to idle) and blocks on
         ``channel.changed``.
         """
-        target = self._channel.source.playing
-        if target is not None:
-            await self._play(target)
+        cue = self._channel.source.cue
+        if cue is not None:
+            await self._play(cue)
             return
         self._player.stop()
         await self._wait_for_playable()
@@ -117,12 +118,12 @@ class ProgramLoop:
     async def _wait_for_playable(self) -> None:
         """Block until a Part becomes playable (a ``play`` switches to one)."""
         self._channel.changed.clear()
-        if self._channel.source.playing is not None:
+        if self._channel.source.cue is not None:
             return  # became available between the read and the clear
         await self._channel.changed.wait()
 
-    async def _play(self, target: Part) -> None:
-        """Wait for mpv, load ``target``, settle its end, then act.
+    async def _play(self, cue: Cue) -> None:
+        """Wait for mpv, load the cue's part, settle its end, then act.
 
         The ready wait parks until mpv is up (startup or post-crash); the load
         is paused per the suspension flag. A load mpv will not accept
@@ -130,6 +131,7 @@ class ProgramLoop:
         into ``run``'s guard, which would spin on the same unplayable target.
         The post-settle decision is ``_finish``.
         """
+        target = cue.part
         self._channel.interrupt.clear()
         await self._player.await_ready()
         # Read once: a pause landing during mpv's reply must not change what the
@@ -148,7 +150,7 @@ class ProgramLoop:
             # open a file outside the album nor hot-spin the loop. mpv still holds
             # the part before it, which a resume would sound, so unload that.
             self._player.stop()
-            await self._skip_unplayable(target)
+            await self._skip_unplayable(cue)
             return
         self._health.clear()
         # The part's identity is namespaced ``<album>/<file>``. One line per load,
@@ -160,25 +162,25 @@ class ProgramLoop:
             paused,
         )
         end = await self._race.settle(handle)
-        await self._finish(target, end)
+        await self._finish(cue, end)
 
-    async def _skip_unplayable(self, target: Part) -> None:
+    async def _skip_unplayable(self, cue: Cue) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 
         A part the player refused before loadfile and one mpv reported as bad
         both come here. The pause is read after the backoff, so one that lands
         during it holds the cursor too.
         """
-        await self._note_error_fault(target)
+        await self._note_error_fault(cue.part)
         await self._hold_while_paused()
-        await self._advance_after(target)
+        await self._advance_after(cue)
 
     async def _hold_while_paused(self) -> None:
         """Wait out a pause; a step, a switch or a stop ends the wait early."""
         while self._suspension.is_paused and not self._channel.interrupt.is_set():
             await self._race.wait_for(self._suspension.released)
 
-    async def _finish(self, target: Part, end: TrackEnd) -> None:
+    async def _finish(self, cue: Cue, end: TrackEnd) -> None:
         """Act on how the part stopped: replay, hold, idle, or advance the cursor.
 
         A crash does not advance -- the next ``_step`` replays the current part
@@ -189,9 +191,9 @@ class ProgramLoop:
         before it must not, and the next ``_step`` reloads the current part paused.
         """
         if end.faulted:
-            await self._skip_unplayable(target)
+            await self._skip_unplayable(cue)
         elif not (end.leaves_cursor or self._suspension.is_paused):
-            await self._advance_after(target)
+            await self._advance_after(cue)
 
     async def _back_off_load(self, target: Part, exc: Exception) -> None:
         """Record a load mpv would not accept observably, then pause so it cannot spin.
@@ -231,18 +233,16 @@ class ProgramLoop:
         logger.warning("mpv reported a bad file for part %s", target.index)
         await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
 
-    async def _advance_after(self, target: Part) -> None:
+    async def _advance_after(self, cue: Cue) -> None:
         """After a natural part end, post the advance unless the cursor moved.
 
-        If ``playing`` is still the part that just ended, post a Rotate and wait
-        for the single writer to apply it; the loop then plays the advanced Part.
-        If ``playing`` already changed (a step or a switch landed mid-part), the
-        loop re-reads and plays that Part -- no advance. ``advances_on_end`` is
-        false for idle and for a selection whose tracks are gone, so neither is
-        rotated.
+        If ``cue`` is still the source's current one, post a Rotate that names it
+        and wait for the single writer; the loop then plays what the source holds.
+        If a step, a switch or a restart already replaced the cue, the loop
+        re-reads and plays the new one -- no advance. One applied after this check
+        and before the Rotate is caught by the Rotate itself.
         """
-        source = self._channel.source
-        if source.playing == target and source.advances_on_end:
+        if self._channel.source.cue is cue:
             self._channel.changed.clear()
-            self._channel.post(Rotate())
+            self._channel.post(Rotate(cue))
             await self._channel.changed.wait()

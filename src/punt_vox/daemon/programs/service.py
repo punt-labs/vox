@@ -280,7 +280,7 @@ class ProgramService:
         return self._channel.post(StepForward())
 
     def prev(self) -> bool:
-        """User transport prev: step a replay cursor back, floored at the first part.
+        """User transport prev: step the cursor back, or start the first part again.
 
         Return False if the queue tail is off.
         """
