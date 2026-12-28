@@ -11,18 +11,9 @@ from punt_vox.daemon.music_player.progress_bar import ProgressBar
 
 from . import design
 
-_PLACES = {
-    "wide": (ControlsPlace.wide(design.SIZE), design.WIDE),
-    "beside a cover": (
-        ControlsPlace.beside_cover(design.SIZE),
-        design.BESIDE_COVER,
-    ),
-}
 
-
-@pytest.mark.parametrize("name", _PLACES)
-def test_with_nothing_playing_the_bar_is_empty_between_two_dim_zeros(name: str) -> None:
-    place, designed = _PLACES[name]
+def test_with_nothing_playing_the_bar_is_empty_between_two_dim_zeros() -> None:
+    place, designed = ControlsPlace(design.SIZE), design.PLACE
     bar, *times = design.commands(ProgressBar(place).to_dict())
 
     assert design.box([bar]) == pytest.approx(designed.bar, abs=0.5)
@@ -35,14 +26,14 @@ def test_with_nothing_playing_the_bar_is_empty_between_two_dim_zeros(name: str) 
 
 
 def test_the_bar_cannot_be_clicked() -> None:
-    drawing = ProgressBar(ControlsPlace.wide(design.SIZE)).to_dict()
+    drawing = ProgressBar(ControlsPlace(design.SIZE)).to_dict()
     assert "regions" not in drawing
     assert "handlers" not in drawing
 
 
 def _bar(elapsed_ms: int, duration_ms: int | None, now: float = 0) -> ProgressBar:
     position = PlaybackPosition(elapsed_ms, duration_ms, advancing=True, measured_at=0)
-    return ProgressBar(ControlsPlace.wide(design.SIZE), position, now)
+    return ProgressBar(ControlsPlace(design.SIZE), position, now)
 
 
 def _times(bar: ProgressBar) -> list[object]:
@@ -52,17 +43,17 @@ def _times(bar: ProgressBar) -> list[object]:
 def test_the_played_part_and_both_times_follow_the_track() -> None:
     track, played, *times = design.commands(_bar(72_000, 195_000).to_dict())
 
-    assert design.box([track]) == pytest.approx(design.WIDE.bar, abs=0.5)
+    assert design.box([track]) == pytest.approx(design.PLACE.bar, abs=0.5)
     left, top, right, bottom = design.box([played])
-    assert (left, top, bottom) == pytest.approx((0, 16, 20), abs=0.5)
-    assert right == pytest.approx(650 * 72 / 195, abs=0.5)
+    assert (left, top, bottom) == pytest.approx((0, 26, 30), abs=0.5)
+    assert right == pytest.approx(312 * 72 / 195, abs=0.5)
     assert played["color"] == "#FFFFFF"
     assert [(t["text"], t["color"]) for t in times] == [
         ("1:12", "#9A9A9A"),
         ("3:15", "#9A9A9A"),
     ]
     # "3:15" is 32.6 pixels wide at the size of the design.
-    assert design.corner(times[1])[0] + 32.6 == pytest.approx(650, abs=0.5)
+    assert design.corner(times[1])[0] + 32.6 == pytest.approx(309, abs=0.5)
 
 
 def test_the_bar_moves_on_with_the_clock_once_a_second() -> None:
@@ -72,13 +63,13 @@ def test_the_bar_moves_on_with_the_clock_once_a_second() -> None:
 
 def test_the_bar_is_full_at_the_end_and_never_longer() -> None:
     _, played, *_ = design.commands(_bar(59_000, 60_000, now=99).to_dict())
-    assert design.box([played])[2] == pytest.approx(650, abs=0.5)
+    assert design.box([played])[2] == pytest.approx(312, abs=0.5)
 
 
 @pytest.mark.parametrize("length", [None, 0])
 def test_without_a_length_the_bar_stays_empty(length: int | None) -> None:
     bar = ProgressBar(
-        ControlsPlace.wide(design.SIZE),
+        ControlsPlace(design.SIZE),
         PlaybackPosition(5_000, length, advancing=False, measured_at=0),
     )
     assert all(c["color"] != "#FFFFFF" for c in design.commands(bar.to_dict()))

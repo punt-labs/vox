@@ -51,14 +51,8 @@ def _scene(
 
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
-    """Return the scene element with ``elem_id`` (the scene is a flat id-keyed list)."""
-    # A table is a child of its tab.
-    tabs = cast(
-        "list[dict[str, list[dict[str, object]]]]",
-        next((e["tabs"] for e in elements if e["id"] == "music.tabs"), []),
-    )
-    inside = [child for tab in tabs for child in tab["children"]]
-    return next(e for e in [*elements, *inside] if e["id"] == elem_id)
+    """Return the scene's element with ``elem_id``, in a group or a tab too."""
+    return design.find(elements, elem_id)
 
 
 def _tab_ids(scene: AlbumListScene) -> list[object]:
@@ -68,7 +62,7 @@ def _tab_ids(scene: AlbumListScene) -> list[object]:
 
 
 def _table(elements: list[dict[str, object]]) -> dict[str, object]:
-    """Return the album table -- a top-level element now, not nested under a header."""
+    """Return the album table."""
     return _by_id(elements, "music.albums")
 
 
@@ -86,12 +80,8 @@ def test_scene_region_order_when_idle(album_of: AlbumFactory) -> None:
 
     assert request.scene_id == "vox.music"
     assert request.title == "Music"
-    # No "music.header": the lux frame is already titled "Music".
     assert [element["id"] for element in request.elements] == [
-        "music.now.album",
-        "music.now.position",
-        "music.progress",
-        "music.transport",
+        "music.header",
         "music.tabs",
         "music.status",
     ]
@@ -172,7 +162,7 @@ def test_playing_and_paused_offer_opposite_controls(
 @pytest.mark.parametrize(
     ("count", "line"),
     [
-        (0, "No albums yet. Ask for some music to make the first one."),
+        (0, "No albums yet. Ask for music."),
         (1, "1 album"),
         (28, "28 albums"),
     ],
@@ -197,7 +187,8 @@ def test_starting_and_stopping_moves_no_control(
     playing = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
     for view in (PlayerView.idle(), playing):
         elements = _scene((album,), view).render_request(design.LOOK).elements
-        assert [e["id"] for e in elements[:4]] == [
+        beside = _by_id(elements, "music.beside")["children"]
+        assert [e["id"] for e in cast("list[dict[str, object]]", beside)] == [
             "music.now.album",
             "music.now.position",
             "music.progress",
@@ -205,7 +196,7 @@ def test_starting_and_stopping_moves_no_control(
         ]
         title = _by_id(elements, "music.now.album")["content"]
         assert isinstance(title, str)
-        assert OneLine(title.removeprefix("### ")).width <= 2940
+        assert OneLine(title.removeprefix("### ")).width <= 1390
 
 
 def test_album_table_columns_key_column_and_play_publish(
@@ -491,40 +482,39 @@ def _with_cover(view: PlayerView, cover: Path) -> PlayerView:
     return replace(view, source=replace(view.source, cover=cover))
 
 
-def test_the_tabs_are_under_the_header_with_the_cover(
+def test_the_tabs_are_under_the_header_with_or_without_a_cover(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
     view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
     covered = _with_cover(view, Path("/covers/night-drive.png"))
 
-    elements = _scene((album,), covered).render_request(design.LOOK).elements
+    for shown in (view, covered):
+        elements = _scene((album,), shown).render_request(design.LOOK).elements
+        assert [e["id"] for e in elements] == [
+            "music.header",
+            "music.tabs",
+            "music.status",
+        ]
 
-    assert [e["id"] for e in elements] == ["music.header", "music.tabs", "music.status"]
 
-
-@pytest.mark.parametrize("covered", [False, True])
 def test_a_title_in_wide_letters_is_cut_to_one_line(
-    album_of: AlbumFactory, playing_of: PlayingFactory, *, covered: bool
+    album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     # A title on two lines pushes the controls down.
     name = "Wwwwwwwwww Mmmmmmmmmm Wwwwwwwwww Mmmmmmmmmm Wwwwwwwwww"
     album = album_of("aa11bb", name=name)
     view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
-    view = _with_cover(view, Path("/covers/a.png")) if covered else view
 
     tracks = (TrackDetails(name),)
     elements = (
         AlbumListScene((album,), view, tracks).render_request(design.LOOK).elements
     )
-    if covered:
-        _, beside = cast("list[dict[str, object]]", elements[0]["children"])
-        elements = cast("list[dict[str, object]]", beside["children"])
     title = str(_by_id(elements, "music.now.album")["content"]).removeprefix("### ")
 
-    # The widths, in hundredths of the letter size, that one line had on the screen.
-    assert OneLine(title).width <= (1390 if covered else 2940)
-    assert title.startswith("Wwwwwwwwww Mmm")
+    # The width, in hundredths of the letter size, that one line had on the screen.
+    assert OneLine(title).width <= 1390
+    assert title.startswith("Wwwwwwwwww Mm")
 
 
 def test_a_cover_leaves_with_the_album_it_belongs_to(

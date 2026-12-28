@@ -16,13 +16,13 @@ __all__ = ["STATUS_ROOM", "OneLine"]
 # of the two text sizes it was designed for.
 STATUS_ROOM: Final = 3800
 
-_ELLIPSIS: Final = "…"
-
 
 @final
 @dataclass(frozen=True, slots=True)
 class OneLine:
     """A text without line breaks, and its width in hundredths of the letter size."""
+
+    ELLIPSIS: ClassVar[str] = "…"
 
     raw: str
 
@@ -67,5 +67,5 @@ class OneLine:
         for end, letter in enumerate(self.text):
             left -= self._WIDTHS.get(letter, self._WIDEST)
             if left < 0:
-                return f"{self.text[:end].rstrip()}{_ELLIPSIS}"
+                return f"{self.text[:end].rstrip()}{self.ELLIPSIS}"
         return self.text

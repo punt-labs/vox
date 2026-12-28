@@ -6,6 +6,7 @@ drawing by the text size over its default of 10.5 points.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import cast
 
@@ -35,17 +36,7 @@ class Place:
     height: float
 
 
-WIDE = Place(
-    bar=(0, 16, 650, 20),
-    times=(0, 650),
-    times_top=28,
-    previous=(177, 88, 199, 108),
-    play=(299, 72, 351, 124),
-    following=(451, 88, 473, 108),
-    speed=(602, 87),
-    height=146,
-)
-BESIDE_COVER = Place(
+PLACE = Place(
     bar=(0, 26, 312, 30),
     times=(0, 309),
     times_top=38,
@@ -55,6 +46,19 @@ BESIDE_COVER = Place(
     speed=(264, 171),
     height=210,
 )
+
+
+def inside(elements: list[Drawing]) -> Iterator[Drawing]:
+    """Yield every element of a scene, those in groups and tabs included."""
+    for element in elements:
+        yield element
+        yield from inside(cast("list[Drawing]", element.get("children", [])))
+        yield from inside(cast("list[Drawing]", element.get("tabs", [])))
+
+
+def find(elements: list[Drawing], element_id: str) -> Drawing:
+    """Return the element of a scene that has ``element_id``."""
+    return next(e for e in inside(elements) if e.get("id") == element_id)
 
 
 def commands(drawing: Drawing) -> list[dict[str, object]]:
@@ -72,6 +76,11 @@ def box(
         for key in ("min", "max", "p1", "p2", "p3")
         if key in shape
     ]
+    for shape in shapes:
+        if "radius" in shape:
+            x, y = cast("list[float]", shape["center"])
+            radius = cast("float", shape["radius"])
+            points += [[x - radius, y - radius], [x + radius, y + radius]]
     xs, ys = zip(*points, strict=True)
     return tuple(
         edge * enlarged for edge in (min(xs), min(ys) + top, max(xs), max(ys) + top)
