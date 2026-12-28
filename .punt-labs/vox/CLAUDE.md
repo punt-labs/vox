@@ -129,7 +129,8 @@ saying so.
 - `mic:music subcommand="stop"` — stop playback; a creation carries on.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
   advances on its own).
-- `mic:music subcommand="prev"` — step to the previous track of the playing album.
+- `mic:music subcommand="prev"` — step to the previous track of the playing
+  album, or start this one again if it is the first.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="list"` — list saved albums with finished and total
@@ -209,4 +210,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: a2e79b79412d5ba9452a23f85d3b05bcd41d22e34cc7c2372549a672d1b5dacd -->
+<!-- vox-guide-source-sha256: 557303890bb6db16a2e2b61149472b25df52240d7dcf5da50d490122770871f1 -->
