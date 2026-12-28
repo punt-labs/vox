@@ -16,11 +16,13 @@ included), and one that adds or removes the Playing tab re-installs.
 
 The Music frame is owner-ended: the user's close reaches :meth:`end`, the handler
 the hub listener's end server runs, which records the window closed and removes
-its content. A push luxd refuses -- most often a scene that is gone because lux
-restarted -- closes the window the same way and is never answered with an
-install. From then on every refresh puts nothing on the wire, so a new track
-never brings the window back; only the menu click does. :meth:`end` and each push
-hold one lock, so a push planned before the close can never land after it.
+its content. A push luxd refuses because the scene is gone, as after a lux restart,
+closes the window the same way and is never answered with an install. Any other
+refusal means that the scene is wrong and the window still on screen: it stays open
+and the next scene goes out whole. From a close on, every refresh puts nothing on the
+wire, so a new track never brings the window back; only the menu click does.
+:meth:`end` and each push hold one lock, so a push planned before the close can never
+land after it.
 
 A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
 to what luxd last confirmed. The mailbox then delivers the scene again, after a delay
@@ -66,6 +68,9 @@ logger = logging.getLogger(__name__)
 _trace = LuxTrace(logger)
 # The element whose patch asks lux whether it still has the window.
 _PROBE: Final = AlbumListScene.STATUS_ID
+# How luxd refuses a scene it does not have. Every other code is about a window that
+# is on screen.
+_WINDOW_GONE: Final = "not_found"
 
 
 @final
@@ -76,7 +81,9 @@ class RefreshWhole:
     Playback starting or ending changes the tabs, which no patch can express. But a
     whole scene also creates the window where lux has none -- after a lux restart,
     say -- and only the user opens it. A patch creates nothing, so one goes first: if
-    luxd refuses it the window is gone, and the scene stays unsent.
+    luxd does not find its target the window is gone, and the scene stays unsent. A
+    patch refused for another reason still found the window, and a whole scene is what
+    mends one luxd could not draw.
     """
 
     install: InstallScene
@@ -89,7 +96,7 @@ class RefreshWhole:
             [{"id": _PROBE, "set": {"content": status["content"]}}]
         )
         gone = await client.scene.update(request.scene_id, probe)
-        if isinstance(gone, OpError):
+        if isinstance(gone, OpError) and gone.code == _WINDOW_GONE:
             return gone
         return await self.install.apply(client)
 
@@ -120,7 +127,8 @@ class LuxScenePublisher:
     # interleave on the wire.
     _lock: asyncio.Lock
     _tabs: TabSelection
-    # Whether the last whole scene may or may not have reached luxd.
+    # Whether the next scene must go out whole: luxd refused the last one, or a whole
+    # one may or may not have reached it.
     _unsure: bool
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
@@ -225,22 +233,31 @@ class LuxScenePublisher:
             return
         self._mailbox.landed()
         if refusal is not None:
-            # A refusal is either lux restarting under an open window (the common,
-            # expected case) or a projection defect; lux answers "rejected" for
-            # both today and will distinguish them later. So it logs at warning,
-            # with code and reason to tell them apart, and closes the window
-            # rather than install, because only the user may put it back on screen.
-            self._live.close()
-            _trace.warning(
-                "rejected scene: reason=hub_refused (%s: %s); window closed",
-                refusal.code,
-                refusal.reason,
-            )
+            self._refused(refusal)
             return
         _trace.log(
             logging.DEBUG if isinstance(push, NoPush) else logging.INFO,
             "%s",
             push.summary,
+        )
+
+    def _refused(self, refusal: OpError) -> None:
+        """Close a window luxd no longer has; keep any other one open."""
+        if refusal.code == _WINDOW_GONE:
+            self._live.close()
+            _trace.warning(
+                "%s: %s; window closed until the user opens it",
+                refusal.code,
+                refusal.reason,
+            )
+            return
+        # Lux says no to the scene, not to the window, so the scene is a defect.
+        self._live.retract()
+        self._unsure = True
+        _trace.error(
+            "invalid scene refused (%s: %s); sending the next one whole",
+            refusal.code,
+            refusal.reason,
         )
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:

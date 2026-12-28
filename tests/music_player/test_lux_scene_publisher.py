@@ -379,7 +379,7 @@ async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:
     assert (fake.scene.rendered, fake.scene.patched) == ([], [])
 
 
-async def test_an_op_error_is_logged_at_warning_not_raised(
+async def test_a_scene_lux_refuses_is_logged_as_an_error_not_raised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
@@ -391,10 +391,9 @@ async def test_an_op_error_is_logged_at_warning_not_raised(
         for r in caplog.records
         if "[lux]" in r.getMessage() and "rejected" in r.getMessage()
     ]
-    assert rejected  # logged, never raised
-    # The common cause is lux restarting under an open window, which is expected,
-    # so a refusal reads at WARNING, not ERROR.
-    assert all(r.levelno == logging.WARNING for r in rejected)
+    # Lux says not_found for a window that has gone, so any other refusal means that
+    # the scene itself is wrong.
+    assert [r.levelno for r in rejected] == [logging.ERROR]
 
 
 async def test_a_rejection_log_names_the_refusals_code_and_reason(
@@ -576,7 +575,7 @@ class _Window:
     ) -> SceneShown | OpError:
         assert not isinstance(request, OpError)
         if self.gone:
-            return OpError(code="rejected", reason="no such scene")
+            return OpError(code="not_found", reason="no such scene")
         self.patches.extend(request.to_wire())
         return SceneShown(scene_id=scene_id)
 
@@ -888,3 +887,99 @@ class TestAPushLostToAnOutage:
             sent = lux.calls
             await asyncio.sleep(0.2)
             assert (lux.calls, lux.shown) == (sent, "playing")
+
+
+@final
+class _Judge:
+    """A lux with the window open that refuses what the test tells it to."""
+
+    def __init__(self) -> None:
+        self.scene = self
+        self.shows: OpError | None = None
+        self.updates: OpError | None = None
+        self.wholes = 0
+        self.publisher = LuxScenePublisher(lambda: _as_client(self))
+
+    async def show(self, request: RenderRequest) -> SceneShown | OpError:
+        if self.shows is not None:
+            return self.shows
+        self.wholes += 1
+        return SceneShown(scene_id=request.scene_id)
+
+    async def update(
+        self, scene_id: str, request: UpdateRequest | OpError
+    ) -> SceneShown | OpError:
+        return self.updates or SceneShown(scene_id=scene_id)
+
+    async def push(self, content: str, title: str = "Music") -> None:
+        """Submit a scene; another ``title`` cannot be patched, so it goes whole."""
+        self.publisher.submit(
+            _scene("vox.music", content).model_copy(update={"title": title})
+        )
+        await _drain_once(self.publisher, settle=0.02)
+
+    async def open(self) -> None:
+        """Open the window as the user does."""
+        self.publisher.reinstall(_scene("vox.music", "one"))
+        await _drain_once(self.publisher, settle=0.02)
+
+
+_BAD = OpError(code="rejected", reason="bad field")
+_GONE = OpError(code="not_found", reason="scene 'vox.music' is not shown")
+
+
+class TestASceneLuxRefuses:
+    """Lux tells a window that has gone apart from a scene that is wrong."""
+
+    async def test_a_refused_whole_scene_leaves_the_window_open(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lux = _Judge()
+        await lux.open()
+        lux.shows = _BAD
+
+        await lux.push("two", title="Other")
+        [record] = [r for r in caplog.records if "rejected: bad field" in r.message]
+        assert record.levelno == logging.ERROR
+        assert "closed" not in record.message
+
+        lux.shows = None
+        await lux.push("three")
+        assert lux.wholes == 2
+
+    async def test_a_refused_patch_is_followed_by_a_whole_scene(self) -> None:
+        # Lux refuses every patch of a scene it could not draw, the check included,
+        # until a whole one replaces it.
+        lux = _Judge()
+        await lux.open()
+        lux.updates = _BAD
+
+        await lux.push("two")
+        await lux.push("three")
+
+        assert lux.wholes == 2
+
+    async def test_a_refusal_as_not_found_closes_the_window(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lux = _Judge()
+        await lux.open()
+        lux.updates = _GONE
+
+        await lux.push("two")
+        lux.updates = None
+        await lux.push("three", title="Other")
+
+        assert lux.wholes == 1
+        [record] = [r for r in caplog.records if "window closed" in r.message]
+        assert record.levelno == logging.WARNING
+
+    async def test_a_refused_opening_leaves_the_window_closed(self) -> None:
+        lux = _Judge()
+        lux.shows = _BAD
+        await lux.open()
+
+        lux.shows = None
+        await lux.push("two")
+
+        assert lux.wholes == 0

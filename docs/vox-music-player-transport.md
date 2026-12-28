@@ -89,8 +89,10 @@ shown. The next album to start then leaves the user on Music.
 - A change of words, colours or rows is a patch. A change of the elements themselves,
   such as the Playing tab coming or going, is a whole scene.
 - A closed window is sent nothing. A whole scene would open a window that Lux no
-  longer has, so `voxd` first patches the warning line. When Lux refuses that patch,
-  the window is gone and stays closed.
+  longer has, so `voxd` first patches the warning line. When Lux answers
+  `not_found`, the window is gone and stays closed.
+- Any other refusal means that the scene is wrong and the window still on screen. It is
+  logged as an error, the window stays open, and the next scene is sent whole.
 - When a whole scene times out or fails, `voxd` cannot know what is on the screen, so
   the next one is sent whole too.
 - A scene that could not be delivered because Lux was away is sent again by itself:
