@@ -58,6 +58,7 @@ if TYPE_CHECKING:
 __all__ = ["ProgramService"]
 
 _RADIO_LABEL: Final = "radio"
+_RADIO_TITLE: Final = "Several albums"
 
 
 @final
@@ -243,7 +244,7 @@ class ProgramService:
                 selection.read_fault()
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
-        self._start_replay(selection, _RADIO_LABEL)
+        self._start_replay(selection, _RADIO_LABEL, _RADIO_TITLE)
 
     # None is the bare ``play``: replay the album played last.
     def replay_album(self, album_id: AlbumId | None) -> Album:
@@ -274,7 +275,8 @@ class ProgramService:
             being_made = album.locator in self._creator.locators()
             raise NothingToPlay.for_album(album, selection, being_made=being_made)
         self._last_played.remember(album_id)
-        self._start_replay(selection, album.locator)
+        title = album.manifest.tags.display_title()
+        self._start_replay(selection, album.locator, title)
         return album
 
     def advance(self) -> bool:
@@ -321,7 +323,7 @@ class ProgramService:
 
     # -- internals ---------------------------------------------------------
 
-    def _start_replay(self, selection: Selection, label: str) -> None:
+    def _start_replay(self, selection: Selection, label: str, title: str) -> None:
         """Seed a replay over ``selection`` and post the switch, rejecting empty.
 
         A switch is start-or-switch (Z Fork A, SWITCH): from idle it starts, and
@@ -331,7 +333,7 @@ class ProgramService:
         Both callers have already refused an empty ``selection``.
         """
         playback = SelectionPlayback(selection, RotatePolicy())
-        active = ActiveSelection(self._root, selection, label)
+        active = ActiveSelection(self._root, selection, label, title)
         self._suspension.reset()
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)

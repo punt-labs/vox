@@ -46,6 +46,9 @@ class ProgramStatus:
     # True while the loaded track is no longer in the album: it is still playing
     # or paused, but has no position, so ``now_playing`` is None.
     unlisted: bool = False
+    # What people call ``name``, which only finds the album: "Hard-Won Calm" for
+    # ``hard-won-calm-3bc817``. None when the daemon is idle or knows no better.
+    title: str | None = None
     # Creation news from the catalog: albums being made, tracks failed or not
     # recorded, albums that cannot be read. One line each; empty when all is well.
     creation: tuple[str, ...] = ()
@@ -64,7 +67,7 @@ class ProgramStatus:
     ) -> Self:
         """Assemble the status of a program playing from the catalog.
 
-        ``name`` is the playback's display handle; ``now_playing`` is the
+        ``name`` is the playback's handle, which finds the album; ``now_playing`` is the
         cursor's position. A track can still fault (a missing or corrupt file
         exits non-zero), so the daemon's live ``playback_error`` is surfaced
         here, never invisible to a client.
@@ -100,11 +103,10 @@ class ProgramStatus:
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
         caller who reads one is never told a different story by the other.
         """
-        headline = (
-            "Nothing playing."
-            if self.name is None
-            else f"{self.name.value} [{self.format.label}] — {self._transport}"
-        )
+        headline = "Nothing playing."
+        if self.name is not None:
+            title = self.title or self.name.value
+            headline = f"{title} [{self.format.label}] — {self._transport}"
         return "\n".join([headline, *(f"  {note}" for note in self.creation)])
 
     @property
@@ -113,6 +115,8 @@ class ProgramStatus:
         fault = self.playback_error
         if fault is None:
             return self._place
+        if fault.kind.is_silent:
+            return f"stopped: {fault.reason}"
         if not self.paused or fault.kind is not _TRACK_ERROR:
             return f"{self._place}: {fault.reason}"
         # A pause holds the cursor on the bad track, so nothing moves by itself.
@@ -156,8 +160,8 @@ class ProgramStatus:
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
 
-        An absent ``name`` (the idle daemon) is omitted, matching the codebase's
-        omit-the-absent-optional convention; ``now_playing`` is an explicit
+        An absent ``name`` or ``title`` (the idle daemon) is omitted, matching the
+        codebase's omit-the-absent-optional convention; ``now_playing`` is an explicit
         ``null`` because a client branches on "playing vs not" every call.
         """
         record: dict[str, object] = {
@@ -176,6 +180,8 @@ class ProgramStatus:
         }
         if self.name is not None:
             record["name"] = self.name.value
+        if self.title is not None:
+            record["title"] = self.title
         return record
 
     @classmethod
@@ -197,6 +203,7 @@ class ProgramStatus:
             paused=obj.opt_bool("paused") or False,
             call_held=obj.opt_bool("call_held") or False,
             unlisted=obj.opt_bool("unlisted") or False,
+            title=obj.opt_str("title"),
             creation=obj.opt_strings("creation"),
         )
 

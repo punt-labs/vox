@@ -32,17 +32,22 @@ class ActiveSelection:
     part is located, so a track finished after ``play`` resolves like the rest.
     """
 
-    __slots__ = ("_label", "_root", "_selection")
+    __slots__ = ("_label", "_root", "_selection", "_title")
     _root: Path
     _selection: Selection
     _label: str
+    _title: str | None
 
-    def __new__(cls, root: Path, selection: Selection, label: str) -> Self:
+    # ``title`` is None when the replay has no name but its label.
+    def __new__(
+        cls, root: Path, selection: Selection, label: str, title: str | None = None
+    ) -> Self:
         """Create an active selection."""
         self = super().__new__(cls)
         self._root = root
         self._selection = selection
         self._label = label
+        self._title = title
         return self
 
     def locate(self, part: Part) -> PartLocation:
@@ -65,8 +70,14 @@ class ActiveSelection:
 
     @property
     def name(self) -> ProgramName:
-        """Return the replay's display handle (the status surface)."""
+        """Return the replay's handle: an album's locator, or the radio's label."""
         return ProgramName(self._label)
+
+    # None when the replay has no name but its label.
+    @property
+    def title(self) -> str | None:
+        """Return what people call the replay."""
+        return self._title
 
     @property
     def locators(self) -> frozenset[str]:

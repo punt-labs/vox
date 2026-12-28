@@ -87,6 +87,14 @@ def test_summary_names_the_program_and_its_position() -> None:
     assert summary == "ambient_techno [music] — playing 1 of 1"
 
 
+def test_summary_calls_the_program_by_its_title() -> None:
+    """The handle finds the album; a person reads the title."""
+    titled = replace(_playing(of=1), title="Hard-Won Calm")
+    assert titled.summary() == "Hard-Won Calm [music] — playing 1 of 1"
+    assert ProgramStatus.from_wire(JsonObject(titled.to_dict(), "program")) == titled
+    assert titled.to_dict()["name"] == "ambient_techno"
+
+
 def test_summary_says_paused_for_a_suspended_source() -> None:
     """A held source must not read as "playing" -- it has stopped advancing."""
     summary = replace(_playing(), paused=True).summary()
@@ -137,7 +145,26 @@ def test_summary_of_a_held_unplayable_track_says_why_and_the_way_out(
 
 def test_summary_of_a_playing_program_names_a_standing_fault() -> None:
     fault = PlaybackFault.process_level(
-        "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+        "the manifest is torn", PlaybackFaultKind.ALBUM_UNREADABLE
     )
     status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
-    assert status.summary() == "x [music] — playing 2 of 12: mpv crashed; restarting"
+    assert status.summary() == "x [music] — playing 2 of 12: the manifest is torn"
+
+
+@pytest.mark.parametrize("paused", [False, True])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        PlaybackFaultKind.PLAYER_UNAVAILABLE,
+        PlaybackFaultKind.PLAYER_CRASH,
+        PlaybackFaultKind.PLAYER_FAILED,
+    ],
+)
+def test_summary_never_says_playing_without_a_player(
+    kind: PlaybackFaultKind, *, paused: bool
+) -> None:
+    fault = PlaybackFault.process_level("mpv is gone", kind)
+    status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
+    assert replace(status, paused=paused).summary() == (
+        "x [music] — stopped: mpv is gone"
+    )

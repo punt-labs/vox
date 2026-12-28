@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A paused album no longer moves on by itself when a track's file cannot be played. It stays on that track, with the fault shown in the status, until you resume, step, switch album or stop (PL-2694).
 - Playing the album that is already playing, just as its first track ends, starts that track again. Before, the album could jump to another track instead (PL-2694).
 - Stepping to a track that voxd cannot load stops the track before it. Before, the old track could play on under the new track's name.
+- `vox music status` and the message of `mic:music status` give the album's name, as the Music window does: "Hard-Won Calm", not `hard-won-calm-3bc817`. The JSON form has both, as `title` and `name`; `play` takes the id as before (PL-2694).
+- While mpv is missing, failed or restarting, the status says "stopped:" and the reason. Before, it said "playing 1 of 3: mpv could not be kept running" (PL-2694).
 - `vox music status` and the message of `mic:music status` say when the player has a fault while an album is playing or paused. For a paused album held on a track that cannot be played, they say why and how to move on. Before, only the JSON form showed it, and it could show the fault of the track just left (PL-2694).
 - A track whose file is missing, refused or not readable is skipped and reported with that reason. Before, the status and the log blamed mpv, and a file in a folder voxd may not read was tried again for ever.
 - Next, Previous, a switch or a stop acts at once after a track that could not be loaded. Before, it waited up to 2 seconds.

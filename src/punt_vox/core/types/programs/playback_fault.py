@@ -47,6 +47,16 @@ class PlaybackFaultKind(StrEnum):
     NOTHING_TO_PLAY = "nothing_to_play"  # no album in the selection has a track
     ALBUM_UNREADABLE = "album_unreadable"  # an album's manifest could not be read
 
+    @property
+    def is_silent(self) -> bool:
+        """Return whether nothing sounds: mpv is not there, or no track is left."""
+        return self in (
+            PlaybackFaultKind.PLAYER_UNAVAILABLE,
+            PlaybackFaultKind.PLAYER_CRASH,
+            PlaybackFaultKind.PLAYER_FAILED,
+            PlaybackFaultKind.NOTHING_TO_PLAY,
+        )
+
 
 @final
 @dataclass(frozen=True, slots=True)

@@ -13,9 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
@@ -28,16 +27,6 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["PlayerMode", "PlayerView", "PlayingSource"]
-
-# The faults that leave no sound: mpv is not there, or there is nothing to play.
-_SILENT: Final = frozenset(
-    {
-        PlaybackFaultKind.PLAYER_UNAVAILABLE,
-        PlaybackFaultKind.PLAYER_CRASH,
-        PlaybackFaultKind.PLAYER_FAILED,
-        PlaybackFaultKind.NOTHING_TO_PLAY,
-    }
-)
 
 
 class PlayerMode(StrEnum):
@@ -162,7 +151,7 @@ class PlayerView:
     def _mode_of(status: ProgramStatus) -> PlayerMode:
         """Return the mode of a loaded source; without sound it is never playing."""
         fault = status.playback_error
-        if fault is not None and fault.kind in _SILENT:
+        if fault is not None and fault.kind.is_silent:
             return PlayerMode.STOPPED
         return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
 

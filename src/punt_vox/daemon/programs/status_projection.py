@@ -58,7 +58,7 @@ class StatusProjection:
         now = self._now_playing(source)
         status = ProgramStatus.radio(active.name, now, self._fault(source))
         is_unlisted = now is None and source.stopped_reason is None
-        return replace(status, unlisted=is_unlisted)
+        return replace(status, unlisted=is_unlisted, title=active.title)
 
     def _fault(self, source: SelectionStatus) -> PlaybackFault | None:
         """Return the standing fault a client sees, process-level first.

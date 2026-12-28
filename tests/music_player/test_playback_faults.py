@@ -204,6 +204,23 @@ async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
         assert after == ("", ["prev", "pause", "next"])
 
 
+async def test_the_status_command_says_what_the_window_says(tmp_path: Path) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        healthy = service.status().summary()
+
+        engine.faults.stand_process(
+            "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+        )
+
+        assert healthy == "Night Drive [music] — playing 1 of 3"
+        said = service.status().summary()
+        assert said == "Night Drive [music] — stopped: mpv crashed; restarting"
+        assert window.heading[0] == "### Night Drive"
+        assert window.status == "⚠ stopped: mpv crashed; restarting"
+
+
 async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) -> None:
     engine = _ScriptedEngine()
     engine.speaker.fail_next_load(ValueError("outside the album"))

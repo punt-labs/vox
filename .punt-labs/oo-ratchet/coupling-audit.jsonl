@@ -1909,3 +1909,5 @@
 {"ts":"2026-12-28T09:41:27Z","commit":"8d9e8d89","source":null,"files_scored":871,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T09:46:35Z","commit":"5be802ba","source":null,"files_scored":871,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T09:50:49Z","commit":"5be802ba","source":null,"files_scored":871,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-28T09:59:04Z","commit":"8f515542","source":null,"files_scored":871,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/music_player/player_view.py":{"efferent_coupling":[2.0,1.0]},"src/punt_vox/daemon/programs/active_context.py":{"max_lcom":[0.333,0.5],"avg_lcom":[0.167,0.25]}}}
+{"ts":"2026-12-28T10:02:46Z","commit":"8f515542","source":null,"files_scored":871,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
