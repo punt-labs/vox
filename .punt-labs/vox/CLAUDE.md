@@ -167,7 +167,7 @@ Catalog verbs (address a saved album by the id `list` prints):
   prompt into a fresh single-track catalog album. It does not touch playback.
 - `mic:music subcommand="get"` — export a saved album by id into a destination
   directory you name (`dest`); returns the written path/locator.
-- `mic:music subcommand="remove"` — delete a saved album by id (refused while it is playing).
+- `mic:music subcommand="remove"` — delete an album by id. If it is being made or playing, that stops first.
 
 ## Slash commands
 
@@ -210,4 +210,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: 557303890bb6db16a2e2b61149472b25df52240d7dcf5da50d490122770871f1 -->
+<!-- vox-guide-source-sha256: 3d20a76aa0459545ab4f4202795a969be1f35b5fee72c818e36c20d208ddb312 -->
