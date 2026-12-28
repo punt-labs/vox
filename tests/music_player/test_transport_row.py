@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 
 import pytest
 
@@ -179,3 +180,10 @@ def test_every_control_works_for_a_track_that_left_its_album(
     view = PlayerView(PlayerMode.PLAYING, _SOURCE, last_known, unlisted=True)
 
     assert _controls(view) == ["prev", "pause", "next"]
+
+
+def test_a_source_mpv_cannot_sound_has_the_controls_of_the_idle_window() -> None:
+    # In the middle of an album, so that next would work if mpv did.
+    stopped = replace(_playing(2, 3), mode=PlayerMode.STOPPED)
+
+    assert TransportRow(stopped).to_dict() == TransportRow(PlayerView.idle()).to_dict()

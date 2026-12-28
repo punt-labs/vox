@@ -215,7 +215,6 @@ class TransportRow:
     @property
     def _has_next(self) -> bool:
         """Return whether next moves on: from outside the album, to its first track."""
-        if self.view.unlisted:
-            return True
         cursor = self.view.now_playing
-        return cursor is not None and cursor.index < cursor.of
+        follows = cursor is not None and cursor.index < cursor.of
+        return self._active and (self.view.unlisted or follows)
