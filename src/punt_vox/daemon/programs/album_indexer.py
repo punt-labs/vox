@@ -180,12 +180,13 @@ class AlbumIndexer:
     def _is_waiting(self, folder: Path, paths: list[Path]) -> bool:
         """Return whether a folder the catalog holds no album in is to be left alone.
 
-        One with a manifest is torn, or its album is still being made. One in which
-        vox named everything is an album whose manifest a sync has yet to bring.
+        One with a manifest is torn, or its album is still being made. One that
+        vox named, with a track vox named, is an album whose manifest a sync has yet
+        to bring.
         """
         if (folder / "manifest.json").exists():
             return True
-        waits = _VOX_FOLDER.fullmatch(folder.name) is not None and all(
+        waits = _VOX_FOLDER.fullmatch(folder.name) is not None and any(
             track_number(path.name) for path in paths
         )
         if waits:
@@ -199,7 +200,7 @@ class AlbumIndexer:
             tracks = await asyncio.to_thread(
                 FolderTracks.read, stale.folder, stale.paths
             )
-            for file, reason in (tracks.skipped | tracks.unread).items():
+            for file, reason in (tracks.broken | tracks.unread).items():
                 self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
             known = self._current(stale, tracks, used)
             return known is not None and self._save(tracks, known, used)

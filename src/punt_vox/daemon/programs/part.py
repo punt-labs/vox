@@ -18,8 +18,8 @@ class PartStatus(StrEnum):
     """The lifecycle status of a stored Part (Z free type ``PartStatus``).
 
     A creation writes ``READY`` and ``FAILED``. ``PENDING`` marks a track whose
-    file is not in the album folder, for example because a sync has yet to bring
-    it. ``GENERATING`` is never written.
+    file is missing from the album folder or broken, for example because a sync
+    is still bringing it. ``GENERATING`` is never written.
     """
 
     PENDING = "pending"

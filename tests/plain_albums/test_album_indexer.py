@@ -9,6 +9,7 @@ import os
 import shutil
 import threading
 from contextlib import contextmanager
+from itertools import permutations
 from typing import TYPE_CHECKING, Self
 
 import pytest
@@ -328,6 +329,7 @@ async def test_a_synced_album_waits_for_its_manifest(
     music: _Music, caplog: pytest.LogCaptureFixture
 ) -> None:
     write_mp3(music.root / "calm-jazz-1a2b3c" / "001.mp3")
+    write_mp3(music.root / "calm-jazz-1a2b3c" / "bonus.mp3")
     await music.indexer.refresh()
     await music.indexer.refresh()
     assert not (music.root / "calm-jazz-1a2b3c" / "manifest.json").exists()
@@ -338,7 +340,7 @@ async def test_a_synced_album_waits_for_its_manifest(
 async def test_a_copied_in_folder_that_ends_like_an_album_id_is_indexed(
     music: _Music, name: str
 ) -> None:
-    write_mp3(music.root / name / "001.mp3")
+    write_mp3(music.root / name / "01 intro.mp3")
     write_mp3(music.root / name / "a song.mp3")
     assert len(_files(await music.album())) == 2
 
@@ -394,12 +396,76 @@ async def test_a_new_file_that_cannot_be_opened_is_tried_again(music: _Music) ->
     assert _files(await music.album()) == [(1, "a.mp3"), (2, "b.mp3")]
 
 
-async def test_a_track_that_breaks_loses_its_entry(music: _Music) -> None:
+async def test_a_track_that_breaks_keeps_its_prompt_but_does_not_play(
+    music: _Music,
+) -> None:
     folder = music.make(1, 2)
     write_broken(folder / "002.mp3")
     write_mp3(folder / "bonus.mp3")
     album = await music.album()
-    assert [part.file for part in album.parts] == ["001.mp3", "bonus.mp3"]
+    assert _files(album) == [(1, "001.mp3"), (13, "bonus.mp3")]
+    assert (album.parts[1].file, album.parts[1].prompt) == ("002.mp3", "p2")
+    await music.album()
+    assert len(music.reads) == 1
+
+
+async def test_a_copy_that_ends_as_it_is_read_is_read_again(
+    music: _Music, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = music.make(1, 2)
+    write_mp3(folder / "bonus.mp3")
+    track = folder / "002.mp3"
+    whole = track.read_bytes()
+    track.write_bytes(whole[:300])
+    read = AudioLength.read
+
+    def ending(length: AudioLength) -> int:
+        try:
+            return read(length)
+        finally:
+            if length.path == track:
+                track.write_bytes(whole)
+                settle(track)  # "cp -p" gives the copy the date of the original
+
+    monkeypatch.setattr(AudioLength, "read", ending)
+    await music.album()
+    assert len(_files(await music.album())) == 3
+
+
+@pytest.mark.parametrize("size", [0, 300])
+@pytest.mark.parametrize(
+    "order",
+    [
+        order
+        for order in permutations(["manifest", "001", "002 begun", "002", "bonus"])
+        if order.index("002 begun") < order.index("002")
+    ],
+    ids="-".join,
+)
+async def test_a_synced_album_is_whole_whatever_arrives_first(
+    music: _Music, order: tuple[str, ...], size: int
+) -> None:
+    source = music.make(1, 2)
+    write_mp3(source / "bonus.mp3", album="Night", genre="jazz")
+    sent = await music.album()
+    away = source.rename(music.root.parent / "away")
+    await music.indexer.refresh()
+    assert music.catalog.by_tags(TagQuery()) == ()
+
+    source.mkdir()
+    for item in order:
+        if item == "002 begun":
+            begun = (away / "002.mp3").read_bytes()[:size]
+            (source / "002.mp3").write_bytes(begun)
+        else:
+            name = "manifest.json" if item == "manifest" else f"{item}.mp3"
+            shutil.copy2(away / name, source / name)
+        await music.indexer.refresh()
+
+    arrived = await music.album()
+    assert arrived.id == sent.id
+    assert _files(arrived) == [(1, "001.mp3"), (2, "002.mp3"), (13, "bonus.mp3")]
+    assert [part.prompt for part in arrived.parts] == ["p1", "p2", None]
 
 
 @pytest.mark.parametrize("manifest", [True, False])

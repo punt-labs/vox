@@ -40,26 +40,30 @@ def track_number(name: str) -> int | None:
     return int(match[1]) if match else None
 
 
+def _is_settled(written: float) -> bool:
+    """Return whether a file last written to at ``written`` is whole by now.
+
+    One written to within the last ``REFRESH_SECONDS`` may still be being copied.
+    """
+    return not 0 <= time.time() - written < REFRESH_SECONDS
+
+
 def tracks_in(folder: Path, listed: Container[str]) -> list[Path]:
     """Return the MP3s in ``folder`` that count; this blocks.
 
-    One written to within the last ``REFRESH_SECONDS`` may still be being copied,
-    so it does not count yet, unless its name is in ``listed``: it is indexed.
+    One that may still be being copied does not count yet, unless its name is in
+    ``listed``: it is indexed.
 
     Raises:
         OSError: If the folder cannot be read.
     """
-    now = time.time()
     with os.scandir(folder) as entries:
         return [
             Path(entry.path)
             for entry in entries
             if entry.name.lower().endswith(".mp3")
             and entry.is_file()
-            and (
-                entry.name in listed
-                or not 0 <= now - entry.stat().st_mtime < REFRESH_SECONDS
-            )
+            and (entry.name in listed or _is_settled(entry.stat().st_mtime))
         ]
 
 
@@ -86,24 +90,32 @@ class FolderTracks:
 
     folder: Path
     files: tuple[TaggedFile, ...]
-    skipped: dict[str, str]  # why each broken file is no MP3, by name
+    broken: dict[str, str]  # why each file is no MP3, by name
+    skipped: int  # how many of the broken files will stay so: they are settled
     unread: dict[str, str]  # why the host could not read a file this time, by name
 
     @classmethod
     def read(cls, folder: Path, paths: Iterable[Path]) -> Self:
         """Read the tags and length of each MP3 of ``folder``; this blocks."""
         files: list[TaggedFile] = []
-        skipped: dict[str, str] = {}
+        broken: dict[str, str] = {}
+        skipped = 0
         unread: dict[str, str] = {}
         for path in paths:
+            is_settled = False
             try:
+                # Asked first: a copy may end during the read, with an old date.
+                is_settled = _is_settled(path.stat().st_mtime)
                 length = AudioLength(path).read()
                 files.append(TaggedFile(path.name, AudioTags.of(path), length))
             except AUDIO_FAULTS as exc:
-                faults = unread if cls._is_of_host(exc) else skipped
-                faults[path.name] = str(exc)
+                if cls._is_of_host(exc):
+                    unread[path.name] = str(exc)
+                    continue
+                broken[path.name] = str(exc)
+                skipped += is_settled
         ordered = tuple(sorted(files, key=lambda file: file.position))
-        return cls(folder, ordered, skipped, unread)
+        return cls(folder, ordered, broken, skipped, unread)
 
     @staticmethod
     def _is_of_host(fault: Exception) -> bool:
@@ -130,7 +142,7 @@ class FolderTracks:
             name=self._commonest(f.tags.album for f in self.files) or known.tags.name,
         )
         parts = self._entries(known)
-        return known.reindexed(tags.made_unique(taken), parts, len(self.skipped))
+        return known.reindexed(tags.made_unique(taken), parts, self.skipped)
 
     def _entries(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
         """Return an entry per track, with its prompt, and the kept entries."""
@@ -153,20 +165,17 @@ class FolderTracks:
         """Return the entries of ``known`` whose files gave no track.
 
         A failed track stays as it is, and so does one that is there but was not
-        read. One whose file is away stays, unplayable, until the file is back. One
-        whose file is broken goes.
+        read. One whose file is away or broken stays, unplayable, until the file is
+        whole: a sync may still be bringing it.
         """
         read = {file.name for file in self.files}
         rest = (entry for entry in known.parts if entry.file not in read)
-        return tuple(self._as_found(entry) for entry in rest if self._stays(entry))
-
-    def _stays(self, entry: PartEntry) -> bool:
-        """Return whether the entry is kept: its track failed, or is not broken."""
-        return entry.status is PartStatus.FAILED or entry.file not in self.skipped
+        return tuple(map(self._as_found, rest))
 
     def _as_found(self, entry: PartEntry) -> PartEntry:
-        """Return the entry, marked pending if its finished track's file is away."""
-        if not entry.is_ready or (self.folder / entry.file).exists():
+        """Return the entry, marked pending if its finished track has no whole file."""
+        is_there = (self.folder / entry.file).exists() and entry.file not in self.broken
+        if is_there or not entry.is_ready:
             return entry
         return replace(entry, status=PartStatus.PENDING, duration_ms=None)
 
