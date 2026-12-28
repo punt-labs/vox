@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import contextlib
+import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, final
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, final
 
 from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioTags
 from punt_vox.daemon.programs.made_track import MadeTrack
@@ -13,15 +14,18 @@ from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.track_naming import DistinctNames, TrackPrompt
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Set as AbstractSet
+    from collections.abc import Iterator, Mapping, Set as AbstractSet
 
     from punt_vox.core.types.programs.prompts import PromptSet
-    from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.album_tags import AlbumTags
     from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["AlbumRequest"]
+
+logger = logging.getLogger(__name__)
+
+_NONE_HELD: Final[Mapping[int, str]] = MappingProxyType({})
 
 
 @final
@@ -76,16 +80,20 @@ class AlbumRequest:
         target = self.store.write_target(index)
         return MadeTrack(index, target, self.prompts.prompt_for(index - 1)).entry()
 
-    def specs_for(self, indices: tuple[int, ...]) -> tuple[PartSpec, ...]:
+    def specs_for(
+        self, indices: tuple[int, ...], held: Mapping[int, str] = _NONE_HELD
+    ) -> tuple[PartSpec, ...]:
         """Return the generation spec of each 1-based index, in order.
 
-        They are asked for together because their names must differ from each other
-        and from those of the album's finished tracks.
+        They are asked for together because their names must differ from each other,
+        from those of the album's other tracks, and from those ``held``: the names,
+        by index, that running creations are giving to tracks now.
         """
         manifest = self.store.manifest()
-        names = DistinctNames(self._finished_names(manifest))
         album = manifest.tags.name or manifest.tags.slug()
         total = manifest.format.pool_size
+        on_disk = self._names_on_disk({*indices, *held}, total)
+        names = DistinctNames((*held.values(), *on_disk))
         return tuple(self._spec(i, names, album, total) for i in indices)
 
     def _spec(
@@ -106,12 +114,16 @@ class AlbumRequest:
         )
         return PartSpec(self.prompts.prompt_for(index - 1), index, tags)
 
-    def _finished_names(self, manifest: AlbumManifest) -> Iterator[str]:
-        """Yield the name in each finished track's file.
+    def _names_on_disk(self, being_made: AbstractSet[int], total: int) -> Iterator[str]:
+        """Yield the name in each track's file, but for the tracks being made.
 
-        A file that cannot be read has no name to clash with, so it stops nothing.
+        The files are asked, not the manifest: a track whose outcome could not be
+        written has a name too. One that cannot be read stops nothing.
         """
-        for entry in manifest.parts:
-            if entry.is_ready and self._has_regular_audio(entry.index):
-                with contextlib.suppress(*AUDIO_FAULTS):
-                    yield AudioTags.of(self.store.write_target(entry.index)).title
+        for index in range(1, total + 1):
+            if index not in being_made and self._has_regular_audio(index):
+                target = self.store.write_target(index)
+                try:
+                    yield AudioTags.of(target).title
+                except AUDIO_FAULTS as exc:
+                    logger.warning("music: no name read from %s: %s", target, exc)

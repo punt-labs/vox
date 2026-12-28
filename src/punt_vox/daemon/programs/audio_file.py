@@ -23,6 +23,7 @@ AUDIO_FAULTS: Final = (MutagenError, OSError, ValueError)
 """What reading a file raises: damaged tags or audio, the disk, or a refused name."""
 
 _FRONT_COVER: Final = 3  # the ID3 picture type a player shows for the track
+_LINK: Final = "-->"  # in place of a mime type: the frame holds a URL, not a picture
 
 
 @final
@@ -79,7 +80,9 @@ class AudioTags:
     @staticmethod
     def _cover(tags: ID3) -> Picture | None:  # None: the file has no picture
         """Return the front cover, else the first picture of any kind."""
-        frames = [f for f in tags.getall("APIC") if isinstance(f, APIC)]
+        frames = [
+            f for f in tags.getall("APIC") if isinstance(f, APIC) and f.mime != _LINK
+        ]
         frames.sort(key=lambda frame: frame.type != _FRONT_COVER)
         return Picture(frames[0].data, frames[0].mime) if frames else None
 

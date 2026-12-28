@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
@@ -117,6 +118,23 @@ class TestSpecFor:
         request = _request(tmp_path, 1, prompts=_REAL)
         request.store.write_target(1).unlink()
         assert request.specs_for((2,))[0].tags.title == "Dreamwave"
+
+    def test_a_name_on_a_track_the_manifest_lacks_is_not_given_again(
+        self, tmp_path: Path
+    ) -> None:
+        # Made, but its outcome could not be written to the manifest.
+        request = _request(tmp_path, prompts=_REAL)
+        write_audio(request.store.write_target(1), title="Dreamwave")
+        assert request.specs_for((2,))[0].tags.title == "Dreamwave 2"
+
+    def test_a_read_that_fails_is_logged(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        request = _request(tmp_path, 1, prompts=_REAL)
+        request.store.write_target(1).write_bytes(b"ID3\x09\x00\x00\x00\x00\x00\x00")
+        with caplog.at_level(logging.WARNING):
+            assert request.specs_for((2,))[0].tags.title == "Dreamwave"
+        assert "001.mp3" in caplog.text
 
     def test_a_prompt_that_names_nothing_is_numbered(self, tmp_path: Path) -> None:
         prompts = PromptSet(base="120 BPM", variations=())

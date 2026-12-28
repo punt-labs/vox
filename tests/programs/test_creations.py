@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from _waiting import until
+
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.daemon_settings import DaemonSettings
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.creation import Creations
@@ -17,8 +21,12 @@ from punt_vox.daemon.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.daemon.programs.part import PartStatus
-from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
+from punt_vox.daemon.programs.made_track import MadeTrack
+from punt_vox.daemon.programs.part import Part, PartStatus
+from punt_vox.daemon.programs.producer_errors import (
+    ProducerBadInputError,
+    ProducerTransientError,
+)
 from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper
@@ -39,6 +47,7 @@ if TYPE_CHECKING:
     import pytest
 
     from punt_vox.daemon.programs.creation import AlbumRequest
+    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.producer import PartSpec, Producer
 
 _LOCATOR = "techno-ambient-a3f1c9"
@@ -155,7 +164,59 @@ class TestStart:
         creations.shutdown()
 
 
+class _OneHeldProducer:
+    """Keep track 1 in progress; fail track 2 for as long as ``is_down``."""
+
+    def __init__(self) -> None:
+        self.is_down = True
+        self.release = asyncio.Event()
+        self.titles: list[tuple[int, str]] = []
+
+    async def produce(self, spec: PartSpec, target: Path) -> Part:
+        self.titles.append((spec.index, spec.tags.title))
+        if spec.index == 1:
+            await self.release.wait()
+        elif spec.index == 2 and self.is_down:
+            raise ProducerTransientError("429 Too Many Requests")
+        target.write_bytes(b"audio")
+        return Part(target.name, spec.index)
+
+
+class TestNames:
+    async def test_a_track_in_progress_keeps_its_name(self, tmp_path: Path) -> None:
+        producer = _OneHeldProducer()
+        creations = _creations(producer)
+        reels = PromptSet.from_agent("production", ["reel, fiddle lead"] * 12)
+        request = album_request(tmp_path, reels)
+        _start(creations, _LOCATOR, request)
+        await until(lambda: creations.held(_LOCATOR) == 1)
+
+        producer.is_down = False
+        assert _start(creations, _LOCATOR, request) == (2,)
+        producer.release.set()
+        await creations.join()
+        names = dict(producer.titles)
+        assert len({name.casefold() for name in names.values()}) == 12
+
+
 class TestCatalogWrites:
+    async def test_the_length_is_measured_off_the_event_loop(
+        self, tmp_path: Path
+    ) -> None:
+        threads: set[threading.Thread] = set()
+        entry = MadeTrack.entry
+
+        def spy(track: MadeTrack) -> PartEntry:
+            threads.add(threading.current_thread())
+            return entry(track)
+
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        with patch.object(MadeTrack, "entry", spy):
+            _start(creations, _LOCATOR, album_request(tmp_path))
+            await creations.join()
+        assert threads
+        assert threading.current_thread() not in threads
+
     async def test_a_finished_track_is_in_the_catalog_at_once(
         self, tmp_path: Path
     ) -> None:

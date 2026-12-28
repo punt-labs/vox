@@ -35,7 +35,7 @@ def _ignore_end() -> None:
 def _run(
     producer: Producer, request: AlbumRequest, ledger: AlbumLedger
 ) -> tuple[CreationRun, tuple[PartSpec, ...]]:
-    ledger.hold(_ALL)
+    ledger.hold(dict.fromkeys(_ALL, "Reel"))
     attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
     specs = request.specs_for(tuple(_ALL))
     return CreationRun("album", attempts, ledger, asyncio.Semaphore(3)), specs
