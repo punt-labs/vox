@@ -350,6 +350,7 @@ src/punt_vox/daemon/programs/album_contents.py,daemon,domain,src/punt_vox/daemon
 src/punt_vox/daemon/programs/album_creator.py,daemon,application,src/punt_vox/daemon/programs/album_creator.py
 src/punt_vox/daemon/programs/album_export_reader.py,daemon,adapters,src/punt_vox/daemon/programs/album_export_reader.py
 src/punt_vox/daemon/programs/album_id.py,daemon,domain,src/punt_vox/daemon/programs/album_id.py
+src/punt_vox/daemon/programs/album_indexer.py,daemon,domain,src/punt_vox/daemon/programs/album_indexer.py
 src/punt_vox/daemon/programs/album_list_reader.py,daemon,adapters,src/punt_vox/daemon/programs/album_list_reader.py
 src/punt_vox/daemon/programs/album_manifest.py,daemon,domain,src/punt_vox/daemon/programs/album_manifest.py
 src/punt_vox/daemon/programs/album_manifest_file.py,daemon,adapters,src/punt_vox/daemon/programs/album_manifest_file.py
@@ -379,6 +380,7 @@ src/punt_vox/daemon/programs/creation_notes.py,daemon,adapters,src/punt_vox/daem
 src/punt_vox/daemon/programs/creation_overlay.py,daemon,adapters,src/punt_vox/daemon/programs/creation_overlay.py
 src/punt_vox/daemon/programs/edge_trim.py,daemon,adapters,src/punt_vox/daemon/programs/edge_trim.py
 src/punt_vox/daemon/programs/filesystem_store.py,daemon,adapters,src/punt_vox/daemon/programs/filesystem_store.py
+src/punt_vox/daemon/programs/folder_tracks.py,daemon,domain,src/punt_vox/daemon/programs/folder_tracks.py
 src/punt_vox/daemon/programs/guard.py,daemon,domain,src/punt_vox/daemon/programs/guard.py
 src/punt_vox/daemon/programs/handler_set.py,daemon,adapters,src/punt_vox/daemon/programs/handler_set.py
 src/punt_vox/daemon/programs/hex_token.py,daemon,domain,src/punt_vox/daemon/programs/hex_token.py
@@ -411,8 +413,6 @@ src/punt_vox/daemon/programs/part_entry.py,daemon,domain,src/punt_vox/daemon/pro
 src/punt_vox/daemon/programs/part_location.py,daemon,domain,src/punt_vox/daemon/programs/part_location.py
 src/punt_vox/daemon/programs/part_sizes.py,daemon,domain,src/punt_vox/daemon/programs/part_sizes.py
 src/punt_vox/daemon/programs/part_tags.py,daemon,domain,src/punt_vox/daemon/programs/part_tags.py
-src/punt_vox/daemon/programs/plain_album.py,daemon,domain,src/punt_vox/daemon/programs/plain_album.py
-src/punt_vox/daemon/programs/plain_folders.py,daemon,domain,src/punt_vox/daemon/programs/plain_folders.py
 src/punt_vox/daemon/programs/playback_engine.py,daemon,domain,src/punt_vox/daemon/programs/playback_engine.py
 src/punt_vox/daemon/programs/playback_health.py,daemon,domain,src/punt_vox/daemon/programs/playback_health.py
 src/punt_vox/daemon/programs/playback_policy.py,daemon,domain,src/punt_vox/daemon/programs/playback_policy.py

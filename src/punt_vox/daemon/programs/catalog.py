@@ -21,7 +21,6 @@ from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_reservation import NameReservations
 from punt_vox.daemon.programs.album_tag_matches import AlbumTagMatches
 from punt_vox.daemon.programs.catalog_rescan import AlbumHome, CatalogRescan
-from punt_vox.daemon.programs.plain_album import PLAIN_REFUSAL, UNPROMPTED
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator
@@ -82,11 +81,6 @@ class Album:
         """Return the album's unique id."""
         return self._home.album_id
 
-    @property
-    def is_plain(self) -> bool:
-        """Return whether the album is a folder of MP3s vox did not make."""
-        return self._manifest.prompt_fingerprint == UNPROMPTED
-
     def read(self) -> AlbumManifest:
         """Return the manifest read live from disk -- Parts are never snapshotted."""
         return self._home.open().manifest()
@@ -99,13 +93,9 @@ class Album:
         """Delete the album's folder wherever a sync has moved it.
 
         Raises:
-            ValueError: If the album is plain, or a sync kept moving the folder
-                while it was deleted.
+            ValueError: If a sync kept moving the folder while it was deleted.
             OSError: If the root cannot be listed or the folder deleted.
         """
-        if self.is_plain:
-            name = self._manifest.tags.name
-            raise ValueError(f"cannot remove {name!r}: {PLAIN_REFUSAL}")
         self._home.delete()
 
     def settle(self, folders: Collection[str]) -> bool:
@@ -326,14 +316,15 @@ class Catalog:
         return self._by_id.get(album_id)
 
     def by_name(self, name: str) -> Album | None:
-        """Return the album named ``name``: vox's own before a plain one.
+        """Return the album named ``name`` (0 or 1 -- names are unique).
 
-        The names vox gives are unique; the tags of plain albums may repeat one.
         ``None`` is the documented absence contract.
         """
         self._refresh()
-        named = [a for a in self._by_id.values() if a.manifest.tags.name == name]
-        return min(named, key=lambda album: album.is_plain, default=None)
+        for album in self._by_id.values():
+            if album.manifest.tags.name == name:
+                return album
+        return None
 
     def by_tags(self, query: TagQuery) -> tuple[Album, ...]:
         """Return every album matching ``query``, newest ``created`` first."""

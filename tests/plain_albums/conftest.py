@@ -1,9 +1,8 @@
-"""Real MP3 files with real ID3 tags, and stores that look at them."""
+"""Real MP3 files with real ID3 tags, in folders to be indexed."""
 
 from __future__ import annotations
 
 import io
-import time
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -11,14 +10,10 @@ import pytest
 from mutagen.id3 import ID3, TALB, TCON, TPOS, TRCK
 from pydub import AudioSegment
 
-from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
-
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.daemon.programs.catalog import Album
-
-__all__ = ["later", "looked", "write_mp3"]
+__all__ = ["write_mp3"]
 
 _FRAMES = {"album": TALB, "genre": TCON, "track": TRCK, "disc": TPOS}
 
@@ -44,26 +39,9 @@ def write_mp3(path: Path, **tags: str) -> Path:
     return path
 
 
-def looked(store: FilesystemProgramStore) -> tuple[Album, ...]:
-    """Look at the folders, then return every album in them."""
-    store.look()
-    return store.scan()
-
-
-def later() -> float:
-    """Return a time by which every file written so far has gone quiet."""
-    return time.time() + 60
-
-
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Return an empty music root."""
     path = tmp_path / "music"
     path.mkdir()
     return path
-
-
-@pytest.fixture
-def store(root: Path) -> FilesystemProgramStore:
-    """Return a store over ``root`` for which every folder is quiet."""
-    return FilesystemProgramStore(root, later)

@@ -38,9 +38,9 @@ _DELETE_ATTEMPTS: Final = 2
 # or completes a manifest changes at least one, even within one clock tick.
 type ManifestStamp = tuple[int, int, int]
 
-# What the root holds: each folder's name with its manifest's stamp, or with the
-# stamp of the plain album found there. None is a folder with neither: a sync made
-# the folder first, or it is not an album, such as a sync tool's marker.
+# What the root holds: each folder's name with its manifest's stamp, or None
+# for a folder with no manifest yet (a sync that made the folder first, or a
+# folder that is not an album, such as a sync tool's marker).
 type FolderStamps = Mapping[str, ManifestStamp | None]
 
 
@@ -107,27 +107,11 @@ class AlbumHome:
             OSError: If a folder cannot be listed or its manifest read.
         """
         try:
-            return self._open_own()
+            return self._store.open(self._locator)
         except AlbumNotFoundError:
             if not (folders := self._renamed_folders()):
                 raise
         return self._reopen(folders)
-
-    def _open_own(self) -> PartStore:
-        """Open the folder the album was last found in, if it is still its own.
-
-        A folder that lost its manifest may hold a plain album now, and a plain
-        album's folder may have been given a manifest.
-
-        Raises:
-            AlbumNotFoundError: If the folder holds no album, or another one.
-            OSError: If its manifest cannot be read.
-        """
-        store = self._store.open(self._locator)
-        if store.manifest().id != self._album_id:
-            msg = f"folder {self._locator!r} holds another album now"
-            raise AlbumNotFoundError(msg)
-        return store
 
     def delete(self) -> None:
         """Delete every folder that holds the album, following a sync's renames.
@@ -242,7 +226,7 @@ class AlbumFolders(Protocol):
     """The album folders under the root, as a file sync may rename, add or remove."""
 
     def manifest_stamps(self) -> FolderStamps:
-        """Return each folder under the root with its manifest's or plain album's stamp.
+        """Return each folder under the root with its manifest's stamp.
 
         One directory listing and one ``stat`` per folder, no manifest read,
         so it is cheap enough for every catalog query: a changed result is the
@@ -292,8 +276,7 @@ class CatalogRescan:
         album is added; an album no folder holds any more is dropped. An album
         that did not scan -- a manifest caught mid-write -- keeps its entry
         while its own folder, or another folder named for its id, is there, so
-        a torn read never drops it. A plain album has no manifest to tear, so it
-        goes as soon as it does not scan. Every known entry stays the same object, so
+        a torn read never drops it. Every known entry stays the same object, so
         a playing selection that holds one follows the move too. An album whose
         id is in ``making`` is skipped: it is filed when its creation ends.
         """
@@ -370,7 +353,7 @@ class CatalogRescan:
         return {
             album_id: album
             for album_id, album in index.items()
-            if album_id not in scanned and not album.is_plain and album.settle(homes)
+            if album_id not in scanned and album.settle(homes)
         }
 
     @staticmethod

@@ -6,18 +6,13 @@ access, directory globbing, and atomic manifest writes live here. Each album is 
 and its ``NNN.mp3`` Part files. Manifest writes are atomic and fsynced (temp file
 + ``os.replace``) so a crash mid-write never leaves a torn manifest. This is the
 seam that dereferences an opaque locator to a ``Path``.
-
-A folder of MP3s with no manifest is an album too, read by :class:`PlainFolders`
-and never written to.
 """
 
 from __future__ import annotations
 
 import contextlib
 import logging
-import os
 import shutil
-import time
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,16 +27,14 @@ from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.daemon.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.catalog_rescan import AlbumHome
-from punt_vox.daemon.programs.plain_folders import PlainFolders
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
 
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog_rescan import ManifestStamp
     from punt_vox.daemon.programs.part import Part
-    from punt_vox.daemon.programs.part_entry import PartEntry
-    from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["FilesystemPartStore", "FilesystemProgramStore"]
 
@@ -176,16 +169,14 @@ class AlbumCopies:
 class FilesystemProgramStore:
     """The set of albums under one root directory (``~/Music/vox``)."""
 
-    __slots__ = ("_copies", "_plain", "_root")
+    __slots__ = ("_copies", "_root")
     _root: Path
     _copies: AlbumCopies
-    _plain: PlainFolders
 
-    def __new__(cls, root: Path, clock: Callable[[], float] = time.time) -> Self:
-        """Create a store over ``root``; ``clock`` tells when a folder last changed."""
+    def __new__(cls, root: Path) -> Self:
+        """Create a filesystem program store."""
         self = super().__new__(cls)
         self._root = root
-        self._plain = PlainFolders(root, clock)
         self._copies = AlbumCopies()
         return self
 
@@ -205,66 +196,32 @@ class FilesystemProgramStore:
         an empty music library. Each album id is returned once, however many
         folders hold it.
 
-        The plain albums are those of the last :meth:`look`; before the first one
-        there are none.
-
         Raises:
             OSError: If the store exists but cannot be enumerated.
         """
         if not PathStatus.of(self._root).is_directory:
             return ()
         scanned = map(self._scan_one, sorted(self._root.glob(f"*/{_MANIFEST_NAME}")))
-        saved = [album for album in scanned if album is not None]
-        return self._copies.distinct([*saved, *self._plain_albums()])
-
-    def look(self) -> None:
-        """Read the folders of MP3s with no manifest that are new or have changed.
-
-        It reads tags, so it blocks on the disk; never call it on the event loop.
-        """
-        self._plain.look()
-
-    def look_soon(self) -> None:
-        """Start a :meth:`look` on its own thread, unless one runs or ran just now."""
-        self._plain.look_soon()
-
-    def _plain_albums(self) -> list[Album]:
-        """Return the plain albums whose folder is there and still has no manifest."""
-        return [
-            Album(plain.manifest, folder, self)
-            for folder, plain in sorted(self._plain.albums.items())
-            if (self._root / folder).is_dir() and self._has_no_manifest(folder)
-        ]
-
-    def _has_no_manifest(self, folder: str) -> bool:
-        """Return whether nothing in ``folder``, not even a link, is its manifest."""
-        return not os.path.lexists(self._root / folder / _MANIFEST_NAME)
+        return self._copies.distinct(album for album in scanned if album is not None)
 
     def manifest_stamps(self) -> dict[str, ManifestStamp | None]:
         """Return each folder under the root with its manifest's stamp.
 
         One directory listing and one ``stat`` per folder, no manifest read, so
         the catalog can ask on every query whether a sync renamed, added,
-        removed or rewrote an album. A folder with no manifest has the stamp of
-        the plain album last found there, or ``None``; when there is such a
-        folder, a look for changes is started on another thread, and the query
-        after it sees them. A missing root has no folders.
+        removed or rewrote an album. ``None`` marks a folder with no manifest
+        to stat; a missing root has no folders.
 
         Raises:
             OSError: If the root exists but cannot be listed.
         """
         if not PathStatus.of(self._root).is_directory:
             return {}
-        stamps = {
+        return {
             path.name: self._stamp(path / _MANIFEST_NAME)
             for path in self._root.iterdir()
             if path.is_dir()
         }
-        bare = [folder for folder, stamp in stamps.items() if stamp is None]
-        if any(not folder.startswith(".") for folder in bare):
-            self.look_soon()
-        plain = self._plain.albums
-        return stamps | {f: plain[f].stamp for f in bare if f in plain}
 
     # None: no manifest to stat. A change, not a fault, is what this detects;
     # the scan that follows names any manifest it cannot read.
@@ -277,22 +234,18 @@ class FilesystemProgramStore:
             return None
         return (status.st_mtime_ns, status.st_size, status.st_ino)
 
-    def open(self, directory: str) -> PartStore:
+    def open(self, directory: str) -> FilesystemPartStore:
         """Return the PartStore for a scan/create-validated directory, else raise.
 
-        A plain album opens as the last look described it, less the files gone
-        since: this lists the folder and reads no tags.
-
         Raises:
-            AlbumNotFoundError: If the album's manifest is missing and the folder
-                is not a plain album.
+            AlbumNotFoundError: If the album's manifest is missing.
             OSError: If the manifest cannot be inspected or read safely.
         """
         path = self._contained_dir(directory)
-        if directory in self._plain.albums and self._has_no_manifest(directory):
-            return self._plain.open(directory)
-        saved = AlbumManifestFile(path / _MANIFEST_NAME).read_saved()
-        return FilesystemPartStore(path, AlbumManifest.from_json(saved))
+        manifest = AlbumManifest.from_json(
+            AlbumManifestFile(path / _MANIFEST_NAME).read_saved()
+        )
+        return FilesystemPartStore(path, manifest)
 
     def create(self, draft: ManifestDraft) -> FilesystemPartStore:
         """Materialise ``draft`` into a fresh ``<slug>-<id>`` directory.
@@ -307,6 +260,15 @@ class FilesystemProgramStore:
         store = FilesystemPartStore(directory, draft.stamped(datetime.now(UTC)))
         store.save_manifest()
         return store
+
+    def save(self, directory: str, manifest: AlbumManifest) -> None:
+        """Write ``manifest`` into an album folder that is there.
+
+        Raises:
+            OSError: If the folder has gone or cannot be written.
+        """
+        path = self._contained_dir(directory)
+        AtomicFile(path / _MANIFEST_NAME).replace(manifest.to_json())
 
     def delete(self, directory: str) -> None:
         """Remove a scan/create-validated album directory and every Part within it.

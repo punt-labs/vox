@@ -1,4 +1,4 @@
-"""What an mp3 says of itself: its ID3 name, tempo, key and pictures, and its length."""
+"""What an mp3 says of itself: its ID3 tags and pictures, and its length."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, final
 
 from mutagen import MutagenError
-from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TextFrame
+from mutagen.id3 import APIC, ID3, TCON, ID3NoHeaderError, TextFrame
 from mutagen.mp3 import MP3
 
 from punt_vox.daemon.programs.musical_key import MusicalKey
@@ -29,7 +29,7 @@ _FRONT_COVER: Final = 3  # the ID3 picture type a player shows for the track
 @final
 @dataclass(frozen=True, slots=True)
 class AudioTags:
-    """The ID3 frames a player shows; a frame the file lacks is empty.
+    """The ID3 frames a player shows; a frame the file lacks is empty, or zero.
 
     ``tempo_and_key`` is display text: ``100 BPM, C major``. ``pictures`` are the
     front covers as stored, unchecked.
@@ -38,6 +38,10 @@ class AudioTags:
     title: str = ""
     tempo_and_key: str = ""
     pictures: tuple[bytes, ...] = ()
+    album: str = ""
+    genre: str = ""
+    disc: int = 0
+    track: int = 0
 
     @classmethod
     def of(cls, path: Path) -> Self:
@@ -60,7 +64,25 @@ class AudioTags:
                 for frame in tags.getall("APIC")
                 if isinstance(frame, APIC) and frame.type == _FRONT_COVER
             ),
+            album=cls._text(tags, "TALB"),
+            genre=cls._genre(tags),
+            disc=cls._number(cls._text(tags, "TPOS")),
+            track=cls._number(cls._text(tags, "TRCK")),
         )
+
+    @staticmethod
+    def _genre(tags: ID3) -> str:
+        """Return the first genre, a numeric one by its name."""
+        genres = [
+            g for f in tags.getall("TCON") if isinstance(f, TCON) for g in f.genres
+        ]
+        return " ".join(printable_words(genres[0])) if genres else ""
+
+    @staticmethod
+    def _number(value: str) -> int:
+        """Return the position in ``3`` or ``3/12``; zero for anything else."""
+        head = value.partition("/")[0].strip()
+        return int(head) if head.isdecimal() else 0
 
     @staticmethod
     def _text(tags: ID3, frame_id: str) -> str:

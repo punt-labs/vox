@@ -103,7 +103,7 @@ class DaemonLifetime:
         consumer.start(self._playback.consumer)
         # The mpv supervisor spawns the one program-tier process and keeps it up;
         # the loop waits on it before any load.
-        for job in service.lifetime_jobs():
+        for job in self._programs.lifetime_jobs():
             producers.start(job)
         producers.start(music.run)
         logger.info("Playback, control, loop, mpv supervisor, scene tasks started")

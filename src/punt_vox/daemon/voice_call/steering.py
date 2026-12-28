@@ -36,15 +36,7 @@ class SteeringTool:
         urgent = arguments.get("urgent", False)
         if not isinstance(urgent, bool):
             raise ValueError("urgent must be a boolean")
-        choice = arguments.get("choice")
-        if choice is None and "prompt_seq" in arguments:
-            raise ValueError("prompt_seq requires choice=approve or choice=deny")
-        if choice is not None and choice not in ("approve", "deny"):
-            raise ValueError("choice must be approve or deny")
-        if choice is not None and urgent:
-            raise ValueError(
-                "A decision choice must not interrupt the permission dialog"
-            )
+        choice = self._choice(arguments, urgent=urgent)
         worker = await self._directory.find(self._text(arguments, "worker_id"))
         epoch = self._epoch(arguments, worker["last_report"], choice)
         return {
@@ -55,6 +47,23 @@ class SteeringTool:
             "prompt_epoch": epoch,
             "prompt_seq": epoch if choice is not None else None,
         }
+
+    # None: the words answer no permission prompt.
+    @staticmethod
+    def _choice(arguments: dict[str, object], *, urgent: bool) -> object:
+        """Return the validated answer to a permission prompt, if this is one."""
+        choice = arguments.get("choice")
+        if choice is None:
+            if "prompt_seq" in arguments:
+                raise ValueError("prompt_seq requires choice=approve or choice=deny")
+            return None
+        if choice not in ("approve", "deny"):
+            raise ValueError("choice must be approve or deny")
+        if urgent:
+            raise ValueError(
+                "A decision choice must not interrupt the permission dialog"
+            )
+        return choice
 
     @staticmethod
     def _spoken(choice: object, words: str) -> str:

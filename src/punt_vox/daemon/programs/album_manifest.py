@@ -107,13 +107,30 @@ class AlbumManifest:
         msg = f"album {album!r} has no part {ref.index}; ready: {available}"
         raise ValueError(msg)
 
+    @property
+    def mp3_count(self) -> int:
+        """Return how many MP3s the folder held when it was last indexed."""
+        return len(self.ready_parts()) + self._record.skipped
+
     def next_index(self) -> int:
         """Return the 1-based index the next recorded Part will take."""
         return 1 + max((entry.index for entry in self._record.parts), default=0)
 
     def with_part(self, entry: PartEntry) -> AlbumManifest:
-        """Return a successor manifest with ``entry`` appended (re-sorted)."""
-        record = replace(self._record, parts=(*self._record.parts, entry))
+        """Return a successor with ``entry``, in place of any with its index or file."""
+        others = (
+            e
+            for e in self._record.parts
+            if e.index != entry.index and e.file != entry.file
+        )
+        record = replace(self._record, parts=(*others, entry))
+        return AlbumManifest(record, self._created)
+
+    def reindexed(
+        self, tags: AlbumTags, parts: tuple[PartEntry, ...], skipped: int
+    ) -> AlbumManifest:
+        """Return a successor holding what the folder was found to hold."""
+        record = replace(self._record, tags=tags, parts=parts, skipped=skipped)
         return AlbumManifest(record, self._created)
 
     def to_json(self) -> str:
@@ -127,6 +144,8 @@ class AlbumManifest:
             "prompt_fingerprint": record.fingerprint.value,
             "parts": [entry.to_dict() for entry in record.parts],
         }
+        if record.skipped:
+            wire["skipped"] = record.skipped
         return JsonObject(wire, "manifest").pretty()
 
     @classmethod
@@ -158,6 +177,7 @@ class AlbumManifest:
                 PartEntry.from_wire(JsonObject.coerce(item, "manifest.parts"))
                 for item in obj.require_list("parts")
             ),
+            skipped=obj.opt_int("skipped") or 0,
         )
         return cls(record, datetime.fromisoformat(obj.require_str("created")))
 
@@ -193,6 +213,7 @@ class ManifestDraft:
     fingerprint: PromptFingerprint
     fmt: Format = Format.PLAYLIST
     parts: tuple[PartEntry, ...] = field(default_factory=tuple)
+    skipped: int = 0  # MP3s in the folder that could not be read
     # Names already in use when this draft is minted -- the auto-name is
     # disambiguated against them so two same-tag pools never collide by name.
     taken_names: frozenset[str] = frozenset()
