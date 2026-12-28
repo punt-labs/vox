@@ -526,16 +526,20 @@ again, so it is dropped.
 
 \begin{schema}{Resume}
   PlayerStep \\
-  PositionKept \\
   SamePlace
 \where
   mode = paused \land mode' = playing \\
   catalogued' = catalogued \land source' = source \\
-  index' = index \land of' = of
+  index' = index \land of' = of \\
+  engine' = engine \land loaded' = loaded \\
+  shown' = shown \land about' = about \\
+  (asked = \emptyset \land asked' = \emptyset) \lor
+    (asked \neq \emptyset \land asked' = \{ earlierLoad \})
 \end{schema}
 
 Neither changes $tabs$: a paused source keeps its Playing tab. $Resume$ leaves
-the position standing until \texttt{mpv} says that it moves.
+the position standing until \texttt{mpv} answers that it moves. An answer to a
+question asked before the resume says that it stands, so it is dropped too.
 
 \subsection{Stop}
 
@@ -855,11 +859,11 @@ from its beginning and still paused if it was, once \texttt{mpv} is back.
   shown' = nowhere \land about' = \emptyset
 \end{schema}
 
-\subsection{AskPosition, AnswerArrives and AnswerFails}
+\subsection{AskPosition, AnswerArrives, AnswerNoFile and AnswerFails}
 
-\texttt{voxd} asks every ten seconds, and at once when a part is loaded and
-when \texttt{mpv} says that it began or stopped sounding, which a pause, a
-resume, a step and an empty buffer all bring about. A second after such a change
+\texttt{voxd} asks every ten seconds, and at once when a part is loaded, on a
+pause, on a resume and when \texttt{mpv} says that it began or stopped sounding,
+which a step and an empty buffer bring about. A second after such a change
 it asks once more, since sound that has just begun may stall. When it asks is not part of
 the model: it may ask whenever a part is loaded.
 
@@ -886,6 +890,18 @@ it may be either: \texttt{mpv} may not have begun, or have an empty buffer.
   engine' = engine \land loaded' = loaded \\
   (load? = thisLoad \land shown' = said? \land about' = \{ thisLoad \}) \lor \\
   ~~(load? = earlierLoad \land shown' = shown \land about' = about)
+\end{schema}
+
+\texttt{mpv} may also answer that it holds no file. A part that fails part way is
+let go at once, and \texttt{voxd} waits before it loads another. Nothing is shown
+meanwhile.
+
+\begin{schema}{AnswerNoFile}
+  MeterStep
+\where
+  thisLoad \in asked \land asked' = asked \setminus \{ thisLoad \} \\
+  engine' = engine \land loaded' = loaded \\
+  shown' = nowhere \land about' = \emptyset
 \end{schema}
 
 An answer may also not come, come too late to say when it was measured, or
@@ -1050,7 +1066,7 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
 With two albums, three parts and two reports on their way it visits all 235873
-reachable states and 6570197 transitions, covers every operation, and finds no
+reachable states and 6675197 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album
 and two parts, and pass as well: one with Music, Books and Podcasts as library
 tabs (197409 states), and one with three reports on their way (46965 states).
@@ -1074,6 +1090,8 @@ G([Pause] => X({shown /= moving}))
 G([Prev] => X({shown = nowhere or of = 0}))
 G([PlayAlbum] => X({shown = nowhere}))
 G([MpvDies] => X({shown = nowhere}))
+G([Resume] => X({thisLoad /: asked}))
+G([AnswerNoFile] => X({shown = nowhere}))
 \end{verbatim}
 
 Mutants show that the check is not vacuous. Each fails. The first eleven were
@@ -1104,6 +1122,8 @@ checked on the window and the player without the position, the others on the who
   \item A start of a part leaves the position: \texttt{P1}.
   \item $Pause$ leaves the position moving: \texttt{P2}.
   \item $MpvDies$ leaves the position: \texttt{P1}.
+  \item $Resume$ leaves $asked$ alone. The formula on $Resume$ fails.
+  \item $AnswerNoFile$ leaves $about$ alone: \texttt{P3}.
 \end{enumerate}
 
 Two things are outside the model. A report lost while \texttt{voxd} and Lux
@@ -1207,7 +1227,7 @@ click on a running Lux.
     wrong, and the Playing tab can stay after playback has ended.
   \item \textbf{an answer for the last load is not shown for the next.} The part
     alone does not tell them apart: Previous on the first part loads the same one
-    again. So every load, and every pause, makes a new object, and an answer counts
+    again. So every load, pause and resume makes a new object, and an answer counts
     only for the object it was asked for (\texttt{P3}).
   \item \textbf{nothing is shown of a file mpv is about to replace.}
     \texttt{mpv} accepts a load before it lets go of the last file, and until then
@@ -1215,6 +1235,12 @@ click on a running Lux.
     \texttt{voxd} asks for it first (\texttt{P1}).
   \item \textbf{a pause stops the position without an answer.} The status is read
     at once after a pause, before \texttt{mpv} can have answered (\texttt{P2}).
+  \item \textbf{a resume is asked about, not waited for.} \texttt{mpv} reports no
+    change if the resume reaches it before it has acted on the pause, and the
+    position would stand until the next question. The model does not say when a
+    question is asked, so it cannot show this; a test does.
+  \item \textbf{a part that failed part way has no position.} \texttt{mpv} has let
+    go of it, and \texttt{voxd} waits before the next load.
   \item \textbf{a dead mpv has no position.} The position goes with the
     connection, not with the restart that follows later (\texttt{P1}).
   \item \textbf{controls work while mpv does not answer.} The questions run in a

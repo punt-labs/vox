@@ -279,6 +279,9 @@ class _PositionLog:
     def hold(self) -> None:
         self.told.append("hold")
 
+    def release(self) -> None:
+        self.told.append("release")
+
     def forget(self) -> None:
         self.told.append("forget")
 
@@ -566,8 +569,9 @@ async def test_a_loaded_part_is_followed_and_a_stop_forgets_it(
     player = make_player(_RecordingClient(), position=position)
     await player.play(_part(), paused=False)
     player.pause()
+    player.resume()
     player.stop()
-    assert position.told == ["forget", "follow id1", "hold", "forget"]
+    assert position.told == ["forget", "follow id1", "hold", "release", "forget"]
 
 
 async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -> None:

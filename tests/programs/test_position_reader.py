@@ -196,6 +196,23 @@ class TestP1OnlyOfALoadedPart:
         mpv.alive = False
         assert reader.position_for(_FIRST) is None
 
+    async def test_a_part_that_ended_with_an_error_has_no_position(
+        self, reader: PositionReader
+    ) -> None:
+        """mpv has let go of the file, and the next is loaded only after a wait."""
+        mpv = _Mpv()
+        _follow(reader, _FIRST, mpv)
+        await _settle()
+        listener = _Listener()
+        changes = ChangeSignal()
+        changes.subscribe(listener)
+        reader.attach_change_signal(changes)
+        del mpv.properties["time-pos"], mpv.properties["duration"]
+        mpv.change(playlist_playing_pos=-1, core_idle=True)
+        await _settle()
+        assert reader.position_for(_FIRST) is None
+        assert listener.count == 1
+
     async def test_an_unloaded_part_has_no_position(
         self, reader: PositionReader
     ) -> None:
@@ -266,10 +283,66 @@ class TestP2APausedPositionStandsStill:
         await _settle()
         assert _shown(reader).advancing
 
+    async def test_a_resume_moves_it_when_mpv_says_nothing(
+        self, reader: PositionReader
+    ) -> None:
+        """A resume right after the pause: mpv sees no change to report."""
+        mpv = _Mpv()
+        _follow(reader, _FIRST, mpv)
+        await _settle()
+        reader.hold()
+        mpv.properties["core-idle"] = True
+        await _settle()
+        mpv.properties["core-idle"] = False
+        reader.release()
+        await _settle()
+        assert _shown(reader).advancing
+
+    async def test_an_idle_answer_from_before_the_resume_is_dropped(
+        self, reader: PositionReader
+    ) -> None:
+        mpv = _Mpv()
+        _follow(reader, _FIRST, mpv)
+        await _settle()
+        mpv.fall_silent("time-pos")
+        mpv.properties["core-idle"] = True
+        reader.hold()
+        await _settle()  # the question has been told "idle" and waits for the time
+        mpv.properties.update({"core-idle": False, "time-pos": 61.0})
+        listener = _Listener()
+        changes = ChangeSignal()
+        changes.subscribe(listener)
+        reader.attach_change_signal(changes)
+        reader.release()
+        mpv.answer()
+        await _settle()
+        shown = _shown(reader)
+        assert (shown.advancing, shown.elapsed_ms) == (True, 61_000)
+        assert listener.count == 1
+
+    async def test_a_resume_is_measured_again_soon(
+        self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """mpv may still call itself idle when the resume has just reached it."""
+        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.05)
+        mpv = _Mpv()
+        _follow(reader, _FIRST, mpv)
+        await asyncio.sleep(0.1)
+        mpv.properties["core-idle"] = True
+        reader.hold()
+        await asyncio.sleep(0.1)
+        reader.release()
+        await _settle()
+        mpv.properties["core-idle"] = False  # mpv does not say so
+        async with asyncio.timeout(2):
+            while not _shown(reader).advancing:
+                await asyncio.sleep(0.005)
+
     async def test_a_pause_with_nothing_loaded_is_harmless(
         self, reader: PositionReader
     ) -> None:
         reader.hold()
+        reader.release()
         await _settle()
         assert reader.position_for(_FIRST) is None
 

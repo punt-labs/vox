@@ -1,13 +1,14 @@
 """``PositionReader`` -- ask mpv how far into the loaded part playback is.
 
-mpv is asked every few seconds, and at once when a part is loaded, on a pause and
-whenever mpv says that it began or stopped sounding, then once more soon after. In
-between a reader carries the last answer forward with :meth:`PlaybackPosition.at`.
+mpv is asked every few seconds, and at once when a part is loaded, on a pause, on a
+resume and whenever mpv says that it began or stopped sounding, then once more soon
+after. In between a reader carries the last answer forward with
+:meth:`PlaybackPosition.at`.
 
 The questions run in a task of their own, so no control waits for them. The rules are
 ``P1``--``P5`` of ``docs/vox-music-player-transport.tex``. The one that matters most is
-that an answer belongs to the load it was asked for: every load and every pause makes a
-new :class:`_Load`, and an answer for any but the present one is dropped.
+that an answer belongs to the load it was asked for: every load, pause and resume makes
+a new :class:`_Load`, and an answer for any but the present one is dropped.
 """
 
 from __future__ import annotations
@@ -49,23 +50,24 @@ _SLOW_ANSWER_SECONDS = 0.25
 @final
 @dataclass(frozen=True, slots=True, eq=False)
 class _Load:
-    """One stretch of playback, from a load or a pause to the next; equal to itself."""
+    """One stretch of playback, between loads, pauses and resumes; equal to itself."""
 
     part: Part
     client: MpvClient
 
-    async def measure(self) -> PlaybackPosition:
-        """Return where mpv is in this part.
+    # None is the documented "mpv holds no file" contract.
+    async def measure(self) -> PlaybackPosition | None:
+        """Return where mpv is in this part, or ``None`` if it has let go of it.
 
         Raises:
             OSError: If mpv is gone or does not answer in time.
             ValueError: If mpv has no position in this part yet, or the answer took
                 so long that nobody knows when it was measured.
         """
-        # mpv answers for the file before this one until it has let go of it.
-        if (await self._ask("playlist-playing-pos")).number() != 0:
-            msg = "mpv has not opened the part yet"
-            raise ValueError(msg)
+        # mpv answers for the file before this one until it has let go of it. It holds
+        # none from then until it opens this one, and after this one fails part way.
+        if (await self._ask("playlist-playing-pos")).number() < 0:
+            return None
         length = await self._ask("duration")
         is_idle = (await self._ask("core-idle")).flag()
         asked_at = time.monotonic()
@@ -99,7 +101,7 @@ class PositionReader:
         "_watched",
     )
     _interval: float
-    _changed_at: float  # when a reading last differed from the one before it
+    _changed_at: float  # the last pause, resume or reading unlike the one before
     _load: _Load | None  # None while mpv holds no part
     _position: PlaybackPosition | None  # None until the load has been measured
     _changes: ChangeSignal | None  # None until the service attaches its signal
@@ -141,19 +143,36 @@ class PositionReader:
         An answer to a question asked before the pause would set it moving again,
         so the load is replaced and that answer dropped.
         """
-        if self._load is None:
-            return
-        self._load = replace(self._load)
         if self._position is not None:
             self._position = self._position.held(time.monotonic())
-        self._wake.set()
+        self._begin_stretch()
+
+    def release(self) -> None:
+        """Ask mpv whether it sounds again, for a resume just sent to it.
+
+        mpv says nothing if it had not yet acted on the pause. The position stands
+        until it answers, and an answer from before the resume is dropped.
+        """
+        self._begin_stretch()
 
     def forget(self) -> None:
         """Drop the part and its position: mpv is about to let go of it."""
         self._load = None
+        self._clear()
+
+    def _clear(self) -> None:
+        """Show no position, and say so if there was one."""
         if self._position is not None:
             self._position = None
             self._announce()
+
+    def _begin_stretch(self) -> None:
+        """Drop the answers still to come; ask at once, and again a little later."""
+        if self._load is None:
+            return
+        self._load = replace(self._load)
+        self._changed_at = time.monotonic()
+        self._wake.set()
 
     async def run(self) -> None:
         """Keep the position true until cancelled."""
@@ -189,8 +208,11 @@ class PositionReader:
         if load is self._load:
             self._show(position)
 
-    def _show(self, position: PlaybackPosition) -> None:
+    def _show(self, position: PlaybackPosition | None) -> None:
         """Hold *position*, and say so if a reader of the last one would be wrong."""
+        if position is None:
+            self._clear()
+            return
         last, self._position = self._position, position
         if last is None or not last.runs_like(position):
             self._changed_at = position.measured_at
