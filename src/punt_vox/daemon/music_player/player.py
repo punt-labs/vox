@@ -22,7 +22,8 @@ click.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Self, final
+import secrets
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
@@ -41,6 +42,9 @@ if TYPE_CHECKING:
 __all__ = ["MusicPlayer"]
 
 logger = logging.getLogger(__name__)
+
+# Two daemons then share a row key once in millions of restarts.
+_FIRST_COUNT_BITS: Final = 24
 
 
 @final
@@ -88,7 +92,9 @@ class MusicPlayer:
         self._cache = PartsCache(self._repaint_from_cache)
         self._refresher = SingleFlightRefresh()
         self._latest_notice = PlaybackNotice.silent()
-        self._row_clicks = 0
+        # Lux outlives voxd and holds the row the user clicked last by its key, so a
+        # count from zero would give that key again and leave the row dead.
+        self._row_clicks = secrets.randbits(_FIRST_COUNT_BITS)
         self._view = PlayerView.idle()
         return self
 

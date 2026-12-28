@@ -93,7 +93,7 @@ class PlayingTab:
             "columns": columns,
             "rows": [row[: len(columns)] for row in rows],
             "key_column": 0,
-            "column_widths": [40, 467, 82][: len(columns)],
+            "column_widths": [42, 465, 82] if timed else [40, 548],
             "column_align": ["left", "left", "right"][: len(columns)],
             "column_colors": [DETAIL, NAME, DETAIL][: len(columns)],
             "cell_styles": self._marks(len(columns)),
@@ -147,7 +147,7 @@ class AlbumListScene:
     view: PlayerView
     parts: tuple[PartEntry, ...] = ()  # the playing album's, as last read from disk
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
-    row_clicks: int = 0  # how many album rows the user has clicked
+    row_clicks: int = 0  # goes up by one with each click on an album row
 
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""

@@ -672,6 +672,23 @@ def test_a_clicked_tab_is_passed_on_without_a_new_scene(album_of: AlbumFactory) 
     assert publisher.submitted == []
 
 
+async def test_a_new_daemon_gives_the_rows_keys_no_other_daemon_gave_them(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # Lux outlives voxd and holds the last clicked row selected by its key. With that
+    # key back after a restart, a click on the row would never be reported.
+    album = album_of("aa11bb", name="Night Drive")
+    keys: list[object] = []
+    for _ in range(2):
+        publisher = _CapturingPublisher()
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 3), (album,)), publisher)
+        player.release_row()
+        keys.append(_album_keys(publisher.submitted[-1]))
+        await _settle()
+
+    assert keys[0] != keys[1]
+
+
 async def test_finding_3_a_clicked_row_gets_a_new_key_and_keeps_the_warning(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:

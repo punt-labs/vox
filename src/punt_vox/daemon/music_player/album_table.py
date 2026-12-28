@@ -10,8 +10,9 @@ selected, and says nothing about a click on a row that is selected already. It h
 the clicked row selected, by its key, even when told that no row is, because it takes
 that for its own click not having come back yet. A click on the album that plays must
 start it again, so after every click the keys change: each ends in blanks that spell
-the number of clicks so far. The blanks cannot be seen, sort the same in every row,
-and leave the sort order and the scroll position alone.
+a count that goes up by one with each click and starts at a random number, so that
+a new voxd does not repeat a key that lux still holds. The blanks cannot be seen,
+sort the same in every row, and leave the sort order and the scroll position alone.
 
 **Now-playing highlight.** The playing album's row is coloured instead, with cell
 styles, which leave the sort order and the key alone. No row is coloured when
@@ -57,7 +58,7 @@ class AlbumTable:
     """Project the catalog onto the single-select, sortable album table.
 
     ``playing`` is the id of the one album that plays, ``None`` when there is none.
-    ``clicks`` counts the row clicks so far, and no two counts give a row the same key.
+    ``clicks`` goes up with each row click, and no two counts give a row the same key.
     """
 
     albums: tuple[Album, ...]

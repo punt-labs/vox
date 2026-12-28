@@ -65,7 +65,9 @@ columns sort and resize, and the playing album's row is highlighted.
 - Lux reports a click only when it selects a row that was not selected, and it keeps
   a clicked row selected by its key. So the table never declares a selected row, and
   after each click all the keys change: a key is the album's name followed by blanks
-  that spell the number of clicks. `AlbumNames.resolve` ignores the blanks.
+  that spell a count, which goes up by one with each click. It starts at a random
+  number, because Lux still holds the last key when `voxd` restarts.
+  `AlbumNames.resolve` ignores the blanks.
 
 **Playing** is rightmost and there while something plays or is paused.
 
