@@ -137,6 +137,7 @@ class _Stale:
     folder: Path
     paths: list[Path]
     is_new: bool  # whether it holds no listed album yet
+    is_copy: bool = False  # whether its manifest is that of an album listed elsewhere
 
 
 @final
@@ -260,12 +261,12 @@ class AlbumIndexer:
         still being made, and is left alone.
         """
         paths = tracks_in(folder, ())
-        is_album = (
-            self._is_copy(folder, begun)
-            if (folder / _MANIFEST).exists()
-            else bool(paths) and not self._is_waiting(folder, paths)
-        )
-        return _Stale(folder, paths, is_new=True) if is_album else None
+        if (folder / _MANIFEST).exists():
+            is_copy = self._is_copy(folder, begun)
+            return _Stale(folder, paths, is_new=True, is_copy=True) if is_copy else None
+        if not paths or self._is_waiting(folder, paths):
+            return None
+        return _Stale(folder, paths, is_new=True)
 
     def _is_copy(self, folder: Path, begun: _Round) -> bool:
         """Return whether the folder's manifest is that of an album listed elsewhere."""
@@ -352,7 +353,14 @@ class AlbumIndexer:
         begun.names.add(indexed.tags.name or "")
         if indexed == known and not stale.is_new:
             return False
-        self._store.save(tracks.folder.name, indexed)
+        folder = tracks.folder.name
+        self._store.save(folder, indexed)
+        if stale.is_copy:
+            logger.info(
+                "music: the copy in %r is now an album of its own, %r",
+                folder,
+                indexed.tags.name,
+            )
         return True
 
     def _log_unindexed(self, stale: _Stale, fault: Exception) -> None:

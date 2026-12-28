@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
+import logging
 import os
 import shutil
 import threading
@@ -650,3 +651,19 @@ async def test_a_copy_with_no_track_yet_is_an_album_of_its_own(music: _Music) ->
     await music.indexer.refresh()
     (part,) = music.store.open("Copy").manifest().parts
     assert (part.status, part.prompt) == (PartStatus.READY, "p1")
+
+
+async def test_a_copied_folder_is_no_error_in_the_log(
+    music: _Music, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="punt_vox.daemon.programs")
+    write_mp3(music.root / "Mix" / "a.mp3")
+    await music.album()
+    shutil.copytree(music.root / "Mix", music.root / "Mix 2")
+    caplog.clear()
+    for _ in range(3):
+        await music.indexer.refresh()
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("INFO", "one album is in more than one folder (Mix, Mix 2); listing 'Mix'"),
+        ("INFO", "music: the copy in 'Mix 2' is now an album of its own, 'Mix 2'"),
+    ]

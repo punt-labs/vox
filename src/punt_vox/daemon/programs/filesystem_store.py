@@ -122,7 +122,7 @@ class AlbumCopies:
 
     __slots__ = ("_chosen", "_logged")
     _chosen: dict[AlbumId, str]  # the folder the last scan gave each album
-    _logged: set[frozenset[str]]  # the sets of folders already reported
+    _logged: set[frozenset[str]]  # the sets of folders the last scan reported
 
     def __new__(cls) -> Self:
         """Create a chooser that has reported no conflict."""
@@ -134,19 +134,23 @@ class AlbumCopies:
     def distinct(self, albums: Iterable[Album]) -> tuple[Album, ...]:
         """Return one copy of each album, in the order the albums came.
 
-        Each set of folders holding one album is logged at ERROR the first
-        time a scan finds it.
+        Each set of folders holding one album is logged the first time a scan finds
+        it. Copying a folder is no fault: the copy is made an album of its own.
         """
         groups = self._grouped(albums)
-        news = {f for f in map(self._folders, groups) if len(f) > 1} - self._logged
-        self._logged |= news
-        for folders in news:
-            logger.error(
-                "one album is in more than one folder (%s); using the one"
-                " listed before, or the likeliest original",
-                ", ".join(sorted(folders)),
-            )
         chosen = tuple(map(self._preferred, groups))
+        shared = {
+            folders: album.locator
+            for folders, album in zip(map(self._folders, groups), chosen, strict=True)
+            if len(folders) > 1
+        }
+        for folders in shared.keys() - self._logged:
+            logger.info(
+                "one album is in more than one folder (%s); listing %r",
+                ", ".join(sorted(folders)),
+                shared[folders],
+            )
+        self._logged = set(shared)
         self._chosen = {album.id: album.locator for album in chosen}
         return chosen
 

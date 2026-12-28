@@ -668,7 +668,7 @@ class TestUnlistableRoot:
 
 
 class TestConflictLog:
-    """Two folders holding one album id log one error naming both."""
+    """Two folders holding one album id log one line naming both."""
 
     async def test_the_conflict_is_logged_once(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -679,7 +679,7 @@ class TestConflictLog:
         shutil.copytree(root / old, root / "a-a3f1c9")
         (root / old).rename(root / "b-a3f1c9")
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.INFO):
             await _list(subsystem)
             seed_album(root, 1, style="dub", album_id="7b2e04")  # another rescan
             await _list(subsystem)
