@@ -18,6 +18,7 @@ from punt_vox.daemon.programs.folder_tracks import (
     REFRESH_SECONDS,
     UNPROMPTED,
     FolderTracks,
+    are_settled,
     track_number,
     tracks_in,
 )
@@ -88,11 +89,12 @@ class AlbumIndexer:
     creation records a track.
     """
 
-    __slots__ = ("_catalog", "_changes", "_faults", "_store")
+    __slots__ = ("_catalog", "_changes", "_faults", "_store", "_unsettled")
     _catalog: Catalog
     _store: IndexStore
     _changes: ChangeSignal
     _faults: set[str]  # what was logged already, so each is logged once
+    _unsettled: set[Path]  # folders to read once more when their files are whole
 
     def __new__(
         cls, catalog: Catalog, store: IndexStore, changes: ChangeSignal
@@ -103,6 +105,7 @@ class AlbumIndexer:
         self._store = store
         self._changes = changes
         self._faults = set()
+        self._unsettled = set()
         return self
 
     async def run(self) -> None:
@@ -162,11 +165,14 @@ class AlbumIndexer:
             self._log_once(f"cannot read the music folder {folder.name!r}: {exc}")
             return None
 
-    @staticmethod
-    def _recount(folder: Path, known: AlbumManifest) -> _Stale | None:
-        """Return the folder if its number of MP3s is not the one in ``known``."""
+    def _recount(self, folder: Path, known: AlbumManifest) -> _Stale | None:
+        """Return the folder if its number of MP3s is not the one in ``known``.
+
+        So is one last read while a listed file was unsettled, once all have settled.
+        """
         paths = tracks_in(folder, {part.identity for part in known.ready_parts()})
-        if len(paths) == known.mp3_count:
+        is_due = folder in self._unsettled and are_settled(paths)
+        if len(paths) == known.mp3_count and not is_due:
             return None
         return _Stale(folder, paths, is_new=False)
 
@@ -203,7 +209,11 @@ class AlbumIndexer:
             for file, reason in (tracks.broken | tracks.unread).items():
                 self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
             known = self._current(stale, tracks, used)
-            return known is not None and self._save(tracks, known, used)
+            is_saved = known is not None and self._save(tracks, known, used)
+            self._unsettled.discard(stale.folder)
+            if not tracks.is_settled:
+                self._unsettled.add(stale.folder)
+            return is_saved
         except (OSError, ValueError, LookupError) as exc:
             self._log_once(f"cannot index the music folder {name!r}: {exc}")
             return False

@@ -22,9 +22,13 @@ _FRAMES = {"album": TALB, "genre": TCON, "track": TRCK, "disc": TPOS}
 
 @cache
 def silence(ms: int = 200) -> bytes:
-    """Return ``ms`` of encoded silence."""
+    """Return ``ms`` of encoded silence, with no header that says its length.
+
+    A made track has none either: cut short, it is a valid, shorter MP3.
+    """
     out = io.BytesIO()
-    AudioSegment.silent(duration=ms, frame_rate=44_100).export(out, format="mp3")
+    sound = AudioSegment.silent(duration=ms, frame_rate=44_100)
+    sound.export(out, format="mp3", parameters=["-write_xing", "0"])
     return out.getvalue()
 
 

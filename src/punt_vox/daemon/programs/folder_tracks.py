@@ -21,7 +21,14 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
 
-__all__ = ["REFRESH_SECONDS", "UNPROMPTED", "FolderTracks", "track_number", "tracks_in"]
+__all__ = [
+    "REFRESH_SECONDS",
+    "UNPROMPTED",
+    "FolderTracks",
+    "are_settled",
+    "track_number",
+    "tracks_in",
+]
 
 REFRESH_SECONDS: Final = 5.0
 """How often the folders are looked at, and how long a file must lie unchanged."""
@@ -46,6 +53,15 @@ def _is_settled(written: float) -> bool:
     One written to within the last ``REFRESH_SECONDS`` may still be being copied.
     """
     return not 0 <= time.time() - written < REFRESH_SECONDS
+
+
+def are_settled(paths: Iterable[Path]) -> bool:
+    """Return whether every one of these files is whole by now; this blocks.
+
+    Raises:
+        OSError: If a file cannot be inspected.
+    """
+    return all(_is_settled(path.stat().st_mtime) for path in paths)
 
 
 def tracks_in(folder: Path, listed: Container[str]) -> list[Path]:
@@ -91,31 +107,29 @@ class FolderTracks:
     folder: Path
     files: tuple[TaggedFile, ...]
     broken: dict[str, str]  # why each file is no MP3, by name
-    skipped: int  # how many of the broken files will stay so: they are settled
     unread: dict[str, str]  # why the host could not read a file this time, by name
+    is_settled: bool  # False: a listed file may still be being copied, so is unread
 
     @classmethod
     def read(cls, folder: Path, paths: Iterable[Path]) -> Self:
-        """Read the tags and length of each MP3 of ``folder``; this blocks."""
+        """Read the tags and length of each settled MP3 of ``folder``; this blocks."""
         files: list[TaggedFile] = []
         broken: dict[str, str] = {}
-        skipped = 0
         unread: dict[str, str] = {}
+        is_settled = True
         for path in paths:
-            is_settled = False
             try:
-                # Asked first: a copy may end during the read, with an old date.
-                is_settled = _is_settled(path.stat().st_mtime)
+                # Asked before the read: half an MP3 is a valid, shorter one.
+                if not are_settled((path,)):
+                    is_settled = False
+                    continue
                 length = AudioLength(path).read()
                 files.append(TaggedFile(path.name, AudioTags.of(path), length))
             except AUDIO_FAULTS as exc:
-                if cls._is_of_host(exc):
-                    unread[path.name] = str(exc)
-                    continue
-                broken[path.name] = str(exc)
-                skipped += is_settled
+                faults = unread if cls._is_of_host(exc) else broken
+                faults[path.name] = str(exc)
         ordered = tuple(sorted(files, key=lambda file: file.position))
-        return cls(folder, ordered, broken, skipped, unread)
+        return cls(folder, ordered, broken, unread, is_settled)
 
     @staticmethod
     def _is_of_host(fault: Exception) -> bool:
@@ -142,7 +156,7 @@ class FolderTracks:
             name=self._commonest(f.tags.album for f in self.files) or known.tags.name,
         )
         parts = self._entries(known)
-        return known.reindexed(tags.made_unique(taken), parts, self.skipped)
+        return known.reindexed(tags.made_unique(taken), parts, len(self.broken))
 
     def _entries(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
         """Return an entry per track, with its prompt, and the kept entries."""

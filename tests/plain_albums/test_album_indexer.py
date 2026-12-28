@@ -409,30 +409,25 @@ async def test_a_track_that_breaks_keeps_its_prompt_but_does_not_play(
     assert len(music.reads) == 1
 
 
-async def test_a_copy_that_ends_as_it_is_read_is_read_again(
-    music: _Music, monkeypatch: pytest.MonkeyPatch
+async def test_a_listed_track_written_to_just_now_is_read_once_it_settles(
+    music: _Music,
 ) -> None:
     folder = music.make(1, 2)
+    settle(folder / "002.mp3", age=0)
     write_mp3(folder / "bonus.mp3")
-    track = folder / "002.mp3"
-    whole = track.read_bytes()
-    track.write_bytes(whole[:300])
-    read = AudioLength.read
-
-    def ending(length: AudioLength) -> int:
-        try:
-            return read(length)
-        finally:
-            if length.path == track:
-                track.write_bytes(whole)
-                settle(track)  # "cp -p" gives the copy the date of the original
-
-    monkeypatch.setattr(AudioLength, "read", ending)
+    first = await music.album()
+    entry = first.parts[1]
+    assert (entry.index, entry.prompt, entry.duration_ms) == (2, "p2", 1)
     await music.album()
-    assert len(_files(await music.album())) == 3
+    assert len(music.reads) == 1
+    settle(folder / "002.mp3")
+    settled = await music.album()
+    await music.album()
+    assert len(music.reads) == 2
+    assert settled.parts[1].duration_ms == settled.parts[0].duration_ms
 
 
-@pytest.mark.parametrize("size", [0, 300])
+@pytest.mark.parametrize("part", [0, 0.1, 0.5])
 @pytest.mark.parametrize(
     "order",
     [
@@ -443,7 +438,7 @@ async def test_a_copy_that_ends_as_it_is_read_is_read_again(
     ids="-".join,
 )
 async def test_a_synced_album_is_whole_whatever_arrives_first(
-    music: _Music, order: tuple[str, ...], size: int
+    music: _Music, order: tuple[str, ...], part: float
 ) -> None:
     source = music.make(1, 2)
     write_mp3(source / "bonus.mp3", album="Night", genre="jazz")
@@ -455,8 +450,8 @@ async def test_a_synced_album_is_whole_whatever_arrives_first(
     source.mkdir()
     for item in order:
         if item == "002 begun":
-            begun = (away / "002.mp3").read_bytes()[:size]
-            (source / "002.mp3").write_bytes(begun)
+            whole = (away / "002.mp3").read_bytes()
+            (source / "002.mp3").write_bytes(whole[: int(len(whole) * part)])
         else:
             name = "manifest.json" if item == "manifest" else f"{item}.mp3"
             shutil.copy2(away / name, source / name)
@@ -465,7 +460,8 @@ async def test_a_synced_album_is_whole_whatever_arrives_first(
     arrived = await music.album()
     assert arrived.id == sent.id
     assert _files(arrived) == [(1, "001.mp3"), (2, "002.mp3"), (13, "bonus.mp3")]
-    assert [part.prompt for part in arrived.parts] == ["p1", "p2", None]
+    assert [entry.prompt for entry in arrived.parts] == ["p1", "p2", None]
+    assert arrived.parts[1].duration_ms == sent.parts[1].duration_ms
 
 
 @pytest.mark.parametrize("manifest", [True, False])
