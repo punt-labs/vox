@@ -150,6 +150,28 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
 
 
 @pytest.mark.parametrize("text_scale", [1.0, 2.0])
+@pytest.mark.parametrize("width", [0, 346, 400, 507, 688])
+@pytest.mark.parametrize("cover", [None, _COVERED.cover])
+def test_there_is_a_clear_gap_between_the_controls_at_every_width(
+    text_scale: float, width: int, cover: Path | None
+) -> None:
+    view = replace(_playing(2, 3), source=replace(_SOURCE, cover=cover))
+    size = WindowSize(text_scale, width)
+    commands = design.commands(TransportRow(view, size).to_dict())
+    shapes = [c for c in commands if c["cmd"] != "text"]
+
+    previous, play, following = (
+        design.box(control, enlarged=text_scale)
+        for control in (shapes[:2], shapes[2:-2], shapes[-2:])
+    )
+
+    assert previous[0] >= 0
+    assert play[0] - previous[2] >= 8
+    assert following[0] - play[2] >= 8
+    assert following[2] <= ControlsPlace.of(view, size).width
+
+
+@pytest.mark.parametrize("text_scale", [1.0, 2.0])
 @pytest.mark.parametrize(("index", "count"), [(2, 3), (3, 2)])
 def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     text_scale: float, index: int, count: int
@@ -157,10 +179,11 @@ def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     view = replace(_playing(index, 3), source=_COVERED)
     size = WindowSize(text_scale, width=0)
     place = ControlsPlace.of(view, size)
+    icons = TransportIcons(place.controls_canvas, place.middle, place.icons)
     previous, play, following = (
-        place.previous + TransportIcons.STEP / 2,
-        place.play + TransportIcons.BUTTON / 2,
-        place.following + TransportIcons.STEP / 2,
+        place.previous + icons.step / 2,
+        place.play + icons.button / 2,
+        place.following + icons.step / 2,
     )
     ends = [0, (previous + play) / 2, (play + following) / 2, place.width]
 

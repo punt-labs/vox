@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 __all__ = ["PlayerHeader"]
 
-_COVER: Final = 300  # the side of the cover, a square
+_COVER: Final = 300  # the side of the cover, a square, where its column has the room
 
 
 @final
@@ -44,12 +44,13 @@ class PlayerHeader:
         cover = self.view.cover
         if cover is None:
             return lines
+        side = min(_COVER, int(self.size.column))
         picture: dict[str, object] = {
             "kind": "image",
             "id": "music.cover",
             "path": str(cover),
-            "width": _COVER,
-            "height": _COVER,
+            "width": side,
+            "height": side,
         }
         beside = self._group("music.beside", "rows", lines)
         return [self._group("music.header", "columns", [picture, beside])]

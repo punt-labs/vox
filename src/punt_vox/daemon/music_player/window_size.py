@@ -17,8 +17,8 @@ class WindowSize:
 
     # What lux leaves from the edge of a window to what is in it, in its own units.
     _MARGIN: ClassVar[int] = 13
-    # The three controls still stand side by side in a column half as wide.
     _LEAST: ClassVar[int] = 220
+    _BESIDE: ClassVar[int] = 6  # what lux takes from each of two columns, likewise
 
     # The user's text size, as a multiple of lux's default one, times the scale of the
     # desktop: lux enlarges a drawing by both.
@@ -29,3 +29,8 @@ class WindowSize:
     def room(self) -> int:
         """Return the pixels between the margins, which grow with the text."""
         return max(self._LEAST, self.width - 2 * round(self._MARGIN * self.text_scale))
+
+    @property
+    def column(self) -> float:
+        """Return the pixels in each of the two equal columns that share the room."""
+        return self.room / 2 - round(self._BESIDE * self.text_scale)

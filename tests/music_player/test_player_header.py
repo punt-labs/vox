@@ -16,6 +16,7 @@ from punt_vox.daemon.music_player.player_view import (
     PlayerView,
     PlayingSource,
 )
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.track_details import TrackDetails
 
@@ -56,6 +57,35 @@ def test_a_cover_stands_left_of_the_title_and_the_controls() -> None:
     assert (cover["kind"], cover["path"]) == ("image", str(_COVER))
     assert (cover["width"], cover["height"]) == (300, 300)
     assert [e["id"] for e in rows] == _ROWS
+
+
+@pytest.mark.parametrize(
+    ("text_scale", "width", "side"),
+    [
+        (1.0, 688, 300),
+        (12.5 / 10.5, 688, 300),
+        (2.0, 688, 300),
+        (1.0, 507, 234),
+        (2.0, 507, 215),
+        (1.0, 400, 181),
+        (2.0, 400, 162),
+        (1.0, 346, 154),
+        (2.0, 346, 135),
+        (1.0, 0, 104),
+        (2.0, 0, 98),
+    ],
+)
+def test_a_cover_is_a_square_no_wider_than_its_column(
+    text_scale: float, width: int, side: int
+) -> None:
+    # Two columns share the room, less 6 units of lux for each.
+    covered = replace(_PLAYING, source=replace(_SOURCE, cover=_COVER))
+    size = WindowSize(text_scale, width)
+
+    [header] = PlayerHeader(covered, (), None, now=100.0, size=size).elements()
+    cover, _ = cast("list[dict[str, object]]", header["children"])
+
+    assert (cover["width"], cover["height"]) == (side, side)
 
 
 def test_a_track_whose_position_is_not_read_yet_shows_its_length() -> None:

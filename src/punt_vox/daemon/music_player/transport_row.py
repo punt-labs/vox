@@ -46,11 +46,11 @@ class TransportIcons:
 
     The play button is a filled square and the only bold shape. A control that
     does nothing keeps its shape and loses its contrast. Every length is in the
-    design's pixels.
+    design's pixels, and drawn ``scale`` times as long.
     """
 
-    BUTTON: ClassVar[float] = 52
-    STEP: ClassVar[float] = 22
+    _BUTTON: ClassVar[float] = 52
+    _STEP: ClassVar[float] = 22
     _BRIGHT: ClassVar[str] = "#FFFFFF"
     _DARK: ClassVar[str] = "#1C1C1C"
     _DIM: ClassVar[str] = "#4A4A4A"
@@ -59,29 +59,40 @@ class TransportIcons:
 
     canvas: DesignCanvas
     middle: float
+    scale: float = 1
+
+    @property
+    def button(self) -> float:
+        """Return the side of the play button."""
+        return self._BUTTON * self.scale
+
+    @property
+    def step(self) -> float:
+        """Return the width of previous and of next."""
+        return self._STEP * self.scale
 
     def previous(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a bar and a triangle pointing back at it."""
         color = self._BRIGHT if enabled else self._DIM
         return [
-            self._bar(left, 4, 10, color),
-            self.canvas.triangle(left + self.STEP, left + 6, self.middle, 10, color),
+            self._bar(left, (0, 4), 10, color),
+            self._arrow(left, (self._STEP, 6), 10, color),
         ]
 
     def next(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a triangle and the bar it points at."""
         color = self._BRIGHT if enabled else self._DIM
         return [
-            self.canvas.triangle(left, left + 16, self.middle, 10, color),
-            self._bar(left + 18, 4, 10, color),
+            self._arrow(left, (0, 16), 10, color),
+            self._bar(left, (18, self._STEP), 10, color),
         ]
 
     def pause(self, left: float) -> list[DrawCommand]:
         """Return the square with two bars: a click pauses."""
         return [
             self._button(left, self._BRIGHT),
-            self._bar(left + 16, 7, 12, self._DARK),
-            self._bar(left + 29, 7, 12, self._DARK),
+            self._bar(left, (16, 23), 12, self._DARK),
+            self._bar(left, (29, 36), 12, self._DARK),
         ]
 
     def play(self, left: float, *, enabled: bool) -> list[DrawCommand]:
@@ -93,16 +104,28 @@ class TransportIcons:
         )
         return [
             self._button(left, square),
-            self.canvas.triangle(left + 17, left + 38, self.middle, 12, arrow),
+            self._arrow(left, (17, 38), 12, arrow),
         ]
 
     def _button(self, left: float, color: str) -> DrawCommand:
-        return self._bar(left, self.BUTTON, self.BUTTON / 2, color)
+        return self._bar(left, (0, self._BUTTON), self._BUTTON / 2, color)
 
-    def _bar(self, left: float, width: float, half: float, color: str) -> DrawCommand:
-        """Return an upright rectangle, ``half`` its height above ``middle``."""
-        low, high = (left, self.middle - half), (left + width, self.middle + half)
-        return self.canvas.rect(low, high, color)
+    def _bar(
+        self, left: float, sides: tuple[float, float], half: float, color: str
+    ) -> DrawCommand:
+        """Return a rectangle between two ``sides``, ``half`` of it above ``middle``."""
+        start, end = (left + side * self.scale for side in sides)
+        above = half * self.scale
+        return self.canvas.rect(
+            (start, self.middle - above), (end, self.middle + above), color
+        )
+
+    def _arrow(
+        self, left: float, ends: tuple[float, float], half: float, color: str
+    ) -> DrawCommand:
+        """Return a triangle from its base to its tip, ``half`` of it above."""
+        base, tip = (left + end * self.scale for end in ends)
+        return self.canvas.triangle(base, tip, self.middle, half * self.scale, color)
 
 
 @final
@@ -153,7 +176,7 @@ class TransportRow:
     @property
     def _icons(self) -> TransportIcons:
         place = self._place
-        return TransportIcons(place.controls_canvas, place.middle)
+        return TransportIcons(place.controls_canvas, place.middle, place.icons)
 
     def _play_button(self) -> list[DrawCommand]:
         """Return the bold button showing what a click on it does."""
@@ -176,11 +199,11 @@ class TransportRow:
         """Return one region per working control, named by what a click does."""
         if not self._active:
             return []
-        place, half_step = self._place, TransportIcons.STEP / 2
+        place, half_step = self._place, self._icons.step / 2
         playing = self.view.mode is PlayerMode.PLAYING
         toggle = TransportControl.PAUSE if playing else TransportControl.RESUME
         previous = place.previous + half_step
-        play = place.play + TransportIcons.BUTTON / 2
+        play = place.play + self._icons.button / 2
         following = place.following + half_step
         before, after = (previous + play) / 2, (play + following) / 2
         regions = [
@@ -197,7 +220,7 @@ class TransportRow:
         self, control: TransportControl, across: float, free: tuple[float, float]
     ) -> dict[str, object]:
         """Return a click area as big as the play button, or as ``free`` allows."""
-        half, middle = TransportIcons.BUTTON / 2, self._place.middle
+        half, middle = self._icons.button / 2, self._place.middle
         left, right = free
         low = (max(left, across - half), middle - half)
         high = (min(right, across + half), middle + half)
