@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
-from punt_vox.daemon.music_player.track_time import clock_time
+from punt_vox.core.types.programs.playback_position import clock_time
 
 if TYPE_CHECKING:
     from collections.abc import Callable

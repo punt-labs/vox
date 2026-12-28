@@ -156,7 +156,7 @@ class SelectionPlayback:
     def is_off(self) -> bool:
         """Return whether nothing plays: a cursor emptied by rotation is off.
 
-        Once its albums are gone the cursor holds no part, so it protects no
-        album from removal and refuses pause and resume, as a stopped one does.
+        Once its albums are gone the cursor holds no part, so it refuses pause
+        and resume, as a stopped one does.
         """
         return self._cue is None

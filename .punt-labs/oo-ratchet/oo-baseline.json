@@ -1984,7 +1984,7 @@
     "avg_params": 0.86,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 52.0,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3315,16 +3315,6 @@
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
     "module_size": 108.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/punt_vox/daemon/music_player/track_time.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
-    "max_complexity": 2.0,
-    "complexity_excess": 0.0,
-    "module_size": 8.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

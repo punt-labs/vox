@@ -321,7 +321,6 @@ src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/mu
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py
 src/punt_vox/daemon/music_player/text_size.py,daemon,adapters,src/punt_vox/daemon/music_player/text_size.py
-src/punt_vox/daemon/music_player/track_time.py,daemon,adapters,src/punt_vox/daemon/music_player/track_time.py
 src/punt_vox/daemon/music_player/transport_row.py,daemon,adapters,src/punt_vox/daemon/music_player/transport_row.py
 src/punt_vox/daemon/music_player/wire.py,daemon,adapters,src/punt_vox/daemon/music_player/wire.py
 src/punt_vox/daemon/outcome_discard.py,daemon,adapters,src/punt_vox/daemon/outcome_discard.py

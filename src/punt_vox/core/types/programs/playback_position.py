@@ -9,9 +9,18 @@ from typing import TYPE_CHECKING, Self, final
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.wire import JsonObject
 
-__all__ = ["PlaybackPosition"]
+__all__ = ["PlaybackPosition", "clock_time"]
 
 _MS_PER_SECOND = 1000
+
+
+def clock_time(seconds: int) -> str:
+    """Return *seconds* as ``m:ss``, or ``h:mm:ss`` from an hour on."""
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
 
 
 @final
@@ -51,21 +60,10 @@ class PlaybackPosition:
 
         A length that is not known is left out.
         """
-        elapsed = self._clock_time(self.at(now) // _MS_PER_SECOND)
+        elapsed = clock_time(self.at(now) // _MS_PER_SECOND)
         if self.duration_ms is None:
             return elapsed
-        return (
-            f"{elapsed} of {self._clock_time(round(self.duration_ms / _MS_PER_SECOND))}"
-        )
-
-    @staticmethod
-    def _clock_time(seconds: int) -> str:
-        """Return *seconds* as ``m:ss``, or ``h:mm:ss`` from an hour on."""
-        minutes, seconds = divmod(seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-        if hours:
-            return f"{hours}:{minutes:02d}:{seconds:02d}"
-        return f"{minutes}:{seconds:02d}"
+        return f"{elapsed} of {clock_time(round(self.duration_ms / _MS_PER_SECOND))}"
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form, carried forward to this moment.
