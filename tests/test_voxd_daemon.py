@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Self, final
 
 import httpx
 import uvicorn
+from _waiting import until
+from plain_albums.conftest import write_mp3
 from programs.conftest import seed_album
 
 from punt_vox.client.vox_client import VoxClient
@@ -230,6 +232,16 @@ async def test_lifespan_starts_tasks_and_applies_a_command(
             applied = await _wait_for_mode(service, Mode.PLAYING)
 
     assert applied  # the control writer listened and applied the switch
+
+
+async def test_lifespan_indexes_a_folder_copied_into_the_music_root(
+    tmp_path: Path,
+) -> None:
+    rig = _daemon(tmp_path)
+    folder = tmp_path / "programs" / "Copied"
+    write_mp3(folder / "a song.mp3")
+    async with rig.lifetime.lifespan(rig.app()):
+        await until((folder / "manifest.json").exists)
 
 
 async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:

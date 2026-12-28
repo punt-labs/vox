@@ -2579,8 +2579,8 @@
     "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.111,
-    "avg_lcom": 0.111
+    "max_lcom": 0.182,
+    "avg_lcom": 0.182
   },
   "src/punt_vox/daemon/programs/album_list_reader.py": {
     "efferent_coupling": 3.0,
@@ -2590,11 +2590,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/album_manifest.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.065,
-    "avg_lcom": 0.065
+    "max_lcom": 0.064,
+    "avg_lcom": 0.064
   },
   "src/punt_vox/daemon/programs/album_manifest_file.py": {
     "efferent_coupling": 2.0,
@@ -2787,7 +2787,7 @@
   },
   "src/punt_vox/daemon/programs/folder_tracks.py": {
     "efferent_coupling": 4.0,
-    "public_names": 4.0,
+    "public_names": 5.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

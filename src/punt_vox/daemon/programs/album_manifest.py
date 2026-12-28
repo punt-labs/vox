@@ -20,6 +20,7 @@ from punt_vox.core.types.programs.identifiers import PartRef
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
@@ -87,6 +88,10 @@ class AlbumManifest:
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the domain Parts for the ready entries, ordered by index."""
         return tuple(entry.as_part() for entry in self._record.parts if entry.is_ready)
+
+    def failed_parts(self) -> tuple[PartEntry, ...]:
+        """Return the entries of the tracks that failed, ordered by index."""
+        return tuple(e for e in self._record.parts if e.status is PartStatus.FAILED)
 
     def resolve_part(self, ref: PartRef) -> Part:
         """Return the ready Part whose intrinsic index matches ``ref``, else raise.

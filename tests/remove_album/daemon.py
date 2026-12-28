@@ -103,6 +103,10 @@ class MusicDaemon:
     def service(self) -> ProgramService:
         return self._subsystem.service
 
+    def start(self) -> list[asyncio.Task[None]]:
+        """Start every job the daemon runs for the life of its music."""
+        return [asyncio.create_task(job()) for job in self._subsystem.lifetime_jobs()]
+
     async def ask(self, wire_type: str, **fields: object) -> dict[str, object]:
         """Send one message to its handler and return the reply."""
         socket = _Socket()
@@ -143,7 +147,7 @@ class MusicDaemon:
 async def running(root: Path, producer: Producer) -> AsyncGenerator[MusicDaemon]:
     """Run the daemon's music over *root*; stop every task it started after."""
     daemon = MusicDaemon(root, producer)
-    jobs = [asyncio.create_task(job()) for job in daemon.service.lifetime_jobs()]
+    jobs = daemon.start()
     try:
         yield daemon
     finally:
