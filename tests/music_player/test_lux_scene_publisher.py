@@ -792,7 +792,14 @@ class _Outage(NothingPainted):
         self.down = False
         self.calls = 0
         self.shown = ""  # what the window's status line says now
-        self.publisher = LuxScenePublisher(lambda: _as_client(self))
+        self.refusal: OpError | None = None
+        self.connects = True  # whether a client can be built while lux is away
+        self.publisher = LuxScenePublisher(self._connect)
+
+    def _connect(self) -> LuxClient:
+        if self.down and not self.connects:
+            raise HubUnavailableError("luxd has no port")
+        return _as_client(self)
 
     def _answer(self) -> None:
         self.calls += 1
@@ -801,6 +808,8 @@ class _Outage(NothingPainted):
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
         self._answer()
+        if self.refusal is not None:
+            return self.refusal
         self.shown = str(request.elements[0]["content"])
         return SceneShown(scene_id=request.scene_id)
 
@@ -809,6 +818,8 @@ class _Outage(NothingPainted):
     ) -> SceneShown | OpError:
         assert not isinstance(request, OpError)
         self._answer()
+        if self.refusal is not None:
+            return self.refusal
         [patch] = request.to_wire()
         self.shown = str(cast("dict[str, object]", patch["set"])["content"])
         return SceneShown(scene_id=scene_id)
@@ -904,6 +915,64 @@ class TestAPushLostToAnOutage:
             sent = lux.calls
             await asyncio.sleep(0.2)
             assert (lux.calls, lux.shown) == (sent, "playing")
+
+    async def test_a_lux_that_cannot_be_reached_twice_leaves_the_window_open(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
+        lux = _Outage()
+        lux.connects = False
+        async with lux.running():
+            await lux.lose("stopped")
+            await asyncio.sleep(0.1)
+            lux.down = False
+            await asyncio.sleep(0.3)
+            assert lux.shown == "stopped"
+
+    async def test_a_scene_that_cannot_be_drawn_once_is_drawn_again(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
+        lux = _Outage()
+        faults = [RuntimeError("no drawing")]
+
+        def draw(size: WindowSize) -> RenderRequest:
+            if faults:
+                raise faults.pop()
+            return _shown("vox.music", "stopped")(size)
+
+        async with lux.running():
+            lux.publisher.submit(draw)
+            await asyncio.sleep(0.2)
+            assert lux.shown == "stopped"
+
+
+class TestTheLogSaysWhyTheWindowIsStale:
+    """Each new reason is said once, however long it lasts."""
+
+    async def test_every_change_of_the_reason_is_logged_once(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.01)
+        lux = _Outage()
+        async with lux.running():
+            caplog.clear()
+            await lux.lose("stopped")
+            for down, refusal in (
+                (False, _BAD),
+                (False, OpError(code="fault", reason="no answer")),
+                (True, None),
+            ):
+                lux.down, lux.refusal = down, refusal
+                lux.publisher.reconnected()
+                await asyncio.sleep(0.1)
+                lux.publisher.reconnected()
+                await asyncio.sleep(0.02)
+
+        said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        reasons = ("unavailable", "rejected: bad", "fault: no answer", "unavailable")
+        assert len(said) == len(reasons)
+        assert all(part in line for part, line in zip(reasons, said, strict=True))
 
 
 @final
