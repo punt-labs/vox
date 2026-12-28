@@ -50,6 +50,7 @@ domain = [
     "punt_vox.core.types.programs.mpv_event",
     "punt_vox.core.types.programs.mpv_version",
     "punt_vox.core.types.programs.playback_fault",
+    "punt_vox.core.types.programs.playback_position",
     "punt_vox.core.types.programs.prompts",
     "punt_vox.core.types.programs.status",
     "punt_vox.core.types.programs.status_views",

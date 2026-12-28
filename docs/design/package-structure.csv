@@ -194,6 +194,7 @@ src/punt_vox/core/types/programs/mode.py,core,domain,src/punt_vox/core/types/pro
 src/punt_vox/core/types/programs/mpv_event.py,core,domain,src/punt_vox/core/types/programs/mpv_event.py
 src/punt_vox/core/types/programs/mpv_version.py,core,domain,src/punt_vox/core/types/programs/mpv_version.py
 src/punt_vox/core/types/programs/playback_fault.py,core,domain,src/punt_vox/core/types/programs/playback_fault.py
+src/punt_vox/core/types/programs/playback_position.py,core,domain,src/punt_vox/core/types/programs/playback_position.py
 src/punt_vox/core/types/programs/prompts.py,core,domain,src/punt_vox/core/types/programs/prompts.py
 src/punt_vox/core/types/programs/status.py,core,domain,src/punt_vox/core/types/programs/status.py
 src/punt_vox/core/types/programs/status_views.py,core,domain,src/punt_vox/core/types/programs/status_views.py
