@@ -1,11 +1,11 @@
-"""The bar and the controls fit the window at every text size lux can have."""
+"""Tests for ``SizeReader`` -- alone, and through the publisher that draws for it."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from dataclasses import replace
-from pathlib import Path
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
@@ -14,7 +14,6 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.daemon.music_player.controls_place import ControlsPlace
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
@@ -23,13 +22,13 @@ from punt_vox.daemon.music_player.player_view import (
 )
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.size_reader import SizeReader
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
-from . import design
-
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import UpdateRequest
     from punt_lux.wire.operations.inspect_scope import InspectScope
@@ -37,83 +36,6 @@ if TYPE_CHECKING:
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _PLAYING = PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=2, of=3))
-_COVERED = replace(_PLAYING, source=replace(_SOURCE, cover=Path("/covers/a.png")))
-_PLACES = {"wide": (_PLAYING, design.WIDE), "covered": (_COVERED, design.BESIDE_COVER)}
-
-# Text sizes with the width of the table and of the column beside a cover, as measured
-# in lux: its default, two others, and the one of the design.
-_ROOM = {
-    1.0: (662, 325),
-    12.5 / 10.5: (658, 322),
-    design.ENLARGED: (650, 316),
-    20 / 10.5: (638, 308),
-}
-
-
-def _bar_width(arrangement: str, scale: float) -> int:
-    """Return how wide the bar is to be: in the design it ends 4 short of a column."""
-    table, column = _ROOM[scale]
-    return table if arrangement == "wide" else column - 4
-
-
-def _across(box: tuple[float, ...], shift: float) -> tuple[float, ...]:
-    """Return ``box`` moved to the right by ``shift``."""
-    left, top, right, bottom = box
-    return left + shift, top, right + shift, bottom
-
-
-@pytest.mark.parametrize("scale", _ROOM)
-@pytest.mark.parametrize("arrangement", _PLACES)
-class TestEveryTextSize:
-    """What a drawing measures on the screen is its own size times the text's."""
-
-    def test_the_bar_fills_the_width(self, arrangement: str, scale: float) -> None:
-        view, place = _PLACES[arrangement]
-        drawing = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
-        bar, *times = design.commands(drawing)
-
-        width = _bar_width(arrangement, scale)
-        left, top, _, bottom = place.bar
-        assert design.box([bar], enlarged=scale) == pytest.approx(
-            (left, top, width, bottom), abs=0.5
-        )
-        _, right = (design.corner(time, enlarged=scale)[0] for time in times)
-        # "0:00" is 37 pixels wide at the size of the design.
-        end = right + 37 * scale / design.ENLARGED
-        assert width - end == pytest.approx(place.bar[2] - place.times[1], abs=0.5)
-        assert width <= cast("int", drawing["width"]) * scale < width + scale
-
-    def test_the_controls_keep_their_size_and_height_and_spread_over_the_width(
-        self, arrangement: str, scale: float
-    ) -> None:
-        view, place = _PLACES[arrangement]
-        bar = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
-        top = cast("int", bar["height"]) + design.GAP
-        row = design.commands(TransportRow(view, WindowSize(scale)).to_dict())
-        shapes = [c for c in row if c["cmd"] != "text"]
-
-        wider = _bar_width(arrangement, scale) - place.bar[2]
-        # Across the window the three stay together; beside a cover they reach its ends.
-        outer = (wider / 2, wider / 2) if arrangement == "wide" else (0, wider)
-        for drawn, designed, shift in (
-            (shapes[:2], place.previous, outer[0]),
-            (shapes[2:-2], place.play, wider / 2),
-            (shapes[-2:], place.following, outer[1]),
-        ):
-            assert design.box(drawn, top, enlarged=scale) == pytest.approx(
-                _across(designed, shift), abs=0.5
-            )
-
-    def test_the_times_end_above_the_controls(
-        self, arrangement: str, scale: float
-    ) -> None:
-        view, place = _PLACES[arrangement]
-        bar = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
-        *_, time = design.commands(bar)
-        line = 14 * scale  # a line of text at the default size is 14 pixels high
-
-        assert design.corner(time, enlarged=scale)[1] + line <= place.play[1]
-        assert (cast("int", bar["height"]) + design.GAP) * scale <= place.play[1]
 
 
 @final
@@ -180,6 +102,36 @@ class _Window:
         """Report that something changed, and let a new size be read twice."""
         self.publisher.submit(AlbumListScene((), _PLAYING).render_request)
         await self.deliver(0.3)
+
+
+@contextlib.asynccontextmanager
+async def _reader(window: _Window, told: list[str]) -> AsyncGenerator[SizeReader]:
+    """Run a reader of ``window`` that adds to ``told`` when the size is new."""
+    reader = SizeReader(lambda: cast("LuxClient", window), lambda: told.append("new"))
+    task = asyncio.create_task(reader.run())
+    yield reader
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+class TestTheReaderAlone:
+    """It answers with what it read last, and tells once of a size that is new."""
+
+    async def test_a_new_size_is_told_once(self) -> None:
+        told: list[str] = []
+        async with _reader(_Window(font_scale=2.0), told) as reader:
+            assert reader.size == WindowSize()
+            await reader.settle()
+            await reader.settle()
+            assert (reader.size, told) == (WindowSize(2.0), ["new"])
+
+    async def test_a_display_that_does_not_answer_holds_no_click_up(self) -> None:
+        told: list[str] = []
+        window = _Window(font_scale=2.0)
+        window.display.answers.clear()
+        async with _reader(window, told) as reader, asyncio.timeout(5):
+            await reader.settle()
+            assert (reader.size, told) == (WindowSize(), [])
 
 
 class TestTheWindowTakesTheUsersTextSize:

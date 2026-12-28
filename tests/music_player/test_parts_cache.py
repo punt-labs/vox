@@ -2,13 +2,10 @@
 
 :meth:`_refresh` is the blocking call this cache exists to isolate -- callers are
 required to run it via :meth:`serialized_refresh`, which owns the worker thread
-(proved in ``test_player.py``, where the caller lives); this module tests its own
-behavior in isolation: an
-unread album has no parts, a refresh picks up the live parts, a deleted
-album drops out of the refreshed set, and a genuine fault propagates rather than
-freezing that album's count silently.
+(proved in ``test_player.py``, where the caller lives). What a read leaves held is
+tested in ``test_parts_store.py``.
 
-Also covered here: the two safety properties added around the disk read --
+This module tests the two safety properties around the disk read --
 :meth:`serialized_refresh` gives up on a stuck refresh after a bounded timeout
 rather than blocking its caller forever, and a write from an abandoned refresh
 that finally lands after that timeout cannot clobber a newer refresh's result.
@@ -27,9 +24,7 @@ import pytest
 
 from punt_vox.daemon.music_player import parts_cache as parts_cache_module
 from punt_vox.daemon.music_player.parts_cache import PartsCache
-from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.read_worker import ReadWorker
-from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -50,85 +45,6 @@ async def _await_stuck(cache: PartsCache) -> None:
     async with asyncio.timeout(5):
         while cache.stuck_since is None:
             await asyncio.sleep(0.005)
-
-
-class TestGet:
-    def test_an_unread_album_has_no_parts(self) -> None:
-        assert PartsCache().get(AlbumId("aa11bb")) == ()
-        assert PartsCache().state(AlbumId("aa11bb")) is PartsState.UNREAD
-
-
-class TestRefresh:
-    def test_each_album_gets_its_live_ready_part_count(
-        self, album_of: AlbumFactory
-    ) -> None:
-        one = album_of("aa11bb", name="One", tracks=0, on_disk=5)
-        two = album_of("cc22dd", name="Two", tracks=0, on_disk=12)
-        cache = PartsCache()
-
-        cache._refresh((one, two))
-        assert len(cache.get(one.id)) == 5
-        assert len(cache.get(two.id)) == 12
-
-    def test_a_later_refresh_replaces_the_earlier_counts(
-        self, album_of: AlbumFactory
-    ) -> None:
-        album = album_of("aa11bb", tracks=0, on_disk=3)
-        cache = PartsCache()
-        cache._refresh((album,))
-        assert len(cache.get(album.id)) == 3
-
-        grown = album_of("aa11bb", tracks=0, on_disk=7)
-        cache._refresh((grown,))
-        assert len(cache.get(album.id)) == 7
-
-    def test_a_deleted_album_drops_out_of_the_refreshed_set(
-        self, album_of: AlbumFactory
-    ) -> None:
-        kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=4)
-        gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
-        cache = PartsCache()
-
-        cache._refresh((kept, gone))
-        assert len(cache.get(kept.id)) == 4
-        assert cache.get(gone.id) == ()
-        assert cache.state(gone.id) is PartsState.DELETED
-
-    def test_a_deleted_album_keeps_the_parts_last_read(
-        self, album_of: AlbumFactory
-    ) -> None:
-        # Its part sounds on to the end, so the list the user sees stays too.
-        kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=4)
-        first_pass = album_of("cc22dd", name="Gone", tracks=0, on_disk=2)
-        cache = PartsCache()
-        cache._refresh((kept, first_pass))
-        assert len(cache.get(kept.id)) == 4
-        assert len(cache.get(first_pass.id)) == 2
-
-        gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
-        cache._refresh((kept, gone))
-        assert len(cache.get(kept.id)) == 4
-        assert len(cache.get(gone.id)) == 2
-        assert cache.state(gone.id) is PartsState.DELETED
-
-    def test_a_deletion_is_logged_as_a_warning_once(
-        self, album_of: AlbumFactory, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        gone = album_of("cc22dd", fails_with=LookupError("deleted"))
-        cache = PartsCache()
-        for _ in range(3):
-            cache._refresh((gone,))
-        [record] = [r for r in caplog.records if "no longer on disk" in r.getMessage()]
-        assert record.levelno == logging.WARNING
-
-    def test_a_real_fault_propagates_rather_than_freezing_the_count(
-        self, album_of: AlbumFactory
-    ) -> None:
-        album = album_of("aa11bb", name="Blip", fails_with=OSError("EMFILE"))
-        cache = PartsCache()
-        with pytest.raises(OSError, match="EMFILE"):
-            cache._refresh((album,))
-        assert cache.state(album.id) is PartsState.UNREADABLE
 
 
 class TestSerializedRefresh:

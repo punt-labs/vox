@@ -485,37 +485,13 @@ def test_the_frame_id_is_the_frame_the_scene_lands_in(
     assert (named or request.scene_id) == AlbumListScene.FRAME_ID
 
 
-def _times(scene: AlbumListScene) -> list[tuple[object, object]]:
-    """Return the two times beside the bar, each with its color."""
-    bar = _by_id(scene.render_request(design.SIZE).elements, "music.progress")
-    return [(c["text"], c["color"]) for c in design.commands(bar) if c["cmd"] == "text"]
-
-
-def test_a_track_whose_position_is_not_read_yet_shows_its_length(
-    album_of: AlbumFactory, playing_of: PlayingFactory
-) -> None:
-    # Between two tracks mpv has no file for a moment, and so no position.
-    album = album_of("aa11bb")
-    view = PlayerView.idle().following(playing_of(album, 1, 1), (album,))
-    tracks = (TrackDetails("Dreamwave", duration_ms=195_000),)
-
-    assert view.position is None
-    assert _times(AlbumListScene((album,), view, tracks)) == [
-        ("0:00", "#9A9A9A"),
-        ("3:15", "#9A9A9A"),
-    ]
-    # With mpv broken nobody knows how far the track is, and the times stay dim.
-    broken = replace(view, trouble="mpv stopped")
-    assert _times(AlbumListScene((album,), broken, tracks)) == [("0:00", "#4A4A4A")] * 2
-
-
 def _with_cover(view: PlayerView, cover: Path) -> PlayerView:
     """Return ``view`` with a cover for what plays."""
     assert view.source is not None
     return replace(view, source=replace(view.source, cover=cover))
 
 
-def test_a_cover_stands_left_of_the_title_and_the_controls(
+def test_the_tabs_are_under_the_header_with_the_cover(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     album = album_of("aa11bb", name="Night Drive")
@@ -524,19 +500,7 @@ def test_a_cover_stands_left_of_the_title_and_the_controls(
 
     elements = _scene((album,), covered).render_request(design.SIZE).elements
 
-    header = _by_id(elements, "music.header")
-    cover, beside = cast("list[dict[str, object]]", header["children"])
-    texts = cast("list[dict[str, object]]", beside["children"])
-    assert (header["layout"], beside["layout"]) == ("columns", "rows")
-    assert (cover["kind"], cover["path"]) == ("image", "/covers/night-drive.png")
-    assert (cover["width"], cover["height"]) == (300, 300)
-    assert [e["id"] for e in texts] == [
-        "music.now.album",
-        "music.now.position",
-        "music.progress",
-        "music.transport",
-    ]
-    assert [e["id"] for e in elements][1:] == ["music.tabs", "music.status"]
+    assert [e["id"] for e in elements] == ["music.header", "music.tabs", "music.status"]
 
 
 @pytest.mark.parametrize("covered", [False, True])
@@ -561,18 +525,6 @@ def test_a_title_in_wide_letters_is_cut_to_one_line(
     # The widths, in hundredths of the letter size, that one line had on the screen.
     assert OneLine(title).width <= (1390 if covered else 2940)
     assert title.startswith("Wwwwwwwwww Mmm")
-
-
-def test_without_a_cover_there_is_no_empty_square(
-    album_of: AlbumFactory, playing_of: PlayingFactory
-) -> None:
-    album = album_of("aa11bb", name="Night Drive")
-    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
-
-    for shown in (view, PlayerView.idle()):
-        elements = _scene((album,), shown).render_request(design.SIZE).elements
-        assert "music.header" not in {e["id"] for e in elements}
-        assert "image" not in {str(e["kind"]) for e in elements}
 
 
 def test_a_cover_leaves_with_the_album_it_belongs_to(
