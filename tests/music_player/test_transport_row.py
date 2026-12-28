@@ -169,3 +169,13 @@ def test_at_the_users_text_size_the_controls_have_the_designed_size() -> None:
     assert [high - low for low, high in spans] == pytest.approx([22, 52, 22], abs=1)
     assert button[0] - previous[1] == pytest.approx(38, abs=1)
     assert following[0] - button[1] == pytest.approx(38, abs=1)
+
+
+@pytest.mark.parametrize("last_known", [None, NowPlaying(3, 3)])
+def test_every_control_works_for_a_track_that_left_its_album(
+    last_known: NowPlaying | None,
+) -> None:
+    # Next then starts the album's first track, wherever the track once stood.
+    view = PlayerView(PlayerMode.PLAYING, _SOURCE, last_known, unlisted=True)
+
+    assert _controls(view) == ["prev", "pause", "next"]

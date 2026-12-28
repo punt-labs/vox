@@ -3,8 +3,9 @@
 The view is the object the Z model ``docs/vox-music-player-transport.tex`` pins. It
 is a three-mode value (idle, playing or paused) carrying what plays and where in it
 playback is. Its constructor enforces the modelled invariant, so an inconsistent view
-cannot be built: a source and a cursor are present exactly when the mode is playing or
-paused. A paused source is held: neither torn down nor progressing.
+cannot be built: a source is present exactly when the mode is playing or paused, and
+so is a cursor, unless the part has left its album and has no position. A paused source
+is held: neither torn down nor progressing.
 """
 
 from __future__ import annotations
@@ -63,6 +64,15 @@ class PlayingSource:
             return cls(handle, "Several albums", None)
         return cls(handle, AlbumNames(albums).friendly(album), album.id)
 
+    # ``known`` is None when nothing was known of the source before.
+    def or_known(self, known: Self | None) -> Self:
+        """Return ``known`` if it is an album and this no longer finds it.
+
+        An album that left the catalog has not left the speakers.
+        """
+        lost = self.album is None and known is not None and known.album is not None
+        return known if known is not None and lost else self
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -71,18 +81,21 @@ class PlayerView:
 
     mode: PlayerMode
     source: PlayingSource | None  # what is active, None when idle
-    now_playing: NowPlaying | None  # the "Part N of M" cursor, None when idle
+    # The "Part N of M" cursor: None when idle, or when an unlisted part has none.
+    now_playing: NowPlaying | None
+    # True while the part that is loaded is no longer in its album. A cursor is then
+    # the last one known: words to show, not a place among the album's parts.
+    unlisted: bool = False
 
     def __post_init__(self) -> None:
-        """Enforce: active <=> a source is present <=> a cursor is present."""
+        """Enforce: active <=> a source <=> a cursor, or an unlisted part."""
         active = self.mode.is_active
-        if active != (self.source is not None) or active != (
-            self.now_playing is not None
-        ):
+        has_part = self.now_playing is not None or self.unlisted
+        if active != (self.source is not None) or active != has_part:
             msg = (
                 "inconsistent PlayerView: mode, source, and now_playing must agree "
                 f"(mode={self.mode}, source={self.source}, "
-                f"now_playing={self.now_playing})"
+                f"now_playing={self.now_playing}, unlisted={self.unlisted})"
             )
             raise ValueError(msg)
 
@@ -104,27 +117,31 @@ class PlayerView:
     def following(self, status: ProgramStatus, albums: tuple[Album, ...]) -> Self:
         """Return the view of ``status``, given that this was the view before it.
 
-        The view before matters in one case. When the files of the playing album are
-        deleted its part sounds on to the end, but the daemon can say neither the
-        album's name nor the position any more. Until the sound stops, the view
-        keeps the name and position it last knew.
+        The view before matters in one case. When the files of the playing part or
+        album are deleted the part sounds on to the end, but the daemon has no
+        position for it any more, and for an album no name. Until the sound stops,
+        the view keeps the name and position it last knew of that source.
         """
-        if status.name is None:
+        if status.name is None or self._has_stopped(status):
             return self.idle()
-        mode = PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
-        handle = status.name.value
-        known = self.source is not None and self.source.handle == handle
-        if status.now_playing is None:
-            sounding = known and not self._has_stopped(status)
-            return replace(self, mode=mode) if sounding else self.idle()
-        named = PlayingSource.named(handle, albums)
-        # A known album no longer in the catalog left the catalog, not the speakers.
-        gone = known and self.album is not None and named.album is None
-        source = self.source if gone else named
-        return replace(self, mode=mode, source=source, now_playing=status.now_playing)
+        handle, cursor = status.name.value, status.now_playing
+        before = self._if_of(handle)
+        return replace(
+            self,
+            mode=PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING,
+            source=PlayingSource.named(handle, albums).or_known(before.source),
+            now_playing=cursor or before.now_playing,
+            unlisted=cursor is None,
+        )
+
+    def _if_of(self, handle: str) -> Self:
+        """Return this view if ``handle`` names its source, and the idle one if not."""
+        same = self.source is not None and self.source.handle == handle
+        return self if same else self.idle()
 
     @staticmethod
     def _has_stopped(status: ProgramStatus) -> bool:
         """Return whether the daemon says its source ran out of parts to play."""
         fault = status.playback_error
-        return fault is not None and fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
+        out = fault is not None and fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
+        return out and status.now_playing is None

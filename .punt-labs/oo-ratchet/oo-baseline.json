@@ -3092,9 +3092,9 @@
   "src/punt_vox/daemon/music_player/now_playing_block.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.12,
-    "max_complexity": 4.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 65.0,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3151,10 +3151,10 @@
   },
   "src/punt_vox/daemon/music_player/player_view.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.62,
-    "max_complexity": 10.0,
-    "complexity_excess": 5.0,
-    "module_size": 76.0,
+    "avg_params": 0.7,
+    "max_complexity": 5.0,
+    "complexity_excess": 0.0,
+    "module_size": 82.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3234,7 +3234,7 @@
     "avg_params": 1.38,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 147.0,
+    "module_size": 149.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -14,7 +14,8 @@ What each control shows, and whether it can be clicked, is a pure function of th
 * the play button shows pause while playing and play while paused;
 * previous works whenever something plays, the first track included, where it
   starts the track again;
-* next does nothing on the last track;
+* next does nothing on the last track, but works while a track that left its album
+  plays, as it then starts the album's first one;
 * with nothing playing no control works. An album row starts playback.
 """
 
@@ -212,6 +213,8 @@ class TransportRow:
 
     @property
     def _has_next(self) -> bool:
-        """Return whether a track follows the current one."""
+        """Return whether next moves on: from outside the album, to its first track."""
+        if self.view.unlisted:
+            return True
         cursor = self.view.now_playing
         return cursor is not None and cursor.index < cursor.of

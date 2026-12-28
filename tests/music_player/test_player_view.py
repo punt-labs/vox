@@ -132,19 +132,53 @@ def test_another_source_without_a_position_does_not_inherit_the_old_name(
 
     starting = replace(playing_of(second, 1, 3), now_playing=None)
 
-    assert playing.following(starting, albums) == _IDLE
+    view = playing.following(starting, albums)
+    assert view.source is not None
+    assert view.source.name == "Second"
+    assert view.now_playing is None
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_a_track_that_left_its_album_plays_without_a_position(
+    album_of: AlbumFactory, playing_of: PlayingFactory, *, paused: bool
+) -> None:
+    # The window had shown nothing before, so there is no position to keep.
+    album = album_of("aa11bb", name="Night Drive")
+    status = replace(playing_of(album, 2, 3), now_playing=None, paused=paused)
+
+    view = _IDLE.following(status, (album,))
+
+    assert view.mode is (PlayerMode.PAUSED if paused else PlayerMode.PLAYING)
+    assert view.album == album.id
+    assert view.now_playing is None
+    assert view.unlisted
+
+
+def test_a_track_with_a_position_again_is_listed(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    status = playing_of(album, 2, 3)
+    gone = _IDLE.following(replace(status, now_playing=None), (album,))
+
+    assert not gone.following(status, (album,)).unlisted
 
 
 @pytest.mark.parametrize("mode", [PlayerMode.PLAYING, PlayerMode.PAUSED])
-def test_an_active_view_needs_a_source_and_a_position(mode: PlayerMode) -> None:
+def test_an_active_view_needs_a_source_and_a_position_or_none_to_have(
+    mode: PlayerMode,
+) -> None:
     source = PlayingSource("handle", "Name", None)
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(mode=mode, source=None, now_playing=NowPlaying(1, 3))
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(mode=mode, source=source, now_playing=None)
+    assert PlayerView(mode, source, None, unlisted=True).mode is mode
 
 
 def test_an_idle_view_has_neither_source_nor_position() -> None:
     source = PlayingSource("handle", "Name", None)
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(mode=PlayerMode.IDLE, source=source, now_playing=NowPlaying(1, 3))
+    with pytest.raises(ValueError, match="inconsistent PlayerView"):
+        PlayerView(PlayerMode.IDLE, None, None, unlisted=True)

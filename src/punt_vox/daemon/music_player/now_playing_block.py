@@ -26,6 +26,7 @@ _TITLE_ID: Final = "music.now.album"
 _DETAIL_ID: Final = "music.now.position"
 _IDLE_TITLE: Final = "Choose your vibe"
 _EMPTY_CATALOG: Final = "No albums yet. Ask for some music to make the first one."
+_NO_POSITION: Final = "A track no longer in the album"
 # How much of a title stays on one line at the window's default width, across the whole
 # window and in the room beside a cover. Beside a cover a title in wide capitals can
 # still wrap; a limit that allowed for them would cut most ordinary names in half.
@@ -115,6 +116,8 @@ class NowPlayingBlock:
         """Return the position in the album, or how many albums there are."""
         if (cursor := self.view.now_playing) is not None:
             return f"{cursor.index} of {cursor.of}"
+        if self.view.unlisted:
+            return _NO_POSITION
         if not self.albums:
             return _EMPTY_CATALOG
         count = len(self.albums)
