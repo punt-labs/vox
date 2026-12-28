@@ -117,3 +117,23 @@ class TestCanonical:
 
     def test_canonical_is_ascii(self) -> None:
         assert JsonObject({"name": "Café"}, "d").canonical() == '{"name": "Caf\\u00e9"}'
+
+
+class TestOptBuilt:
+    def test_builds_the_nested_object(self) -> None:
+        obj = JsonObject.parse('{"a": {"n": 3}}', "d")
+        assert obj.opt_built("a", lambda nested: nested.require_int("n")) == 3
+
+    @pytest.mark.parametrize("text", ["{}", '{"a": null}'])
+    def test_an_absent_object_is_none(self, text: str) -> None:
+        obj = JsonObject.parse(text, "d")
+        assert obj.opt_built("a", lambda nested: nested) is None
+
+    def test_a_scalar_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="must be a JSON object"):
+            JsonObject.parse('{"a": 1}', "d").opt_built("a", lambda nested: nested)
+
+
+def test_opt_value_returns_a_field_as_parsed() -> None:
+    obj = JsonObject.parse('{"a": [1]}', "d")
+    assert (obj.opt_value("a"), obj.opt_value("b")) == ([1], None)

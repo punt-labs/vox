@@ -9,6 +9,7 @@ import pytest
 
 from punt_vox.core.types.programs import Mode, ProgramName, ProgramStatus
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.playback_position import PlaybackPosition
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -168,3 +169,36 @@ def test_summary_never_says_playing_without_a_player(
     assert replace(status, paused=paused).summary() == (
         "x [music] — stopped: mpv is gone"
     )
+
+
+def _at(elapsed_ms: int, *, advancing: bool = False) -> PlaybackPosition:
+    return PlaybackPosition(elapsed_ms, 195_000, advancing, 0.0)
+
+
+def test_summary_says_how_far_into_the_track_playback_is() -> None:
+    status = replace(_playing(), position=_at(72_000))
+    assert status.summary().endswith("playing 1 of 12, 1:12 of 3:15")
+    paused = replace(status, paused=True)
+    assert paused.summary().endswith("paused 1 of 12, 1:12 of 3:15")
+
+
+def test_summary_times_a_track_off_the_album_too() -> None:
+    status = ProgramStatus.radio(ProgramName("saved"), None)
+    unlisted = replace(status, unlisted=True, position=_at(72_000))
+    assert unlisted.summary().endswith("no longer in the album, 1:12 of 3:15")
+
+
+def test_the_position_crosses_the_wire() -> None:
+    record = replace(_playing(), position=_at(72_000)).to_dict()
+    assert record["position"] == {
+        "elapsed_ms": 72_000,
+        "duration_ms": 195_000,
+        "advancing": False,
+    }
+    arrived = ProgramStatus.from_wire(JsonObject(record, "program"))
+    assert arrived.summary().endswith("playing 1 of 12, 1:12 of 3:15")
+
+
+def test_nothing_playing_has_no_position() -> None:
+    assert "position" not in ProgramStatus.idle().to_dict()
+    assert "position" not in _playing().to_dict()  # nor a player that is down

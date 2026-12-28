@@ -539,6 +539,7 @@ adapters = [
     "punt_vox.daemon.programs.mpv.mpv_program_player",
     "punt_vox.daemon.programs.mpv.mpv_supervisor",
     "punt_vox.daemon.programs.mpv.orphan_reaper",
+    "punt_vox.daemon.programs.mpv.position_reader",
     "punt_vox.daemon.programs.music_producer",
     "punt_vox.daemon.programs.on_handler",
     "punt_vox.daemon.programs.select_handler",

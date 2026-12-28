@@ -7,6 +7,7 @@
 % The rules T1--T8 concern the player and its transport controls.
 % docs/mpv-program-player.tex and the player code cite them by label.
 % W1--W4 concern the window's tabs.
+% P1--P6 concern the position: how far into the part playback is.
 %
 
 \documentclass[a4paper,10pt,fleqn]{article}
@@ -53,6 +54,8 @@ these.
     are only enabled or disabled.
   \item The window has no Stop button. The stop command remains.
   \item A click on an album plays it, also when that album is paused.
+  \item The window and the status say how far into the part playback is. They
+    never say it of another part, and say nothing when nothing is known.
 \end{enumerate}
 
 Opening, closing, docking and updating the window are the subject of
@@ -113,6 +116,28 @@ and sends \emph{resume}.
 
 \begin{zed}
   ZBOOL ::= ztrue | zfalse
+\end{zed}
+
+\texttt{mpv} plays the parts. It is up or down.
+
+\begin{zed}
+  Engine ::= mpvUp | mpvDown
+\end{zed}
+
+\texttt{voxd} asks \texttt{mpv} for the position and gets the answer some
+time later. A question, and the answer to it, belong to one stretch of
+playback: from the load of a part, or from a pause of it, to the next load or
+pause. $thisLoad$ is the present stretch and $earlierLoad$ any that is over.
+
+\begin{zed}
+  Load ::= thisLoad | earlierLoad
+\end{zed}
+
+What is shown is no position, one that moves with the clock, or one that
+stands still.
+
+\begin{zed}
+  Shown ::= nowhere | moving | still
 \end{zed}
 
 Parts are counted from 1. The bound $maxPart$ exists so that ProB can
@@ -195,10 +220,26 @@ gone or there has been no click. It is a ghost: no program holds it. It
 depends only on the clicks and on which tabs are on the screen, never on
 what \texttt{voxd} believes or does, so \texttt{voxd} can be judged by it.
 
+\begin{schema}{Meter}
+  engine : Engine \\
+  loaded : ZBOOL \\
+  asked : \power Load \\
+  shown : Shown \\
+  about : \power Load
+\end{schema}
+
+$Meter$ is what \texttt{voxd} knows of the position. $loaded$ says that
+\texttt{mpv} has taken the current part. $asked$ holds the questions not yet
+answered, and $shown$ what a reader of the status is given. $about$ is the
+stretch of playback that $shown$ was measured in, and is empty when nothing
+is shown. It is a ghost, as $chosen$ is: with it a position of an earlier part
+can be told from one of this part.
+
 \begin{schema}{Parts}
   Player \\
   Scene \\
-  Window
+  Window \\
+  Meter
 \end{schema}
 
 The invariants follow, first those of the player alone.
@@ -241,11 +282,24 @@ The invariants follow, first those of the player alone.
     selected \neq playingTab
 \end{schema}
 
+\begin{schema}{MeterRules}
+  PlayerView \\
+  Meter
+\where
+  loaded = ztrue \implies engine = mpvUp \land mode \neq idle \\
+  thisLoad \in asked \implies loaded = ztrue \\
+  shown \neq nowhere \implies loaded = ztrue \\
+  mode = paused \implies shown \neq moving \\
+  about \subseteq \{ thisLoad \} \\
+  about = \emptyset \iff shown = nowhere
+\end{schema}
+
 \begin{schema}{Invariant}
   Parts \\
   PlayerView \\
   SceneRules \\
-  WindowRules
+  WindowRules \\
+  MeterRules
 \end{schema}
 
 $Invariant$ is the name under which ProB's Z front end checks the
@@ -289,6 +343,19 @@ follows.
     again.
   \item[\texttt{W4}, \texttt{voxd} knows the tab.] When no report is on its
     way, $known = selected$.
+  \item[\texttt{P1}, a position only of a loaded part.] A position is shown
+    only while \texttt{mpv} is up and has taken the current part.
+  \item[\texttt{P2}, a paused position stands still.] While $paused$, no
+    moving position is shown. A call that holds the music is a pause here.
+  \item[\texttt{P3}, a late answer is dropped.] What is shown was measured in
+    the present stretch of playback: $about \subseteq \{ thisLoad \}$.
+  \item[\texttt{P4}, a question delays nothing.] No operation of the player
+    has a condition on $asked$. A question without an answer changes nothing.
+  \item[\texttt{P5}, a position can always be had.] Whenever a part is
+    loaded, \texttt{voxd} can ask.
+  \item[\texttt{P6}, a position lies in the part.] It is never negative and
+    never past the length. This is a rule on the number and not on the state,
+    see Section~\ref{sec:position}.
 \end{description}
 
 \begin{schema}{Init}
@@ -299,7 +366,9 @@ follows.
   bar' = transportBar \land enabled' = \emptyset \land face' = playFace \\
   tabs' = libraryTabs \land screenTabs' = libraryTabs \\
   selected' = homeTab \land known' = homeTab \\
-  unreported' = \langle \rangle \land chosen' = \emptyset
+  unreported' = \langle \rangle \land chosen' = \emptyset \\
+  engine' = mpvDown \land loaded' = zfalse \land asked' = \emptyset \\
+  shown' = nowhere \land about' = \emptyset
 \end{schema}
 
 The catalog is left open.
@@ -344,16 +413,35 @@ chose.
 \begin{schema}{WindowStep}
   \Delta Parts \\
   \Xi Player \\
-  \Xi Scene
+  \Xi Scene \\
+  \Xi Meter
 \end{schema}
 
-Three fragments are shared by the player operations. $Afresh$ starts a part
-from its beginning, and makes any end already noticed a stale one.
+Two fragments say what becomes of the position. $PositionKept$ leaves it as it
+is. $PositionLost$ goes with every start of a part: nothing is shown until the
+new part has been measured, and a question still open is about an earlier one.
+
+\begin{schema}{PositionKept}
+  \Delta Parts \\
+  \Xi Meter
+\end{schema}
+
+\begin{schema}{PositionLost}
+  \Delta Parts
+\where
+  engine' = engine \land loaded' = zfalse \\
+  shown' = nowhere \land about' = \emptyset \\
+  (asked = \emptyset \land asked' = \emptyset) \lor
+    (asked \neq \emptyset \land asked' = \{ earlierLoad \})
+\end{schema}
+
+Three more fragments are shared by the player operations. $Afresh$ starts a
+part from its beginning, and makes any end already noticed a stale one.
 $SamePlace$ leaves playback where it is. $SameSource$ keeps what is being
 played.
 
 \begin{schema}{Afresh}
-  \Delta Parts
+  PositionLost
 \where
   place' = atStart \\
   (end = noEnd \land end' = noEnd) \lor
@@ -424,11 +512,21 @@ the two alike.
 \where
   mode = playing \land mode' = paused \\
   catalogued' = catalogued \land source' = source \\
-  index' = index \land of' = of
+  index' = index \land of' = of \\
+  engine' = engine \land loaded' = loaded \land about' = about \\
+  (shown = nowhere \land shown' = nowhere) \lor
+    (shown \neq nowhere \land shown' = still) \\
+  (asked = \emptyset \land asked' = \emptyset) \lor
+    (asked \neq \emptyset \land asked' = \{ earlierLoad \})
 \end{schema}
+
+A position that moves is stopped by the pause itself, without waiting for
+\texttt{mpv}. An answer to a question asked before the pause would set it moving
+again, so it is dropped.
 
 \begin{schema}{Resume}
   PlayerStep \\
+  PositionKept \\
   SamePlace
 \where
   mode = paused \land mode' = playing \\
@@ -436,7 +534,8 @@ the two alike.
   index' = index \land of' = of
 \end{schema}
 
-Neither changes $tabs$: a paused source keeps its Playing tab.
+Neither changes $tabs$: a paused source keeps its Playing tab. $Resume$ leaves
+the position standing until \texttt{mpv} says that it moves.
 
 \subsection{Stop}
 
@@ -467,6 +566,7 @@ window.
 
 \begin{schema}{PrevStays}
   PlayerStep \\
+  PositionKept \\
   SameSource \\
   SamePlace
 \where
@@ -497,6 +597,7 @@ left.
 
 \begin{schema}{NextStays}
   PlayerStep \\
+  PositionKept \\
   SameSource \\
   SamePlace
 \where
@@ -522,18 +623,21 @@ is noticed.
 
 \begin{schema}{Elapse}
   PlayerStep \\
+  PositionKept \\
   SameSource
 \where
-  mode = playing \land place = atStart \\
+  mode = playing \land place = atStart \land loaded = ztrue \\
   index' = index \land of' = of \\
   place' = underway \land end' = end
 \end{schema}
 
 \begin{schema}{PartEnds}
   PlayerStep \\
+  PositionKept \\
   SameSource
 \where
   mode = playing \land place = underway \land end = noEnd \\
+  loaded = ztrue \\
   index' = index \land of' = of \\
   place' = place \land end' = endCurrent
 \end{schema}
@@ -544,6 +648,7 @@ of the last part is not special, and playback does not stop there.
 
 \begin{schema}{Another}
   PlayerStep \\
+  PositionLost \\
   SameSource
 \where
   of' = of \land 1 \leq index' \land index' \leq of \\
@@ -565,6 +670,7 @@ before, so comparing them does not reveal that anything has happened.
 
 \begin{schema}{IgnoreEnd}
   PlayerStep \\
+  PositionKept \\
   SameSource
 \where
   end = endStale \land end' = noEnd \\
@@ -576,6 +682,7 @@ to resume, so it is made ready again from its beginning.
 
 \begin{schema}{EndWhilePaused}
   PlayerStep \\
+  PositionLost \\
   SameSource
 \where
   mode = paused \land end = endCurrent \land end' = noEnd \\
@@ -604,6 +711,7 @@ or stays paused, but it has no place any more.
 
 \begin{schema}{PartRemoved}
   PlayerStep \\
+  PositionKept \\
   SameSource \\
   SamePlace
 \where
@@ -613,6 +721,7 @@ or stays paused, but it has no place any more.
 
 \begin{schema}{AlbumDeleted}
   PlayerStep \\
+  PositionKept \\
   SamePlace \\
   gone? : ALBUM
 \where
@@ -626,7 +735,8 @@ or stays paused, but it has no place any more.
 Playback ends when another part is wanted and there is none.
 
 \begin{schema}{SourceLost}
-  PlayerStep
+  PlayerStep \\
+  PositionLost
 \where
   mode = playing \land of = 0 \\
   end = endCurrent \lor place = atStart \\
@@ -649,6 +759,7 @@ may be renumbered. The part itself, and the place in it, do not change.
 
 \begin{schema}{TrackLands}
   PlayerStep \\
+  PositionKept \\
   SameSource \\
   SamePlace
 \where
@@ -697,6 +808,107 @@ An admitted step is acknowledged when it is queued. The acknowledgement
 does not promise that the part changes: $Prev$ or $Next$ applies when the
 step is taken from the queue. A refused step is not queued and is answered
 \texttt{Nothing playing.}
+
+% ===================================================================
+\section{Position Operations}
+\label{sec:position}
+% ===================================================================
+
+\subsection{MpvReady, PartLoads and MpvDies}
+
+\begin{schema}{MeterStep}
+  \Delta Parts \\
+  \Xi Player \\
+  \Xi Scene \\
+  \Xi Window
+\end{schema}
+
+\begin{schema}{MpvReady}
+  MeterStep
+\where
+  engine = mpvDown \land engine' = mpvUp \\
+  loaded' = loaded \land asked' = asked \\
+  shown' = shown \land about' = about
+\end{schema}
+
+\begin{schema}{PartLoads}
+  MeterStep
+\where
+  engine = mpvUp \land mode \neq idle \land loaded = zfalse \\
+  engine' = engine \land loaded' = ztrue \land asked' = asked \\
+  shown' = shown \land about' = about
+\end{schema}
+
+\texttt{mpv} can die at any time. The connection goes with it, and every open
+question is answered by that. The part does not end: it is loaded again,
+from its beginning and still paused if it was, once \texttt{mpv} is back.
+
+\begin{schema}{MpvDies}
+  PlayerStep
+\where
+  engine = mpvUp \land engine' = mpvDown \\
+  catalogued' = catalogued \land source' = source \land mode' = mode \\
+  index' = index \land of' = of \land place' = atStart \\
+  (end = noEnd \land end' = noEnd) \lor
+    (end \neq noEnd \land end' = endStale) \\
+  loaded' = zfalse \land asked' = \emptyset \\
+  shown' = nowhere \land about' = \emptyset
+\end{schema}
+
+\subsection{AskPosition, AnswerArrives and AnswerFails}
+
+\texttt{voxd} asks every ten seconds, and at once when a part is loaded and
+when \texttt{mpv} says that it began or stopped sounding, which a pause, a
+resume, a step and an empty buffer all bring about. A second after such a change
+it asks once more, since sound that has just begun may stall. When it asks is not part of
+the model: it may ask whenever a part is loaded.
+
+\begin{schema}{AskPosition}
+  MeterStep
+\where
+  loaded = ztrue \\
+  asked' = asked \cup \{ thisLoad \} \\
+  engine' = engine \land loaded' = loaded \\
+  shown' = shown \land about' = about
+\end{schema}
+
+The answer says whether \texttt{mpv} is sounding. A question asked after a
+pause reaches \texttt{mpv} after it, so its answer is $still$. While $playing$
+it may be either: \texttt{mpv} may not have begun, or have an empty buffer.
+
+\begin{schema}{AnswerArrives}
+  MeterStep \\
+  load? : Load \\
+  said? : \{ moving, still \}
+\where
+  load? \in asked \land asked' = asked \setminus \{ load? \} \\
+  load? = thisLoad \land mode = paused \implies said? = still \\
+  engine' = engine \land loaded' = loaded \\
+  (load? = thisLoad \land shown' = said? \land about' = \{ thisLoad \}) \lor \\
+  ~~(load? = earlierLoad \land shown' = shown \land about' = about)
+\end{schema}
+
+An answer may also not come, come too late to say when it was measured, or
+say that there is no position yet. What is shown then stays.
+
+\begin{schema}{AnswerFails}
+  MeterStep \\
+  load? : Load
+\where
+  load? \in asked \land asked' = asked \setminus \{ load? \} \\
+  engine' = engine \land loaded' = loaded \\
+  shown' = shown \land about' = about
+\end{schema}
+
+\subsection{The number}
+
+An answer is a time $e$ into the part, the length $d$ of the part, and the
+moment $m$ at which it came. At a later moment $n$ a reader is given $e + (n -
+m)$ while the position is $moving$, and $e$ while it is $still$; in both cases
+no less than $0$ and no more than $d$. \texttt{mpv} reports a part loaded
+paused at slightly less than zero, and a part that has ended may be shown for a
+moment before the next is loaded, so both limits matter. If \texttt{mpv} knows
+no length, there is no upper limit.
 
 % ===================================================================
 \section{Window Operations}
@@ -837,15 +1049,15 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
-With two albums, three parts and two reports on their way it visits all 21225
-reachable states and 490449 transitions, covers every operation, and finds no
+With two albums, three parts and two reports on their way it visits all 235873
+reachable states and 6570197 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album
 and two parts, and pass as well: one with Music, Books and Podcasts as library
-tabs (18353 states), and one with three reports on their way (4367 states).
+tabs (197409 states), and one with three reports on their way (46965 states).
 
 Guards and postconditions are not invariants, and are checked as temporal
-formulas, given to \texttt{probcli} with \texttt{-ltlformula} and the bounds of
-the main run. Each holds.
+formulas, given to \texttt{probcli} with \texttt{-ltlformula}. The bounds are one
+album, two parts and one report on its way (9553 states). Each holds.
 \begin{verbatim}
 G({mode /= idle} => e(Prev))
 G([Prev] => X({place = atStart or of = 0}))
@@ -855,9 +1067,17 @@ G({mode = paused} => not(e(Elapse)) & not(e(PartEnds)) &
   not(e(AutoAdvance)) & not(e(SkipRefused)) & not(e(SourceLost)))
 G({place = atStart} => not(e(AutoAdvance)))
 G({screenTabs /= tabs} => e(TabsChanged))
+G({loaded = ztrue} => e(AskPosition))
+G({mode = playing} => e(Pause))
+G({mode = paused} => e(Resume))
+G([Pause] => X({shown /= moving}))
+G([Prev] => X({shown = nowhere or of = 0}))
+G([PlayAlbum] => X({shown = nowhere}))
+G([MpvDies] => X({shown = nowhere}))
 \end{verbatim}
 
-Mutants show that the check is not vacuous. Each fails.
+Mutants show that the check is not vacuous. Each fails. The first eleven were
+checked on the window and the player without the position, the others on the whole.
 \begin{enumerate}
   \item $SendScene$ leaves $known$ alone when its tab has gone: \texttt{W2}.
   \item \texttt{voxd} answers a report only if it has sent a whole scene since
@@ -877,6 +1097,13 @@ Mutants show that the check is not vacuous. Each fails.
   \item Previous is disabled on the first part: \texttt{T5}.
   \item Next is enabled on the last part: \texttt{T5}.
   \item A paused source has no Playing tab: \texttt{W1}.
+  \item A start of a part leaves $asked$ alone, so that the answer about the last
+    part counts for the next: \texttt{P3}, by way of $thisLoad \in asked$ with
+    nothing loaded.
+  \item An answer about an earlier load is shown: \texttt{P3}.
+  \item A start of a part leaves the position: \texttt{P1}.
+  \item $Pause$ leaves the position moving: \texttt{P2}.
+  \item $MpvDies$ leaves the position: \texttt{P1}.
 \end{enumerate}
 
 Two things are outside the model. A report lost while \texttt{voxd} and Lux
@@ -978,6 +1205,22 @@ click on a running Lux.
     After a timeout, \texttt{voxd} assumes the earlier scene is on the screen.
     If the new one did arrive, patches computed against the earlier one are
     wrong, and the Playing tab can stay after playback has ended.
+  \item \textbf{an answer for the last load is not shown for the next.} The part
+    alone does not tell them apart: Previous on the first part loads the same one
+    again. So every load, and every pause, makes a new object, and an answer counts
+    only for the object it was asked for (\texttt{P3}).
+  \item \textbf{nothing is shown of a file mpv is about to replace.}
+    \texttt{mpv} accepts a load before it lets go of the last file, and until then
+    answers for that one. \texttt{playlist-playing-pos} is $-1$ in between, so
+    \texttt{voxd} asks for it first (\texttt{P1}).
+  \item \textbf{a pause stops the position without an answer.} The status is read
+    at once after a pause, before \texttt{mpv} can have answered (\texttt{P2}).
+  \item \textbf{a dead mpv has no position.} The position goes with the
+    connection, not with the restart that follows later (\texttt{P1}).
+  \item \textbf{controls work while mpv does not answer.} The questions run in a
+    task of their own (\texttt{P4}).
+  \item \textbf{an answer that took too long is not shown.} \texttt{mpv} measured
+    at some moment of the wait, and nobody knows which (\texttt{P3}).
 \end{enumerate}
 
 \end{document}

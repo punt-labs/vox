@@ -403,6 +403,7 @@ src/punt_vox/daemon/programs/mpv/mpv_outage.py,daemon,adapters,src/punt_vox/daem
 src/punt_vox/daemon/programs/mpv/mpv_program_player.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/mpv_program_player.py
 src/punt_vox/daemon/programs/mpv/mpv_supervisor.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/mpv_supervisor.py
 src/punt_vox/daemon/programs/mpv/orphan_reaper.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/orphan_reaper.py
+src/punt_vox/daemon/programs/mpv/position_reader.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/position_reader.py
 src/punt_vox/daemon/programs/music_producer.py,daemon,adapters,src/punt_vox/daemon/programs/music_producer.py
 src/punt_vox/daemon/programs/music_volume.py,daemon,domain,src/punt_vox/daemon/programs/music_volume.py
 src/punt_vox/daemon/programs/music_wiring.py,daemon,entry,src/punt_vox/daemon/programs/music_wiring.py

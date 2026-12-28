@@ -8,6 +8,7 @@ builds from the catalog.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Final, Self, final
 
@@ -130,13 +131,17 @@ class ProgramStatus:
 
     @property
     def _place(self) -> str:
-        """Return where playback is: a position, off the album, or ``stopped``."""
+        """Return where playback is: track and time, off the album, or ``stopped``."""
         if self.now_playing is not None:
-            return self.now_playing.position(paused=self.paused)
-        if self.unlisted:
+            track = self.now_playing.position(paused=self.paused)
+        elif self.unlisted:
             verb = "paused on" if self.paused else "playing"
-            return f"{verb} a track no longer in the album"
-        return "stopped"
+            track = f"{verb} a track no longer in the album"
+        else:
+            return "stopped"
+        if self.position is None:
+            return track
+        return f"{track}, {self.position.clock(time.monotonic())}"
 
     # None: nothing leaves the track, or what would is not known.
     def _way_out(self) -> str | None:
@@ -164,7 +169,7 @@ class ProgramStatus:
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
 
-        An absent ``name`` or ``title`` (the idle daemon) is omitted, matching the
+        An absent ``name``, ``title`` or ``position`` is omitted, matching the
         codebase's omit-the-absent-optional convention; ``now_playing`` is an explicit
         ``null`` because a client branches on "playing vs not" every call.
         """
@@ -186,6 +191,8 @@ class ProgramStatus:
             record["name"] = self.name.value
         if self.title is not None:
             record["title"] = self.title
+        if self.position is not None:
+            record["position"] = self.position.to_dict()
         return record
 
     @classmethod
@@ -196,19 +203,18 @@ class ProgramStatus:
             ValueError: If a supplied wire field is missing, malformed, or has the wrong
                 type.
         """
-        now = obj.opt_object("now_playing")
-        fault = obj.opt_object("playback_error")
         return cls(
             format=Format(obj.require_str("format")),
             mode=Mode(obj.require_str("mode")),
             name=cls._name_of(obj.opt_str("name")),
-            now_playing=None if now is None else NowPlaying.from_wire(now),
-            playback_error=None if fault is None else PlaybackFault.from_wire(fault),
+            now_playing=obj.opt_built("now_playing", NowPlaying.from_wire),
+            playback_error=obj.opt_built("playback_error", PlaybackFault.from_wire),
             paused=obj.opt_bool("paused") or False,
             call_held=obj.opt_bool("call_held") or False,
             unlisted=obj.opt_bool("unlisted") or False,
             title=obj.opt_str("title"),
             creation=obj.opt_strings("creation"),
+            position=obj.opt_built("position", PlaybackPosition.from_wire),
         )
 
     @staticmethod

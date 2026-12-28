@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
@@ -122,6 +123,10 @@ class _ScriptedEngine:
     @property
     def fault(self) -> PlaybackFault | None:
         return self.faults.fault
+
+    # None: this engine never says where it is.
+    def position_for(self, part: Part | None) -> None:
+        return None
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
         self.faults.attach_change_signal(changes)
