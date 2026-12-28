@@ -1,12 +1,9 @@
-"""``TransportRow`` -- previous, play or pause, and next, drawn as one picture.
+"""``TransportRow`` -- previous, play or pause, next, and the speed, in one picture.
 
 A lux button takes the theme's colours, so the white play button cannot be made of
 one. One drawing with three click regions can. It has the same size in every state,
-so nothing moves when playback starts or stops.
-
-Lux draws a drawing at the user's text size: every length here is multiplied by the
-text size the user chose over lux's default one. So the controls keep their
-proportion to the words around them, and nothing here may scale them again.
+so nothing moves when playback starts or stops, and it fills the width it stands in,
+so the controls stand exactly where :class:`ControlsPlace` puts them.
 
 What each control shows, and whether it can be clicked, is a pure function of the
 :class:`PlayerView`:
@@ -19,15 +16,22 @@ What each control shows, and whether it can be clicked, is a pure function of th
 * with nothing playing no control works, and an album row starts playback. With mpv
   gone for good none works either. While mpv is only being started again they all do,
   and it does what they say once it is back.
+
+The speed is always the normal one, and only shown: vox cannot change it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Final, final
+from typing import TYPE_CHECKING, ClassVar, Final, final
 
+from punt_vox.daemon.music_player.controls_place import ControlsPlace
+from punt_vox.daemon.music_player.design_canvas import DesignCanvas
 from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
 from punt_vox.daemon.music_player.wire import MusicTopic, TransportControl
+
+if TYPE_CHECKING:
+    from punt_vox.daemon.music_player.design_canvas import DrawCommand
 
 __all__ = ["TransportIcons", "TransportRow"]
 
@@ -35,55 +39,49 @@ _ROW_ID: Final = "music.transport"
 _BACKGROUND: Final = "#00000000"
 
 
-type _Point = tuple[float, float]
-# One lux draw command; its fields differ by command, so it stays a wire dict.
-type DrawCommand = dict[str, object]
-
-
 @final
 @dataclass(frozen=True, slots=True)
 class TransportIcons:
-    """Draw the transport shapes around one horizontal centre line, ``middle``.
+    """Draw the transport shapes around one horizontal line, ``middle``.
 
     The play button is a filled square and the only bold shape. A control that
-    does nothing keeps its shape and loses its contrast.
+    does nothing keeps its shape and loses its contrast. Every length is in the
+    design's pixels.
     """
 
-    BUTTON: ClassVar[float] = 35.3
-    STEP: ClassVar[float] = 15.1
+    BUTTON: ClassVar[float] = 52
+    STEP: ClassVar[float] = 22
     _BRIGHT: ClassVar[str] = "#FFFFFF"
-    _DARK: ClassVar[str] = "#202020"
+    _DARK: ClassVar[str] = "#1C1C1C"
     _DIM: ClassVar[str] = "#4A4A4A"
     _BUTTON_OFF: ClassVar[str] = "#3A3A3A"
     _PLAY_OFF: ClassVar[str] = "#7A7A7A"
 
+    canvas: DesignCanvas
     middle: float
 
     def previous(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a bar and a triangle pointing back at it."""
         color = self._BRIGHT if enabled else self._DIM
-        right = left + self.STEP
         return [
-            self._bar((left, self.middle - 7), (left + 2.75, self.middle + 7), color),
-            self._triangle(right, left + 4, 7, color),
+            self._bar(left, 4, 10, color),
+            self.canvas.triangle(left + self.STEP, left + 6, self.middle, 10, color),
         ]
 
     def next(self, left: float, *, enabled: bool) -> list[DrawCommand]:
         """Return a triangle and the bar it points at."""
         color = self._BRIGHT if enabled else self._DIM
-        right = left + self.STEP
         return [
-            self._triangle(left, right - 4, 7, color),
-            self._bar((right - 2.75, self.middle - 7), (right, self.middle + 7), color),
+            self.canvas.triangle(left, left + 16, self.middle, 10, color),
+            self._bar(left + 18, 4, 10, color),
         ]
 
     def pause(self, left: float) -> list[DrawCommand]:
         """Return the square with two bars: a click pauses."""
-        top, bottom = self.middle - 8.5, self.middle + 8.5
         return [
             self._button(left, self._BRIGHT),
-            self._bar((left + 11, top), (left + 15.75, bottom), self._DARK),
-            self._bar((left + 19.75, top), (left + 24.5, bottom), self._DARK),
+            self._bar(left + 16, 7, 12, self._DARK),
+            self._bar(left + 29, 7, 12, self._DARK),
         ]
 
     def play(self, left: float, *, enabled: bool) -> list[DrawCommand]:
@@ -95,71 +93,43 @@ class TransportIcons:
         )
         return [
             self._button(left, square),
-            self._triangle(left + 11.5, left + 26.5, 9, arrow),
+            self.canvas.triangle(left + 17, left + 38, self.middle, 12, arrow),
         ]
 
     def _button(self, left: float, color: str) -> DrawCommand:
-        half = self.BUTTON / 2
-        return self._bar(
-            (left, self.middle - half), (left + self.BUTTON, self.middle + half), color
-        )
+        return self._bar(left, self.BUTTON, self.BUTTON / 2, color)
 
-    def _triangle(
-        self, base: float, tip: float, half: float, color: str
-    ) -> DrawCommand:
-        """Return a triangle from its upright side at ``base`` to its ``tip``."""
-        return {
-            "cmd": "triangle",
-            "p1": [base, self.middle - half],
-            "p2": [base, self.middle + half],
-            "p3": [tip, self.middle],
-            "color": color,
-            "filled": True,
-        }
-
-    @staticmethod
-    def _bar(low: _Point, high: _Point, color: str) -> DrawCommand:
-        return {
-            "cmd": "rect",
-            "min": list(low),
-            "max": list(high),
-            "color": color,
-            "filled": True,
-        }
+    def _bar(self, left: float, width: float, half: float, color: str) -> DrawCommand:
+        """Return an upright rectangle, ``half`` its height above ``middle``."""
+        low, high = (left, self.middle - half), (left + width, self.middle + half)
+        return self.canvas.rect(low, high, color)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class TransportRow:
-    """Project the player view onto the drawn transport controls.
+    """Project the player view onto the drawn transport controls and the speed."""
 
-    The step controls stand at an equal, small distance from the play button, which
-    is in the middle of the drawing.
-    """
-
-    WIDTH: ClassVar[int] = 130
-    HEIGHT: ClassVar[int] = 49
-    _ICONS: ClassVar[TransportIcons] = TransportIcons(middle=23.5)
-    _PREV: ClassVar[float] = 6.4
-    _PLAY: ClassVar[float] = 47.5
-    _NEXT: ClassVar[float] = 108.9
-    # Room around a step icon that still counts as a click on it.
-    _MARGIN: ClassVar[float] = 10
+    _SPEED: ClassVar[str] = "1.0x"
+    _SPEED_COLOR: ClassVar[str] = "#9A9A9A"
+    _HALF_TEXT: ClassVar[float] = 11  # from the top of a text to its middle
 
     view: PlayerView
 
     def to_dict(self) -> dict[str, object]:
         """Return the drawing, with a click region for each control that works."""
+        place, icons = self._place, self._icons
         return {
             "kind": "draw",
             "id": _ROW_ID,
-            "width": self.WIDTH,
-            "height": self.HEIGHT,
+            "width": place.drawing_width,
+            "height": place.controls_height,
             "bg_color": _BACKGROUND,
             "commands": [
-                *self._ICONS.previous(self._PREV, enabled=self._active),
+                *icons.previous(place.previous, enabled=self._active),
                 *self._play_button(),
-                *self._ICONS.next(self._NEXT, enabled=self._has_next),
+                *icons.next(place.following, enabled=self._has_next),
+                self._speed(),
             ],
             "regions": self._regions(),
             "handlers": [
@@ -176,37 +146,52 @@ class TransportRow:
             ],
         }
 
-    def _play_button(self) -> list[dict[str, object]]:
+    @property
+    def _place(self) -> ControlsPlace:
+        return ControlsPlace.of(self.view)
+
+    @property
+    def _icons(self) -> TransportIcons:
+        place = self._place
+        return TransportIcons(DesignCanvas(place.controls_top), place.middle)
+
+    def _play_button(self) -> list[DrawCommand]:
         """Return the bold button showing what a click on it does."""
         if self.view.mode is PlayerMode.PLAYING:
-            return self._ICONS.pause(self._PLAY)
-        return self._ICONS.play(self._PLAY, enabled=self._active)
+            return self._icons.pause(self._place.play)
+        return self._icons.play(self._place.play, enabled=self._active)
+
+    def _speed(self) -> DrawCommand:
+        """Return the speed, between the places of the controls that will change it."""
+        canvas = self._icons.canvas
+        across, down = self._place.speed
+        corner = (across - canvas.width_of(self._SPEED) / 2, down - self._HALF_TEXT)
+        return canvas.text(corner, self._SPEED, self._SPEED_COLOR)
 
     def _regions(self) -> list[dict[str, object]]:
         """Return one region per working control, named by what a click does."""
         if not self._active:
             return []
+        place, half_step = self._place, TransportIcons.STEP / 2
         playing = self.view.mode is PlayerMode.PLAYING
         toggle = TransportControl.PAUSE if playing else TransportControl.RESUME
         regions = [
-            self._region(TransportControl.PREV, self._PREV - self._MARGIN),
-            self._region(toggle, self._PLAY),
+            self._region(TransportControl.PREV, place.previous + half_step),
+            self._region(toggle, place.play + TransportIcons.BUTTON / 2),
         ]
         if self._has_next:
             regions.append(
-                self._region(TransportControl.NEXT, self._NEXT - self._MARGIN)
+                self._region(TransportControl.NEXT, place.following + half_step)
             )
         return regions
 
-    def _region(self, control: TransportControl, left: float) -> dict[str, object]:
-        """Return the click area ``left`` starts, kept inside the drawing."""
-        half = TransportIcons.BUTTON / 2
-        middle = self._ICONS.middle
-        return {
-            "id": control.value,
-            "min": [max(0, left), middle - half],
-            "max": [min(self.WIDTH, left + TransportIcons.BUTTON), middle + half],
-        }
+    def _region(self, control: TransportControl, across: float) -> dict[str, object]:
+        """Return a click area as big as the play button, kept inside the drawing."""
+        half, middle = TransportIcons.BUTTON / 2, self._place.middle
+        low = (max(0, across - half), middle - half)
+        high = (min(self._place.width, across + half), middle + half)
+        point = self._icons.canvas.point
+        return {"id": control.value, "min": point(low), "max": point(high)}
 
     @property
     def _active(self) -> bool:

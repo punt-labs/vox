@@ -324,11 +324,8 @@ class TestTheClickRegionsReachTheWire:
     @staticmethod
     def _offered(scenes: list[RenderRequest]) -> list[object]:
         """Return the controls each whole scene made clickable, by region id."""
-        groups = [
-            next(e for e in s.elements if e["id"] == "music.controls") for s in scenes
-        ]
         rows = [
-            cast("list[dict[str, object]]", group["children"])[1] for group in groups
+            next(e for e in s.elements if e["id"] == "music.transport") for s in scenes
         ]
         regions = [cast("list[dict[str, object]]", row["regions"]) for row in rows]
         return [[region["id"] for region in scene] for scene in regions]

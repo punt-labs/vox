@@ -82,10 +82,7 @@ class _Window:
         """Return the controls that a click works on, from left to right."""
         if self._scene is None:
             return []
-        row = cast(
-            "list[dict[str, object]]", self._element("music.controls")["children"]
-        )
-        drawing = next(child for child in row if child["kind"] == "draw")
+        drawing = self._element("music.transport")
         return [r["id"] for r in cast("list[dict[str, object]]", drawing["regions"])]
 
     def _element(self, element_id: str) -> dict[str, object]:

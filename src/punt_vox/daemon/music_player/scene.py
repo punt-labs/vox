@@ -25,10 +25,12 @@ from punt_vox.daemon.music_player.album_table import (
     STATUS_LINES,
     AlbumTable,
 )
+from punt_vox.daemon.music_player.controls_place import ControlsPlace
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
+from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.tab_bar import TabBar
 from punt_vox.daemon.music_player.transport_row import TransportRow
 from punt_vox.daemon.music_player.wire import MusicTab
@@ -42,14 +44,10 @@ __all__ = ["AlbumListScene", "PlayingTab"]
 
 _SCENE_ID = "vox.music"
 _TITLE = "Music"
-# The size the window opens at; the user's own resize is kept after that. Lux
-# covers the top of a frame taller than the screen, so this fits a small laptop.
-_SIZE = (688, 680)
+# The size the window opens at, its frame included; the user's own resize is kept after
+# that. On a screen too low for it lux opens it lower, and the table scrolls.
+_SIZE = (688, 932)
 _COVER: Final = 300  # the side of the cover, a square
-# The blanks left and right of the controls that centre them at the width the window
-# opens at and the text size it was designed for.
-_ACROSS_WINDOW: Final = (14, 1)
-_BESIDE_COVER: Final = (5, 2)
 # What the Playing tab says when it has no part to list.
 _NO_PARTS: Final = {
     PartsState.UNREAD: "Reading the tracks…",
@@ -206,10 +204,14 @@ class AlbumListScene:
 
     def _header(self) -> list[dict[str, object]]:
         """Return what plays and the controls, to the right of the cover if any."""
-        lines = NowPlayingBlock(self.view, self.albums).elements()
+        lines = [
+            *NowPlayingBlock(self.view, self.albums).elements(),
+            ProgressBar(ControlsPlace.of(self.view)).to_dict(),
+            TransportRow(self.view).to_dict(),
+        ]
         cover = self.view.cover
         if cover is None:
-            return [*lines, self._centred(_ACROSS_WINDOW)]
+            return lines
         picture: dict[str, object] = {
             "kind": "image",
             "id": "music.cover",
@@ -217,24 +219,8 @@ class AlbumListScene:
             "width": _COVER,
             "height": _COVER,
         }
-        controls = self._centred(_BESIDE_COVER)
-        beside = self._group("music.beside", "rows", [*lines, controls])
+        beside = self._group("music.beside", "rows", lines)
         return [self._group("music.header", "columns", [picture, beside])]
-
-    def _centred(self, blanks: tuple[int, int]) -> dict[str, object]:
-        """Return the controls between two columns of blanks that centre them.
-
-        Lux has no way to centre a drawing: it paints one at the left of its column.
-        It does share a row's width between its columns by what each needs, a text by
-        its length and a drawing by a fixed amount. So the controls stay near the
-        middle, but not exactly in it, at other widths and text sizes.
-        """
-        left, right = (
-            TextElement(id=f"music.{side}", content=" " * count).to_dict()
-            for side, count in zip(("left", "right"), blanks, strict=True)
-        )
-        row = [left, TransportRow(self.view).to_dict(), right]
-        return self._group("music.controls", "columns", row)
 
     @staticmethod
     def _group(

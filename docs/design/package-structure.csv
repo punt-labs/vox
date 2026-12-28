@@ -288,6 +288,8 @@ src/punt_vox/daemon/music_player/album_names.py,daemon,adapters,src/punt_vox/dae
 src/punt_vox/daemon/music_player/album_table.py,daemon,adapters,src/punt_vox/daemon/music_player/album_table.py
 src/punt_vox/daemon/music_player/command_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/command_ports.py
 src/punt_vox/daemon/music_player/composition.py,daemon,entry,src/punt_vox/daemon/music_player/composition.py
+src/punt_vox/daemon/music_player/controls_place.py,daemon,adapters,src/punt_vox/daemon/music_player/controls_place.py
+src/punt_vox/daemon/music_player/design_canvas.py,daemon,adapters,src/punt_vox/daemon/music_player/design_canvas.py
 src/punt_vox/daemon/music_player/hub_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/hub_ports.py
 src/punt_vox/daemon/music_player/landing_announcer.py,daemon,adapters,src/punt_vox/daemon/music_player/landing_announcer.py
 src/punt_vox/daemon/music_player/lux_clients.py,daemon,adapters,src/punt_vox/daemon/music_player/lux_clients.py
@@ -310,6 +312,7 @@ src/punt_vox/daemon/music_player/player_events.py,daemon,adapters,src/punt_vox/d
 src/punt_vox/daemon/music_player/player_view.py,daemon,adapters,src/punt_vox/daemon/music_player/player_view.py
 src/punt_vox/daemon/music_player/ports.py,daemon,adapters,src/punt_vox/daemon/music_player/ports.py
 src/punt_vox/daemon/music_player/presenter_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/presenter_ports.py
+src/punt_vox/daemon/music_player/progress_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/progress_bar.py
 src/punt_vox/daemon/music_player/read_worker.py,daemon,adapters,src/punt_vox/daemon/music_player/read_worker.py
 src/punt_vox/daemon/music_player/retry_timer.py,daemon,adapters,src/punt_vox/daemon/music_player/retry_timer.py
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
