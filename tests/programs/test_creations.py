@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import tempfile
 import threading
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -566,6 +567,54 @@ class TestLedgerLifetime:
         await creations.join()
         creations.forget(_ALBUM)
         assert creations.unrecorded(_ALBUM) == ()
+
+
+class TestNoTemporaryFolder:
+    async def test_the_tracks_are_left_unmade_and_made_by_the_next_creation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        producer = ScriptedProducer(lambda _track, _call: None)
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        reason = (
+            "cannot make a temporary folder: "
+            "[Errno 2] No such file or directory: <path>"
+        )
+        assert creations.unmade(_ALBUM) == dict.fromkeys(range(1, 13), reason)
+        assert request.store.manifest().failed_parts() == ()
+        assert producer.calls == {}  # nothing was asked for, so nothing was paid
+
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        assert len(request.store.ready_parts()) == 12
+
+
+class TestTemporaryDiskFull:
+    async def test_the_tracks_are_left_unmade_and_no_more_are_paid_for(
+        self, tmp_path: Path
+    ) -> None:
+        full = [OSError(28, "No space left on device", str(tmp_path / "001.mp3"))]
+        producer = ScriptedProducer(lambda _track, _call: full[0] if full else None)
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        reason = (
+            "cannot write a track's audio: [Errno 28] No space left on device: <path>"
+        )
+        assert creations.unmade(_ALBUM) == dict.fromkeys(range(1, 13), reason)
+        assert request.store.manifest().failed_parts() == ()
+        # Only the three asked for at once: the others would be paid for and lost too.
+        assert producer.calls == {1: 1, 2: 1, 3: 1}
+
+        full.clear()
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        assert len(request.store.ready_parts()) == 12
 
 
 class TestStoreFault:

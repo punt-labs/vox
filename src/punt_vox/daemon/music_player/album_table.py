@@ -29,19 +29,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
+from punt_vox.daemon.music_player.window_look import PALETTES, Palette
 from punt_vox.daemon.music_player.wire import ROW_EVENT, MusicTopic, unseen
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["CURRENT_ROW", "DETAIL", "NAME", "STATUS_LINES", "AlbumTable"]
+__all__ = ["STATUS_LINES", "AlbumTable"]
 
-# How the row of what plays stands out, in every table of the window.
-CURRENT_ROW: Final = {"color": "#FFFFFF", "bg": "#3A3A3A"}
-# The other rows step back from it: names a little, what goes with a name more.
-NAME: Final = "#B4B4B4"
-DETAIL: Final = "#9A9A9A"
 # The lines a table leaves free under it, where the window warns of a failed click.
 STATUS_LINES: Final = 1
 _TABLE_ID: Final = "music.albums"
@@ -65,6 +61,7 @@ class AlbumTable:
     albums: tuple[Album, ...]
     playing: AlbumId | None = None
     clicks: int = 0
+    palette: Palette = PALETTES["dark"]
 
     def to_dict(self) -> dict[str, object]:
         """Return the single-select, sortable album table wire dict, with the publish.
@@ -84,7 +81,7 @@ class AlbumTable:
             "key_column": _KEY_COLUMN,
             "column_widths": [1, 1],
             "scroll_reserve_lines": STATUS_LINES,
-            "column_colors": [NAME, DETAIL],
+            "column_colors": [self.palette.name, self.palette.detail],
             "selection_mode": "single",
             "flags": list(_FLAGS),
             "handlers": [{"event": ROW_EVENT, "publish": [MusicTopic.PLAY.value]}],
@@ -100,7 +97,7 @@ class AlbumTable:
         if playing is None:
             return []
         return [
-            {"row_id": self._key(playing), "column": column, **CURRENT_ROW}
+            {"row_id": self._key(playing), "column": column, **self.palette.current}
             for column in range(len(_COLUMNS))
         ]
 

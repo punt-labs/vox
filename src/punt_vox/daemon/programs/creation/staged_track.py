@@ -16,11 +16,13 @@ class StagedTrack:
     """Hold one track's audio in a temporary folder until it is saved in its album.
 
     A request takes minutes, and the album's folder can be renamed meanwhile: only
-    a finished track is written there. The temporary folder goes with this object.
+    a finished track is written there. The temporary folder goes with this object,
+    unless :meth:`keep` leaves it to the user.
     """
 
-    __slots__ = ("__weakref__", "_path")
+    __slots__ = ("__weakref__", "_cleanup", "_path")
     _path: Path
+    _cleanup: weakref.finalize[..., Self]
 
     def __new__(cls, name: str) -> Self:
         """Make an empty temporary folder for the audio file ``name``.
@@ -30,13 +32,20 @@ class StagedTrack:
         """
         self = super().__new__(cls)
         folder = tempfile.mkdtemp(prefix="vox-track-")
-        weakref.finalize(self, shutil.rmtree, folder, ignore_errors=True)
+        self._cleanup = weakref.finalize(
+            self, shutil.rmtree, folder, ignore_errors=True
+        )
         self._path = Path(folder) / name
         return self
 
     @property
     def path(self) -> Path:
         """Return where the audio is to be written."""
+        return self._path
+
+    def keep(self) -> Path:
+        """Leave the audio on disk for good; return where it is."""
+        self._cleanup.detach()
         return self._path
 
     def save_as(self, target: Path) -> None:

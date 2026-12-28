@@ -37,7 +37,7 @@ from punt_vox.daemon.music_player.player_view import (
 )
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import UpdateRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
@@ -66,12 +66,12 @@ def _scene(scene_id: str, content: str = "") -> RenderRequest:
     )
 
 
-def _always(request: RenderRequest) -> SceneAtSize:
+def _always(request: RenderRequest) -> SceneWithLook:
     """Return a scene that is ``request`` at every text size."""
     return lambda _: request
 
 
-def _shown(scene_id: str, content: str = "") -> SceneAtSize:
+def _shown(scene_id: str, content: str = "") -> SceneWithLook:
     return _always(_scene(scene_id, content))
 
 
@@ -223,10 +223,10 @@ class _Deliveries:
     def __init__(self) -> None:
         self._drawn = 0
 
-    def counted(self, request: RenderRequest) -> SceneAtSize:
+    def counted(self, request: RenderRequest) -> SceneWithLook:
         """Return the scene ``request``, which counts how often it is drawn."""
 
-        def draw(_: WindowSize) -> RenderRequest:
+        def draw(_: WindowLook) -> RenderRequest:
             self._drawn += 1
             return request
 
@@ -375,7 +375,7 @@ class TestTheClickRegionsReachTheWire:
             if status is None
             else PlayerView.idle().following(status, (album,))
         )
-        return AlbumListScene((album,), view).render_request(WindowSize())
+        return AlbumListScene((album,), view).render_request(WindowLook())
 
     @staticmethod
     def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:
@@ -655,11 +655,11 @@ class _Window(NothingPainted):
         ]
         return named[-1] if named else shown["active_tab"]
 
-    def _scene(self, part: int) -> SceneAtSize:
+    def _scene(self, part: int) -> SceneWithLook:
         source = PlayingSource("night-drive", "Night Drive", self._album)
         view = PlayerView(PlayerMode.PLAYING, source, NowPlaying(index=part, of=12))
         shown = view if part else PlayerView.idle()
-        request = AlbumListScene((), shown).render_request(WindowSize())
+        request = AlbumListScene((), shown).render_request(WindowLook())
         return self._deliveries.counted(request)
 
     async def send(self) -> None:
@@ -1000,10 +1000,10 @@ class TestAPushLostToAnOutage:
         lux = _Outage()
         faults = [RuntimeError("no drawing")]
 
-        def draw(size: WindowSize) -> RenderRequest:
+        def draw(look: WindowLook) -> RenderRequest:
             if faults:
                 raise faults.pop()
-            return _shown("vox.music", "stopped")(size)
+            return _shown("vox.music", "stopped")(look)
 
         async with lux.running():
             lux.publisher.submit(draw)

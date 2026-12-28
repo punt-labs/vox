@@ -17,6 +17,7 @@ from punt_vox.daemon.music_player.player_view import (
 )
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -76,7 +77,9 @@ class TestEveryTextSize:
         view, place = _PLACES[arrangement]
         bar = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
         top = cast("int", bar["height"]) + design.GAP
-        row = design.commands(TransportRow(view, WindowSize(scale)).to_dict())
+        row = design.commands(
+            TransportRow(view, WindowLook(WindowSize(scale))).to_dict()
+        )
         shapes = [c for c in row if c["cmd"] != "text"]
 
         wider = _bar_width(arrangement, scale) - place.bar[2]

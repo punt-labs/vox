@@ -1,4 +1,4 @@
-"""``SizeReader`` -- ask lux how large the Music window is and all that is in it."""
+"""``LookReader`` -- ask lux for its theme, its text size and the window's width."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.window_look import PALETTES, WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 
 if TYPE_CHECKING:
@@ -24,16 +25,19 @@ if TYPE_CHECKING:
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations.query_inspection import SceneInspection
 
-__all__ = ["SizeReader"]
+__all__ = ["LookReader"]
 
 _logger = logging.getLogger(__name__)
 _trace = LuxTrace(_logger)
 _PAINTED: Final = InspectScope(want_geometry=True)
 _STEPS: Final = 20  # a scale of the desktop is a multiple of a twentieth
 
-# How long the menu click waits for the size. Lux answers in 60 to 190 ms.
+# How long the menu click waits for the answers. Lux gives them in 60 to 190 ms.
 _CLICK_WAITS_SECONDS: Final = 0.3
 
+# How long an open window goes without a question. While music plays each second's push
+# asks one, and while it is paused nothing else does.
+_EVERY_SECONDS: Final = 2.0
 
 # How long a first reading of a new size has to last. Lux tells what it painted last,
 # which can be the picture from before the push.
@@ -41,17 +45,17 @@ _LASTS_SECONDS: Final = 0.1
 
 
 @final
-class SizeReader:
-    """Ask lux how large its text is and how wide the Music window.
+class LookReader:
+    """Ask lux for its theme, how large its text is and how wide the Music window.
 
     Lux enlarges every drawing by the text size and by the scale of the desktop, so a
     drawing that is to have a certain size on the screen has to be made for both. It
     names only the first; the second shows in how large the bar was painted.
 
     The user can change all of it at any time and lux tells nobody, so it is asked
-    for again after each push. The questions are put by a task of their own,
-    :meth:`run`, one at a time: a slow lux keeps nobody waiting, and the scene is
-    drawn again when the answer is a new size.
+    for again after each push, and every so often while the window is ``watched``. The
+    questions are put by a task of their own, :meth:`run`, one at a time: a slow lux
+    keeps nobody waiting, and the scene is drawn again when the answer is new.
     """
 
     __slots__ = (
@@ -60,25 +64,31 @@ class SizeReader:
         "_client",
         "_desktop",
         "_is_known",
-        "_size",
+        "_look",
         "_wanted",
+        "_watched",
     )
     _client: Callable[[], LuxClient]
     _changed: Callable[[], None]
-    _size: WindowSize
+    _watched: Callable[[], bool]
+    _look: WindowLook
     _desktop: float  # the scale of the desktop, as the painted bar showed it last
     _is_known: bool  # whether lux answered when it was asked last
     _wanted: asyncio.Event  # set while a question is to be put
     _answered: asyncio.Event  # set once a question has ended, answered or not
 
     def __new__(
-        cls, client: Callable[[], LuxClient], changed: Callable[[], None]
+        cls,
+        client: Callable[[], LuxClient],
+        changed: Callable[[], None],
+        watched: Callable[[], bool],
     ) -> Self:
         """Create a reader that has the window at lux's defaults until it has asked."""
         self = super().__new__(cls)
         self._client = client
         self._changed = changed
-        self._size = WindowSize()
+        self._watched = watched
+        self._look = WindowLook()
         self._desktop = 1.0
         self._is_known = True
         self._wanted = asyncio.Event()
@@ -86,16 +96,16 @@ class SizeReader:
         return self
 
     @property
-    def size(self) -> WindowSize:
-        """Return the size read last."""
-        return self._size
+    def look(self) -> WindowLook:
+        """Return the look read last."""
+        return self._look
 
     def refresh(self) -> None:
-        """Have the size asked for again, without waiting for it."""
+        """Have the look asked for again, without waiting for it."""
         self._wanted.set()
 
     async def settle(self) -> None:
-        """Ask for the size and wait for it, but only as long as a click can."""
+        """Ask for the look and wait for it, but only as long as a click can."""
         self._answered.clear()
         self.refresh()
         with contextlib.suppress(TimeoutError):
@@ -103,46 +113,69 @@ class SizeReader:
                 await self._answered.wait()
 
     async def run(self) -> None:
-        """Put each question asked for, forever, and report a size that is new."""
+        """Put each question asked for, forever, and report a look that is new."""
         while True:
-            await self._wanted.wait()
+            await self._due()
             self._wanted.clear()
-            before = self._size
-            with LuxFaultBoundary(_logger, "window size: unexpected error"):
-                self._size = await self._read()
+            before = self._look
+            with LuxFaultBoundary(_logger, "window look: unexpected error"):
+                self._look = await self._read()
             self._answered.set()
-            if self._size != before:
+            if self._look != before:
                 self._changed()
 
-    async def _read(self) -> WindowSize:
-        """Return the size the window has, once a new one is read twice in a row."""
-        size, painted = await self._ask()
-        while painted and size != self._size:
-            await asyncio.sleep(_LASTS_SECONDS)
-            first = size
-            size, painted = await self._ask()
-            if size == first:
-                break
-        return size
+    async def _due(self) -> None:
+        """Wait until a question is asked for, or an open window has had none long."""
+        while not self._wanted.is_set():
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(_EVERY_SECONDS):
+                    await self._wanted.wait()
+            if self._watched():
+                self.refresh()
 
-    async def _ask(self) -> tuple[WindowSize, bool]:
-        """Return the size lux has now, and whether the window was painted.
+    async def _read(self) -> WindowLook:
+        """Return the look the window has, once a new size is read twice in a row."""
+        look, painted = await self._ask()
+        while painted and look.size != self._look.size:
+            await asyncio.sleep(_LASTS_SECONDS)
+            first = look
+            look, painted = await self._ask()
+            if look == first:
+                break
+        return look
+
+    async def _ask(self) -> tuple[WindowLook, bool]:
+        """Return the look lux gives now, and whether the window was painted.
 
         What lux does not say stays as it was. A lux that is away is for the next push
         to deal with.
         """
         client = self._client()
         try:
-            window = await client.display.get_window()
-            scene = await client.scene.inspect(AlbumListScene.FRAME_ID, _PAINTED)
+            window, theme, scene = await asyncio.gather(
+                client.display.get_window(),
+                client.display.get_theme(),
+                client.scene.inspect(AlbumListScene.FRAME_ID, _PAINTED),
+            )
         except HubUnavailableError as exc:
             self._unanswered(str(exc))
-            return self._size, False
-        if isinstance(window, OpError):
-            self._unanswered(f"{window.code}: {window.reason}")
-            return self._size, False
-        self._is_known = True
-        text, width = window.font_scale, self._size.width
+            return self._look, False
+        refusals = [a for a in (window, theme) if isinstance(a, OpError)]
+        for refusal in refusals:
+            self._unanswered(f"{refusal.code}: {refusal.reason}")
+        self._is_known = not refusals
+        size, palette, painted = self._look.size, self._look.palette, False
+        if not isinstance(window, OpError):
+            size, painted = self._measured(window.font_scale, scene)
+        if not isinstance(theme, OpError):
+            palette = PALETTES[theme.theme]
+        return WindowLook(size, palette), painted
+
+    def _measured(
+        self, text: float, scene: SceneInspection | OpError
+    ) -> tuple[WindowSize, bool]:
+        """Return the size for a text size, and whether the window was painted."""
+        width = self._look.size.width
         painted = self._painted(scene)
         if painted is not None:
             width, enlarged = painted
@@ -173,8 +206,9 @@ class SizeReader:
         """Log the first of several questions in a row that had no answer."""
         _trace.log(
             logging.WARNING if self._is_known else logging.DEBUG,
-            "lux did not say its text size (%s); drawing for %.2f times its default",
+            "lux did not say its text size and its theme (%s); the window stays as it "
+            "was, drawn for %.2f times the default",
             reason,
-            self._size.text_scale,
+            self._look.size.text_scale,
         )
         self._is_known = False

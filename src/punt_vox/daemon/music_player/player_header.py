@@ -13,13 +13,13 @@ from punt_vox.daemon.music_player.transport_row import TransportRow
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
-    from punt_vox.daemon.music_player.window_size import WindowSize
+    from punt_vox.daemon.music_player.window_look import WindowLook
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.track_details import TrackDetails
 
 __all__ = ["PlayerHeader"]
 
-_COVER: Final = 300  # the side of the cover, a square
+_COVER: Final = 300  # the side of the cover, a square, where its column has the room
 
 
 @final
@@ -31,25 +31,26 @@ class PlayerHeader:
     albums: tuple[Album, ...]
     track: TrackDetails | None  # None when no single track is known
     now: float  # the moment shown, on the clock the position was read by
-    size: WindowSize
+    look: WindowLook
 
     def elements(self) -> list[dict[str, object]]:
         """Return the header's elements from top to bottom."""
-        place = ControlsPlace.of(self.view, self.size)
+        place = ControlsPlace.of(self.view, self.look.size)
         lines = [
             *NowPlayingBlock(self.view, self.albums, self.track).elements(),
-            ProgressBar(place, self._position(), self.now).to_dict(),
-            TransportRow(self.view, self.size).to_dict(),
+            ProgressBar(place, self._position(), self.now, self.look.palette).to_dict(),
+            TransportRow(self.view, self.look).to_dict(),
         ]
         cover = self.view.cover
         if cover is None:
             return lines
+        side = min(_COVER, int(self.look.size.column))
         picture: dict[str, object] = {
             "kind": "image",
             "id": "music.cover",
             "path": str(cover),
-            "width": _COVER,
-            "height": _COVER,
+            "width": side,
+            "height": side,
         }
         beside = self._group("music.beside", "rows", lines)
         return [self._group("music.header", "columns", [picture, beside])]

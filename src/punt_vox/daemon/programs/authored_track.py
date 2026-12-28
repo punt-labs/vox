@@ -12,8 +12,11 @@ from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.track_naming import TrackPrompt
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.daemon.programs.album_tags import AlbumTags
+    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.producer import Producer
-    from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["AuthoredTrack"]
 
@@ -30,24 +33,23 @@ class AuthoredTrack:
     prompt: str
     given_name: str = ""
 
-    async def make(self, producer: Producer, store: PartStore) -> None:
-        """Have ``producer`` make the track into ``store``, and record it ready.
+    async def make(
+        self, producer: Producer, album: AlbumTags, target: Path
+    ) -> PartEntry:
+        """Have ``producer`` make the track at ``target``; return its ready entry.
 
         Raises:
             ProducerBadInputError: If the prompt is refused.
             ProducerTransientError: If the provider fails for now.
             ProducerUnavailableError: If the provider can make no track.
-            OSError: If the audio or the manifest cannot be written.
+            OSError: If the audio cannot be written.
         """
-        target = store.write_target(1)
-        await producer.produce(PartSpec(self.prompt, 1, self._tags(store)), target)
-        made = MadeTrack(1, target, self.prompt)
-        store.record(await asyncio.to_thread(made.entry))
+        await producer.produce(PartSpec(self.prompt, 1, self._tags(album)), target)
+        return await asyncio.to_thread(MadeTrack(1, target, self.prompt).entry)
 
-    def _tags(self, store: PartStore) -> PartTags:
-        """Return the ID3 tags of the only track of the album in ``store``."""
+    def _tags(self, album: AlbumTags) -> PartTags:
+        """Return the ID3 tags of the only track of the album tagged ``album``."""
         described = TrackPrompt(self.prompt)
-        album = store.manifest().tags
         handle = album.name or album.slug()
         return PartTags(
             title=self.given_name or described.name or handle,

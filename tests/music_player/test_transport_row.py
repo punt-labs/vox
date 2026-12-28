@@ -22,6 +22,7 @@ from punt_vox.daemon.music_player.transport_row import (
     TransportIcons,
     TransportRow,
 )
+from punt_vox.daemon.music_player.window_look import PALETTES, WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -29,7 +30,7 @@ from . import design
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _COVERED = replace(_SOURCE, cover=Path("/covers/night-drive.png"))
-_ICONS = TransportIcons(DesignCanvas(design.ENLARGED), middle=100)
+_ICONS = TransportIcons(DesignCanvas(design.ENLARGED), PALETTES["dark"], middle=100)
 
 
 def _playing(index: int, of: int) -> PlayerView:
@@ -42,14 +43,14 @@ def _paused(index: int, of: int) -> PlayerView:
 
 def _controls(view: PlayerView) -> list[object]:
     """Return the ids of the controls a click works on."""
-    regions = TransportRow(view, design.SIZE).to_dict()["regions"]
+    regions = TransportRow(view, design.LOOK).to_dict()["regions"]
     assert isinstance(regions, list)
     return [region["id"] for region in regions]
 
 
 def _outline(view: PlayerView) -> set[tuple[object, ...]]:
     """Return every filled square the size of the play button, by its corners."""
-    commands = TransportRow(view, design.SIZE).to_dict()["commands"]
+    commands = TransportRow(view, design.LOOK).to_dict()["commands"]
     assert isinstance(commands, list)
     return {
         (*command["min"], *command["max"])
@@ -59,7 +60,7 @@ def _outline(view: PlayerView) -> set[tuple[object, ...]]:
 
 
 def test_the_controls_are_one_drawing_that_publishes_the_clicked_control() -> None:
-    row = TransportRow(_playing(2, 3), design.SIZE).to_dict()
+    row = TransportRow(_playing(2, 3), design.LOOK).to_dict()
 
     assert (row["kind"], row["id"]) == ("draw", "music.transport")
     assert row["handlers"] == [
@@ -111,7 +112,7 @@ def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) 
     middles = {"prev": 188, "pause": 325, "resume": 325, "next": 462}
     white = [
         design.box([shape])
-        for shape in design.commands(TransportRow(view, design.SIZE).to_dict())
+        for shape in design.commands(TransportRow(view, design.LOOK).to_dict())
         if shape["color"] == "#FFFFFF"
     ]
     bright = {
@@ -130,7 +131,7 @@ def test_no_state_offers_a_stop_control() -> None:
 
 def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> None:
     views = (PlayerView.idle(), _playing(1, 3), _paused(3, 3))
-    rows = [TransportRow(view, design.SIZE).to_dict() for view in views]
+    rows = [TransportRow(view, design.LOOK).to_dict() for view in views]
 
     assert len({(row["width"], row["height"]) for row in rows}) == 1
     assert len({frozenset(_outline(view)) for view in views}) == 1
@@ -138,7 +139,7 @@ def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> No
 
 
 def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
-    row = TransportRow(_playing(2, 3), design.SIZE).to_dict()
+    row = TransportRow(_playing(2, 3), design.LOOK).to_dict()
     regions = row["regions"]
     assert isinstance(regions, list)
     edges = [(region["min"][0], region["max"][0]) for region in regions]
@@ -150,6 +151,28 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
 
 
 @pytest.mark.parametrize("text_scale", [1.0, 2.0])
+@pytest.mark.parametrize("width", [0, 346, 400, 507, 688])
+@pytest.mark.parametrize("cover", [None, _COVERED.cover])
+def test_there_is_a_clear_gap_between_the_controls_at_every_width(
+    text_scale: float, width: int, cover: Path | None
+) -> None:
+    view = replace(_playing(2, 3), source=replace(_SOURCE, cover=cover))
+    size = WindowSize(text_scale, width)
+    commands = design.commands(TransportRow(view, WindowLook(size)).to_dict())
+    shapes = [c for c in commands if c["cmd"] != "text"]
+
+    previous, play, following = (
+        design.box(control, enlarged=text_scale)
+        for control in (shapes[:2], shapes[2:-2], shapes[-2:])
+    )
+
+    assert previous[0] >= 0
+    assert play[0] - previous[2] >= 8
+    assert following[0] - play[2] >= 8
+    assert following[2] <= ControlsPlace.of(view, size).width
+
+
+@pytest.mark.parametrize("text_scale", [1.0, 2.0])
 @pytest.mark.parametrize(("index", "count"), [(2, 3), (3, 2)])
 def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     text_scale: float, index: int, count: int
@@ -157,14 +180,17 @@ def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     view = replace(_playing(index, 3), source=_COVERED)
     size = WindowSize(text_scale, width=0)
     place = ControlsPlace.of(view, size)
+    icons = TransportIcons(
+        place.controls_canvas, PALETTES["dark"], place.middle, place.icons
+    )
     previous, play, following = (
-        place.previous + TransportIcons.STEP / 2,
-        place.play + TransportIcons.BUTTON / 2,
-        place.following + TransportIcons.STEP / 2,
+        place.previous + icons.step / 2,
+        place.play + icons.button / 2,
+        place.following + icons.step / 2,
     )
     ends = [0, (previous + play) / 2, (play + following) / 2, place.width]
 
-    regions = TransportRow(view, size).to_dict()["regions"]
+    regions = TransportRow(view, WindowLook(size)).to_dict()["regions"]
 
     assert size.room == 220
     assert isinstance(regions, list)
@@ -222,7 +248,7 @@ _VIEWS = {
 @pytest.mark.parametrize("state", _VIEWS)
 def test_every_control_stands_where_the_design_has_it(state: str) -> None:
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.SIZE).to_dict()
+    row = TransportRow(view, design.LOOK).to_dict()
     above = cast(
         "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
     )
@@ -241,7 +267,7 @@ def test_the_speed_stands_where_the_design_has_it_and_cannot_be_clicked(
     state: str,
 ) -> None:
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.SIZE).to_dict()
+    row = TransportRow(view, design.LOOK).to_dict()
     above = cast(
         "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
     )
@@ -260,7 +286,7 @@ def test_a_control_that_does_not_exist_yet_draws_nothing_and_takes_no_click(
 ) -> None:
     # Its place is kept: back and ahead ten seconds are beside the play button.
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.SIZE).to_dict()
+    row = TransportRow(view, design.LOOK).to_dict()
     kept = [
         (place.previous[2] + 20, place.play[0] - 10),
         (place.play[2] + 10, place.following[0] - 20),
@@ -288,6 +314,6 @@ def test_a_source_mpv_cannot_sound_has_the_controls_of_the_idle_window() -> None
     stopped = replace(_playing(2, 3), mode=PlayerMode.STOPPED)
 
     assert (
-        TransportRow(stopped, design.SIZE).to_dict()
-        == TransportRow(PlayerView.idle(), design.SIZE).to_dict()
+        TransportRow(stopped, design.LOOK).to_dict()
+        == TransportRow(PlayerView.idle(), design.LOOK).to_dict()
     )

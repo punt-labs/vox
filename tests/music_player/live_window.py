@@ -21,7 +21,7 @@ from programs.conftest import (
 
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.player import MusicPlayer
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.playback_health import FaultSlot
 from punt_vox.daemon.programs.service import ProgramService
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.part import Part
@@ -58,11 +58,11 @@ class Window:
         self._scene = None
         return self
 
-    def submit(self, scene: SceneAtSize) -> None:
-        self._scene = scene(WindowSize())
+    def submit(self, scene: SceneWithLook) -> None:
+        self._scene = scene(WindowLook())
 
-    def reinstall(self, scene: SceneAtSize) -> None:
-        self._scene = scene(WindowSize())
+    def reinstall(self, scene: SceneWithLook) -> None:
+        self._scene = scene(WindowLook())
 
     def select_tab(self, tab: MusicTab) -> None: ...
 

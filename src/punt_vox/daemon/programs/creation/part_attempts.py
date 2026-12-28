@@ -54,13 +54,14 @@ class PartAttempts:
     Every failed attempt counts, whatever its cause. A transient failure waits
     and tries the same part again, the wait doubling from 2 seconds. After the
     third, the part is left unmade -- no manifest entry -- so a later creation
-    makes it again: an outage is not a verdict on the prompt. A permanent
+    makes it again: an outage is not a verdict on the prompt. Having no temporary
+    folder to make the part in, as on a full disk, is such a failure. A permanent
     failure (a refused prompt) fails the part at once, because the same request
     would fail the same way. A failure no part can escape (a rejected key, an
-    unpaid plan) fails no part: it ends the attempts and goes up to the creation,
-    which stops. A finished part is
-    written to the manifest the moment its audio is on disk, with the prompt it
-    was made from; a failed part is written as failed with its reason and never
+    unpaid plan, a disk that cannot take the audio) fails no part: it ends the
+    attempts and goes up to the creation, which stops. A finished part is written
+    to the manifest the moment its audio is on disk, with the prompt it was made
+    from; a failed part is written as failed with its reason and never
     becomes playable.
     """
 
@@ -105,7 +106,8 @@ class PartAttempts:
 
         Raises:
             AlbumNotFoundError: If the album has gone before a request is sent.
-            ProducerUnavailableError: If the provider cannot make any part.
+            ProducerUnavailableError: If no part can be made: the provider refuses
+                every one, or the audio cannot be written.
             UnrecordedTrackError: If the part's outcome could not be written.
         """
         wait = _FIRST_WAIT_SECONDS
@@ -147,7 +149,13 @@ class PartAttempts:
         a returned reason means a transient failure the caller may retry.
         """
         # Asked before each request: nothing is paid for an album that has gone.
-        staged = StagedTrack(self._store.write_target(spec.index).name)
+        name = self._store.write_target(spec.index).name
+        try:
+            staged = StagedTrack(name)
+        except OSError as exc:
+            # This machine's fault, not the prompt's, and nothing is paid yet.
+            fault = self._scrub(self.fault_text(exc, self._store))
+            return f"cannot make a temporary folder: {fault}"
         try:
             await self._producer.produce(spec, staged.path)
         except ProducerTransientError as exc:
@@ -157,6 +165,11 @@ class PartAttempts:
         except ProducerUnavailableError as exc:
             reason = self._reason(self._scrub, exc, "provider unavailable")
             raise ProducerUnavailableError(reason) from exc
+        except OSError as exc:
+            # The audio is paid for and lost; the next track's would be too.
+            fault = self._scrub(self.fault_text(exc, self._store))
+            msg = f"cannot write a track's audio: {fault}"
+            raise ProducerUnavailableError(msg) from exc
         except Exception as exc:
             # Each part runs as its own task, so this is the task's top: an
             # unexpected error is a bug, logged with its trace and recorded as the

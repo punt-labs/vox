@@ -9,10 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 
 ENLARGED = 15.4 / 10.5
 SIZE = WindowSize(ENLARGED)
+LOOK = WindowLook(SIZE)
 # Lux leaves this between two elements under each other, in drawing units.
 GAP = 6
 

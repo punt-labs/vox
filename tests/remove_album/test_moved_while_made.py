@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
+import gc
 import shutil
+import tempfile
 from threading import Event
 from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
 
+import pytest
 from _waiting import until
 
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
 
 from .daemon import running
 
@@ -24,16 +29,23 @@ _TRACKS = [f"{index:03d}.mp3" for index in range(1, 13)]
 
 @final
 class _Provider:
-    """The real producer over an SDK that answers once, then waits for ``answer``."""
+    """The real producer over an SDK that answers ``at_once``, then waits.
 
-    __slots__ = ("answer", "paid", "producer")
+    Later requests are answered when the test sets ``answer``.
+    """
+
+    __slots__ = ("_at_once", "answer", "fault", "paid", "producer")
+    _at_once: int
     answer: Event
+    fault: Exception | None  # None: a request is answered with audio
     paid: list[str]
     producer: MusicProducer
 
-    def __new__(cls) -> Self:
+    def __new__(cls, *, at_once: int = 1) -> Self:
         self = super().__new__(cls)
+        self._at_once = at_once
         self.answer = Event()
+        self.fault = None
         self.paid = []
         sdk = MagicMock()
         sdk.music.stream.side_effect = self._stream
@@ -43,8 +55,10 @@ class _Provider:
 
     def _stream(self, *, prompt: str, **_request: object) -> list[bytes]:
         self.paid.append(prompt)
-        if len(self.paid) > 1:
+        if len(self.paid) > self._at_once:
             self.answer.wait(timeout=60)
+        if self.fault is not None:
+            raise self.fault
         return [b"audio"]
 
 
@@ -187,3 +201,67 @@ async def test_only_a_remove_that_succeeds_forgets_the_paid_tracks(
         assert (refused, kept) == ("error", 11)
         assert await daemon.remove(album.id.value) == "removed"
         assert creator.unrecorded(album.id) == ()
+
+
+@pytest.mark.parametrize("new_name", ["Renamed", "New-{}"])
+async def test_the_track_of_music_new_lands_in_the_renamed_folder(
+    tmp_path: Path, new_name: str
+) -> None:
+    provider = _Provider(at_once=0)
+    async with running(tmp_path, provider.producer) as daemon:
+        asked = asyncio.create_task(daemon.ask("music_new", base_prompt="warm pads"))
+        await until(lambda: len(provider.paid) == 1)
+        (folder,) = tmp_path.iterdir()
+        renamed = folder.rename(tmp_path / new_name.format(folder.name))
+        assert await daemon.listed() == {}  # still being made
+        provider.answer.set()
+        reply = await asked
+        assert reply["type"] == "album"
+        rows = await daemon.listed()
+        assert rows[str(reply["album_id"])]["ready"] == 1
+        assert (_mp3s(renamed), len(provider.paid)) == (["001.mp3"], 1)
+        assert list(tmp_path.iterdir()) == [renamed]
+
+
+async def test_a_refused_music_new_leaves_no_renamed_folder(tmp_path: Path) -> None:
+    provider = _Provider(at_once=0)
+    async with running(tmp_path, provider.producer) as daemon:
+        asked = asyncio.create_task(daemon.ask("music_new", base_prompt="warm pads"))
+        await until(lambda: len(provider.paid) == 1)
+        (folder,) = tmp_path.iterdir()
+        folder.rename(tmp_path / "Renamed")
+        provider.fault = ProviderTransportError("connection lost")
+        provider.answer.set()
+        reply = await asked
+        assert reply["type"] == "error"
+        assert list(tmp_path.iterdir()) == []
+
+
+async def test_a_track_of_music_new_that_cannot_be_saved_is_left_for_the_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "music"
+    root.mkdir()
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    provider = _Provider(at_once=0)
+    async with running(root, provider.producer) as daemon:
+        asked = asyncio.create_task(daemon.ask("music_new", base_prompt="warm pads"))
+        await until(lambda: len(provider.paid) == 1)
+        (folder,) = root.iterdir()
+        folder.chmod(0o555)
+        provider.answer.set()
+        try:
+            reply = await asked
+        finally:
+            folder.chmod(0o755)
+    del asked
+    gc.collect()
+    (audio,) = temporary.glob("*/*.mp3")
+    assert reply["type"] == "error"
+    assert reply["message"] == (
+        "the track was made but could not be saved (Permission denied); "
+        f"its audio is in {audio}"
+    )
+    assert audio.read_bytes().endswith(b"audio")

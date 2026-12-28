@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING, cast, final
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.geometry import Rect
 from punt_lux.wire.model.painted_geometry import ElementGeometry, FrameGeometry
-from punt_lux.wire.operations import OpError, WindowSettings
+from punt_lux.wire.operations import OpError, ThemeState, WindowSettings
 from punt_lux.wire.operations.query_geometry import GeometryPresent
 from punt_lux.wire.operations.query_inspection import InspectedElement, SceneInspection
 
 if TYPE_CHECKING:
+    from punt_lux.wire.operations import ThemeName
     from punt_lux.wire.operations.inspect_scope import InspectScope
 
 
@@ -31,6 +32,7 @@ class FakeDisplay:
 
     def __init__(self, font_scale: float = 1.0) -> None:
         self.font_scale = font_scale
+        self.theme: ThemeName = "dark"
         self.desktop_scale = 1.0
         self.frame_width = 688.0
         self.refusal: OpError | None = None
@@ -49,6 +51,12 @@ class FakeDisplay:
         return self.refusal or WindowSettings(
             opacity=1.0, font_scale=self.font_scale, decorated=True, fps_idle=30.0
         )
+
+    async def get_theme(self) -> ThemeState | OpError:
+        """Return the user's theme, or fail as the test asked."""
+        if self.down:
+            raise HubUnavailableError("luxd is not running")
+        return self.refusal or ThemeState(theme=self.theme, available=["dark", "light"])
 
     def paint(
         self, scene_id: str, drawings: Sequence[Mapping[str, object]]
