@@ -119,7 +119,9 @@ def test_a_source_with_nothing_left_to_play_is_idle(
         playback_error=PlaybackFault(0, "no parts", PlaybackFaultKind.NOTHING_TO_PLAY),
     )
 
-    assert _IDLE.following(status, (album,)).following(ended, ()) == _IDLE
+    view = _IDLE.following(status, (album,)).following(ended, ())
+
+    assert view == replace(_IDLE, trouble="stopped: no parts")
 
 
 def test_another_source_without_a_position_does_not_inherit_the_old_name(
@@ -182,3 +184,78 @@ def test_an_idle_view_has_neither_source_nor_position() -> None:
         PlayerView(mode=PlayerMode.IDLE, source=source, now_playing=NowPlaying(1, 3))
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(PlayerMode.IDLE, None, None, unlisted=True)
+
+
+_CRASH = PlaybackFault(0, "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        PlaybackFaultKind.PLAYER_UNAVAILABLE,
+        PlaybackFaultKind.PLAYER_CRASH,
+        PlaybackFaultKind.PLAYER_FAILED,
+    ],
+)
+@pytest.mark.parametrize("paused", [False, True])
+def test_a_source_mpv_cannot_sound_is_stopped_where_it_was(
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+    kind: PlaybackFaultKind,
+    *,
+    paused: bool,
+) -> None:
+    album = album_of("aa11bb")
+    status = replace(
+        playing_of(album, 2, 3),
+        paused=paused,
+        playback_error=PlaybackFault(0, "no sound", kind),
+    )
+
+    view = _IDLE.following(status, (album,))
+
+    assert view.mode is PlayerMode.STOPPED
+    assert not view.mode.takes_controls
+    assert view.album == album.id
+    assert view.now_playing == NowPlaying(index=2, of=3)
+    assert view.trouble == "stopped: no sound"
+
+
+@pytest.mark.parametrize(
+    "kind", [PlaybackFaultKind.TRACK_ERROR, PlaybackFaultKind.ALBUM_UNREADABLE]
+)
+def test_a_fault_playback_goes_on_after_leaves_the_controls_alone(
+    album_of: AlbumFactory, playing_of: PlayingFactory, kind: PlaybackFaultKind
+) -> None:
+    album = album_of("aa11bb")
+    status = replace(
+        playing_of(album, 2, 3), playback_error=PlaybackFault(2, "bad file", kind)
+    )
+
+    view = _IDLE.following(status, (album,))
+
+    assert view.mode is PlayerMode.PLAYING
+    assert view.trouble == "bad file"
+
+
+def test_a_dead_mpv_with_no_track_loaded_is_not_a_track_that_left(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb")
+    before = _IDLE.following(playing_of(album, 2, 3), (album,))
+    status = replace(playing_of(album, 2, 3), now_playing=None, playback_error=_CRASH)
+
+    view = before.following(status, (album,))
+
+    assert view == replace(_IDLE, trouble="stopped: mpv crashed; restarting")
+
+
+def test_trouble_ends_with_the_fault(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb")
+    status = playing_of(album, 2, 3)
+    failed = _IDLE.following(replace(status, playback_error=_CRASH), (album,))
+
+    assert failed.following(status, (album,)).trouble == ""
+    assert failed.following(ProgramStatus.idle(), (album,)) == _IDLE

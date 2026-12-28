@@ -1,0 +1,249 @@
+"""A playback fault reaches the window through the real service, and leaves again.
+
+The service, its loop, the control channel, the player and the view are real. Only
+the audio process is a stand-in: a missing ``mpv`` binary, or a scripted engine.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import shutil
+from typing import TYPE_CHECKING, Self, cast, final
+
+import pytest
+from programs._mpv_fakes import FakePlayer
+from programs.conftest import (
+    FakeSleeper,
+    QuietProducer,
+    make_creations,
+    seed_album,
+)
+
+from punt_vox.core.types.programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.playback_fault import (
+    PlaybackFault,
+    PlaybackFaultKind,
+)
+from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.playback_health import FaultSlot
+from punt_vox.daemon.programs.service import ProgramService
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
+    from pathlib import Path
+
+    from punt_lux.wire.operations import RenderRequest
+
+    from punt_vox.daemon.music_player.wire import MusicTab
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.playback_engine import PlaybackEngine
+    from punt_vox.daemon.programs.player import Player
+    from punt_vox.daemon.programs.player_directory import PlayerDirectory
+
+
+@final
+class _Window:
+    """What the user would see: the last scene that was handed to Lux."""
+
+    __slots__ = ("_scene",)
+    _scene: RenderRequest | None  # None until the first render
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self._scene = None
+        return self
+
+    def submit(self, request: RenderRequest) -> None:
+        self._scene = request
+
+    def reinstall(self, request: RenderRequest) -> None:
+        self._scene = request
+
+    def select_tab(self, tab: MusicTab) -> None: ...
+
+    def reconnected(self) -> None: ...
+
+    @property
+    def status(self) -> object:
+        """Return the words on the line under the tabs."""
+        return self._element("music.status").get("content")
+
+    @property
+    def heading(self) -> tuple[object, object]:
+        """Return the two lines at the top."""
+        title = self._element("music.now.album").get("content")
+        return title, self._element("music.now.position").get("content")
+
+    @property
+    def controls(self) -> list[object]:
+        """Return the controls that a click works on, from left to right."""
+        if self._scene is None:
+            return []
+        row = cast(
+            "list[dict[str, object]]", self._element("music.controls")["children"]
+        )
+        drawing = next(child for child in row if child["kind"] == "draw")
+        return [r["id"] for r in cast("list[dict[str, object]]", drawing["regions"])]
+
+    def _element(self, element_id: str) -> dict[str, object]:
+        if self._scene is None:
+            return {}
+        return next(e for e in self._scene.elements if e["id"] == element_id)
+
+
+@final
+class _ScriptedEngine:
+    """An engine whose player and process fault the test drives."""
+
+    __slots__ = ("faults", "speaker")
+    faults: FaultSlot
+    speaker: FakePlayer
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.faults = FaultSlot()
+        self.speaker = FakePlayer()
+        return self
+
+    def player(self, directory: PlayerDirectory) -> Player:
+        del directory
+        return self.speaker
+
+    @property
+    def fault(self) -> PlaybackFault | None:
+        return self.faults.fault
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        self.faults.attach_change_signal(changes)
+
+    async def run(self) -> None:
+        await asyncio.Event().wait()
+
+    def begin_stop(self) -> None: ...
+
+
+async def _until(predicate: Callable[[], bool]) -> None:
+    for _ in range(5000):
+        if predicate():
+            return
+        await asyncio.sleep(0.001)
+    pytest.fail("the window never got there")
+
+
+@contextlib.asynccontextmanager
+async def _playing(
+    root: Path, engine: PlaybackEngine
+) -> AsyncGenerator[tuple[_Window, ProgramService]]:
+    """Run a daemon's playback of a three-track album, with the window over it."""
+    seed_album(root, 1, 2, 3, name="Night Drive")
+    service = ProgramService(
+        make_creations(QuietProducer()),
+        FilesystemProgramStore(root),
+        root,
+        FakeSleeper(),
+        engine,
+    )
+    window = _Window()
+    player = MusicPlayer(service, window)
+    service.changes.subscribe(player)
+    jobs = [asyncio.ensure_future(job()) for job in service.lifetime_jobs()]
+    try:
+        service.replay_album(service.catalog_albums()[0].id)
+        yield window, service
+    finally:
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
+        player.close()
+
+
+async def test_a_missing_mpv_is_never_shown_as_playing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _no_binary(*_args: object, **_kwargs: object) -> object:
+        raise FileNotFoundError("mpv")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _no_binary)
+    engine = MpvEngine(tmp_path / "mpv.sock", FakeSleeper())
+
+    async with _playing(tmp_path, engine) as (window, service):
+        # Nothing but the supervisor giving up causes this last repaint.
+        await _until(
+            lambda: window.status == "⚠ stopped: mpv could not be kept running"
+        )
+
+        assert window.heading == ("### Night Drive", "1 of 3")
+        assert window.controls == []
+        seen: list[object] = []
+        service.changes.subscribe(_Recorder(window, seen))
+
+    # The end of the daemon takes the fault away, but starts no sound.
+    assert service.status().playback_error is None
+    assert seen == []
+
+
+async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, _service):
+        await _until(lambda: window.controls == ["prev", "pause", "next"])
+
+        engine.faults.stand(
+            PlaybackFault.process_level(
+                "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+            )
+        )
+        during = window.status, window.controls
+
+        engine.faults.stand(None)
+        after = window.status, window.controls
+        assert during == ("⚠ stopped: mpv crashed; restarting", [])
+        assert after == ("", ["prev", "pause", "next"])
+
+
+async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) -> None:
+    engine = _ScriptedEngine()
+    engine.speaker.fail_next_load(ValueError("outside the album"))
+    async with _playing(tmp_path, engine) as (window, service):
+        seen: list[object] = []
+        service.changes.subscribe(_Recorder(window, seen))
+        await engine.speaker.wait_for(1)
+        await _until(lambda: window.heading[1] == "2 of 3" and window.status == "")
+
+        assert "⚠ mpv could not play the part file" in seen
+        assert window.controls == ["prev", "pause", "next"]
+
+
+async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        shutil.rmtree(tmp_path / service.catalog_albums()[0].locator)
+
+        engine.speaker.handles[0].finish(EndFileReason.EOF)
+
+        await _until(lambda: window.heading[0] == "### Choose your vibe")
+        said = service.status().playback_error
+        assert said is not None
+        assert window.status == f"⚠ stopped: {said.reason}"
+        assert window.controls == []
+
+
+@final
+class _Recorder:
+    """Keep every status line the window went through."""
+
+    __slots__ = ("_seen", "_window")
+    _seen: list[object]
+    _window: _Window
+
+    def __new__(cls, window: _Window, seen: list[object]) -> Self:
+        self = super().__new__(cls)
+        self._window = window
+        self._seen = seen
+        return self
+
+    def notify_changed(self) -> None:
+        self._seen.append(self._window.status)

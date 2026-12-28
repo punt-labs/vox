@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -44,6 +45,9 @@ class _RecordingEngine:
     @property
     def fault(self) -> PlaybackFault | None:
         return None
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        self._inner.attach_change_signal(changes)
 
     async def run(self) -> None:
         self.runs += 1

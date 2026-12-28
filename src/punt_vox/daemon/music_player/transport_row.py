@@ -16,7 +16,8 @@ What each control shows, and whether it can be clicked, is a pure function of th
   starts the track again;
 * next does nothing on the last track, but works while a track that left its album
   plays, as it then starts the album's first one;
-* with nothing playing no control works. An album row starts playback.
+* with nothing playing, or with mpv unable to play it, no control works. An album
+  row starts playback.
 """
 
 from __future__ import annotations
@@ -208,8 +209,8 @@ class TransportRow:
 
     @property
     def _active(self) -> bool:
-        """Return whether something plays; paused counts."""
-        return self.view.mode.is_active
+        """Return whether the controls work: something plays or is paused."""
+        return self.view.mode.takes_controls
 
     @property
     def _has_next(self) -> bool:

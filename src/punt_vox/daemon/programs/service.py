@@ -119,11 +119,11 @@ class ProgramService:
             self._channel, player, sleeper, self._health, self._suspension
         )
         # One change signal drives the scene re-push: the single-writer fires it
-        # after each applied command, the catalog after each new/remove.
+        # after each applied command, the catalog after each new/remove, and the
+        # engine and the loop's health when a playback fault comes or goes.
         self._changes = ChangeSignal()
-        self._channel.attach_change_signal(self._changes)
-        self._catalog.attach_change_signal(self._changes)
-        creations.attach_change_signal(self._changes)
+        for source in (self._channel, self._catalog, creations, engine, self._health):
+            source.attach_change_signal(self._changes)
         # A removed album takes its creation bookkeeping with it.
         self._changes.subscribe(self._creator)
         self._last_played = LastPlayed()

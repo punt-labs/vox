@@ -1,18 +1,19 @@
 """``PlayerView`` -- voxd's one active source projected onto the player scene.
 
 The view is the object the Z model ``docs/vox-music-player-transport.tex`` pins. It
-is a three-mode value (idle, playing or paused) carrying what plays and where in it
-playback is. Its constructor enforces the modelled invariant, so an inconsistent view
-cannot be built: a source is present exactly when the mode is playing or paused, and
-so is a cursor, unless the part has left its album and has no position. A paused source
-is held: neither torn down nor progressing.
+is a mode (idle, playing, paused, or stopped because mpv cannot sound it) with what
+plays, where in it playback is, and what is wrong. Its constructor enforces the modelled
+invariant, so an inconsistent view cannot be built: a source is present exactly when
+the mode is not idle, and so is a cursor, unless the part
+has left its album and has no position. A paused source is held: neither torn down nor
+progressing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.music_player.album_names import AlbumNames
@@ -20,6 +21,7 @@ from punt_vox.daemon.music_player.album_names import AlbumNames
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -27,18 +29,34 @@ if TYPE_CHECKING:
 
 __all__ = ["PlayerMode", "PlayerView", "PlayingSource"]
 
+# The faults that leave no sound: mpv is not there, or there is nothing to play.
+_SILENT: Final = frozenset(
+    {
+        PlaybackFaultKind.PLAYER_UNAVAILABLE,
+        PlaybackFaultKind.PLAYER_CRASH,
+        PlaybackFaultKind.PLAYER_FAILED,
+        PlaybackFaultKind.NOTHING_TO_PLAY,
+    }
+)
+
 
 class PlayerMode(StrEnum):
-    """The player's three modes: nothing playing, something playing, or paused."""
+    """The player's modes: nothing loaded, or a source that plays, waits or cannot."""
 
     IDLE = "idle"
     PLAYING = "playing"
     PAUSED = "paused"
+    STOPPED = "stopped"  # a source is loaded, but mpv cannot sound it
 
     @property
     def is_active(self) -> bool:
-        """Return whether something is active in this mode (playing or paused)."""
+        """Return whether a source is loaded in this mode."""
         return self is not PlayerMode.IDLE
+
+    @property
+    def takes_controls(self) -> bool:
+        """Return whether pause, resume, previous and next do anything."""
+        return self in (PlayerMode.PLAYING, PlayerMode.PAUSED)
 
 
 @final
@@ -86,6 +104,8 @@ class PlayerView:
     # True while the part that is loaded is no longer in its album. A cursor is then
     # the last one known: words to show, not a place among the album's parts.
     unlisted: bool = False
+    # What is wrong with playback, in the daemon's words; empty when nothing is.
+    trouble: str = ""
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> a cursor, or an unlisted part."""
@@ -122,26 +142,38 @@ class PlayerView:
         position for it any more, and for an album no name. Until the sound stops,
         the view keeps the name and position it last knew of that source.
         """
-        if status.name is None or self._has_stopped(status):
-            return self.idle()
-        handle, cursor = status.name.value, status.now_playing
+        cursor, mode = status.now_playing, self._mode_of(status)
+        trouble = self._trouble_of(status.playback_error, mode)
+        if status.name is None or (mode is PlayerMode.STOPPED and cursor is None):
+            return replace(self.idle(), trouble=trouble)
+        handle = status.name.value
         before = self._if_of(handle)
         return replace(
             self,
-            mode=PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING,
+            mode=mode,
             source=PlayingSource.named(handle, albums).or_known(before.source),
             now_playing=cursor or before.now_playing,
             unlisted=cursor is None,
+            trouble=trouble,
         )
+
+    @staticmethod
+    def _mode_of(status: ProgramStatus) -> PlayerMode:
+        """Return the mode of a loaded source; without sound it is never playing."""
+        fault = status.playback_error
+        if fault is not None and fault.kind in _SILENT:
+            return PlayerMode.STOPPED
+        return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
+
+    @staticmethod
+    def _trouble_of(fault: PlaybackFault | None, mode: PlayerMode) -> str:
+        """Return the words for ``fault``, or none for a healthy player."""
+        if fault is None:
+            return ""
+        stopped = mode is PlayerMode.STOPPED
+        return f"stopped: {fault.reason}" if stopped else fault.reason
 
     def _if_of(self, handle: str) -> Self:
         """Return this view if ``handle`` names its source, and the idle one if not."""
         same = self.source is not None and self.source.handle == handle
         return self if same else self.idle()
-
-    @staticmethod
-    def _has_stopped(status: ProgramStatus) -> bool:
-        """Return whether the daemon says its source ran out of parts to play."""
-        fault = status.playback_error
-        out = fault is not None and fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
-        return out and status.now_playing is None

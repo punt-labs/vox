@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
     from punt_vox.daemon.programs.sleeper import Sleeper
 
@@ -49,6 +50,10 @@ class MpvEngine:
     def fault(self) -> PlaybackFault | None:
         """Return the mpv process's standing fault, or ``None`` when healthy."""
         return self._supervisor.fault
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        """Wire the signal fired when the process's fault changes."""
+        self._supervisor.attach_change_signal(changes)
 
     async def run(self) -> None:
         """Supervise mpv until cancelled."""

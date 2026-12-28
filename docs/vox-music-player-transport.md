@@ -19,6 +19,7 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 | Nothing playing | "Choose your vibe" | the number of albums, or how to make the first one | drawn dim, none works |
 | Playing | the album's name | "2 of 12" | previous, pause, next |
 | Paused | the album's name | "2 of 12" | previous, play, next |
+| mpv missing, failed or restarting | the album's name | "2 of 12" | drawn dim, none works |
 
 - The name is the one the album's row shows. It stays on one line; the whole of a
   longer one is in the tooltip. Playback of several albums at once is called
@@ -119,6 +120,16 @@ of the row the user clicked.
 | It was deleted | "couldn't play Night Drive — no longer in the crate" |
 | Something else failed | "couldn't play Night Drive" |
 | A control failed | "couldn't pause", "couldn't resume", "couldn't go to the next track", "couldn't go to the previous track" |
+
+A fault that no click caused shows on the same line, for as long as it lasts. It has
+the reason that `vox music status` gives. A failed click's line covers it until the
+next change.
+
+| What happened | The line |
+|---------------|----------|
+| mpv is missing, failed, or is being restarted | "stopped: mpv could not be kept running", "stopped: mpv crashed; restarting" |
+| No track of the album is left | "stopped: no finished tracks are left to play" |
+| One track cannot be played, or the album cannot be read again | the reason alone, as playback goes on |
 
 The daemon says which it is: `ProgramService.replay_album` raises
 `AlbumNotPlayableError` with a `PlayRefusal`. The cause is in the log. A control that

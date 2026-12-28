@@ -3161,10 +3161,10 @@
   },
   "src/punt_vox/daemon/music_player/player_view.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.7,
+    "avg_params": 0.75,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 82.0,
+    "module_size": 106.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3211,10 +3211,10 @@
   },
   "src/punt_vox/daemon/music_player/scene.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.7,
+    "avg_params": 0.64,
     "max_complexity": 8.0,
     "complexity_excess": 3.0,
-    "module_size": 154.0,
+    "module_size": 158.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4001,10 +4001,10 @@
   },
   "src/punt_vox/daemon/programs/mpv/mpv_engine.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.57,
+    "avg_params": 0.62,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 33.0,
+    "module_size": 36.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4041,10 +4041,10 @@
   },
   "src/punt_vox/daemon/programs/mpv/mpv_supervisor.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.16,
+    "avg_params": 0.2,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 216.0,
+    "module_size": 218.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4161,20 +4161,20 @@
   },
   "src/punt_vox/daemon/programs/playback_engine.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.25,
+    "avg_params": 0.4,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 17.0,
+    "module_size": 20.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/daemon/programs/playback_health.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
-    "max_complexity": 1.0,
+    "avg_params": 0.73,
+    "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 21.0,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4314,7 +4314,7 @@
     "avg_params": 0.57,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 181.0,
+    "module_size": 180.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

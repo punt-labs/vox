@@ -167,7 +167,7 @@ class AlbumListScene:
         elements: list[dict[str, object]] = [
             *self._header(),
             TabBar(self._tabs()).to_dict(),
-            TextElement(id=self.STATUS_ID, content=self.notice.message).to_dict(),
+            TextElement(id=self.STATUS_ID, content=self._warning()).to_dict(),
         ]
         # The owner ends the frame, so the user's close reaches voxd and the window
         # stays closed through every later change until the Music entry reopens it.
@@ -182,6 +182,12 @@ class AlbumListScene:
                 end_action="owner",
             ),
         )
+
+    def _warning(self) -> str:
+        """Return what the last click failed at, or else what is wrong with playback."""
+        if self.notice.message or not self.view.trouble:
+            return self.notice.message
+        return f"⚠ {self.view.trouble}"
 
     def _header(self) -> list[dict[str, object]]:
         """Return what plays and the controls, to the right of the cover if any."""

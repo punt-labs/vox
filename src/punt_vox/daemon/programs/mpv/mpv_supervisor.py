@@ -37,10 +37,12 @@ from punt_vox.daemon.programs.mpv.orphan_reaper import (
     OrphanReaper,
     OrphanUnreachableError,
 )
+from punt_vox.daemon.programs.playback_health import FaultSlot
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.sleeper import Sleeper
 
@@ -88,7 +90,7 @@ class MpvSupervisor:
     _crashed: asyncio.Event
     _client: MpvClient | None
     _proc: asyncio.subprocess.Process | None
-    _fault: PlaybackFault | None
+    _fault: FaultSlot
     _state: MpvState
     _reaper: OrphanReaper
     _reaped: bool
@@ -104,7 +106,7 @@ class MpvSupervisor:
         self._crashed = asyncio.Event()
         self._client = None
         self._proc = None
-        self._fault = None
+        self._fault = FaultSlot()
         self._state = MpvState.DOWN
         self._reaper = OrphanReaper(socket)
         self._reaped = False
@@ -119,7 +121,11 @@ class MpvSupervisor:
     @property
     def fault(self) -> PlaybackFault | None:
         """Return the standing process-level fault, or ``None`` when healthy (I3)."""
-        return self._fault
+        return self._fault.fault
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        """Wire the signal fired when the process-level fault changes."""
+        self._fault.attach_change_signal(changes)
 
     @property
     def is_ready(self) -> bool:
@@ -198,7 +204,7 @@ class MpvSupervisor:
             self._record_bring_up_failure()
             return False
         self._crashed.clear()
-        self._state = MpvState.RESTARTING if self._fault else MpvState.STARTING
+        self._state = MpvState.RESTARTING if self.fault else MpvState.STARTING
         proc = await self._launcher.spawn()
         if proc is None:
             self._record_bring_up_failure()
@@ -236,15 +242,15 @@ class MpvSupervisor:
     def _reach_ready(self) -> None:
         """Enter ``ready``: healthy, counter cleared, the loop's gate opened."""
         self._state = MpvState.READY
-        self._fault = None
         self._outage.ready()
         self._ready.set()
+        self._fault.stand(None)
 
     def _record_bring_up_failure(self) -> None:
         """Route a failed spawn/connect to ``crashed`` with a standing fault."""
         self._ready.clear()
         self._state = MpvState.CRASHED
-        self._fault = PlaybackFault.process_level(
+        self._fault.stand_process(
             "mpv could not be started or connected",
             PlaybackFaultKind.PLAYER_UNAVAILABLE,
         )
@@ -263,7 +269,7 @@ class MpvSupervisor:
         await self._close_dead_client()
         self._discard_proc()
         self._state = MpvState.CRASHED
-        self._fault = PlaybackFault.process_level(
+        self._fault.stand_process(
             "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
         )
 
@@ -290,7 +296,8 @@ class MpvSupervisor:
     async def _restart_or_fail(self) -> bool:
         """Retry a failed bring-up within the cap, else give up (``False``, I4)."""
         if not self._outage.may_restart():
-            self._enter_failed()
+            # For good: the cap is exceeded and the program tier is dead.
+            self._stand_failed("mpv could not be kept running", self._outage.gave_up())
             return False
         await self._back_off()
         return True
@@ -305,15 +312,11 @@ class MpvSupervisor:
         if self._stopping:
             await self._park()
 
-    def _enter_failed(self) -> None:
-        """Terminate at ``failed`` -- the cap is exceeded; the program tier is dead."""
-        self._stand_failed("mpv could not be kept running", self._outage.gave_up())
-
     def _stand_failed(self, reason: str, kind: PlaybackFaultKind) -> None:
         """Clear readiness and stand a hard process-level fault at ``failed``."""
         self._ready.clear()
         self._state = MpvState.FAILED
-        self._fault = PlaybackFault.process_level(reason, kind)
+        self._fault.stand_process(reason, kind)
 
     async def _teardown(self) -> None:
         """Quit mpv gracefully then hard-kill the process (graceful, then fallback).
@@ -324,7 +327,7 @@ class MpvSupervisor:
         """
         self._ready.clear()
         self._state = MpvState.DOWN
-        self._fault = None
+        self._fault.drop()
         await self._quit_and_close()
         self._discard_proc()
 
