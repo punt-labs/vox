@@ -41,9 +41,9 @@ _PLAYLIST_MIN_MS: Final = 90_000
 _PLAYLIST_MAX_MS: Final = 210_000
 
 # The provider's transport faults -- worth a retry. Not every OSError: a local
-# PermissionError or a full disk is no network blip, and retrying it as one
-# would hide it; it escapes to the track attempts' unexpected path instead,
-# which records the track failed with its reason.
+# PermissionError or a full disk is no network blip, and each retry would be
+# paid for and lost too. It escapes to the track attempts instead, which stop
+# the creation and leave its tracks unmade with the reason.
 _TRANSIENT_ERRORS: Final = (ProviderTransportError, TimeoutError)
 
 # Every provider failure ``produce`` maps; anything else escapes unclassified.

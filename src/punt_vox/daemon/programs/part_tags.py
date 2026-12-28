@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from mutagen import MutagenError
 from mutagen.id3 import ID3, TALB, TBPM, TCON, TIT2, TKEY, TPE1, TPE2, TRCK
 
 if TYPE_CHECKING:
@@ -44,7 +45,11 @@ class PartTags:
     key: str = ""
 
     def write_to(self, path: Path) -> None:
-        """Write these ID3v2 frames onto the mp3 at ``path`` (UTF-8 text)."""
+        """Write these ID3v2 frames onto the mp3 at ``path`` (UTF-8 text).
+
+        Raises:
+            OSError: If the file cannot be written.
+        """
         tags = ID3()
         tags.add(TPE1(encoding=_UTF8, text=[_ARTIST]))
         tags.add(TPE2(encoding=_UTF8, text=[_ARTIST]))
@@ -56,4 +61,7 @@ class PartTags:
             tags.add(TBPM(encoding=_UTF8, text=[str(self.bpm)]))
         if self.key:
             tags.add(TKEY(encoding=_UTF8, text=[self.key]))
-        tags.save(path)
+        try:
+            tags.save(path)
+        except MutagenError as exc:  # mutagen's wrapper around a disk error
+            raise OSError(str(exc)) from exc

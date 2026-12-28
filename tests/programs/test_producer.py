@@ -155,6 +155,10 @@ class TestMusicProducer:
             await _producer().produce(_spec(), target)
         assert not target.exists()
 
+    def test_a_disk_error_while_tagging_is_an_os_error(self, tmp_path: Path) -> None:
+        with pytest.raises(OSError, match="No such file"):
+            _spec().tags.write_to(tmp_path / "gone" / "001.mp3")
+
     async def test_unknown_status_is_transient(self, tmp_path: Path) -> None:
         producer = _producer(ProviderStatusError("elevenlabs", None, None))
         with pytest.raises(ProducerTransientError):
@@ -213,7 +217,7 @@ class TestMusicProducer:
         self, tmp_path: Path, error: OSError
     ) -> None:
         """A local disk fault is not the provider's transport: it must not be
-        retried as transient, so it escapes to the filler's unexpected path."""
+        retried as transient, so it escapes to the track attempts, which stop."""
         producer = _producer(error)
         with pytest.raises(OSError) as info:
             await producer.produce(_spec(), tmp_path / "1.mp3")

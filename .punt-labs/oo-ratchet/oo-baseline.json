@@ -3922,9 +3922,9 @@
   "src/punt_vox/daemon/programs/creation/part_attempts.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 2.0,
-    "max_complexity": 6.0,
-    "complexity_excess": 2.0,
-    "module_size": 152.0,
+    "max_complexity": 7.0,
+    "complexity_excess": 3.0,
+    "module_size": 156.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4332,9 +4332,9 @@
   "src/punt_vox/daemon/programs/part_tags.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
-    "max_complexity": 3.0,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 32.0,
+    "module_size": 36.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

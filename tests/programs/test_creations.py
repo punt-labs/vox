@@ -593,6 +593,30 @@ class TestNoTemporaryFolder:
         assert len(request.store.ready_parts()) == 12
 
 
+class TestTemporaryDiskFull:
+    async def test_the_tracks_are_left_unmade_and_no_more_are_paid_for(
+        self, tmp_path: Path
+    ) -> None:
+        full = [OSError(28, "No space left on device", str(tmp_path / "001.mp3"))]
+        producer = ScriptedProducer(lambda _track, _call: full[0] if full else None)
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        reason = (
+            "cannot write a track's audio: [Errno 28] No space left on device: <path>"
+        )
+        assert creations.unmade(_ALBUM) == dict.fromkeys(range(1, 13), reason)
+        assert request.store.manifest().failed_parts() == ()
+        # Only the three asked for at once: the others would be paid for and lost too.
+        assert producer.calls == {1: 1, 2: 1, 3: 1}
+
+        full.clear()
+        _start(creations, _ALBUM, request)
+        await creations.join()
+        assert len(request.store.ready_parts()) == 12
+
+
 class TestStoreFault:
     async def test_the_other_tracks_are_still_made(self, tmp_path: Path) -> None:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))
