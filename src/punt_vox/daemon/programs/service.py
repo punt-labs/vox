@@ -318,17 +318,24 @@ class ProgramService:
         """Stop making and playing ``album``, so its folder can be deleted.
 
         Playback stops when a track of this album is the one playing or paused,
-        or is what a ``play`` still waiting to be applied will start. Nothing
-        is awaited after the creation ends, so a caller that deletes the album
-        at once leaves no moment for it to be played or made again.
+        or is what a ``play`` still waiting to be applied will start. The stop
+        has been applied on return, and nothing is awaited after the last look
+        at both, so a caller that deletes the album at once leaves no moment
+        for it to be played or made again.
         """
         await self._creator.cancel(album)
-        cue = self._channel.upcoming.cue
-        if cue is not None and album.lives_in(cue.part.identity.partition("/")[0]):
+        while self._will_play(album):
             self.stop()
+            await self._channel.join()
+            await self._creator.cancel(album)
         self._last_played.forget(album.id)
 
     # -- internals ---------------------------------------------------------
+
+    def _will_play(self, album: Album) -> bool:
+        """Return whether ``album`` has the track once all commands are applied."""
+        cue = self._channel.upcoming.cue
+        return cue is not None and album.lives_in(cue.part.identity.partition("/")[0])
 
     def _start_replay(self, selection: Selection, label: str, title: str) -> None:
         """Seed a replay over ``selection`` and post the switch, rejecting empty.

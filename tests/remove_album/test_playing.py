@@ -22,20 +22,23 @@ _OTHER = "bbbbbb"
 
 @final
 class _Window:
-    """An open window: the albums the daemon has when it says something changed."""
+    """An open window: what the daemon has each time it says something changed."""
 
-    __slots__ = ("_daemon", "albums")
+    __slots__ = ("_daemon", "albums", "idle")
     _daemon: MusicDaemon
     albums: list[str]
+    idle: bool
 
     def __new__(cls, daemon: MusicDaemon) -> Self:
         self = super().__new__(cls)
         self._daemon = daemon
         self.albums = []
+        self.idle = True
         return self
 
     def notify_changed(self) -> None:
         self.albums = [a.id.value for a in self._daemon.service.catalog_albums()]
+        self.idle = self._daemon.service.status().is_idle
 
 
 @pytest.mark.parametrize("paused", [False, True])
@@ -85,6 +88,20 @@ async def test_an_open_window_is_told(tmp_path: Path) -> None:
         await daemon.play(_LIVE)
         await daemon.remove(_LIVE)
         assert window.albums == [_OTHER]
+
+
+async def test_playback_has_stopped_before_the_album_is_deleted(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A window reading the player as the album goes finds it already idle."""
+    seed_album(tmp_path, 1, album_id=_LIVE)
+    async with running(tmp_path, QuietProducer()) as daemon:
+        window = _Window(daemon)
+        daemon.service.changes.subscribe(window)
+        await daemon.play(_LIVE)
+        await daemon.remove(_LIVE)
+        assert (window.albums, window.idle) == ([], True)
+    assert not [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
 
 
 async def test_an_album_a_sync_renamed_while_it_played_is_removed(
