@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A folder of ordinary MP3s is an album. Copy one into the music folder and vox lists and plays it within seconds, without a restart; an MP3 added to an album's folder later joins it. The names, order, genre, tempo, key and cover come from the ID3 tags. Vox writes a `manifest.json` into the folder as its index and reads the tags again only when the number of MP3s changes, so a file that is renamed or retagged is not noticed. A file that is still being copied, or an album whose manifest has not synced yet, waits until it is complete (PL-2749).
+- `vox music status`, its `--json` form and `mic:music status` say how far the track is: "playing 2 of 12, 1:12 of 3:15" (PL-1738).
+- The Music window shows the cover stored in the playing track (PL-2536).
+
 ### Changed
 
+- `vox music remove` and `mic:music remove` work on any listed album. An album that is being made has its creation cancelled, and one that is playing or paused is stopped; then it is deleted. Before, both were refused (PL-2751).
 - A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.
 - The Music window has a new layout (PL-2694). At the top are the track's name, the album with the place in it ("Night Drive  ·  2 of 12"), a bar that shows how far the track is and moves each second, and Previous, Play or Pause, and Next. Below are two tabs: **Music** lists the albums, and **Playing** lists the tracks of the album that plays, with tempo and key, and length, where they are known. The Playing tab is there only while an album plays or is paused. When it has no tracks to list it says why, and a read that failed is tried again by itself. The columns can be resized, and the playing album's row is highlighted. The window opens at 688 by 932.
