@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The music window names the album, and its buttons work, while a track that is no longer in the album plays or is paused. Before, it showed "Nothing playing" with every button greyed out.
 - A pause just as a track ends no longer lets the album move to the next track (PL-2694).
 - Next and Previous start the album's first track when the current track is no longer in the album. Before, they did nothing.
+- voxd no longer hangs, at its start or later, when an album folder holds a named pipe called `manifest.json`. It skips that album and the log says why.
 
 ## [6.0.0] - 2026-12-24
 
