@@ -31,6 +31,9 @@ class Palette:
     rest: str  # of the bar, which is still to be played
     name: str  # of an album or a track in a table
     detail: str  # what goes with a name, the times and the speed
+    cover_square: str  # what is in the place of a cover that there is not
+    cover_border: str
+    cover_note: str
     current_text: str  # the row of what plays
     current_row: str
 
@@ -50,6 +53,9 @@ PALETTES: Final[dict[ThemeName, Palette]] = {
         rest="#3A3A3A",
         name="#B4B4B4",
         detail="#9A9A9A",
+        cover_square="#262626",
+        cover_border="#3A3A3A",
+        cover_note="#6A6A6A",
         current_text="#FFFFFF",
         current_row="#3A3A3A",
     ),
@@ -62,6 +68,9 @@ PALETTES: Final[dict[ThemeName, Palette]] = {
         rest="#D4D4D4",
         name="#3A3A3A",
         detail="#6A6A6A",
+        cover_square="#EFEFEF",
+        cover_border="#D0D0D0",
+        cover_note="#ABABAB",
         current_text="#111111",
         current_row="#E2E2E2",
     ),

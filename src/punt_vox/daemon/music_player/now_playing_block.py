@@ -22,6 +22,7 @@ from punt_vox.daemon.music_player.one_line import OneLine
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
+    from punt_vox.daemon.music_player.window_size import WindowSize
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.track_details import TrackDetails
 
@@ -30,15 +31,15 @@ __all__ = ["HeadingText", "NowPlayingBlock"]
 _TITLE_ID: Final = "music.now.album"
 _DETAIL_ID: Final = "music.now.position"
 _IDLE_TITLE: Final = "Choose your vibe"
-_EMPTY_CATALOG: Final = "No albums yet. Ask for some music to make the first one."
+_EMPTY_CATALOG: Final = "No albums yet. Ask for music."
 _NO_POSITION: Final = "A track no longer in the album"
-# The room for the title at the window's default width, across the whole window and
-# beside a cover, in hundredths of its letter size.
-_TITLE_ROOM: Final = 2900
-_TITLE_ROOM_BESIDE_COVER: Final = 1350
-# The same for the smaller letters of the line under it.
-_DETAIL_ROOM: Final = 3600
-_DETAIL_ROOM_BESIDE_COVER: Final = 1700
+# The room for the title in the column beside the cover, in hundredths of its letter
+# size, and the same for the smaller letters of the line under it.
+_TITLE_ROOM: Final = 1350
+_DETAIL_ROOM: Final = 1700
+_COLUMN: Final = (
+    215  # the lux units that such a column has; in fewer there is less room
+)
 _BETWEEN: Final = "  \N{MIDDLE DOT}  "
 
 
@@ -90,28 +91,32 @@ class NowPlayingBlock:
 
     view: PlayerView
     albums: tuple[Album, ...]
-    track: TrackDetails | None = None  # None when no single track is known
+    track: TrackDetails | None  # None when no single track is known
+    size: WindowSize
 
     def elements(self) -> list[dict[str, object]]:
         """Return the title and the dimmer line under it, always both."""
         return [
-            HeadingText(OneLine(self._title()), self._room()).element(_TITLE_ID),
+            HeadingText(OneLine(self._title()), self._part_of(_TITLE_ROOM)).element(
+                _TITLE_ID
+            ),
             self._second_line(),
         ]
 
     def _second_line(self) -> dict[str, object]:
         """Return the line under the title, which never takes a second one.
 
-        A long album name is cut and its place in the album is not. The tooltip then
-        holds the whole line.
+        A long album name is cut and its place in the album is not. Where not even
+        the start of the name fits, it goes. The tooltip then holds the whole line.
         """
-        whole = shown = self._detail()
+        room = self._part_of(_DETAIL_ROOM)
+        whole = self._detail()
+        shown = OneLine(whole).within(room)
         if self.track is not None and self.view.source is not None:
-            album, place = OneLine(self.view.source.name), f"{_BETWEEN}{shown}"
-            wide = self.view.cover is None
-            room = _DETAIL_ROOM if wide else _DETAIL_ROOM_BESIDE_COVER
+            album, place = OneLine(self.view.source.name), f"{_BETWEEN}{whole}"
+            name = album.within(room - OneLine(place).width)
+            shown = f"{name}{place}" if name != OneLine.ELLIPSIS else shown
             whole = f"{album.text}{place}"
-            shown = f"{album.within(room - OneLine(place).width)}{place}"
         return TextElement(
             id=_DETAIL_ID,
             content=shown,
@@ -119,9 +124,10 @@ class NowPlayingBlock:
             tooltip=whole if shown != whole else "",
         ).to_dict()
 
-    def _room(self) -> int:
-        """Return how much room the title has on its line."""
-        return _TITLE_ROOM if self.view.cover is None else _TITLE_ROOM_BESIDE_COVER
+    def _part_of(self, room: int) -> int:
+        """Return as much of ``room`` as the column has at this width and text size."""
+        units = self.size.column / self.size.text_scale
+        return int(room * min(1, units / _COLUMN))
 
     def _title(self) -> str:
         """Return the name of what plays, or the idle invitation."""

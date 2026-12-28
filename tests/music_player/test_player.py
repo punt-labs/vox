@@ -25,6 +25,8 @@ from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
+from . import design
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -44,14 +46,8 @@ _SETTLE_TIMEOUT_SECONDS = 10.0
 
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
-    """Return the scene element with ``elem_id`` (the scene is a flat id-keyed list)."""
-    # The album table is a child of its tab; everything else is at the top.
-    tabs = cast(
-        "list[dict[str, list[dict[str, object]]]]",
-        next((e["tabs"] for e in elements if e["id"] == "music.tabs"), []),
-    )
-    inside = [child for tab in tabs for child in tab["children"]]
-    return next(e for e in [*elements, *inside] if e["id"] == elem_id)
+    """Return the scene's element with ``elem_id``, in a group or a tab too."""
+    return design.find(elements, elem_id)
 
 
 def _position_text(elements: list[dict[str, object]]) -> str:

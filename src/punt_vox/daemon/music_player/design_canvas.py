@@ -58,6 +58,16 @@ class DesignCanvas:
             "filled": True,
         }
 
+    def circle(self, middle: _Point, radius: float, color: str) -> DrawCommand:
+        """Return a filled circle."""
+        return {
+            "cmd": "circle",
+            "center": self.point(middle),
+            "radius": round(radius / self.text_scale, 3),
+            "color": color,
+            "filled": True,
+        }
+
     def triangle(
         self, base: float, tip: float, middle: float, half: float, color: str
     ) -> DrawCommand:

@@ -32,6 +32,8 @@ from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.daemon.programs.playback_health import FaultSlot
 from punt_vox.daemon.programs.service import ProgramService
 
+from . import design
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
@@ -101,7 +103,7 @@ class _Window:
     def _element(self, element_id: str) -> dict[str, object]:
         if self._scene is None:
             return {}
-        return next(e for e in self._scene.elements if e["id"] == element_id)
+        return design.find(self._scene.elements, element_id)
 
 
 @final
