@@ -35,6 +35,27 @@ class TestRun:
             await _worker().run(_boom)
 
 
+class TestThreadStart:
+    async def test_a_failed_start_is_tried_again_and_leaves_no_read_behind(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _refuse(self: threading.Thread) -> None:
+            raise RuntimeError("can't start new thread")
+
+        worker = _worker()
+        ran: list[str] = []
+        with monkeypatch.context() as no_threads:
+            no_threads.setattr(threading.Thread, "start", _refuse)
+            with pytest.raises(RuntimeError, match="can't start new thread"):
+                await worker.run(lambda: ran.append("first"))
+        assert worker.stuck_since(0.0) is None
+
+        await asyncio.wait_for(worker.run(lambda: ran.append("second")), timeout=5.0)
+
+        assert ran == ["second"]
+        assert worker.stuck_since(0.0) is None
+
+
 class TestStuckSince:
     async def test_a_fresh_worker_is_idle(self) -> None:
         assert _worker().stuck_since(0.0) is None
