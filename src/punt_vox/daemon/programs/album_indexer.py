@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.catalog import Catalog
     from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["AlbumIndexer", "IndexStore"]
@@ -36,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 # How vox names an album's folder.
 _VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
-
 
 # The subject a failed round is logged under; no folder can have this name.
 _ROUND: Final = "/"
@@ -59,13 +59,41 @@ class IndexStore(Protocol):
         ...
 
 
+class UnrecordedTracks(Protocol):
+    """The tracks creations could not write to an album's manifest."""
+
+    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+        """Return those of the album in the folder ``locator``."""
+        ...
+
+
 @final
 @dataclass(frozen=True, slots=True)
-class _Used:
-    """The names and ids no new album may take, grown as albums are indexed."""
+class _Round:
+    """The albums as a round begins, and the names and ids no new album may take.
 
+    Taken once, not per folder: a query after each save would make the catalog read
+    every manifest again for every folder.
+    """
+
+    albums: dict[str, AlbumManifest]  # by folder name
+    lost: dict[str, frozenset[str]]  # the files a creation is yet to record
     names: set[str]
     ids: set[AlbumId]
+
+    @classmethod
+    def begin(cls, catalog: Catalog, creations: UnrecordedTracks) -> Self:
+        """Take what the catalog and the creations hold; call this on the loop."""
+        found = {album.locator: album for album in catalog.by_tags(TagQuery())}
+        return cls(
+            {folder: album.manifest for folder, album in found.items()},
+            {
+                folder: frozenset(t.entry.file for t in creations.unrecorded(folder))
+                for folder in found
+            },
+            set(catalog.reserved_names()),
+            {album.id for album in found.values()},
+        )
 
     def first(self, folder: str) -> AlbumManifest:
         """Return the empty first manifest of a copied-in folder."""
@@ -94,21 +122,34 @@ class AlbumIndexer:
     creation records a track.
     """
 
-    __slots__ = ("_catalog", "_changes", "_logged", "_store", "_unsettled")
+    __slots__ = (
+        "_catalog",
+        "_changes",
+        "_creations",
+        "_logged",
+        "_store",
+        "_unsettled",
+    )
     _catalog: Catalog
     _store: IndexStore
     _changes: ChangeSignal
+    _creations: UnrecordedTracks
     _logged: dict[str, str]  # what a fault befell -> the reason last logged for it
     _unsettled: set[Path]  # folders to read once more when their files are whole
 
     def __new__(
-        cls, catalog: Catalog, store: IndexStore, changes: ChangeSignal
+        cls,
+        catalog: Catalog,
+        store: IndexStore,
+        changes: ChangeSignal,
+        creations: UnrecordedTracks,
     ) -> Self:
         """Index the folders of ``store`` for ``catalog``; ``changes`` redraws."""
         self = super().__new__(cls)
         self._catalog = catalog
         self._store = store
         self._changes = changes
+        self._creations = creations
         self._logged = {}
         self._unsettled = set()
         return self
@@ -131,31 +172,23 @@ class AlbumIndexer:
 
     async def refresh(self) -> None:
         """Index each folder whose number of MP3s differs from its last index."""
-        albums = self._catalog.by_tags(TagQuery())
-        known = {album.locator: album.manifest for album in albums}
+        begun = _Round.begin(self._catalog, self._creations)
         try:
-            stale = await asyncio.to_thread(self._stale, known)
+            stale = await asyncio.to_thread(self._stale, begun)
         except OSError as exc:
             self._log_once(f"cannot look for new music: {exc}")
             return
-        if not stale:
-            return
-        # Taken once, not per folder: a query after each save would make the
-        # catalog read every manifest again for every folder.
-        used = _Used(
-            set(self._catalog.reserved_names()), {album.id for album in albums}
-        )
-        indexed = [await self._index(folder, used) for folder in stale]
+        indexed = [await self._index(folder, begun) for folder in stale]
         if any(indexed):
             self._changes.emit()
 
-    def _stale(self, known: dict[str, AlbumManifest]) -> list[_Stale]:
+    def _stale(self, begun: _Round) -> list[_Stale]:
         """Return the folders to index.
 
         Raises:
             OSError: If the root cannot be listed.
         """
-        found = [self._look(f, known.get(f.name)) for f in self._folders()]
+        found = [self._look(folder, begun) for folder in self._folders()]
         return [stale for stale in found if stale is not None]
 
     def _folders(self) -> list[Path]:
@@ -166,26 +199,29 @@ class AlbumIndexer:
         with os.scandir(root) as entries:
             return [Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)]
 
-    # A known of None: the catalog holds no album in this folder. A result of None:
-    # there is nothing to index.
-    def _look(self, folder: Path, known: AlbumManifest | None) -> _Stale | None:
+    # None: there is nothing to index.
+    def _look(self, folder: Path, begun: _Round) -> _Stale | None:
         """Return ``folder`` if it is to be indexed; log one that cannot be read."""
         try:
             return (
                 self._look_new(folder)
-                if known is None
-                else self._recount(folder, known)
+                if folder.name not in begun.albums
+                else self._recount(folder, begun)
             )
         except OSError as exc:
             self._log_once(f"cannot read the music folder {folder.name!r}: {exc}")
             return None
 
-    def _recount(self, folder: Path, known: AlbumManifest) -> _Stale | None:
-        """Return the folder if its number of MP3s is not the one in ``known``.
+    def _recount(self, folder: Path, begun: _Round) -> _Stale | None:
+        """Return the folder if its number of MP3s is not the one last indexed.
 
         So is one last read while a listed file was unsettled, once all have settled.
+        A track its creation could not record is left out: the creation keeps its
+        prompt, and records it when it is asked for the album again.
         """
-        paths = tracks_in(folder, {part.identity for part in known.ready_parts()})
+        known, lost = begun.albums[folder.name], begun.lost[folder.name]
+        listed = {part.identity for part in known.ready_parts()}
+        paths = [p for p in tracks_in(folder, listed) if p.name not in lost]
         is_due = folder in self._unsettled and are_settled(paths)
         if len(paths) == known.mp3_count and not is_due:
             return None
@@ -214,7 +250,7 @@ class AlbumIndexer:
             self._log_once(f"waiting for the manifest of {folder.name!r}")
         return waits
 
-    async def _index(self, stale: _Stale, used: _Used) -> bool:
+    async def _index(self, stale: _Stale, begun: _Round) -> bool:
         """Read the folder's tags, then save its index; return whether it was saved."""
         name = stale.folder.name
         try:
@@ -223,8 +259,8 @@ class AlbumIndexer:
             )
             for file, reason in (tracks.broken | tracks.unread).items():
                 self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
-            known = self._current(stale, tracks, used)
-            is_saved = known is not None and self._save(tracks, known, used)
+            known = self._current(stale, tracks, begun)
+            is_saved = known is not None and self._save(tracks, known, begun)
             self._unsettled.discard(stale.folder)
             if not tracks.is_settled:
                 self._unsettled.add(stale.folder)
@@ -236,7 +272,7 @@ class AlbumIndexer:
 
     # None: there is no album to save.
     def _current(
-        self, stale: _Stale, tracks: FolderTracks, used: _Used
+        self, stale: _Stale, tracks: FolderTracks, begun: _Round
     ) -> AlbumManifest | None:
         """Return the folder's manifest as it is now, or the first one of a new album.
 
@@ -251,19 +287,19 @@ class AlbumIndexer:
         folder = stale.folder
         if (folder / "manifest.json").exists():
             known = self._store.open(folder.name).manifest()
-            used.names.discard(known.tags.name or "")
+            begun.names.discard(known.tags.name or "")
             return known
         is_album = stale.is_new and bool(tracks.files) and folder.is_dir()
-        return used.first(folder.name) if is_album else None
+        return begun.first(folder.name) if is_album else None
 
-    def _save(self, tracks: FolderTracks, known: AlbumManifest, used: _Used) -> bool:
+    def _save(self, tracks: FolderTracks, known: AlbumManifest, begun: _Round) -> bool:
         """Save ``known`` in step with ``tracks``; return whether that changed it.
 
         Raises:
             OSError: If the manifest cannot be written.
         """
-        indexed = tracks.index(known, used.names)
-        used.names.add(indexed.tags.name or "")
+        indexed = tracks.index(known, begun.names)
+        begun.names.add(indexed.tags.name or "")
         if indexed == known:
             return False
         self._store.save(tracks.folder.name, indexed)

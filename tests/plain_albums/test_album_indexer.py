@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from _waiting import until
 from mutagen import MutagenError
+from programs.conftest import QuietProducer, make_creations
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.daemon.programs import album_indexer
@@ -57,7 +58,9 @@ class _Music:
         self.catalog.follow(self.store)
         changes = ChangeSignal()
         changes.subscribe(self)
-        self.indexer = AlbumIndexer(self.catalog, self.store, changes)
+        self.indexer = AlbumIndexer(
+            self.catalog, self.store, changes, make_creations(QuietProducer())
+        )
         self.redraws = 0
         self.reads = []
         self.threads = set()

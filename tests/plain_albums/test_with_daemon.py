@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
+import json
 import threading
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 from _audio_files import SilentProducer
@@ -12,16 +14,18 @@ from programs.conftest import QuietProducer
 from remove_album.daemon import running
 
 from punt_vox.daemon.programs import album_indexer
+from punt_vox.daemon.programs.filesystem_store import FilesystemPartStore
 from punt_vox.daemon.programs.folder_tracks import FolderTracks
 from punt_vox.daemon.programs.producer_errors import ProducerUnavailableError
 
-from .conftest import write_mp3
+from .conftest import settle, write_mp3
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
     from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.producer import PartSpec
 
 
@@ -119,3 +123,35 @@ async def test_copied_in_music_does_not_make_a_retry_pay_twice(root: Path) -> No
         await until(lambda: not daemon.service.creator.locators())
         assert sorted(plan.asked) == list(range(3, 13))
         assert len(await daemon.listed()) == 1
+
+
+async def test_a_track_a_creation_could_not_record_is_left_to_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record, is_full = FilesystemPartStore.record, True
+
+    def refuse_the_first(store: FilesystemPartStore, entry: PartEntry) -> None:
+        if is_full and entry.index == 1:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        record(store, entry)
+
+    monkeypatch.setattr(FilesystemPartStore, "record", refuse_the_first)
+    async with running(root, _Plan()) as daemon:
+        album_id = await daemon.create("techno")
+        await until(lambda: not daemon.service.creator.locators())
+        (folder,) = root.iterdir()
+        manifest = folder / "manifest.json"
+        settle(folder / "001.mp3")
+        write_mp3(folder / "bonus.mp3")
+        await until(lambda: "bonus.mp3" in manifest.read_text())
+        row = (await daemon.listed())[album_id]
+        assert (row["ready"], len(cast("list[str]", row["unrecorded"]))) == (12, 1)
+        assert "001.mp3" not in manifest.read_text()
+
+        # Asking again records it, with its prompt, and pays for nothing.
+        is_full = False
+        assert await daemon.create("techno") == album_id
+        row = (await daemon.listed())[album_id]
+        assert (row["ready"], row["unrecorded"]) == (13, [])
+        first = json.loads(manifest.read_text())["parts"][0]
+        assert (first["file"], "variation 1" in first["prompt"]) == ("001.mp3", True)
