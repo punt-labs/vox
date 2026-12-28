@@ -486,6 +486,7 @@ adapters = [
     "punt_vox.daemon.music_player.scene",
     "punt_vox.daemon.music_player.scene_mailbox",
     "punt_vox.daemon.music_player.single_flight",
+    "punt_vox.daemon.music_player.tab_bar",
     "punt_vox.daemon.music_player.track_count_cache",
     "punt_vox.daemon.music_player.transport_row",
     "punt_vox.daemon.music_player.wire",

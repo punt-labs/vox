@@ -315,6 +315,7 @@ src/punt_vox/daemon/music_player/read_worker.py,daemon,adapters,src/punt_vox/dae
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/single_flight.py,daemon,adapters,src/punt_vox/daemon/music_player/single_flight.py
+src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py
 src/punt_vox/daemon/music_player/track_count_cache.py,daemon,adapters,src/punt_vox/daemon/music_player/track_count_cache.py
 src/punt_vox/daemon/music_player/transport_row.py,daemon,adapters,src/punt_vox/daemon/music_player/transport_row.py
 src/punt_vox/daemon/music_player/wire.py,daemon,adapters,src/punt_vox/daemon/music_player/wire.py
