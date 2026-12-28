@@ -7,15 +7,18 @@ click and no wall-clock seek to reconstruct. The suspension holds the paused fla
 and delegates the click-free IPC to the injected :class:`Player`.
 
 The loop reads the effective pause, a user pause or a call hold, at
-two points: at the advance decision, as the ``T3`` guard against an in-flight
-``eof`` advancing under "paused"; and at load time, to decide whether a reload
-loads paused (Fork B / I6) -- for a prev/next while paused and for a post-crash
-reload while paused. ``reset`` (a switch or off) clears the user pause; the loop's
-``stop`` or next ``loadfile`` settles the mpv side, so ``reset`` issues no IPC.
+three points: at the advance decision, as the ``T3`` guard against an in-flight
+``eof`` advancing under "paused"; before it skips a part that cannot play, where
+it waits on ``released`` so a paused album stays put; and at load time, to decide
+whether a reload loads paused (Fork B / I6) -- for a prev/next while paused and
+for a post-crash reload while paused. ``reset`` (a switch or off) clears the user
+pause; the loop's ``stop`` or next ``loadfile`` settles the mpv side, so
+``reset`` issues no IPC.
 """
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Self, final
 
@@ -31,10 +34,11 @@ __all__ = ["PlaybackSuspension"]
 class PlaybackSuspension:
     """Combine user and call pauses and delegate changes to the player."""
 
-    __slots__ = ("_call_held", "_paused", "_player")
+    __slots__ = ("_call_held", "_paused", "_player", "_released")
     _call_held: bool
     _paused: bool
     _player: Player
+    _released: asyncio.Event
 
     def __new__(cls, player: Player) -> Self:
         """Create a playback suspension."""
@@ -42,6 +46,8 @@ class PlaybackSuspension:
         self._call_held = False
         self._paused = False
         self._player = player
+        self._released = asyncio.Event()
+        self._released.set()
         return self
 
     @property
@@ -53,6 +59,11 @@ class PlaybackSuspension:
     def user_paused(self) -> bool:
         """Return the transport pause choice, independent of a call hold."""
         return self._paused
+
+    @property
+    def released(self) -> asyncio.Event:
+        """Return the event set while playback is not suspended (the loop waits)."""
+        return self._released
 
     def pause(self) -> None:
         """Suspend playback where it is -- mpv freezes in place. Idempotent.
@@ -85,6 +96,7 @@ class PlaybackSuspension:
             self._sync(was_paused=was_paused)
 
     def _sync(self, *, was_paused: bool) -> None:
+        self._publish()
         paused = self.is_paused
         if was_paused == paused:
             return
@@ -92,6 +104,13 @@ class PlaybackSuspension:
             self._player.pause()
         else:
             self._player.resume()
+
+    def _publish(self) -> None:
+        """Set or clear ``released`` to match the effective pause."""
+        if self.is_paused:
+            self._released.clear()
+        else:
+            self._released.set()
 
     def reset(self) -> None:
         """Clear the user pause on a switch or off; the loop settles the mpv side.
@@ -101,3 +120,4 @@ class PlaybackSuspension:
         with the effective pause (switch) drives mpv, so this issues no IPC.
         """
         self._paused = False
+        self._publish()

@@ -12,7 +12,9 @@ loop's single wait step. On the synthetic ``crashed`` reason the loop does not
 advance: it waits for mpv to come back and replays the **current** part,
 honouring the paused flag. The explicit ``is_paused`` guard at the advance
 decision stays: an ``eof`` mpv buffered in the instant before a pause must not
-advance the cursor.
+advance the cursor. A part that cannot play does not advance a paused album
+either: the loop records the fault, leaves the file alone and waits for a
+resume, a step, a switch or a stop.
 
 A ``loadfile`` that mpv will not accept -- a wedged connection (timeout) or a
 crash mid-send (``ConnectionError``) -- is recorded observably and followed by a
@@ -83,11 +85,6 @@ class ProgramLoop:
         self._suspension = suspension
         return self
 
-    @property
-    def health(self) -> PlaybackHealth:
-        """Return the player-health surface the loop writes (status reads it)."""
-        return self._health
-
     async def run(self) -> None:
         """Run the loop for the lifetime of the daemon.
 
@@ -148,7 +145,9 @@ class ProgramLoop:
             # -- a hostile/corrupt manifest whose file field is a symlink or
             # escapes the album dir. Treat it exactly like a bad file: record it
             # observably and advance past it, so one poisoned part can neither
-            # open a file outside the album nor hot-spin the loop.
+            # open a file outside the album nor hot-spin the loop. mpv still holds
+            # the part before it, which a resume would sound, so unload that.
+            self._player.stop()
             await self._skip_unplayable(target)
             return
         self._health.clear()
@@ -164,30 +163,35 @@ class ProgramLoop:
         await self._finish(target, end)
 
     async def _skip_unplayable(self, target: Part) -> None:
-        """Record a part the player refused before loadfile, then advance past it.
+        """Record a part that cannot play, then advance past it once not paused.
 
-        Shares the bad-file transition (``_note_error_fault`` + ``_advance_after``)
-        a mpv ``end-file`` ``error`` reason takes, so a containment-refused part
-        and a decode-failed part leave the loop in the same advanced state.
+        A part the player refused before loadfile and one mpv reported as bad
+        both come here. The pause is read after the backoff, so one that lands
+        during it holds the cursor too.
         """
         await self._note_error_fault(target)
+        await self._hold_while_paused()
         await self._advance_after(target)
+
+    async def _hold_while_paused(self) -> None:
+        """Wait out a pause; a step, a switch or a stop ends the wait early."""
+        while self._suspension.is_paused and not self._channel.interrupt.is_set():
+            await self._race.wait_for(self._suspension.released)
 
     async def _finish(self, target: Part, end: TrackEnd) -> None:
         """Act on how the part stopped: replay, hold, idle, or advance the cursor.
 
         A crash does not advance -- the next ``_step`` replays the current part
-        once mpv is ready, honouring pause. The paused guard fires next: an
-        ``eof`` mpv buffered just before a pause must not advance; the next
-        ``_step`` reloads the current part paused. A user interrupt does not
-        advance -- the next source decides. A clean or bad-file end advances -- a
-        bad file is recorded observably first, never a silent skip.
+        once mpv is ready, honouring pause. A user interrupt does not advance --
+        the next source decides. A bad file is recorded observably and skipped,
+        and a pause holds that skip: reloading the file would only fail again. A
+        clean end advances, except under a pause: an ``eof`` mpv buffered just
+        before it must not, and the next ``_step`` reloads the current part paused.
         """
-        if end.leaves_cursor or self._suspension.is_paused:
-            return
         if end.faulted:
-            await self._note_error_fault(target)
-        await self._advance_after(target)
+            await self._skip_unplayable(target)
+        elif not (end.leaves_cursor or self._suspension.is_paused):
+            await self._advance_after(target)
 
     async def _back_off_load(self, target: Part, exc: Exception) -> None:
         """Record a load mpv would not accept observably, then pause so it cannot spin.

@@ -7,16 +7,16 @@ outright; otherwise the load's ended-future resolved with an
 ``error`` (a bad file the loop records then advances past), or the synthetic
 ``crashed`` (mpv died; the loop replays the current part). The ended-future
 always resolves with a *result*, never an exception -- a crash resolves it with
-``crashed`` -- so the race never has to retrieve a raised awaitable. Extracting
-it keeps :class:`~punt_vox.daemon.programs.loop.ProgramLoop` focused on *what to
-do*, with the race mechanics owned here.
+``crashed`` -- so the race never has to retrieve a raised awaitable. The loop
+also waits here for a pause to end, which an interrupt must cut short the same
+way. :class:`~punt_vox.daemon.programs.loop.ProgramLoop` decides *what to do*;
+the race mechanics are owned here.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from typing import TYPE_CHECKING, Any, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.track_end import TrackEnd
 
@@ -45,24 +45,27 @@ class InterruptRace:
         The load's end and the interrupt race; whichever completes first decides.
         A resolved ended-future wins with its reason (a real end, even ``crashed``,
         is authoritative); otherwise the interrupt won and the loop does not
-        advance. The losing task is cancelled and reaped.
+        advance.
         """
-        ended_task = asyncio.ensure_future(handle.ended())
-        interrupt_task = asyncio.ensure_future(self._interrupt.wait())
-        done, pending = await asyncio.wait(
-            {ended_task, interrupt_task}, return_when=asyncio.FIRST_COMPLETED
-        )
-        await self._cancel_all(pending)
-        if ended_task in done:
-            return TrackEnd(interrupted=False, reason=ended_task.result())
+        ended = asyncio.ensure_future(handle.ended())
+        if await self._beats_interrupt(ended):
+            return TrackEnd(interrupted=False, reason=ended.result())
         return TrackEnd(interrupted=True, reason=None)
 
-    @staticmethod
-    async def _cancel_all(tasks: set[asyncio.Task[Any]]) -> None:
-        # Task[Any]: the race mixes a Task[EndFileReason] (handle.ended) and a
-        # Task[bool] (Event.wait); this only cancels-and-reaps, so the type is moot.
-        """Cancel and reap the losing tasks of the interrupt race."""
-        for task in tasks:
+    async def wait_for(self, event: asyncio.Event) -> None:
+        """Block until ``event`` is set or a control interrupt lands."""
+        await self._beats_interrupt(asyncio.ensure_future(event.wait()))
+
+    async def _beats_interrupt[T](self, task: asyncio.Future[T]) -> bool:
+        """Return whether ``task`` finished, rather than the interrupt alone.
+
+        Both waits are cancelled on the way out, so neither outlives the race,
+        even when the loop itself is cancelled at shutdown.
+        """
+        interrupt = asyncio.ensure_future(self._interrupt.wait())
+        try:
+            await asyncio.wait({task, interrupt}, return_when=asyncio.FIRST_COMPLETED)
+            return task.done()
+        finally:
             task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            interrupt.cancel()

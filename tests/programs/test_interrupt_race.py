@@ -73,3 +73,35 @@ class TestSettle:
         assert end.interrupted is False
         assert end.crashed is True  # the loop will replay the current part (I6)
         assert end.faulted is False
+
+
+class TestWaitFor:
+    """A wait on an event ends when the event is set, or at an interrupt."""
+
+    async def test_it_blocks_until_the_event_is_set(self) -> None:
+        event = asyncio.Event()
+        waiting = asyncio.create_task(InterruptRace(asyncio.Event()).wait_for(event))
+        await asyncio.sleep(0.01)
+        assert not waiting.done()
+        event.set()
+        await asyncio.wait_for(waiting, timeout=2.0)
+
+    async def test_an_interrupt_ends_it(self) -> None:
+        interrupt = asyncio.Event()
+        waiting = asyncio.create_task(
+            InterruptRace(interrupt).wait_for(asyncio.Event())
+        )
+        await asyncio.sleep(0.01)
+        interrupt.set()
+        await asyncio.wait_for(waiting, timeout=2.0)
+
+    async def test_cancelling_it_leaves_no_task_behind(self) -> None:
+        before = asyncio.all_tasks()
+        waiting = asyncio.create_task(
+            InterruptRace(asyncio.Event()).wait_for(asyncio.Event())
+        )
+        await asyncio.sleep(0.01)
+        waiting.cancel()
+        await asyncio.wait({waiting})
+        await asyncio.sleep(0.01)
+        assert asyncio.all_tasks() == before
