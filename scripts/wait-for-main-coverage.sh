@@ -68,16 +68,22 @@ report() {
   fi
 }
 
+# release_watchdog: tell gh_bounded's watchdog, if one is running, that the
+# child has ended. A subshell writes: if the watchdog is already gone, SIGPIPE
+# ends the subshell and not this script.
+release_watchdog() {
+  (echo ended >&9) 2>/dev/null || true
+}
+
 work_out=""
 work_err=""
 child_pid=""
-watchdog_pid=""
+# KILL, here and in the watchdog: bash can lose a TERM that lands on a child it
+# has just forked, and KILL cannot be lost.
 cleanup() {
-  if [ -n "$watchdog_pid" ]; then
-    kill "$watchdog_pid" 2>/dev/null || true
-  fi
   if [ -n "$child_pid" ]; then
-    kill "$child_pid" 2>/dev/null || true
+    kill -KILL "$child_pid" 2>/dev/null || true
+    release_watchdog
   fi
   if [ -n "$work_out$work_err" ]; then
     rm -f "$work_out" "$work_err"
@@ -118,43 +124,61 @@ fi
 
 deadline=$((SECONDS + max_wait))
 
-# gh_bounded ARGS...: run gh with a watchdog that kills it at the wait
-# deadline (at least 1 s out). Runs in this shell, not a command substitution,
-# so a signal interrupts the wait at once. Output goes through files so a
-# killed command's orphaned children cannot hold this script's pipes open. On
-# return gh_out holds stdout; stderr is printed only on failure.
+# gh_bounded ARGS...: run gh with a watchdog that kills it at the wait deadline
+# (at least 1 s out). Runs in this shell, not a command substitution, so a
+# signal interrupts the wait at once. Output goes through files so a killed
+# command's orphaned children cannot hold this script's pipes open. On return
+# gh_out holds stdout, and gh_cut is 1 if the watchdog cut the call; stderr is
+# printed only when gh failed by itself.
+#
+# The watchdog reads one line from a pipe only this shell can write (fd 9),
+# with the time left as the read's timeout. A line means gh has ended. No line
+# means time ran out, or this shell died and closed the pipe: gh is killed
+# either way. The clock is not consulted, since it can lag the timer or step
+# back. No signal is sent to the watchdog and nothing waits for it, so it can
+# neither delay the script nor outlive it. gh starts before fd 9 opens, so it
+# holds no copy.
+#
+# The watchdog removes gh's stderr file, then kills. This shell takes both signs
+# together as a cut: status 137 alone could be a kill from elsewhere, and a
+# missing file alone a gh that ended by itself just before the KILL. If the file
+# cannot be removed, gh is still killed, and the call counts as a failed query.
 gh_out=""
+gh_cut=0
 gh_bounded() {
   local secs=$((deadline - SECONDS)) rc=0
+  gh_cut=0
   if [ "$secs" -lt 1 ]; then
     secs=1
   fi
   gh "$@" >"$work_out" 2>"$work_err" &
   child_pid=$!
-  (
-    sleeper=""
-    trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
-    sleep "$secs" &
-    sleeper=$!
-    wait "$sleeper" && kill "$child_pid" 2>/dev/null
-  ) >/dev/null 2>&1 &
-  watchdog_pid=$!
-  wait "$child_pid" || rc=$?
-  kill "$watchdog_pid" 2>/dev/null || true
-  wait "$watchdog_pid" 2>/dev/null || true
+  exec 9> >(
+    exec >/dev/null 2>&1
+    if ! read -r -t "$secs"; then
+      rm -f "$work_err" || true
+      kill -KILL "$child_pid"
+    fi
+  )
+  wait "$child_pid" 2>/dev/null || rc=$?
+  release_watchdog
+  exec 9>&-
   child_pid=""
-  watchdog_pid=""
   gh_out=$(cat "$work_out")
-  if [ "$rc" -ne 0 ]; then
-    cat "$work_err" >&2
+  if [ "$rc" -eq 137 ] && [ ! -e "$work_err" ]; then
+    gh_cut=1
+  elif [ "$rc" -ne 0 ] && ! cat "$work_err" >&2 2>/dev/null; then
+    # A watchdog that timed out as gh ended, on this call or the one before,
+    # removed the file.
+    echo "gh exited with status ${rc}; its error text was lost" >&2
   fi
   return "$rc"
 }
 
-# A failed query is an error, unless the watchdog fired at the wait deadline:
+# A failed query is an error, unless the watchdog cut it at the wait deadline:
 # running out of time is the normal end of a wait.
 query_failed() {
-  if [ "$SECONDS" -ge "$deadline" ]; then
+  if [ "$gh_cut" -eq 1 ]; then
     report gave-up:deadline "${sha}'s coverage baseline still absent after ${max_wait}s; not waiting longer"
     exit 0
   fi

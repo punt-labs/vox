@@ -96,6 +96,13 @@ def test_voxd_keeps_voxd_as_its_program_name(
     assert identity.name == "voxd"
 
 
+def test_the_identitys_program_answers_the_friendly_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = _identity_on("studio", monkeypatch)
+    assert identity.program == "Vox Player"
+
+
 def test_voxd_connection_id_is_the_one_its_declared_host_seeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

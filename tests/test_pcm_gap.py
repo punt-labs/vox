@@ -13,10 +13,9 @@ import logging
 import math
 import struct
 import threading
-import time
 from contextlib import asynccontextmanager
 from itertools import pairwise
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 
 import pytest
 from test_pcm_stream import BLOCK, DeviceThread, FakeDevice, open_sink
@@ -650,31 +649,45 @@ class TestFinishWaitsForTheCallbackThatOwnsTheFinalBlock:
 
 class TestACloseBeforeTheDrainOwesNoPlayoutReport:
     async def test_a_finished_stream_closed_with_audio_queued_aborts_at_once(
-        self,
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Call teardown cancels wait(); a healthy device is still pulling audio."""
+        """Call teardown cancels wait(); a healthy device is still pulling audio.
+
+        "At once" is judged without a stopwatch, which a loaded machine would
+        fail: close() may set no timer, and the device may play nothing more.
+        """
         sink, device = await open_sink()
-        sink.feed(tone(BLOCK * 100), starts_utterance=True)  # 2 s of audio
+        sink.feed(tone(BLOCK * 100), starts_utterance=True)
         device.opened.pull(1)
         sink.finish()
-        stop = threading.Event()
-
-        def live_device() -> None:
-            while not stop.is_set() and not device.opened.is_finished:
-                device.opened.pull(1)
-                time.sleep(0.02)
-
-        thread = threading.Thread(target=live_device)
-        thread.start()
         waiter = asyncio.create_task(sink.wait())
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0)
         waiter.cancel()
-        started = time.monotonic()
-        report = await sink.close()
-        elapsed = time.monotonic() - started
-        stop.set()
-        thread.join()
-        assert elapsed < 0.2
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+
+        async def live_device() -> None:
+            # Runs whenever close() yields the loop, so any wait before the
+            # queue is discarded lets it play more of the audio.
+            for _ in range(100):
+                device.opened.pull(1)
+                await asyncio.sleep(0)
+
+        def refuse_playout_wait(_watch: pcm_watch.DeviceWatch) -> NoReturn:
+            pytest.fail("close() waited for the device to play out")
+
+        def refuse_timer(when: float, *_: object, **__: object) -> NoReturn:
+            pytest.fail(f"close() set a timer for loop time {when}")
+
+        pulling = asyncio.create_task(live_device())
+        with monkeypatch.context() as patch:
+            patch.setattr(pcm_watch.DeviceWatch, "played_out", refuse_playout_wait)
+            # Every asyncio sleep and timeout is armed through call_at.
+            patch.setattr(asyncio.get_running_loop(), "call_at", refuse_timer)
+            report = await sink.close()
+        await pulling
+        assert report.played.nbytes == BLOCK * 2
+        assert report.dropped.nbytes == BLOCK * 99 * 2
         assert device.opened.aborted
         assert not device.opened.stopped
         assert not report.device_lost

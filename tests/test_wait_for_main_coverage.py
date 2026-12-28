@@ -18,16 +18,27 @@ import stat
 import subprocess
 import time
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
 from _host_tools import BASH, PS
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/wait-for-main-coverage.sh"
 WORKFLOW = ROOT / ".github/workflows/test.yml"
 SHA = "9237f17a3dc045adf8e2ddb2ee83d7d7d95124eb"
+
+RUN_TIMEOUT_S = 60
+AMPLE_WAIT_S = 45
+"""A wait limit for runs that end on an answer, never on the limit.
+
+Slow `gh` calls on a loaded machine use up a limit of a few seconds before the
+queued answers are read, and the script then gives up with exit 0. It stays
+under RUN_TIMEOUT_S, so a run that does reach it still prints why it gave up."""
 
 
 class _FakeGh:
@@ -35,6 +46,8 @@ class _FakeGh:
 
     `cache list` answers 0 or 1; `run list` answers "<id> <status>" or "none";
     `run view` answers "<job status> <job conclusion>" for the `test` job.
+    `fail` fails every call, after any hang; `fail_on` names one subcommand
+    that fails at once.
     """
 
     def __init__(
@@ -45,6 +58,7 @@ class _FakeGh:
         caches: list[str],
         jobs: list[str] | None = None,
         fail: bool = False,
+        fail_on: str = "",
         hang_s: int = 0,
     ) -> None:
         self._log = bin_dir / "calls.log"
@@ -58,8 +72,9 @@ class _FakeGh:
         gh.write_text(
             "#!/usr/bin/env bash\n"
             f'echo "$*" >> "{self._log}"\n'
-            + ("exit 1\n" if fail else "")
+            + (f"if [ \"$1 $2\" = '{fail_on}' ]; then exit 1; fi\n" if fail_on else "")
             + (f"sleep {hang_s}\n" if hang_s else "")
+            + ("exit 1\n" if fail else "")
             + 'case "$1 $2" in\n'
             + "  'cache list') q=caches ;;\n"
             + "  'run list') q=runs ;;\n"
@@ -108,7 +123,7 @@ def _script_env(
 
 def _run(
     tmp_path: Path,
-    max_wait: int = 5,
+    max_wait: int = AMPLE_WAIT_S,
     poll: int = 0,
     extra_env: dict[str, str] | None = None,
     path: str | None = None,
@@ -121,7 +136,7 @@ def _run(
         capture_output=True,
         text=True,
         env=env,
-        timeout=60,
+        timeout=RUN_TIMEOUT_S,
     )
 
 
@@ -158,7 +173,7 @@ def test_the_cache_entry_ends_the_wait_even_while_main_is_still_running(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("cache")) == 3
+    assert len(gh.calls("cache")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
     assert f"--key coverage-baseline-{SHA}" in gh.calls("cache")[0]
     assert "**hit**" in _summary(tmp_path)
@@ -179,7 +194,7 @@ def test_waits_while_main_runs_its_test_job_and_the_cache_is_absent(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run view")) == 3
+    assert len(gh.calls("run view")) == 3, result.stdout
     assert "waiting for its coverage baseline" in result.stdout
     run_call = gh.calls("run list")[0]
     for flag in (f"--commit {SHA}", "--branch main", "--event push"):
@@ -268,10 +283,10 @@ def test_a_succeeded_test_job_gets_the_grace_for_the_cache_to_appear(
         tmp_path, runs=[run], jobs=["completed success"], caches=["0", "0", "1"]
     )
 
-    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": "30"})
+    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": str(AMPLE_WAIT_S)})
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("cache")) == 3
+    assert len(gh.calls("cache")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
     assert "**hit**" in _summary(tmp_path)
 
@@ -316,7 +331,7 @@ def test_a_run_not_yet_registered_is_retried_before_giving_up(
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run list")) == 3
+    assert len(gh.calls("run list")) == 3, result.stdout
     assert "baseline is cached" in result.stdout
 
 
@@ -480,7 +495,7 @@ def test_an_unwritable_step_summary_warns_and_does_not_fail_a_hit(
 def _leftovers(pgid: int) -> list[str]:
     """Command lines of the processes still in process group `pgid`."""
     ps = subprocess.run(
-        [PS, "-eo", "pgid=,args="], capture_output=True, text=True, check=True
+        [PS, "-ww", "-eo", "pgid=,args="], capture_output=True, text=True, check=True
     ).stdout
     found: list[str] = []
     for line in ps.splitlines():
@@ -491,7 +506,25 @@ def _leftovers(pgid: int) -> list[str]:
 
 
 @pytest.mark.subprocess
-def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
+def test_leftovers_are_listed_in_full_on_a_narrow_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ps cuts its lines at COLUMNS, even into a pipe. A cut line hides a
+    # process from a search by name. The padding outruns the width on any host.
+    monkeypatch.setenv("COLUMNS", "80")
+    with subprocess.Popen(
+        [BASH, "-s", "x" * 200, "last-argument"],
+        stdin=subprocess.PIPE,
+        start_new_session=True,
+    ) as proc:  # leaving the block closes stdin, which ends bash
+        listed = _leftovers(proc.pid)
+
+    assert len(listed) == 1
+    assert listed[0].endswith("last-argument")
+
+
+@pytest.mark.subprocess
+def test_the_watchdog_is_gone_when_the_call_finishes_first(
     tmp_path: Path,
 ) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
@@ -518,6 +551,164 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
     assert proc.returncode == 0, stderr
     assert "baseline is cached" in stdout
     assert leftovers == []
+
+
+@pytest.mark.subprocess
+def test_a_lost_signal_never_delays_a_finished_call(tmp_path: Path) -> None:
+    # bash can lose a TERM that lands on a subshell it has just forked. Here
+    # every signal that can be lost is: only KILL, which cannot be, arrives.
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0", "1"])
+    lossy = tmp_path / "lossy-kill.sh"
+    lossy.write_text(
+        'kill() { if [ "$1" = -KILL ]; then builtin kill "$@"; fi; return 0; }\n'
+    )
+
+    result = _run(tmp_path, extra_env={"BASH_ENV": str(lossy)})
+
+    assert result.returncode == 0, result.stderr
+    assert "baseline is cached" in result.stdout, result.stdout
+    assert len(gh.calls("cache")) == 2
+
+
+def _until(condition: Callable[[], bool], within_s: float = 20) -> bool:
+    """Poll `condition`; whether it came true in time."""
+    give_up = time.monotonic() + within_s
+    while not condition():
+        if time.monotonic() > give_up:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+@pytest.mark.subprocess
+def test_a_hung_gh_is_cut_and_reported_whatever_the_clock_says(
+    tmp_path: Path,
+) -> None:
+    # Unsetting SECONDS makes it a plain variable, so the script's clock never
+    # reaches the deadline, as when the wall clock steps back during the wait.
+    # A gh that is never cut wakes up and answers that the baseline is cached.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"], hang_s=40)
+    stopped = tmp_path / "stopped-clock.sh"
+    stopped.write_text("unset SECONDS\nSECONDS=0\n")
+
+    result = _run(tmp_path, max_wait=2, extra_env={"BASH_ENV": str(stopped)})
+
+    assert result.returncode == 0, result.stdout
+    assert "gave-up:deadline" in _summary(tmp_path), result.stdout
+    assert "could not query" not in result.stdout
+
+
+@pytest.mark.subprocess
+def test_killing_the_script_leaves_no_gh_running(tmp_path: Path) -> None:
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
+    proc = subprocess.Popen(
+        [BASH, str(SCRIPT), SHA, "3571", "1"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=_script_env(tmp_path),
+        start_new_session=True,
+    )
+
+    def running(name: str) -> int:
+        return sum(name in args for args in _leftovers(proc.pid))
+
+    try:
+        # gh has started, and beside the script its forked watchdog.
+        assert _until(lambda: bool(gh.calls()) and running(SCRIPT.name) == 2)
+        proc.kill()
+        proc.wait(timeout=30)
+        assert _until(lambda: running(f"{tmp_path}/gh") == 0)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+
+@pytest.mark.subprocess
+def test_a_gh_that_ended_by_itself_is_never_killed(tmp_path: Path) -> None:
+    # Its process id is already reaped and may belong to another process. The
+    # watchdog's clock is put past the deadline, where a late answer leaves it.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
+    log = tmp_path / "watchdog.log"
+    late = tmp_path / "late-clock.sh"
+    late.write_text(
+        f"kill() {{ echo \"kill $*\" >>'{log}'; }}\n"
+        "read() {\n"
+        f"  trap \"echo ended >>'{log}'\" EXIT\n"
+        "  local rc=0\n"
+        '  builtin read "$@" || rc=$?\n'
+        "  SECONDS=$((SECONDS + 1000))\n"
+        "  return $rc\n"
+        "}\n"
+    )
+
+    result = _run(tmp_path, extra_env={"BASH_ENV": str(late)})
+
+    assert "baseline is cached" in result.stdout, result.stderr
+    assert _until(lambda: log.exists() and "ended" in log.read_text())
+    assert log.read_text() == "ended\n"
+
+
+def _hold_the_gap(tmp_path: Path) -> dict[str, str]:
+    """Hold the watchdog between its `rm` and its KILL until gh has ended.
+
+    The KILL is dropped: gh's process id is reaped by then.
+    """
+    held = tmp_path / "held-gap.sh"
+    held.write_text(
+        "kill() { :; }\n"
+        "rm() {\n"
+        '  command rm "$@"\n'
+        '  while builtin kill -0 "${child_pid:-}" 2>/dev/null; do sleep 0.05; done\n'
+        "}\n"
+    )
+    return {"BASH_ENV": str(held)}
+
+
+@pytest.mark.subprocess
+def test_a_gh_failing_by_itself_as_time_runs_out_is_a_query_error(
+    tmp_path: Path,
+) -> None:
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=3, fail=True)
+
+    result = _run(tmp_path, max_wait=1, extra_env=_hold_the_gap(tmp_path))
+
+    assert result.returncode == 1, result.stdout
+    assert "query-error" in _summary(tmp_path)
+    assert result.stderr == "gh exited with status 1; its error text was lost\n"
+
+
+@pytest.mark.subprocess
+def test_a_gh_answering_as_time_runs_out_does_not_excuse_a_later_failure(
+    tmp_path: Path,
+) -> None:
+    _FakeGh(
+        tmp_path,
+        runs=["77 in_progress"],
+        caches=["0"],
+        hang_s=3,
+        fail_on="run list",
+    )
+
+    result = _run(tmp_path, max_wait=1, extra_env=_hold_the_gap(tmp_path))
+
+    assert result.returncode == 1, result.stdout
+    assert "query-error" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+def test_a_hung_gh_is_cut_even_when_rm_fails(tmp_path: Path) -> None:
+    # A gh that is never cut wakes up and answers that the baseline is cached.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"], hang_s=40)
+    broken = tmp_path / "broken-rm.sh"
+    broken.write_text("rm() { return 1; }\n")
+
+    result = _run(
+        tmp_path,
+        max_wait=2,
+        extra_env={"BASH_ENV": str(broken), "TMPDIR": str(tmp_path)},
+    )
+
+    assert "baseline is cached" not in result.stdout
 
 
 @pytest.mark.subprocess
