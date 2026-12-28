@@ -73,51 +73,16 @@ def test_the_length_is_the_audios_whatever_the_manifest_says(
 def test_a_file_with_only_a_title_shows_only_that(
     album: Path, reader: TrackReader
 ) -> None:
-    write_audio(album / "001.mp3", title="Who controls Cedar?", artist="Someone")
+    write_audio(album / "001.mp3", title="Who controls Cedar?")
     (track,) = reader.read(album, (_part(1),)).tracks
     assert _shown(track) == ("Who controls Cedar?", "")
 
 
-_PROMPT = "outrun driver at 118 BPM in C major, punchy gated snare, saw-wave lead"
-
-
-class TestATitleThatIsAPrompt:
-    @pytest.mark.parametrize("recorded", [None, f"polished production, {_PROMPT}"])
-    def test_it_is_named_as_a_new_track_would_be(
-        self, album: Path, reader: TrackReader, recorded: str | None
-    ) -> None:
-        write_audio(album / "001.mp3", title=_PROMPT, artist="vox")
-        (track,) = reader.read(album, (_part(1, prompt=recorded),)).tracks
-        assert _shown(track) == ("Outrun Driver", "118 BPM, C major")
-
-    def test_a_short_one_is_known_by_its_tempo(
-        self, album: Path, reader: TrackReader
-    ) -> None:
-        write_audio(album / "001.mp3", title="reel at 116 BPM in G", artist="vox")
-        (track,) = reader.read(album, (_part(1),)).tracks
-        assert _shown(track) == ("Reel", "116 BPM, G")
-
-    def test_a_tempo_and_key_in_the_tags_win(
-        self, album: Path, reader: TrackReader
-    ) -> None:
-        write_audio(album / "001.mp3", title=_PROMPT, artist="vox", bpm="90", key="Dm")
-        (track,) = reader.read(album, (_part(1),)).tracks
-        assert _shown(track) == ("Outrun Driver", "90 BPM, D minor")
-
-    @pytest.mark.parametrize(
-        ("artist", "recorded"),
-        [
-            ("Someone Else", None),
-            ("vox", "fast reel, fiddle lead"),
-        ],
-    )
-    def test_a_long_real_title_is_left_alone(
-        self, album: Path, reader: TrackReader, artist: str, recorded: str | None
-    ) -> None:
-        title = "Symphony No. 5 in C minor, Op. 67: Allegro con brio"
-        write_audio(album / "001.mp3", title=title, artist=artist)
-        (track,) = reader.read(album, (_part(1, prompt=recorded),)).tracks
-        assert _shown(track) == (title, "")
+def test_a_long_title_is_shown_as_it_is(album: Path, reader: TrackReader) -> None:
+    title = "outrun driver at 118 BPM in C major, punchy gated snare"
+    write_audio(album / "001.mp3", title=title)
+    (track,) = reader.read(album, (_part(1, prompt=title),)).tracks
+    assert _shown(track) == (title, "")
 
 
 @pytest.mark.parametrize("title", [None, "", "002.mp3", "002", " \n "])

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
-from mutagen.id3 import APIC, ID3, TBPM, TIT2, TKEY, TPE1
+from mutagen.id3 import APIC, ID3, TBPM, TIT2, TKEY
 from pydub import AudioSegment
 
 from punt_vox.daemon.programs.part import Part
@@ -27,14 +27,13 @@ def write_audio(
     title: str | None = None,
     bpm: str | None = None,
     key: str | None = None,
-    artist: str | None = None,
     pictures: tuple[bytes, ...] = (),
     picture_type: int = 3,
 ) -> Path:
     """Write ``ms`` of encoded silence with the given frames, and no others."""
     AudioSegment.silent(duration=ms, frame_rate=44_100).export(str(path), format="mp3")
     tags = ID3()
-    frames = ((TIT2, title), (TBPM, bpm), (TKEY, key), (TPE1, artist))
+    frames = ((TIT2, title), (TBPM, bpm), (TKEY, key))
     for frame, value in frames:
         if value is not None:
             tags.add(frame(encoding=3, text=[value]))

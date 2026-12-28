@@ -43,7 +43,6 @@ class AudioTags:
     """
 
     title: str = ""
-    artist: str = ""
     tempo: str = ""
     key: str = ""
     cover: Picture | None = None  # None when the file carries no picture
@@ -65,7 +64,6 @@ class AudioTags:
         id3_key = MusicalKey.from_id3(key)
         return cls(
             title=cls._text(tags, "TIT2"),
-            artist=cls._text(tags, "TPE1"),
             # Taggers write 0 for a tempo they do not know.
             tempo=f"{bpm} BPM" if bpm not in {"", "0"} else "",
             key=key if id3_key is None else id3_key.words,

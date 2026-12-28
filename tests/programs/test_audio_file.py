@@ -24,7 +24,7 @@ def test_name_tempo_key_and_cover(tmp_path: Path) -> None:
         tmp_path / "002.mp3", title="Dreamwave", bpm="100", key="C", pictures=(JPEG,)
     )
     assert AudioTags.of(path) == AudioTags(
-        "Dreamwave", "", "100 BPM", "C", Picture(JPEG, "image/jpeg")
+        "Dreamwave", "100 BPM", "C major", Picture(JPEG, "image/jpeg")
     )
 
 
@@ -35,8 +35,8 @@ def test_name_tempo_key_and_cover(tmp_path: Path) -> None:
         (None, "D Dorian", ("", "D Dorian")),
         ("120.50", "F#m", ("120.50 BPM", "F-sharp minor")),
         ("0", None, ("", "")),
-        (None, "Bb", ("", "B-flat")),
-        (None, "G", ("", "G")),
+        (None, "Bb", ("", "B-flat major")),
+        (None, "G", ("", "G major")),
         (None, None, ("", "")),
     ],
 )

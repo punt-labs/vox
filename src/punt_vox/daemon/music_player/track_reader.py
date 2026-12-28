@@ -15,9 +15,7 @@ from punt_vox.daemon.programs.audio_file import (
     AudioTags,
     Picture,
 )
-from punt_vox.daemon.programs.short_title import ShortTitle
 from punt_vox.daemon.programs.track_details import TrackDetails
-from punt_vox.daemon.programs.track_naming import TrackPrompt
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -142,37 +140,13 @@ class TrackReader:
             path.write_bytes(picture.data)
         return path
 
-    @classmethod
-    def _details(
-        cls, tags: AudioTags, part: PartEntry, length: int | None
-    ) -> TrackDetails:
-        """Return the track as shown; a title that is the file's name is no name."""
-        title, tempo, key = tags.title, tags.tempo, tags.key
-        if cls._is_prompt(tags, part):
-            prompt = TrackPrompt(title)
-            title = prompt.name
-            tempo = tempo or ("" if prompt.bpm is None else f"{prompt.bpm} BPM")
-            key = key or ("" if prompt.key is None else prompt.key.words)
-        if title in {"", part.file, part.file.partition(".")[0]}:
-            title = f"Track {part.index}"
-        return TrackDetails(title, ", ".join(filter(None, (tempo, key))), length)
-
     @staticmethod
-    def _is_prompt(tags: AudioTags, part: PartEntry) -> bool:
-        """Return whether the title is the prompt the track was made from.
-
-        The names vox gives are short and never state a tempo. Of the other titles,
-        a prompt is one the manifest records, or, where it records none, one on a
-        file by vox itself.
-        """
-        if (
-            len(tags.title) <= ShortTitle.MAX_CHARS
-            and TrackPrompt(tags.title).bpm is None
-        ):
-            return False
-        if part.prompt is not None:
-            return tags.title in part.prompt
-        return tags.artist == "vox"
+    def _details(tags: AudioTags, part: PartEntry, length: int | None) -> TrackDetails:
+        """Return the track as shown; a title that is the file's name is no name."""
+        nameless = tags.title in {"", part.file, part.file.partition(".")[0]}
+        title = f"Track {part.index}" if nameless else tags.title
+        tempo_and_key = ", ".join(filter(None, (tags.tempo, tags.key)))
+        return TrackDetails(title, tempo_and_key, length)
 
     def _report(self, path: Path, faults: str) -> None:
         """Log ``faults`` unless they are the ones last logged for this file."""
