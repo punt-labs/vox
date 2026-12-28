@@ -26,7 +26,7 @@ from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.daemon.music_player.player import MusicPlayer
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.service import VoxPanelService
@@ -128,7 +128,7 @@ async def test_the_music_entry_reopens_its_scenes_scoped_frame() -> None:
     (registered,) = await _registered_music_entry()
 
     assert frames.of_entry(registered) == frames.of_scene(
-        scene.render_request(WindowSize())
+        scene.render_request(WindowLook())
     )
 
 

@@ -23,9 +23,9 @@ stays open, and the scene is sent again, whole, as after an outage. From a close
 every refresh puts nothing on the wire, so a new track never brings the window back;
 only the menu click does.
 :meth:`end` and each push hold one lock, so a push planned before the close can never
-land after it. Neither waits for the size of the window, which :class:`SizeReader`
-asks for on a task beside this one; only a menu click gives it a moment, before it
-takes the lock.
+land after it. Neither waits for the size and the theme of the window, which
+:class:`LookReader` asks for on a task beside this one; only a menu click gives it a
+moment, before it takes the lock.
 
 A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
 to what luxd last confirmed. The scene is then sent again, after a delay
@@ -48,13 +48,13 @@ from punt_lux.wire.operations import Ok, OpError, UpdateRequest
 
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import InstallScene, NoPush, PatchScene
+from punt_vox.daemon.music_player.look_reader import LookReader
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
-from punt_vox.daemon.music_player.size_reader import SizeReader
 from punt_vox.daemon.music_player.tab_bar import TabSelection
 
 if TYPE_CHECKING:
@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.model.frame_generation import FrameGeneration
 
     from punt_vox.core.lux_common import ScenePush
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
     from punt_vox.daemon.music_player.wire import MusicTab
 
@@ -123,10 +123,10 @@ class LuxScenePublisher:
         "_connect",
         "_live",
         "_lock",
+        "_look",
         "_mailbox",
         "_reason",
         "_retry",
-        "_size",
         "_tabs",
         "_unsure",
     )
@@ -139,7 +139,7 @@ class LuxScenePublisher:
     # interleave on the wire.
     _lock: asyncio.Lock
     _tabs: TabSelection
-    _size: SizeReader
+    _look: LookReader
     # Whether the next scene must go out whole: luxd refused the last one, or a whole
     # one may or may not have reached it.
     _unsure: bool
@@ -155,7 +155,9 @@ class LuxScenePublisher:
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
-        self._size = SizeReader(self._ensure_client, self._mailbox.resend)
+        self._look = LookReader(
+            self._ensure_client, self._mailbox.resend, lambda: self.is_watched
+        )
         self._unsure = False
         self._reason = ""
         return self
@@ -169,11 +171,11 @@ class LuxScenePublisher:
         """
         return self._live.is_open and not (self._unsure or self._retry.is_failing)
 
-    def submit(self, scene: SceneAtSize) -> None:
+    def submit(self, scene: SceneWithLook) -> None:
         """Hand the newest scene to the mailbox -- non-blocking, writer-safe."""
         self._mailbox.submit(scene)
 
-    def reinstall(self, scene: SceneAtSize) -> None:
+    def reinstall(self, scene: SceneWithLook) -> None:
         """Hand over a scene that opens the window and installs in full."""
         self._mailbox.reinstall(scene)
 
@@ -221,7 +223,7 @@ class LuxScenePublisher:
     async def run(self) -> None:
         """Push each newest scene to luxd forever, and keep up with its window."""
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(self._size.run())
+            tasks.create_task(self._look.run())
             tasks.create_task(self._drain())
 
     async def _drain(self) -> None:
@@ -237,7 +239,7 @@ class LuxScenePublisher:
         while True:
             await self._mailbox.filled()
             if self._mailbox.holds_install:
-                await self._size.settle()
+                await self._look.settle()
             delivery = await self._mailbox.get()
             with LuxFaultBoundary(
                 logger, "scene publisher: unexpected rendering error"
@@ -268,7 +270,7 @@ class LuxScenePublisher:
         self._retry.succeeded()
         self._reason = ""
         if self._live.is_open:
-            self._size.refresh()
+            self._look.refresh()
         _trace.log(
             logging.DEBUG if self._is_routine(push) else logging.INFO,
             "%s",
@@ -334,7 +336,7 @@ class LuxScenePublisher:
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:
         """Return the push this delivery asked for: a demanded install, or the plan."""
-        request = self._tabs.name_in(delivery.scene(self._size.size))
+        request = self._tabs.name_in(delivery.scene(self._look.look))
         if delivery.install:
             return self._live.install(request)
         planned = self._live.reassert if self._unsure else self._live.plan

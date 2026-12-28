@@ -5,7 +5,8 @@ shares, and in the column beside a cover. All numbers are pixels on the screen, 
 the top left corner of the area under the two lines of text. At the text size of the
 design they are the design's. At any other the heights stay the same, and the bar and
 the controls spread over the room that the margins of lux leave in the window. In a
-window made narrower the three controls move together, so that Next stays in it.
+window made narrower the three controls move together, so that Next stays in it, and
+beside a cover they shrink before they would touch.
 
 The design also has controls that vox does not have yet: shuffle, repeat, back and
 ahead ten seconds, and the two that change the speed. Their places stay empty here,
@@ -40,6 +41,9 @@ class ControlsPlace:
 
     _GAP: ClassVar[int] = 6  # what lux leaves between two elements, in its own units
     _STEP_ROOM: ClassVar[int] = 30  # from the left edge of Next to the end of the row
+    # The least width that holds the controls at full size beside a cover: 8 to each
+    # edge, two steps of 22, the play button of 52, and 12 on either side of it.
+    _CONTROLS: ClassVar[int] = 136
     _HALF_SPEED: ClassVar[int] = 16  # half the speed's width at lux's default text size
 
     text_scale: float
@@ -53,6 +57,7 @@ class ControlsPlace:
     speed: tuple[float, float]  # the middle of the speed
     bar_room: float  # how high the drawing of the bar is
     controls_room: float  # the same of the controls
+    icons: float = 1  # how large the controls are drawn, as a part of the design's size
 
     @classmethod
     def of(cls, view: PlayerView, size: WindowSize) -> Self:
@@ -82,23 +87,24 @@ class ControlsPlace:
     def beside_cover(cls, size: WindowSize) -> Self:
         """Return the arrangement in the column beside a cover.
 
-        Lux makes the two columns equal and leaves its gap between them. The bar ends
-        4 pixels short of the column, as it does in the design.
+        The bar ends 4 pixels short of the column, as it does in the design. In a
+        column too narrow for the three controls they shrink, and all between them.
         """
-        gap = round(cls._GAP * size.text_scale)
-        width = size.room / 2 - gap - 4
+        width = size.column - 4
+        icons = min(1, width / cls._CONTROLS)
         return cls(
             text_scale=size.text_scale,
             width=width,
             times_end=width - 3,
             bar=26,
-            previous=8,
-            play=width / 2 - 26,
-            following=width - cls._STEP_ROOM,
+            previous=8 * icons,
+            play=width / 2 - 26 * icons,
+            following=width - cls._STEP_ROOM * icons,
             middle=108,
             speed=(width - 48, 182),
             bar_room=62,
             controls_room=137,
+            icons=icons,
         )
 
     @property

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, cast, final
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.player import MusicPlayer
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
@@ -119,8 +119,8 @@ class _CapturingPublisher:
         self.installed: list[RenderRequest] = []
         self.tabs: list[MusicTab] = []
 
-    def submit(self, scene: SceneAtSize) -> None:
-        self.submitted.append(scene(WindowSize()))
+    def submit(self, scene: SceneWithLook) -> None:
+        self.submitted.append(scene(WindowLook()))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -132,8 +132,8 @@ class _CapturingPublisher:
     def reconnected(self) -> None:
         return None
 
-    def reinstall(self, scene: SceneAtSize) -> None:
-        self.installed.append(scene(WindowSize()))
+    def reinstall(self, scene: SceneWithLook) -> None:
+        self.installed.append(scene(WindowLook()))
 
 
 async def test_notify_changed_projects_the_playing_scene_and_submits_once(

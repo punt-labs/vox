@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
 
 __all__ = ["SceneDelivery", "SceneMailbox"]
 
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 class SceneDelivery:
     """One drained scene and whether it must be installed rather than patched."""
 
-    scene: SceneAtSize
+    scene: SceneWithLook
     install: bool
 
 
@@ -48,7 +48,7 @@ class SceneMailbox:
 
     __slots__ = ("_install", "_latest", "_ready")
     # PY-TS-14: ``None`` is the pre-first-submit state, not a missing value.
-    _latest: SceneAtSize | None
+    _latest: SceneWithLook | None
     _install: bool
     _ready: asyncio.Event
 
@@ -60,11 +60,11 @@ class SceneMailbox:
         self._ready = asyncio.Event()
         return self
 
-    def submit(self, scene: SceneAtSize) -> None:
+    def submit(self, scene: SceneWithLook) -> None:
         """Store ``scene`` as the newest scene and wake the drainer (non-blocking)."""
         self._store(scene, install=False)
 
-    def reinstall(self, scene: SceneAtSize) -> None:
+    def reinstall(self, scene: SceneWithLook) -> None:
         """Store ``scene``, demanding a full install -- the user's menu click."""
         self._store(scene, install=True)
 
@@ -110,7 +110,7 @@ class SceneMailbox:
                 return delivery
             logger.warning("scene mailbox woke with no scene; awaiting next submit")
 
-    def _store(self, scene: SceneAtSize, *, install: bool) -> None:
+    def _store(self, scene: SceneWithLook, *, install: bool) -> None:
         """Replace the held scene, keeping any install intent already asked for."""
         self._latest = scene
         self._install = self._install or install

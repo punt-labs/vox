@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from punt_vox.core.types.programs.playback_position import clock_time
+from punt_vox.daemon.music_player.window_look import PALETTES, Palette
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,16 +35,13 @@ class ProgressBar:
     """
 
     ELEMENT_ID: ClassVar[str] = "music.progress"
-    _TRACK: ClassVar[str] = "#3A3A3A"
-    _PLAYED: ClassVar[str] = "#FFFFFF"
-    _TIME: ClassVar[str] = "#9A9A9A"
-    _DIM: ClassVar[str] = "#4A4A4A"
     _THICKNESS: ClassVar[float] = 4
     _TIMES_BELOW: ClassVar[float] = 12  # from the top of the bar to the times
 
     place: ControlsPlace
     position: PlaybackPosition | None = None  # None when it is not known
     now: float = 0  # the moment to show, on the clock the position was read by
+    palette: Palette = PALETTES["dark"]
 
     def to_dict(self) -> dict[str, object]:
         """Return the drawing, of one size in every state."""
@@ -53,24 +51,27 @@ class ProgressBar:
             "width": self.place.drawing_width,
             "height": self.place.bar_height,
             "bg_color": "#00000000",
-            "commands": [self._line(self.place.width, self._TRACK), *self._progress()],
+            "commands": [
+                self._line(self.place.width, self.palette.rest),
+                *self._progress(),
+            ],
         }
 
     def _progress(self) -> list[DrawCommand]:
         """Return the played part of the bar and the times that are known."""
         position = self.position
         if position is None:
-            return self._times(self._DIM, 0, 0)
+            return self._times(self.palette.off, 0, 0)
         played, length = position.at(self.now) // 1000, position.duration_ms
         if length is None:
-            return self._times(self._TIME, played)
-        times = self._times(self._TIME, played, round(length / 1000))
+            return self._times(self.palette.detail, played)
+        times = self._times(self.palette.detail, played, round(length / 1000))
         if not played:
             return times
         # The last second is rarely a whole one, and the bar is full at the end of it.
         at_end = position.at(self.now) >= length
         share = 1 if at_end else played * 1000 / length
-        return [self._line(self.place.width * share, self._PLAYED), *times]
+        return [self._line(self.place.width * share, self.palette.ink), *times]
 
     def _line(self, width: float, color: str) -> DrawCommand:
         """Return the bar as far as ``width``."""

@@ -24,7 +24,7 @@ from punt_vox.daemon.music_player.presenter_ports import (
     FailurePresenter,
     ScenePresenter,
 )
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import MenuEntry
-    from punt_vox.daemon.music_player.ports import SceneAtSize
+    from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
@@ -77,8 +77,8 @@ class _CapturingPublisher:
         self.published: list[tuple[_Operation, RenderRequest]] = []
         self.tabs: list[MusicTab] = []
 
-    def submit(self, scene: SceneAtSize) -> None:
-        self.published.append(("submit", scene(WindowSize())))
+    def submit(self, scene: SceneWithLook) -> None:
+        self.published.append(("submit", scene(WindowLook())))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -90,8 +90,8 @@ class _CapturingPublisher:
     def reconnected(self) -> None:
         return None
 
-    def reinstall(self, scene: SceneAtSize) -> None:
-        self.published.append(("reinstall", scene(WindowSize())))
+    def reinstall(self, scene: SceneWithLook) -> None:
+        self.published.append(("reinstall", scene(WindowLook())))
 
     def landed(self) -> list[tuple[_Operation, str]]:
         """Return each publish's operation and the frame lux derives for it."""

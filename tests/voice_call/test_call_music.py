@@ -21,7 +21,7 @@ from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 from punt_vox.daemon.music_player.transport_row import TransportRow
-from punt_vox.daemon.music_player.window_size import WindowSize
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.wire import CONTROL_KEY, MusicTopic
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackQueue
@@ -192,7 +192,7 @@ def _pause_from_the_window(programs: ProgramSubsystem) -> None:
         programs.service.status(user_pause_only=True),
         programs.service.catalog_albums(),
     )
-    regions = TransportRow(view, WindowSize()).to_dict()["regions"]
+    regions = TransportRow(view, WindowLook()).to_dict()["regions"]
     assert isinstance(regions, list)
     (pause,) = [region["id"] for region in regions if region["id"] == "pause"]
     presenter = Mock(spec=ScenePresenter)
