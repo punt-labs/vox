@@ -363,7 +363,7 @@ Three notes on the algorithm:
 | `music.now.position` | text | `content` | **every track change**; pool grows |
 | `music.status` | text | `content` | a click fails; next change clears it |
 | `music.transport` | group | — *(descended into, never patched)* | — |
-| `music.transport.prev` | button | `label`, `tooltip`, `disabled`, `publish` | idle↔active; cursor reaches part 1 |
+| `music.transport.prev` | button | `label`, `tooltip`, `disabled`, `publish` | idle↔active |
 | `music.transport.playpause` | button | `label`, `tooltip`, `disabled`, `publish` | playing↔paused↔idle (glyph **and** topic flip) |
 | `music.transport.next` | button | `label`, `tooltip`, `disabled`, `publish` | idle↔active; cursor reaches part M |
 | `music.transport.stop` | button | `label`, `tooltip`, `disabled`, `publish` | idle↔active |

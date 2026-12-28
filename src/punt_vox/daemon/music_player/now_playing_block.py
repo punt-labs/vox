@@ -8,6 +8,10 @@ name, so it would read as a wall of text next to the position
 either: a live one would force voxd to push mpv's ``time-pos`` on a constant timer
 for a sliver of information, so the block carries only what is static per track.
 
+A track that left the album while it was loaded has no position, so its line says
+that instead. It does not say playing or paused: the button shows that, from the
+listener's own pause, while the status line also counts a voice call's hold.
+
 Idle changes the slots' *content*, never their number: the heading reads "Nothing
 playing" and the position line renders empty (the transport greys out alongside,
 off the same idle view, so the whole scene reads as quiescent). That is better
@@ -85,7 +89,7 @@ class NowPlayingBlock:
 
     def _heading(self) -> str:
         """Return the heading's text: the playing album's name, or the idle line."""
-        if self.view.now_playing is None:
+        if not self.view.mode.is_active:
             return _IDLE_TEXT
         return self._playing_name()
 
@@ -101,6 +105,12 @@ class NowPlayingBlock:
 
     def _position(self) -> dict[str, object]:
         """Return the ``N of M`` position slot, empty when nothing is playing."""
-        cursor = self.view.now_playing
-        content = "" if cursor is None else f"{cursor.index} of {cursor.of}"
+        content = self._place()
         return TextElement(id="music.now.position", content=content).to_dict()
+
+    def _place(self) -> str:
+        """Return the position, or that the loaded track has none."""
+        cursor = self.view.now_playing
+        if cursor is not None:
+            return f"{cursor.index} of {cursor.of}"
+        return "a track no longer in the album" if self.view.unlisted else ""

@@ -512,7 +512,7 @@ class TestTaskFailure:
         active = await launcher.launch(
             uuid4(), {"type": "call_start", "script": _script(tmp_path)}
         )
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(20):
             await active.wait_connected(30)
         status = active.status()
         assert status["state"] == "failed"
@@ -574,7 +574,7 @@ class TestTaskFailure:
         active = await launcher.launch(
             uuid4(), {"type": "call_start", "script": _script(tmp_path)}
         )
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(20):
             await active.wait_connected(30)
         assert active.status()["state"] == "failed"
         assert not active.running

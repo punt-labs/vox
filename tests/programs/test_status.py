@@ -57,6 +57,18 @@ def test_playback_error_surfaces_and_round_trips() -> None:
     assert restored.playback_error == fault
 
 
+def test_a_call_hold_and_a_track_off_the_album_round_trip() -> None:
+    status = ProgramStatus.radio(ProgramName("x"), None)
+    original = replace(status, paused=True, call_held=True, unlisted=True)
+    restored = ProgramStatus.from_wire(JsonObject.coerce(original.to_dict(), "status"))
+    assert restored == original
+
+
+def test_a_track_off_the_album_is_still_playing() -> None:
+    status = ProgramStatus.radio(ProgramName("x"), None)
+    assert replace(status, unlisted=True).is_playing is True
+
+
 def test_healthy_player_has_no_playback_error() -> None:
     assert _playing().to_dict()["playback_error"] is None
 
@@ -84,3 +96,48 @@ def test_summary_says_paused_for_a_suspended_source() -> None:
 def test_summary_of_a_named_source_with_no_cursor_reports_stopped() -> None:
     summary = ProgramStatus.radio(ProgramName("saved"), None).summary()
     assert summary.endswith("stopped")
+
+
+# None: the track has left its album, so it has no place there.
+def _held(now: NowPlaying | None, *, by_call: bool) -> ProgramStatus:
+    """Return a program held on a track whose file cannot be played."""
+    fault = PlaybackFault(1, "no such file", PlaybackFaultKind.TRACK_ERROR)
+    status = ProgramStatus.radio(ProgramName("x"), now, fault)
+    return replace(status, paused=True, call_held=by_call, unlisted=now is None)
+
+
+@pytest.mark.parametrize(
+    ("now", "by_call", "way_out"),
+    [
+        (NowPlaying(1, 1), False, "; resume tries it again"),
+        (NowPlaying(1, 1), True, ""),
+        (NowPlaying(1, 3), False, "; resume or next moves on"),
+        (NowPlaying(1, 3), True, "; next moves on"),
+        (NowPlaying(2, 3), False, "; resume, next or previous moves on"),
+        (NowPlaying(2, 3), True, "; next or previous moves on"),
+        (NowPlaying(3, 3), False, "; resume or previous moves on"),
+        (NowPlaying(3, 3), True, "; previous moves on"),
+        (None, False, ""),
+        (None, True, ""),
+    ],
+)
+def test_summary_of_a_held_unplayable_track_says_why_and_the_way_out(
+    now: NowPlaying | None, by_call: bool, way_out: str
+) -> None:
+    place = (
+        "on a track no longer in the album"
+        if now is None
+        else f"{now.index} of {now.of}"
+    )
+    assert _held(now, by_call=by_call).summary() == (
+        f"x [music] — paused {place}: "
+        f"this track cannot be played (no such file){way_out}"
+    )
+
+
+def test_summary_of_a_playing_program_names_a_standing_fault() -> None:
+    fault = PlaybackFault.process_level(
+        "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
+    )
+    status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
+    assert status.summary() == "x [music] — playing 2 of 12: mpv crashed; restarting"

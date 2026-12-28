@@ -10,10 +10,13 @@ persistence doubles model the catalog-era store: ``scan``/``open(directory)``/
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Thread
 from typing import Self, final
 
 import pytest
@@ -406,3 +409,20 @@ def seed_album(
     for i in indices:
         store.write_target(i).write_bytes(b"audio")
     return draft.locator
+
+
+def run_beside_a_pipe(work: Callable[[], None], pipe: Path) -> None:
+    """Run *work* on a thread, and fail if it waits for a writer on *pipe*.
+
+    The daemon opens files on its event loop, where a blocked open stops everything,
+    an asyncio timeout included, so only another thread can see it.
+    """
+    thread = Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(timeout=20)
+    if thread.is_alive():
+        # A writer lets the stuck open return, so the thread ends.
+        with contextlib.suppress(OSError):
+            os.close(os.open(pipe, os.O_WRONLY | os.O_NONBLOCK))
+        thread.join(timeout=20)
+        pytest.fail(f"opening the pipe blocked; thread left: {thread.is_alive()}")

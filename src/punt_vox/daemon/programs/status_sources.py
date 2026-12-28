@@ -11,13 +11,20 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.daemon.programs.part import Part
 
-__all__ = ["FaultSource", "SelectionStatus"]
+__all__ = ["FaultSource", "SelectionStatus", "TrackFaultSource"]
 
 
 @runtime_checkable
 class SelectionStatus(Protocol):
     """A source playing a Selection, as status sees it; the idle source is not one."""
+
+    # None is the documented "nothing plays" contract.
+    @property
+    def playing(self) -> Part | None:
+        """Return the part under the cursor, or ``None``."""
+        ...
 
     # None is the documented "nothing plays" contract.
     def place(self) -> tuple[int, int] | None:
@@ -44,4 +51,13 @@ class FaultSource(Protocol):
     @property
     def fault(self) -> PlaybackFault | None:
         """Return the standing fault, or ``None`` when healthy."""
+        ...
+
+
+class TrackFaultSource(Protocol):
+    """Anything that holds the last fault of the loads, told apart by part."""
+
+    # None is the documented "nothing wrong with this part" contract.
+    def fault_for(self, part: Part | None) -> PlaybackFault | None:
+        """Return the standing fault unless it is about a track other than *part*."""
         ...

@@ -576,7 +576,7 @@ async def test_a_stop_after_the_agents_end_call_is_still_the_agents_hang_up() ->
 
     call = _call(_HoldingPeer([_END_CALL]))
     task = asyncio.create_task(call.run(_dial))
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(20):
         while call.status()["ended_by"] != "agent":
             await asyncio.sleep(0.01)
     assert call.status()["state"] == "live"

@@ -87,3 +87,22 @@ def test_transport_controls_cannot_release_call_hold() -> None:
     assert (suspension.is_paused, player.resumes) == (True, 0)
     suspension.resume()
     assert (suspension.is_paused, player.resumes) == (False, 1)
+
+
+def test_released_follows_the_effective_pause() -> None:
+    suspension = PlaybackSuspension(FakePlayer())
+    seen = [suspension.released.is_set()]
+    suspension.pause()
+    seen.append(suspension.released.is_set())
+    with suspension.hold_for_call():
+        suspension.resume()
+        seen.append(suspension.released.is_set())  # the call still holds it
+    seen.append(suspension.released.is_set())
+    assert seen == [True, False, False, True]
+
+
+def test_reset_releases_a_paused_suspension() -> None:
+    suspension = PlaybackSuspension(FakePlayer())
+    suspension.pause()
+    suspension.reset()
+    assert suspension.released.is_set()

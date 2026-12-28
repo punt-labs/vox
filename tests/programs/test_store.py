@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import errno
 import logging
-import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Self, final
@@ -12,7 +11,7 @@ from typing import IO, Self, final
 import pytest
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs import Part, album_manifest_file
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_manifest_file import _MAX_MANIFEST_BYTES
@@ -25,6 +24,7 @@ from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.store import PartStore, ProgramStore
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.regular_file import open_regular_file
 
 from .conftest import InMemoryProgramStore, make_manifest
 
@@ -226,12 +226,11 @@ class TestCreateAndScan:
         manifest.write_bytes(b"x" * (_MAX_MANIFEST_BYTES * 8))
 
         requested: list[int] = []
-        real_fdopen = os.fdopen
 
-        def spy_fdopen(fd: int, mode: str = "rb") -> _ReadSpy:
-            return _ReadSpy(real_fdopen(fd, mode), requested)
+        def spy_open(path: Path) -> _ReadSpy:
+            return _ReadSpy(open_regular_file(path), requested)
 
-        monkeypatch.setattr(os, "fdopen", spy_fdopen)
+        monkeypatch.setattr(album_manifest_file, "open_regular_file", spy_open)
         with pytest.raises(OSError, match="exceeds"):
             store.open(draft.locator)
         assert requested == [_MAX_MANIFEST_BYTES + 1]

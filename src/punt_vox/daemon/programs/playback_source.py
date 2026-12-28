@@ -5,15 +5,32 @@ over the catalog's finished parts, or :class:`IdlePlayback` when nothing plays.
 Both satisfy this interface, so the single-writer channel and the playback
 loop drive either without testing its type. A source never generates and
 never reads creation: it plays what is in the catalog.
+
+A source says what plays with a :class:`Cue`, which stands for one start of one
+part.
 """
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from dataclasses import dataclass
+from typing import Protocol, final, runtime_checkable
 
 from punt_vox.daemon.programs.part import Part
 
-__all__ = ["PlaybackSource"]
+__all__ = ["Cue", "PlaybackSource"]
+
+
+@final
+@dataclass(frozen=True, slots=True, eq=False)
+class Cue:
+    """One start of one part, equal only to itself.
+
+    A cursor makes a new cue each time it moves or starts its part again, so two
+    starts of the same part are told apart, as two parts are. An end belongs to
+    the cue it was loaded for, and advances nothing once another has replaced it.
+    """
+
+    part: Part
 
 
 @runtime_checkable
@@ -25,8 +42,14 @@ class PlaybackSource(Protocol):
         """Return the Part currently playing, or ``None``."""
         ...
 
+    # None is the documented "nothing plays" contract.
+    @property
+    def cue(self) -> Cue | None:
+        """Return the current start of the playing Part, or ``None``."""
+        ...
+
     def rotate(self) -> None:
-        """Advance the cursor to another Part (auto-advance, next, or skip)."""
+        """Advance the cursor to another Part (the end-of-part advance)."""
         ...
 
     def step_forward(self) -> bool:
@@ -34,12 +57,10 @@ class PlaybackSource(Protocol):
         ...
 
     def step_back(self) -> bool:
-        """Move the cursor to the previous part; return whether it moved."""
-        ...
+        """Move the cursor to the previous part, or start the first one again.
 
-    @property
-    def advances_on_end(self) -> bool:
-        """Whether the loop should auto-advance this source on a track end."""
+        Return whether a part was started.
+        """
         ...
 
     @property

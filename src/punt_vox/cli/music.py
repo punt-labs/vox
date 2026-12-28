@@ -244,7 +244,7 @@ class MusicCli:
     def prev(
         self,
     ) -> None:
-        """Step the active source back one part (transport prev)."""
+        """Step back one part, or start this one again if it is the first."""
         self._control.command(PREV, lambda g: g.prev())
 
     def pause(

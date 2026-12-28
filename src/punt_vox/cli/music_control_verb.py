@@ -61,6 +61,6 @@ ON = ControlVerb("on", "Making tracks; play once `vox music list` shows a track.
 STOP = ControlVerb("stop", "Music stopped.")
 PLAY = ControlVerb("play", "Playing selection.")
 STEP = ControlVerb("next", "Advancing to another part.")
-PREV = ControlVerb("prev", "Stepping to the previous part.")
+PREV = ControlVerb("prev", "Previous.")
 PAUSE = ControlVerb("pause", "Paused.")
 RESUME = ControlVerb("resume", "Resumed.")

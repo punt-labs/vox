@@ -21,7 +21,7 @@ Three modes (the phase-1/2 player had two — `idle`, `playing`):
    └──────────────────┴──┴──────────────────┘
                       (stop from playing OR paused → idle)
 
- playing│paused ──prev──▶ previous part  (cursor − 1, floored at 1)
+ playing│paused ──prev──▶ previous part  (cursor − 1; at 1, part 1 from its start)
  playing│paused ──next──▶ next part       (cursor + 1, capped at M)
  playing        ──(part ends)──▶ auto-advance (existing behavior)
 ```
@@ -32,7 +32,8 @@ Three modes (the phase-1/2 player had two — `idle`, `playing`):
 - **resume** — from `paused`, continues the suspended playback from where it stopped.
 - **stop** — from `playing` or `paused`, halts and returns to `idle`.
 - **prev / next** — from `playing` or `paused`, move the part cursor within the
-  now-playing album (prev = previous part, next = next part).
+  now-playing album (prev = previous part, next = next part). At part 1, prev
+  starts part 1 again from its beginning. A paused album stays paused.
 
 The **pause/resume mechanism is an implementation decision** for the daemon
 specialist (e.g. `SIGSTOP`/`SIGCONT` of the playback subprocess per DES-030, or a
@@ -44,14 +45,18 @@ mechanism.
 - **T1 — single active source.** At most one album is active (playing or paused).
   (Extends phase-2 I1.)
 - **T2 — now-playing iff active.** A now-playing cursor is present exactly when the
-  mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.)
+  mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.) A
+  track that left the album while it was loaded is active too, but has no position:
+  the scene names the album and says so, and the
+  buttons stay enabled. Next and prev start the album's first track, or do nothing if
+  it has none left.
 - **T3 — paused is suspended.** `paused` ⟹ playback is not progressing (the cursor
   does not auto-advance while paused).
 - **T4 — transition guards.** `pause` only from `playing`; `resume` only from
   `paused`; `prev`/`next` only from `playing` or `paused`; `play(album)` only from
   `idle`.
 - **T5 — cursor bounds.** Whenever active, the part cursor ∈ 1..M. `prev` at part 1
-  is a no-op; `next` at part M is a no-op (auto-advance past M is the existing
+  starts part 1 again and leaves the cursor there; `next` at part M is a no-op (auto-advance past M is the existing
   end-of-album behavior, unchanged).
 - **T6 — glyph reflects state.** The play/pause button shows `⏸` (U+23F8) iff
   `playing`, and `⏵` (U+23F5) iff `paused`. When `idle` the transport is inert
@@ -65,7 +70,7 @@ player events that call the daemon:
 
 | Topic | Button | Daemon call |
 |-------|--------|-------------|
-| `music.prev` | `⏮` prev | `ProgramService.prev()` — previous part (**new**) |
+| `music.prev` | `⏮` prev | `ProgramService.prev()` — previous part, or part 1 again (**new**) |
 | `music.pause` | `⏸` (while playing) | `ProgramService.pause()` (**new**) |
 | `music.resume` | `⏵` (while paused) | `ProgramService.resume()` (**new**) |
 | `music.next` | `⏭` next | `ProgramService.advance()` (**exists**) |
@@ -98,8 +103,8 @@ play.)
 
 **Idle state:** when nothing is playing the transport is inert — the four buttons
 render `disabled` (greyed). Playback starts from the album list's per-album Play
-buttons (phase 2). At part 1, `prev` renders `disabled`; at part M, `next` renders
-`disabled`.
+buttons (phase 2). While an album plays or is paused, `prev` is always enabled; at
+part M, `next` renders `disabled`.
 
 The projection stays a pure, I/O-free function of `(albums, view, notice)` extended
 with the transport state — `AlbumListScene` gains the transport row; the button

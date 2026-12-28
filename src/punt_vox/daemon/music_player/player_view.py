@@ -8,7 +8,8 @@ modelled invariants so an inconsistent view cannot be built:
 
 * **T1** at most one album active -- ``album`` is a single id or ``None``.
 * **T2** now-playing present iff active -- ``mode`` is ``playing`` or ``paused``
-  exactly when an album and a cursor are present.
+  exactly when an album is present, with either a cursor or ``unlisted``: a track
+  that left the album while it was loaded still sounds, but has no position.
 * **T7** a played album is catalogued -- :meth:`from_status` only names an album it
   matched in the catalog, so the view never reports an unknown album.
 
@@ -52,18 +53,22 @@ class PlayerView:
 
     mode: PlayerMode
     album: AlbumId | None  # the single catalogued album active, None when idle
-    now_playing: NowPlaying | None  # the "Part N of M" cursor, None when idle
+    # The "Part N of M" cursor, None when idle or when the track is unlisted.
+    now_playing: NowPlaying | None
+    # True while the loaded track is no longer in the album.
+    unlisted: bool = False
 
     def __post_init__(self) -> None:
-        """Enforce T2: active <=> an album is present <=> a cursor is present."""
+        """Enforce T2: active <=> an album is present <=> a cursor or ``unlisted``."""
         active = self.mode.is_active
-        if active != (self.album is not None) or active != (
-            self.now_playing is not None
-        ):
+        has_cursor = self.now_playing is not None
+        loaded = has_cursor or self.unlisted
+        both = has_cursor and self.unlisted
+        if both or active != (self.album is not None) or active != loaded:
             msg = (
                 "inconsistent PlayerView: mode, album, and now_playing must agree "
                 f"(mode={self.mode}, album={self.album}, "
-                f"now_playing={self.now_playing})"
+                f"now_playing={self.now_playing}, unlisted={self.unlisted})"
             )
             raise ValueError(msg)
 
@@ -76,20 +81,25 @@ class PlayerView:
     def from_status(cls, status: ProgramStatus, albums: tuple[Album, ...]) -> Self:
         """Project the daemon status onto the view against the current catalog.
 
-        The view is ``playing`` or ``paused`` only when the daemon reports a live
-        cursor *and* the active source resolves to exactly one catalogued album
+        The view is ``playing`` or ``paused`` only when the daemon reports a loaded
+        track *and* the active source resolves to exactly one catalogued album
         (T7); ``status.paused`` picks between the two active modes. A radio that
         spans several albums, or any source the catalog does not name, reads as idle
         here -- the player scene models single-album playback, not the generative
         radio.
         """
-        if status.now_playing is None:
+        if status.now_playing is None and not status.unlisted:
             return cls.idle()
         album = cls._playing_album(status, albums)
         if album is None:
             return cls.idle()
         mode = PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
-        return cls(mode=mode, album=album.id, now_playing=status.now_playing)
+        return cls(
+            mode=mode,
+            album=album.id,
+            now_playing=status.now_playing,
+            unlisted=status.unlisted,
+        )
 
     @staticmethod
     def _playing_album(

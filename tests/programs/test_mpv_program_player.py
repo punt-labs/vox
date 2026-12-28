@@ -9,14 +9,20 @@ Fork B), and a control command issued while mpv is not ready is dropped (I1).
 from __future__ import annotations
 
 import asyncio
+import errno
+import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Self, cast, final
+from typing import TYPE_CHECKING, NoReturn, Protocol, Self, cast, final
 
 import pytest
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvArg, MpvResponse
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.mpv import mpv_program_player
 from punt_vox.daemon.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.daemon.programs.part_location import PartLocation
+
+from .conftest import run_beside_a_pipe
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -210,6 +216,39 @@ class _LocatedDirectory:
 
 
 @final
+class _RefusingDirectory:
+    """A PlayerDirectory double refusing a part with a host path in the reason."""
+
+    __slots__ = ()
+
+    def locate(self, _part: Part) -> PartLocation:
+        msg = f"no part name '{_HOST_SOCKET}'"
+        raise ValueError(msg)
+
+
+@final
+class _LostClient:
+    """A live-client double whose connection is gone: every write raises."""
+
+    __slots__ = ()
+
+    @property
+    def is_ready(self) -> bool:
+        return True
+
+    def write_command(self, command: MpvCommand) -> None:
+        msg = "[Errno 32] Broken pipe"
+        raise BrokenPipeError(msg)
+
+    async def request(self, command: MpvCommand) -> MpvResponse:
+        msg = "[Errno 32] Broken pipe"
+        raise BrokenPipeError(msg)
+
+    def arm_ended(self) -> asyncio.Future[EndFileReason]:
+        return asyncio.get_running_loop().create_future()
+
+
+@final
 class _UnreadableDirectory:
     """A PlayerDirectory double whose path resolution fails on the host."""
 
@@ -332,12 +371,44 @@ async def test_unresolvable_part_raises_without_the_host_path(
     make_player: _PlayerFactory,
 ) -> None:
     # Resolving the part's file can fail on the host (permissions, a symlink
-    # loop); that OSError reaches status through the loop too.
+    # loop). That is a fault of the track, not of mpv, so it is a refusal.
     player = make_player(_RecordingClient(), _UnreadableDirectory())
-    with pytest.raises(ConnectionError) as caught:
+    with pytest.raises(ValueError, match="cannot be opened") as caught:
         await player.play(_part(), paused=False)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
+
+
+async def test_a_file_without_read_permission_is_refused_before_loadfile(
+    make_player: _PlayerFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Raised by hand: root may read any file, whatever its mode.
+    def denied(path: Path) -> NoReturn:
+        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+
+    monkeypatch.setattr(mpv_program_player, "open_regular_file", denied)
+    client = _RecordingClient()
+    with pytest.raises(ValueError, match="cannot be opened") as caught:
+        await make_player(client).play(_part(), paused=False)
+    assert str(caught.value) == "the part file cannot be opened: Permission denied"
+    assert client.commands == []
+
+
+async def test_a_refused_part_raises_without_the_host_path(
+    make_player: _PlayerFactory,
+) -> None:
+    # The refusal's reason reaches status through the loop as well.
+    player = make_player(_RecordingClient(), _RefusingDirectory())
+    with pytest.raises(ValueError, match="no part name") as caught:
+        await player.play(_part(), paused=False)
+    assert "/home/someone" not in str(caught.value)
+    assert _HOST_SOCKET in str(caught.value.__cause__)
+
+
+async def test_stop_on_a_lost_connection_does_not_raise(
+    make_player: _PlayerFactory,
+) -> None:
+    make_player(cast("_LiveClient", _LostClient())).stop()
 
 
 async def test_wordless_timeout_names_its_cause(make_player: _PlayerFactory) -> None:
@@ -407,4 +478,56 @@ async def test_a_name_escaping_the_album_is_refused_before_loadfile(
     escaping = _LocatedDirectory(PartLocation(tmp_path / "album", "../x.mp3"))
     with pytest.raises(ValueError, match="part name"):
         await make_player(client, escaping).play(_part(), paused=False)
+    assert client.commands == []
+
+
+def _swap_after_the_check(
+    monkeypatch: pytest.MonkeyPatch, put_in_place: Callable[[Path], None]
+) -> None:
+    """Replace the part's file once the containment check has passed it."""
+    check = ContainmentRoot.part_file
+
+    def checked_then_swapped(location: PartLocation) -> Path:
+        path = check(location)
+        path.unlink()
+        put_in_place(path)
+        return path
+
+    monkeypatch.setattr(
+        ContainmentRoot, "part_file", staticmethod(checked_then_swapped)
+    )
+
+
+def test_a_pipe_swapped_in_after_the_check_is_refused_without_a_wait(
+    make_player: _PlayerFactory, track: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _swap_after_the_check(monkeypatch, os.mkfifo)
+    client = _RecordingClient()
+    player = make_player(client)
+    refusals: list[str] = []
+
+    def play() -> None:
+        try:
+            asyncio.run(player.play(_part(), paused=False))
+        except ValueError as exc:
+            refusals.append(str(exc))
+
+    run_beside_a_pipe(play, track)
+    assert refusals == ["the part file cannot be opened: not a regular file"]
+    assert client.commands == []
+
+
+async def test_a_symlink_swapped_in_after_the_check_is_refused(
+    make_player: _PlayerFactory,
+    track: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outside = tmp_path / "outside.mp3"
+    outside.write_bytes(b"outside")
+    _swap_after_the_check(monkeypatch, lambda path: path.symlink_to(outside))
+    client = _RecordingClient()
+    with pytest.raises(ValueError, match="the part file cannot be opened"):
+        await make_player(client).play(_part(), paused=False)
+    assert track.is_symlink()
     assert client.commands == []

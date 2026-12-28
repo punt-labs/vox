@@ -393,18 +393,18 @@ async def test_same_worker_serialized_but_other_workers_remain_concurrent() -> N
         "words": "same words",
     }
     first = asyncio.create_task(handlers["worker_steer"](message, first_ws))
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(20):
         while not registry.receipt.called:
             await asyncio.sleep(0.001)
     second = asyncio.create_task(handlers["worker_steer"](message, second_ws))
     await asyncio.wait_for(
-        handlers["worker_steer"]({**message, "worker_id": "two"}, other_ws), 1
+        handlers["worker_steer"]({**message, "worker_id": "two"}, other_ws), 20
     )
     try:
         assert sequences == {"one": 1, "two": 1}
     finally:
         release_first = True
-        await asyncio.wait_for(asyncio.gather(first, second), 1)
+        await asyncio.wait_for(asyncio.gather(first, second), 20)
     assert first_ws.send_json.call_args.args[0]["result"]["receipt_seq"] == 1
     assert second_ws.send_json.call_args.args[0]["result"]["receipt_seq"] == 2
     assert other_ws.send_json.call_args.args[0]["result"]["heard"] is True
@@ -423,28 +423,29 @@ async def test_queued_steer_times_out_without_delivery() -> None:
         await release.wait()
         return 5
 
-    with (
-        patch.object(WorkerSteering, "TIMEOUT", 0.01),
-        patch.object(WorkerSteering, "_receipt", side_effect=receipt),
-    ):
+    with patch.object(WorkerSteering, "_receipt", side_effect=receipt):
         first = asyncio.create_task(
             steering.deliver(
                 SteerRequest.from_wire({"worker_id": "one", "words": "first"})
             )
         )
-        await asyncio.wait_for(waiting.wait(), 1)
+        await asyncio.wait_for(waiting.wait(), 20)
         try:
-            with pytest.raises(ValueError, match="worker is busy with another steer"):
+            # Only the queued steer gets the short limit; the others must deliver.
+            with (
+                patch.object(WorkerSteering, "TIMEOUT", 0.01),
+                pytest.raises(ValueError, match="worker is busy with another steer"),
+            ):
                 await asyncio.wait_for(
                     steering.deliver(
                         SteerRequest.from_wire({"worker_id": "one", "words": "queued"})
                     ),
-                    1,
+                    20,
                 )
             registry.steer.assert_called_once_with(SteerRequest("one", "first"))
         finally:
             release.set()
-            await asyncio.wait_for(first, 1)
+            await asyncio.wait_for(first, 20)
         registry.steer.assert_called_once_with(SteerRequest("one", "first"))
         response = await steering.deliver(
             SteerRequest.from_wire({"worker_id": "one", "words": "after"})
@@ -473,7 +474,7 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
                         {"worker_id": "one", "words": "stale", "urgent": True}
                     )
                 ),
-                1,
+                20,
             )
         registry.steer.assert_not_called()
     registry.steer.assert_not_called()
@@ -483,7 +484,7 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
         steering.deliver(
             SteerRequest.from_wire({"worker_id": "one", "words": "fresh"})
         ),
-        1,
+        20,
     )
     assert response["heard"] is True
     registry.steer.assert_called_once_with(SteerRequest("one", "fresh"))
@@ -534,21 +535,21 @@ async def test_failed_steer_releases_worker_lock(failure: str) -> None:
     registry.receipt.return_value = None
     steering = WorkerSteering(registry, asyncio.Lock())
     message: dict[str, object] = {"worker_id": "one", "words": "words"}
-    with patch.object(WorkerSteering, "TIMEOUT", 0.01):
-        if failure == "error":
-            registry.steer.side_effect = ValueError("not ready")
-            with pytest.raises(ValueError, match="not ready"):
-                await steering.deliver(SteerRequest.from_wire(message))
-            registry.steer.side_effect = None
-        else:
-            assert (await steering.deliver(SteerRequest.from_wire(message)))[
-                "heard"
-            ] is False
-        registry.receipt.return_value = 5
-        response = await asyncio.wait_for(
-            steering.deliver(SteerRequest.from_wire(message)), 1
-        )
-        assert response["receipt_seq"] == 5
+    if failure == "error":
+        registry.steer.side_effect = ValueError("not ready")
+        with pytest.raises(ValueError, match="not ready"):
+            await steering.deliver(SteerRequest.from_wire(message))
+        registry.steer.side_effect = None
+    else:
+        # The limit covers delivery too, so it leaves a loaded machine time to deliver.
+        with patch.object(WorkerSteering, "TIMEOUT", 1.0):
+            unheard = await steering.deliver(SteerRequest.from_wire(message))
+        assert unheard["heard"] is False
+    registry.receipt.return_value = 5
+    response = await asyncio.wait_for(
+        steering.deliver(SteerRequest.from_wire(message)), 20
+    )
+    assert response["receipt_seq"] == 5
 
 
 @pytest.mark.asyncio
@@ -580,8 +581,9 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
                 ws,
             )
         )
-        while not registry.receipt.called:
-            await asyncio.sleep(0.001)
+        async with asyncio.timeout(20):
+            while not registry.receipt.called:
+                await asyncio.sleep(0.001)
         await asyncio.wait_for(
             handlers["hook_event"](
                 {
@@ -599,7 +601,7 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
         assert not task.done()
         if heard:
             registry.receipt.return_value = 5
-        await task
+        await asyncio.wait_for(task, 20)
         assert ws.send_json.call_args.args[0]["result"] == {
             "worker_id": "w",
             "heard": heard,

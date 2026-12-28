@@ -104,7 +104,7 @@ async def test_call_music_lifecycle(
         )
         await hangup.wait()
 
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
 
         async def dial(

@@ -4,7 +4,8 @@ The row's glyphs, publish topics, and disabled flags are pure functions of the
 :class:`PlayerView`, so these assert the modelled transport properties by name:
 
 * ``T6`` -- the play/pause glyph is ``⏸`` iff playing and ``⏵`` iff paused.
-* ``T5`` -- prev is disabled at part 1 and next is disabled at part M.
+* ``T5`` -- next is disabled at part M; prev is enabled at every part, since at
+  part 1 it starts that part again.
 * the idle-inert rule -- every button is disabled when nothing plays.
 """
 
@@ -77,9 +78,9 @@ def test_prev_and_next_carry_their_glyphs_and_topics() -> None:
     assert stop["publish"] == {"topic": "music.stop"}
 
 
-def test_t5_prev_disabled_at_part_one() -> None:
+def test_t5_prev_enabled_at_part_one() -> None:
     prev, _, nxt, _ = _buttons(_playing(1, 3))
-    assert prev["disabled"] is True  # prev at part 1 is a no-op
+    assert prev["disabled"] is False  # prev at part 1 starts it again
     assert nxt["disabled"] is False
 
 
@@ -96,10 +97,11 @@ def test_prev_and_next_enabled_in_the_interior() -> None:
 
 
 def test_bounds_hold_while_paused_too() -> None:
-    # The prev/next bounds are cursor-driven, independent of playing vs paused.
-    prev, _, nxt, _ = _buttons(_paused(1, 3))
-    assert prev["disabled"] is True
-    assert nxt["disabled"] is False
+    # The next bound is cursor-driven, independent of playing vs paused.
+    prev, _, _, _ = _buttons(_paused(1, 3))
+    _, _, nxt, _ = _buttons(_paused(3, 3))
+    assert prev["disabled"] is False
+    assert nxt["disabled"] is True
 
 
 def test_transport_is_inert_when_idle() -> None:

@@ -2,7 +2,7 @@
 
 The row is a columns group of four buttons whose glyph, tooltip, ``publish`` topic,
 and ``disabled`` state are all pure functions of the :class:`PlayerView` (Z ``T6``
-for the play/pause glyph, ``T5`` for the prev/next bounds, and the idle-inert rule).
+for the play/pause glyph, ``T5`` for the next bound, and the idle-inert rule).
 It renders every button ``disabled`` when nothing plays -- playback starts from the
 album-list Play buttons, which stay enabled in every mode and switch -- so the
 transport is inert exactly when the player is idle.
@@ -87,12 +87,13 @@ class TransportRow:
     def to_dict(self) -> dict[str, object]:
         """Return the transport row's wire dict: a columns group of four buttons.
 
-        Prev and next also grey out at the pool's bounds (T5), where a press would
-        be a no-op; stop and play/pause grey out only when nothing plays.
+        Next also greys out at the last part (T5), where a press would be a no-op.
+        The others grey out only when nothing plays: prev on the first part starts
+        that part again.
         """
         idle = self._idle
         buttons = (
-            replace(_PREV, disabled=idle or self._at_first),
+            replace(_PREV, disabled=idle),
             replace(self._play_pause, disabled=idle),
             replace(_NEXT, disabled=idle or self._at_last),
             replace(_STOP, disabled=idle),
@@ -118,12 +119,6 @@ class TransportRow:
     def _idle(self) -> bool:
         """Return whether the transport is inert (no album active)."""
         return not self.view.mode.is_active
-
-    @property
-    def _at_first(self) -> bool:
-        """Return whether the cursor sits on the first part (prev is a no-op)."""
-        cursor = self.view.now_playing
-        return cursor is not None and cursor.index <= 1
 
     @property
     def _at_last(self) -> bool:

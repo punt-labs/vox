@@ -38,8 +38,8 @@ class ControlSignal(Protocol):
 
         Return whether the command took effect on playback. ``True`` means the
         current track should be interrupted when :attr:`interrupts` is set;
-        ``False`` marks a no-op -- a transport step that stalled at the first or
-        last track -- which must leave the current track playing untouched even
-        though the command type nominally interrupts.
+        ``False`` marks a no-op -- a next that stalled at the last track, or an
+        advance for a start that was since replaced -- which must leave the current
+        track playing untouched even though the command type nominally interrupts.
         """
         ...

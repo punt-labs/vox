@@ -484,6 +484,7 @@
   "punt_vox.daemon.record_store": "daemon_adapters",
   "punt_vox.daemon.record_target": "daemon_adapters",
   "punt_vox.daemon.recording_handlers": "daemon_adapters",
+  "punt_vox.daemon.regular_file": "daemon_application",
   "punt_vox.daemon.rejection_reason": "daemon_domain",
   "punt_vox.daemon.reply_channel": "daemon_domain",
   "punt_vox.daemon.repo_spellings": "daemon_adapters",

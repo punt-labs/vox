@@ -68,7 +68,8 @@ model fixes the behaviour and the invariants, not the mechanism.
 
 The relationship to the phase-2 invariants is exact: \texttt{T1} is \texttt{I1}
 widened to count \texttt{paused} as active; \texttt{T2} is \texttt{I2} widened so
-the cursor is present in both active modes; \texttt{T7} is \texttt{I3},
+that in both active modes there is either a cursor or an \texttt{unlisted} track,
+one that has left its album; \texttt{T7} is \texttt{I3},
 unchanged. \texttt{T3}, \texttt{T4}, \texttt{T5}, and \texttt{T6} are new with the
 transport.
 
@@ -107,7 +108,8 @@ biconditionals.
 A \texttt{ZBOOL} is a Z boolean, named to avoid the ProB/B clash with
 \texttt{BOOL}. It flags the derived \texttt{advancing} observation --- whether the
 cursor is auto-progressing --- which is how \texttt{T3} enters the state
-predicate as a fact rather than as prose.
+predicate as a fact rather than as prose. It also flags \texttt{unlisted}: whether
+the loaded track has left its album.
 
 \begin{zed}
   ZBOOL ::= ztrue | zfalse
@@ -132,7 +134,9 @@ part~$M$, and the interior.
 The \texttt{PlayerView} carries the catalog of saved albums; the mode; the
 optional active album (a set of at most one, the album that is playing
 \emph{or} paused); the now-playing cursor \texttt{(index, of)} --- the 1-based
-part position and the album's part count, both zero when idle; and two derived
+part position and the album's part count, both zero when there is no position;
+\texttt{unlisted}, which is $ztrue$ while a track that has left its album is still
+loaded, playing or paused; and two derived
 observations, \texttt{advancing} and \texttt{glyph}, that lift \texttt{T3} and
 \texttt{T6} into the state predicate.
 
@@ -145,14 +149,17 @@ brief's \texttt{T1}--\texttt{T7}.
   album : \power ALBUM \\
   index : 0 \upto maxPart \\
   of : 0 \upto maxPart \\
+  unlisted : ZBOOL \\
   advancing : ZBOOL \\
   glyph : GLYPH
   \where
   \# album \leq 1 \\
   (mode \in \{ playing, paused \} \iff \# album = 1) \\
   (mode = idle \iff album = \emptyset) \\
-  (mode \in \{ playing, paused \} \implies (1 \leq index \land index \leq of \land of \geq 1)) \\
-  (mode = idle \implies (index = 0 \land of = 0)) \\
+  index \leq of \\
+  (index = 0 \iff of = 0) \\
+  (mode \in \{ playing, paused \} \iff (index \geq 1 \lor unlisted = ztrue)) \\
+  \lnot (index \geq 1 \land unlisted = ztrue) \\
   (advancing = ztrue \iff mode = playing) \\
   (glyph = pauseGlyph \iff mode = playing) \\
   (glyph = playGlyph \iff mode = paused) \\
@@ -168,10 +175,12 @@ The conjuncts discharge the invariants as follows.
     active, and it is active in exactly the two non-idle modes. A \texttt{paused}
     album still occupies the one active slot, so a \texttt{play} cannot start a
     second alongside it.
-  \item[\texttt{T2} --- now-playing iff active.] The cursor is live
-    ($1 \leq index \leq of$, $of \geq 1$) exactly in the active modes, and is
-    pinned to $(0,0)$ when \texttt{idle}. Widened from \texttt{I2} to admit
-    \texttt{paused}: a paused album keeps its cursor, unlike a stopped one.
+  \item[\texttt{T2} --- a track is loaded iff active.] The view is active exactly
+    when an album is present (\texttt{T1}) and there is either a cursor
+    ($1 \leq index \leq of$) or an \texttt{unlisted} track, never both. An unlisted
+    track still plays, or is still held, but it has no position in the album, so its
+    cursor is $(0,0)$. When \texttt{idle} there is neither. A paused album keeps
+    whichever it had, unlike a stopped one.
   \item[\texttt{T3} --- paused is suspended.] $advancing = ztrue \iff mode =
     playing$. Hence $mode = paused \implies advancing = zfalse$: the cursor
     auto-advances only while playing. \texttt{AutoAdvance}
@@ -192,9 +201,10 @@ The conjuncts discharge the invariants as follows.
     \emph{steps}, not \emph{states}; recording it as prose here would be
     exactly the mistake the brief warns against, so it is recorded instead as
     the precondition line of every operation schema.
-  \item[\texttt{T5} --- cursor bounds.] The active-mode conjunct fixes
-    $1 \leq index \leq of$. The no-op boundary cases --- \texttt{prev} at part~1,
-    \texttt{next} at part~$of$ --- are properties of those two operations
+  \item[\texttt{T5} --- cursor bounds.] Whenever there is a cursor,
+    $1 \leq index \leq of$. The boundary cases --- \texttt{prev} at part~1
+    starts that part again, \texttt{next} at part~$of$ is a no-op --- are
+    properties of those two operations
     (Sections~\ref{sec:prev}--\ref{sec:next}), stated there as total
     definitions.
   \item[\texttt{T6} --- glyph reflects state.] The three glyph biconditionals.
@@ -228,6 +238,7 @@ a nondeterministic \texttt{catalogued'}.
   album' = \emptyset \\
   index' = 0 \\
   of' = 0 \\
+  unlisted' = zfalse \\
   advancing' = zfalse \\
   glyph' = inertGlyph
 \end{schema}
@@ -272,12 +283,14 @@ Section~\ref{sec:forks}.
   mode' = playing \\
   album' = \{ target? \} \\
   index' = 1 \\
-  of' = count?
+  of' = count? \\
+  unlisted' = zfalse
 \end{schema}
 
 Because $count? \geq 1$, the after-state satisfies the cursor-validity invariant
 ($1 \leq 1 \leq of'$, $of' \geq 1$); because $target? \in catalogued$,
-\texttt{T7} holds. The after-mode is \texttt{playing}, so $advancing' = ztrue$
+\texttt{T7} holds. The new track is in its album, so $unlisted' = zfalse$. The
+after-mode is \texttt{playing}, so $advancing' = ztrue$
 and $glyph' = pauseGlyph$ by the invariant.
 
 \subsection{Pause --- suspend in place}
@@ -295,10 +308,12 @@ enabled only from \texttt{playing}.
   mode' = paused \\
   album' = album \\
   index' = index \\
-  of' = of
+  of' = of \\
+  unlisted' = unlisted
 \end{schema}
 
-The cursor is held exactly, so \texttt{T2} and \texttt{T5} carry over. The
+The cursor is held exactly, and so is \texttt{unlisted}: a track that has left its
+album can be paused like any other. \texttt{T2} and \texttt{T5} carry over. The
 after-mode is \texttt{paused}, so $advancing' = zfalse$ (\texttt{T3}: no further
 auto-advance) and $glyph' = playGlyph$ (\texttt{T6}: the button now offers
 resume).
@@ -319,11 +334,12 @@ the mode, the identity on everything else.
   mode' = playing \\
   album' = album \\
   index' = index \\
-  of' = of
+  of' = of \\
+  unlisted' = unlisted
 \end{schema}
 
 The after-mode is \texttt{playing}, so $advancing' = ztrue$ and $glyph' =
-pauseGlyph$ again.
+pauseGlyph$ again. An unlisted track resumes and stays unlisted.
 
 \subsection{Stop --- tear down, return to idle}
 \label{sec:stop}
@@ -343,12 +359,40 @@ is no ``paused-then-stopped'' residue.
   mode' = idle \\
   album' = \emptyset \\
   index' = 0 \\
-  of' = 0
+  of' = 0 \\
+  unlisted' = zfalse
 \end{schema}
 
-Emptying the album empties the cursor, so \texttt{T2} is restored to its idle
-shape; $advancing' = zfalse$ and $glyph' = inertGlyph$ follow from $mode' =
+Emptying the album empties the cursor and unloads any unlisted track, so
+\texttt{T2} is restored to its idle shape; $advancing' = zfalse$ and $glyph' = inertGlyph$ follow from $mode' =
 idle$.
+
+\subsection{TrackLeaves --- the loaded track leaves its album}
+\label{sec:trackleaves}
+
+The album on disk can change while one of its tracks is loaded. When that track is
+no longer in the album, it goes on playing, or stays held, but it has no position.
+The mode and the album stay as they are, the cursor goes to $(0,0)$, and
+\texttt{unlisted} becomes $ztrue$. No user control causes this step.
+
+\begin{schema}{TrackLeaves}
+  \Delta PlayerView
+  \where
+  mode \in \{ playing, paused \} \\
+  unlisted = zfalse \\
+  catalogued' = catalogued \\
+  mode' = mode \\
+  album' = album \\
+  index' = 0 \\
+  of' = 0 \\
+  unlisted' = ztrue
+\end{schema}
+
+Every transport button works in the after-state. The album may have any number of
+tracks left, none included. The view does not show that number, so the operations
+that depend on it take it as the input \texttt{count?}: the album's track count,
+read when the operation is applied. While the loaded track is in its album,
+$count? = of$.
 
 \subsection{Admission of queued steps}
 \label{sec:stepadmission}
@@ -379,88 +423,118 @@ the cursor moves. The writer applies the execution guard and boundary rules
 when it drains the step. A refused step is not enqueued and returns
 \texttt{applied: false} with \texttt{Nothing playing.}
 
-\subsection{Prev --- previous part, floored at 1}
+\subsection{Prev --- previous part, or the first part again}
 \label{sec:prev}
 
 From either active mode, \texttt{prev} steps the cursor back one part. At part~1
-it is a no-op --- the total definition the brief asks for: \texttt{prev} is
-enabled in every active state, and its effect at the floor is the identity.
-\texttt{T4}: enabled from $\{ playing, paused \}$. The mode is held: a paused
-player stays paused, a playing player stays playing; \texttt{prev} moves the
-cursor, it does not resume.
+there is no earlier part, and \texttt{prev} starts part~1 again from its
+beginning. \texttt{T4}: enabled from $\{ playing, paused \}$, at part~1 as at any
+other, so the Prev button is disabled only when \texttt{idle}. A track that has left
+its album has no previous one, so \texttt{prev} starts the album's first track; if
+the album has no tracks left it does nothing. The mode is held: a
+paused player stays paused, at the start of the part; a playing player stays
+playing. \texttt{prev} does not resume.
+
+The cursor alone cannot tell starting part~1 again from doing nothing. The output
+\texttt{starts!} can: it is $ztrue$ when the operation starts a part from its
+beginning, and $zfalse$ when it leaves the current part as it is.
 
 \begin{schema}{Prev}
-  \Delta PlayerView
+  \Delta PlayerView \\
+  count? : 0 \upto maxPart \\
+  starts! : ZBOOL
   \where
   mode \in \{ playing, paused \} \\
   catalogued' = catalogued \\
   mode' = mode \\
   album' = album \\
-  of' = of \\
+  (unlisted = zfalse \implies count? = of) \\
+  of' = count? \\
   (index > 1 \implies index' = index - 1) \\
-  (index = 1 \implies index' = index)
+  (index = 1 \implies index' = index) \\
+  (index = 0 \land count? \geq 1 \implies index' = 1) \\
+  (index = 0 \land count? = 0 \implies index' = 0) \\
+  (unlisted' = ztrue \iff count? = 0) \\
+  (starts! = ztrue \iff count? \geq 1)
 \end{schema}
 
-Since $index \geq 1$ in every active state, the two cases are exhaustive. When
-$index > 1$, $index' = index - 1 \geq 1$; when $index = 1$, $index' = 1$; either
-way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part~1 is
-exactly the $index = 1$ case.
+In an active state $index = 0$ exactly when the track is unlisted, so the four cases
+are exhaustive. When $index > 1$, $index' = index - 1 \geq 1$; when $index = 1$,
+$index' = 1$; from an unlisted track $index' = 1$ if a track is left. In each of
+these $1 \leq index' \leq of'$, so \texttt{T5} holds, and a part starts from its
+beginning. In the last case, an unlisted track and an empty album, nothing changes
+and $starts! = zfalse$.
 
 \subsection{Next --- next part, capped at M}
 \label{sec:next}
 
 From either active mode, \texttt{next} steps the cursor forward one part. At the
 last part ($index = of$) it is a no-op. \texttt{T4}: enabled from
-$\{ playing, paused \}$. The mode is held, as for \texttt{prev}. This is the
+$\{ playing, paused \}$. The mode is held, as for \texttt{prev}. From a track that has
+left its album, \texttt{next} does what \texttt{prev} does: it starts the album's
+first track, or does nothing if the album has no tracks left. This is the
 \emph{user-driven} skip; the automatic end-of-part advance is
 \texttt{AutoAdvance} below, and unlike it, \texttt{next} at $M$ does not wrap ---
 it stalls at the last part.
 
 \begin{schema}{Next}
-  \Delta PlayerView
+  \Delta PlayerView \\
+  count? : 0 \upto maxPart \\
+  starts! : ZBOOL
   \where
   mode \in \{ playing, paused \} \\
   catalogued' = catalogued \\
   mode' = mode \\
   album' = album \\
-  of' = of \\
-  (index < of \implies index' = index + 1) \\
-  (index = of \implies index' = index)
+  (unlisted = zfalse \implies count? = of) \\
+  of' = count? \\
+  (index < count? \implies index' = index + 1) \\
+  (index = count? \implies index' = index) \\
+  (unlisted' = ztrue \iff count? = 0) \\
+  (starts! = ztrue \iff index < count?)
 \end{schema}
 
-Since $index \leq of$ in every active state, the two cases are exhaustive. When
-$index < of$, $index' = index + 1 \leq of$; when $index = of$, $index' = of$;
-either way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part
-$M$ is the $index = of$ case.
+Since $index \leq count?$ in every active state, the two cases are exhaustive. An
+unlisted track has $index = 0$, so the first case takes it to part~1 whenever a
+track is left. When $index < count?$, $index' = index + 1 \leq of'$; when
+$index = count?$, $index' = index$ and $starts! = zfalse$. That second case is the
+last part $M$, or an unlisted track with no tracks left. Whenever the after-state
+has a cursor, $1 \leq index' \leq of'$, so \texttt{T5} holds.
 
 \subsection{AutoAdvance --- the end-of-part advance}
 \label{sec:autoadvance}
 
 When the current part ends, the playback loop advances the cursor to another
 part of the same album, avoiding an immediate repeat when the album holds more
-than one part and replaying when it holds exactly one. This is the phase-2
+than one part and replaying when it holds exactly one. An unlisted track is not in
+the album, so any of the album's tracks may follow it; if none is left, playback
+ends and the view is \texttt{idle}. This is the phase-2
 \texttt{PlayerTrackEnd}, and it is guarded by $advancing = ztrue$ --- equivalently
 $mode = playing$ --- so it \emph{cannot} fire while paused. That guard is
 \texttt{T3}: a suspended album does not auto-advance.
 
 \begin{schema}{AutoAdvance}
-  \Delta PlayerView
+  \Delta PlayerView \\
+  count? : 0 \upto maxPart
   \where
   advancing = ztrue \\
+  (unlisted = zfalse \implies count? = of) \\
   catalogued' = catalogued \\
-  mode' = playing \\
-  album' = album \\
-  of' = of \\
-  1 \leq index' \land index' \leq of \\
-  (of \geq 2 \implies index' \neq index) \\
-  (of = 1 \implies index' = index)
+  of' = count? \\
+  unlisted' = zfalse \\
+  (count? = 0 \implies (mode' = idle \land album' = \emptyset)) \\
+  (count? \geq 1 \implies (mode' = playing \land album' = album)) \\
+  (count? \geq 2 \implies index' \neq index) \\
+  (count? = 1 \implies index' = 1)
 \end{schema}
 
 The precondition is written $advancing = ztrue$ rather than $mode = playing$ to
 make the \texttt{T3} reading literal: the auto-advance fires exactly when the
 cursor is progressing, and the state invariant equates that with the playing
-mode. The album and its part count are held, so \texttt{T1}, \texttt{T2}, and
-\texttt{T7} are preserved; only the cursor moves, and it stays in $1 \upto of$.
+mode. The guard holds when the advance is applied, not when the part ends: a pause
+that lands between the two refuses the advance, and the cursor stays on that part.
+While a track is left, the album is held and the state invariant keeps the cursor
+in $1 \upto of'$, so \texttt{T1}, \texttt{T2}, and \texttt{T7} are preserved.
 Unlike \texttt{Next}, \texttt{AutoAdvance} at the last part does not stall --- it
 rotates to another part (or replays the sole part), the existing radio-style
 end-of-album behaviour, which is why the two are separate operations and not one.
@@ -528,13 +602,13 @@ playback transitions, excluding the FIFO admission schema
 \texttt{ALBUM} at cardinality~2, integers bounded to $0 \upto 3$).
 
 Over the faithful state space --- the boot catalog ranging over every subset of
-\texttt{ALBUM}, empty included --- ProB visits every reachable state (53 states,
-461 transitions) and finds \emph{no invariant violation}: the \texttt{PlayerView}
+\texttt{ALBUM}, empty included --- ProB visits every reachable state (61 states,
+653 transitions) and finds \emph{no invariant violation}: the \texttt{PlayerView}
 predicate, and with it \texttt{T1}, \texttt{T2}, \texttt{T3} (through
 \texttt{advancing}), \texttt{T5} (the cursor bounds), \texttt{T6}, and
-\texttt{T7}, holds on every reachable state. All seven transitions are covered,
+\texttt{T7}, holds on every reachable state. All eight transitions are covered,
 so each is reachable and exercised. \texttt{T4} is enforced by construction: the
-five mode-guarded transitions --- \texttt{pause}, \texttt{resume}, \texttt{stop},
+five mode-guarded controls --- \texttt{pause}, \texttt{resume}, \texttt{stop},
 \texttt{prev}, \texttt{next} --- each name their enabling mode on the first
 predicate line, and no reachable state fires one from a mode the guard forbids;
 \texttt{PlayAlbum}, by the Fork~A resolution (Section~\ref{sec:forks}), carries
@@ -561,8 +635,8 @@ album and this model does not re-state the catalog-mutation operations
 (\texttt{docs/vox-music-player.tex}) and are unchanged. It is the deliberate
 scope boundary of a transport model, not a wedged transport. Restricting the
 boot catalog to be non-empty --- so \texttt{PlayAlbum} is always available from
-\texttt{idle} --- the machine is \emph{deadlock-free}: ProB visits all~52 states,
-fires all~460 transitions, covers all seven operations, and finds no
+\texttt{idle} --- the machine is \emph{deadlock-free}: ProB visits all~60 states,
+fires all~652 transitions, covers all eight operations, and finds no
 counterexample of any kind. The transport transitions themselves never wedge;
 the only dead end is ``no album has ever been catalogued'', which the phase-2
 catalog operations resolve.

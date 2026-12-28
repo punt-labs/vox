@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import hashlib
 import logging
-import os
-import stat
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -15,6 +12,7 @@ from threading import Event
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.audio import FETCH_CHUNK_BYTES
+from punt_vox.daemon.regular_file import open_regular_file
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -140,19 +138,8 @@ class FetchDigest:
 
     @staticmethod
     def _open(path: Path) -> BinaryIO:
-        # The path was checked before awaiting a worker; verify the opened entry
-        # without following a newly installed link or blocking on a FIFO.
-        def opener(name: str, flags: int) -> int:
-            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise OSError(errno.EINVAL, "not a regular file", name)
-            except BaseException:
-                os.close(fd)
-                raise
-            return fd
-
-        return open(path, "rb", opener=opener)
+        # The path was checked before awaiting a worker, so it may have changed.
+        return open_regular_file(path)
 
     @staticmethod
     def _discard(work: asyncio.Future[MeasuredFile]) -> None:

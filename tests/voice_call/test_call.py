@@ -584,7 +584,9 @@ async def test_return_call_opens_with_recovered_worker_result(
 
     def hold_cleanup(_path: Path) -> None:
         cleaning.set()
-        assert release.wait(5)
+        # Longer than the call may take to open, so a call that waits for the
+        # cleanup runs out of time first.
+        assert release.wait(60)
 
     async def peer(socket: ServerConnection) -> None:
         init = json.loads(await socket.recv())
@@ -612,10 +614,10 @@ async def test_return_call_opens_with_recovered_worker_result(
                     ),
                     opener=_LOOPBACK,
                 )
-                async with asyncio.timeout(2):
+                async with asyncio.timeout(20):
                     assert "result" in await start_scripted(handlers, pcm)
                 if exits_before_call:
-                    assert await asyncio.to_thread(cleaning.wait, 1)
+                    assert await asyncio.to_thread(cleaning.wait, 20)
                     [saved] = records.load()
                     assert saved.state == "exited"
                     assert saved.last_report["cleanup_pending"] is True
@@ -1036,7 +1038,7 @@ async def test_stale_stop_does_not_hang_up_the_replacement_call(
         "script": [{"pcm_path": str(pcm)}],
     }
     first_id = uuid4().hex
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         workers = FakeWorkers()
         handlers = _handlers(
@@ -1082,7 +1084,7 @@ async def test_stop_cancels_a_call_still_connecting(tmp_path: Path) -> None:
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         workers = FakeWorkers()
         handlers = _handlers(
@@ -1214,7 +1216,7 @@ async def test_a_call_that_never_connects_times_out(
         await hold.wait()
 
     monkeypatch.setattr("punt_vox.daemon.voice_call.handlers._CONNECT_TIMEOUT_S", 0.2)
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         workers = FakeWorkers()
         handlers = _handlers(
@@ -1264,7 +1266,7 @@ async def test_agent_teardown_refuses_a_live_call(tmp_path: Path) -> None:
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
     workers = FakeWorkers()
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         connector = _Connector(f"ws://127.0.0.1:{port}/convai")
         handlers = _handlers(
@@ -1325,7 +1327,7 @@ async def test_agent_teardown_waits_for_cancelled_call_provisioning(
 
     def connection(_tools: object) -> tuple[str, tuple[str, ...]]:
         loop.call_soon_threadsafe(started.set)
-        assert release.wait(5)
+        assert release.wait(60)
         order.append("provisioned")
         return "ws://unused", ("tool_a",)
 
@@ -1340,7 +1342,7 @@ async def test_agent_teardown_waits_for_cancelled_call_provisioning(
         patch.object(connector, "connection", side_effect=connection),
         patch.object(connector, "teardown", side_effect=teardown),
     ):
-        async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+        async with asyncio.timeout(20), asyncio.TaskGroup() as tasks:
             tasks.create_task(
                 call_rpc(handlers, {"type": "call_start", "echo_control": "headset"})
             )

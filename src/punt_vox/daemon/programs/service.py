@@ -176,7 +176,12 @@ class ProgramService:
             if user_pause_only
             else self._suspension.is_paused
         )
-        return replace(base, paused=base.now_playing is not None and paused)
+        has_part = base.now_playing is not None or base.unlisted
+        return replace(
+            base,
+            paused=has_part and paused,
+            call_held=has_part and self._suspension.call_held,
+        )
 
     def catalog_albums(self) -> tuple[Album, ...]:
         """Return every catalog album, newest first (the ``list`` view)."""
@@ -280,7 +285,7 @@ class ProgramService:
         return self._channel.post(StepForward())
 
     def prev(self) -> bool:
-        """User transport prev: step a replay cursor back, floored at the first part.
+        """User transport prev: step the cursor back, or start the first part again.
 
         Return False if the queue tail is off.
         """

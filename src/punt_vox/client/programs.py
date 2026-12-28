@@ -64,7 +64,7 @@ class ProgramClient:
         return self._outcome(await self._channel.send("program_next"))
 
     async def prev(self) -> CommandOutcome:
-        """User transport prev: step the replay cursor back one part."""
+        """User transport prev: step back one part, or start the first one again."""
         return self._outcome(await self._channel.send("program_prev"))
 
     async def pause(self) -> CommandOutcome:
