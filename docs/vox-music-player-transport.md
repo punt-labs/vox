@@ -109,15 +109,16 @@ shown. The next album to start then leaves the user on Music.
 ## When something cannot be played
 
 A failed click shows one line under the tabs and moves nothing. Every table leaves
-room for that line. It uses the name
-of the row the user clicked.
+room for that line, and it never takes a second one: a long album name is cut so
+that the reason stays whole, and a long reason from the daemon is cut at its end, with
+all of it in the tooltip. It uses the name of the row the user clicked.
 
 | What happened | The line |
 |---------------|----------|
 | The album's files cannot be read | "couldn't play Night Drive — it can't be read" |
 | It has no finished tracks and none is being made | "couldn't play Night Drive — it has no finished tracks" |
 | Its first track is being made | "couldn't play Night Drive — its first track is still being made" |
-| It was deleted | "couldn't play Night Drive — no longer in the crate" |
+| It was deleted | "couldn't play Night Drive — its files were deleted" |
 | Something else failed | "couldn't play Night Drive" |
 | A control failed | "couldn't pause", "couldn't resume", "couldn't go to the next track", "couldn't go to the previous track" |
 
@@ -154,6 +155,7 @@ Everything is in `src/punt_vox/daemon/music_player/`.
 | `player_view.py` | what plays, as a value the constructor keeps consistent |
 | `scene.py` | the whole window as a pure function of its inputs |
 | `now_playing_block.py`, `transport_row.py`, `album_table.py`, `tab_bar.py` | the parts of the window |
+| `one_line.py` | an album name or a reason, cut to one painted line |
 | `wire.py` | the topics and values Lux and `voxd` exchange |
 | `music_event_receiver.py`, `player_event_codec.py`, `player_events.py` | a click, from Lux to the daemon call |
 | `player.py` | builds the scene again when playback or the catalog changes |

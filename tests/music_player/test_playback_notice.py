@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
+from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
@@ -46,7 +47,7 @@ def test_warning_notice_carries_its_message() -> None:
             PlayRefusal.BEING_MADE,
             "⚠ couldn't play Techno Mix — its first track is still being made",
         ),
-        (PlayRefusal.MISSING, "⚠ couldn't play Techno Mix — no longer in the crate"),
+        (PlayRefusal.MISSING, "⚠ couldn't play Techno Mix — its files were deleted"),
         (PlayRefusal.FAULT, "⚠ couldn't play Techno Mix"),
     ],
 )
@@ -74,12 +75,12 @@ def test_control_failed_says_what_did_not_happen(
 
 
 def test_play_failed_reports_a_vanished_album_by_id(album_of: AlbumFactory) -> None:
-    # No lookup finds it -> "no longer in the crate", falling back to the bare id.
+    # No lookup finds it -> "its files were deleted", falling back to the bare id.
     other = album_of("cc22dd", name="Ambient Drift")
     notice = PlaybackNotice.play_failed(
         AlbumId("aa11bb"), PlayRefusal.MISSING, (other,)
     )
-    assert notice.message == "⚠ couldn't play aa11bb — no longer in the crate"
+    assert notice.message == "⚠ couldn't play aa11bb — its files were deleted"
 
 
 @pytest.mark.parametrize("name", ["night-drive", "Techno Mix", None])
@@ -98,4 +99,35 @@ def test_a_refused_album_is_named_as_its_row_is(
 
 def test_the_name_of_a_vanished_row_is_shown_without_the_blanks_of_its_key() -> None:
     notice = PlaybackNotice.resolve_failed("Ghost \N{NO-BREAK SPACE} ")
-    assert notice.message == "⚠ couldn't play Ghost — no longer in the crate"
+    assert notice.message == "⚠ couldn't play Ghost — its files were deleted"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "A Celebration Of Two Clean Rounds After The Critical Bug In The Mixer",
+        "W" * 60,
+        "i" * 150,
+    ],
+)
+@pytest.mark.parametrize("reason", PlayRefusal)
+def test_a_long_name_leaves_the_reason_whole_on_one_line(
+    album_of: AlbumFactory, name: str, reason: PlayRefusal
+) -> None:
+    # A second line would push a scroll bar into the window and move the controls.
+    def refused(name: str) -> str:
+        album = album_of("aa11bb", name=name)
+        return PlaybackNotice.play_failed(album.id, reason, (album,)).message
+
+    message, short = refused(name), refused("X")
+
+    assert OneLine(message).width <= STATUS_ROOM
+    assert message.endswith(f"…{short.partition('X')[2]}")
+    assert message.startswith(f"⚠ couldn't play {name[:5]}")
+
+
+def test_the_long_name_of_a_vanished_row_leaves_the_reason_whole() -> None:
+    message = PlaybackNotice.resolve_failed("Ghost Train " * 9).message
+
+    assert OneLine(message).width <= STATUS_ROOM
+    assert message.endswith("… — its files were deleted")

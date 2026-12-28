@@ -299,6 +299,7 @@ src/punt_vox/daemon/music_player/lux_subscription.py,daemon,adapters,src/punt_vo
 src/punt_vox/daemon/music_player/lux_trace.py,daemon,adapters,src/punt_vox/daemon/music_player/lux_trace.py
 src/punt_vox/daemon/music_player/music_event_receiver.py,daemon,adapters,src/punt_vox/daemon/music_player/music_event_receiver.py
 src/punt_vox/daemon/music_player/now_playing_block.py,daemon,adapters,src/punt_vox/daemon/music_player/now_playing_block.py
+src/punt_vox/daemon/music_player/one_line.py,daemon,adapters,src/punt_vox/daemon/music_player/one_line.py
 src/punt_vox/daemon/music_player/parts_cache.py,daemon,adapters,src/punt_vox/daemon/music_player/parts_cache.py
 src/punt_vox/daemon/music_player/parts_refresh.py,daemon,adapters,src/punt_vox/daemon/music_player/parts_refresh.py
 src/punt_vox/daemon/music_player/parts_store.py,daemon,adapters,src/punt_vox/daemon/music_player/parts_store.py

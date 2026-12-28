@@ -307,6 +307,7 @@
   "punt_vox.daemon.music_player.lux_trace": "daemon_adapters",
   "punt_vox.daemon.music_player.music_event_receiver": "daemon_adapters",
   "punt_vox.daemon.music_player.now_playing_block": "daemon_adapters",
+  "punt_vox.daemon.music_player.one_line": "daemon_adapters",
   "punt_vox.daemon.music_player.parts_cache": "daemon_adapters",
   "punt_vox.daemon.music_player.parts_refresh": "daemon_adapters",
   "punt_vox.daemon.music_player.parts_store": "daemon_adapters",

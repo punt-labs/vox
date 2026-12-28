@@ -471,6 +471,7 @@ adapters = [
     "punt_vox.daemon.music_player.lux_trace",
     "punt_vox.daemon.music_player.music_event_receiver",
     "punt_vox.daemon.music_player.now_playing_block",
+    "punt_vox.daemon.music_player.one_line",
     "punt_vox.daemon.music_player.parts_cache",
     "punt_vox.daemon.music_player.parts_refresh",
     "punt_vox.daemon.music_player.parts_store",

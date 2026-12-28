@@ -178,6 +178,8 @@ async def test_present_play_failure_surfaces_the_warning_then_a_change_clears_it
         "kind": "text",
         "id": "music.status",
         "content": "⚠ couldn't play Techno Mix — it has no finished tracks",
+        "tooltip": "",
+        "elide": True,
     }
 
     player.notify_changed()
@@ -204,7 +206,7 @@ async def test_present_play_failure_keeps_now_playing_when_a_source_plays(
     assert _position_text(elements) == "2 of 3"
     assert (
         _by_id(elements, "music.status")["content"]
-        == "⚠ couldn't play ff99ee — no longer in the crate"
+        == "⚠ couldn't play ff99ee — its files were deleted"
     )
     await _settle()  # let the background refresh this scheduled drain cleanly
 
@@ -302,7 +304,7 @@ class TestInstallSurvivesARefreshFailure:
         player.notify_changed()  # schedules a background refresh (not yet run)
         player.present_resolve_failure("Ghost")  # raises a warning before it lands
         warned = _by_id(publisher.submitted[-1].elements, "music.status")["content"]
-        assert warned == "⚠ couldn't play Ghost — no longer in the crate"
+        assert warned == "⚠ couldn't play Ghost — its files were deleted"
 
         await player.install()
         cleared = _by_id(publisher.installed[-1].elements, "music.status")["content"]
@@ -395,7 +397,7 @@ class TestPartsNeverBlockTheHotPath:
 
         elements = publisher.submitted[-1].elements
         status = _by_id(elements, "music.status")["content"]
-        assert status == "⚠ couldn't play Ghost — no longer in the crate"
+        assert status == "⚠ couldn't play Ghost — its files were deleted"
         # The parts still converged even though the refresh in flight was
         # scheduled by notify_changed, not by the failure that followed it.
         assert _files_listed(publisher.submitted[-1]) == _files(9)
@@ -678,5 +680,5 @@ async def test_finding_3_a_clicked_row_gets_a_new_key_and_keeps_the_warning(
     before, after = publisher.submitted[-2:]
     assert _album_keys(before) != _album_keys(after)
     warning = _by_id(after.elements, "music.status")["content"]
-    assert warning == "⚠ couldn't play Ghost — no longer in the crate"
+    assert warning == "⚠ couldn't play Ghost — its files were deleted"
     await _settle()

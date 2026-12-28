@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.lux_common import LuxNotice
 from punt_vox.daemon.music_player.album_names import AlbumNames
+from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
@@ -29,12 +30,13 @@ if TYPE_CHECKING:
 
 __all__ = ["PlaybackNotice"]
 
+_DELETED: Final = " — its files were deleted"
 # What follows "couldn't play <album>"; a fault has no reason a user could act on.
 _REASONS: Final = {
     PlayRefusal.UNREADABLE: " — it can't be read",
     PlayRefusal.EMPTY: " — it has no finished tracks",
     PlayRefusal.BEING_MADE: " — its first track is still being made",
-    PlayRefusal.MISSING: " — no longer in the crate",
+    PlayRefusal.MISSING: _DELETED,
     PlayRefusal.FAULT: "",
 }
 
@@ -64,7 +66,7 @@ class PlaybackNotice(LuxNotice):
         """
         match = next((a for a in albums if a.id == album), None)
         name = album.value if match is None else AlbumNames(albums).friendly(match)
-        return cls.warning(f"⚠ couldn't play {name}{_REASONS[reason]}")
+        return cls._not_played(name, _REASONS[reason])
 
     @classmethod
     def control_failed(cls, control: TransportControl) -> Self:
@@ -82,6 +84,11 @@ class PlaybackNotice(LuxNotice):
         resolved in the first place, so the message names the anchor text the
         user clicked, not an album id. The blanks that end a row's key are left off.
         """
-        return cls.warning(
-            f"⚠ couldn't play {anchor.rstrip()} — no longer in the crate"
-        )
+        return cls._not_played(anchor.rstrip(), _DELETED)
+
+    @classmethod
+    def _not_played(cls, name: str, reason: str) -> Self:
+        """Return the warning on one line: a long name is cut, the reason never."""
+        start = "⚠ couldn't play "
+        room = STATUS_ROOM - OneLine(start + reason).width
+        return cls.warning(f"{start}{OneLine(name).within(room)}{reason}")

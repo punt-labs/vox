@@ -26,6 +26,7 @@ from punt_vox.daemon.music_player.album_table import (
     AlbumTable,
 )
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
+from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.tab_bar import TabBar
@@ -167,7 +168,7 @@ class AlbumListScene:
         elements: list[dict[str, object]] = [
             *self._header(),
             TabBar(self._tabs()).to_dict(),
-            TextElement(id=self.STATUS_ID, content=self._warning()).to_dict(),
+            self._status(),
         ]
         # The owner ends the frame, so the user's close reaches voxd and the window
         # stays closed through every later change until the Music entry reopens it.
@@ -182,6 +183,20 @@ class AlbumListScene:
                 end_action="owner",
             ),
         )
+
+    def _status(self) -> dict[str, object]:
+        """Return the line under the tabs, which never takes a second one.
+
+        A second line would push a scroll bar into the window and move the controls.
+        What was cut off is in the tooltip. ``elide`` makes Lux hold the line at a
+        width or text size this was not measured for.
+        """
+        line = OneLine(self._warning())
+        shown = line.within(STATUS_ROOM)
+        rest = line.text if shown != line.text else ""
+        return TextElement(
+            id=self.STATUS_ID, content=shown, tooltip=rest, elide=True
+        ).to_dict()
 
     def _warning(self) -> str:
         """Return what the last click failed at, or else what is wrong with playback."""

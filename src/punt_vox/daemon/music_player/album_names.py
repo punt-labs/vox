@@ -12,10 +12,9 @@ click-to-play still resolves the one the user clicked, never its twin.
 The map is invertible: :meth:`resolve` maps a clicked row's key cell -- the
 album's plain friendly name -- back to its :class:`Album`. The name cell carries
 no now-playing marker (which would change its sort key and its identity as the
-click key); the now-playing album is shown in the now-playing block, not in the
-table. Both the scene that renders the cells and the receive leg that resolves a
-click build ``AlbumNames`` from the same catalog snapshot, so the names they
-produce and consume agree.
+click key); the table marks that album's row by its colour. Both the scene that
+renders the cells and the receive leg that resolves a click build ``AlbumNames``
+from the same catalog snapshot, so the names they produce and consume agree.
 """
 
 from __future__ import annotations

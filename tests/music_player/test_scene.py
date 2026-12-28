@@ -17,6 +17,7 @@ from punt_lux.wire.model.elements.image import ImageElement
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
@@ -191,7 +192,7 @@ def test_starting_and_stopping_moves_no_control(
         assert above == ["music.now.album", "music.now.position", "music.controls"]
         title = _by_id(elements, "music.now.album")["content"]
         assert isinstance(title, str)
-        assert len(title) <= len("### ") + 48
+        assert OneLine(title.removeprefix("### ")).width <= 2940
 
 
 def test_album_table_columns_key_column_and_play_publish(
@@ -289,7 +290,24 @@ def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:
         "kind": "text",
         "id": "music.status",
         "content": warning,
+        "tooltip": "",
+        "elide": True,
     }
+
+
+def test_a_long_fault_stays_on_one_line_with_all_of_it_in_the_tooltip(
+    album_of: AlbumFactory,
+) -> None:
+    view = replace(PlayerView.idle(), trouble=f"stopped: {'mpv said no; ' * 12}")
+    elements = _scene((album_of("aa11bb"),), view).render_request().elements
+    status = _by_id(elements, "music.status")
+
+    shown = str(status["content"])
+    assert OneLine(shown).width <= STATUS_ROOM
+    assert shown.startswith("⚠ stopped: mpv said no;")
+    assert shown.endswith("…")
+    assert status["tooltip"] == OneLine(f"⚠ {view.trouble}").text
+    assert status["elide"] is True  # Lux keeps it on one line at any size
 
 
 def test_silent_notice_leaves_the_status_line_empty(album_of: AlbumFactory) -> None:
@@ -445,6 +463,27 @@ def test_a_cover_stands_left_of_the_title_and_the_controls(
         "music.controls",
     ]
     assert [e["id"] for e in elements][1:] == ["music.tabs", "music.status"]
+
+
+@pytest.mark.parametrize("covered", [False, True])
+def test_a_title_in_wide_letters_is_cut_to_one_line(
+    album_of: AlbumFactory, playing_of: PlayingFactory, *, covered: bool
+) -> None:
+    # A title on two lines pushes the controls down.
+    name = "Wwwwwwwwww Mmmmmmmmmm Wwwwwwwwww Mmmmmmmmmm Wwwwwwwwww"
+    album = album_of("aa11bb", name=name)
+    view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
+    view = _with_cover(view, Path("/covers/a.png")) if covered else view
+
+    elements = _scene((album,), view).render_request().elements
+    if covered:
+        _, beside = cast("list[dict[str, object]]", elements[0]["children"])
+        elements = cast("list[dict[str, object]]", beside["children"])
+    title = str(_by_id(elements, "music.now.album")["content"]).removeprefix("### ")
+
+    # The widths, in hundredths of the letter size, that one line had on the screen.
+    assert OneLine(title).width <= (1390 if covered else 2940)
+    assert title.startswith("Wwwwwwwwww")
 
 
 def test_without_a_cover_there_is_no_empty_square(
