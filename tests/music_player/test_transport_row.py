@@ -38,6 +38,12 @@ def _controls(view: PlayerView) -> list[object]:
     return [region["id"] for region in regions]
 
 
+def _corners(command: dict[str, object]) -> list[list[float]]:
+    """Return the points a drawn shape is given by."""
+    points = (command.get(key) for key in ("min", "max", "p1", "p2", "p3"))
+    return [point for point in points if isinstance(point, list)]
+
+
 def _outline(view: PlayerView) -> set[tuple[object, ...]]:
     """Return every filled square the size of the play button, by its corners."""
     commands = TransportRow(view).to_dict()["commands"]
@@ -88,6 +94,28 @@ def test_next_is_enabled_again_when_a_part_lands() -> None:
 
 def test_nothing_works_while_nothing_plays() -> None:
     assert _controls(PlayerView.idle()) == []
+
+
+@pytest.mark.parametrize(
+    "view",
+    [
+        PlayerView.idle(),
+        *(make(i, 3) for make in (_playing, _paused) for i in (1, 2, 3)),
+        PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True),
+    ],
+)
+def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) -> None:
+    commands = TransportRow(view).to_dict()["commands"]
+    assert isinstance(commands, list)
+    third = TransportRow.WIDTH / 3
+    bright = {
+        int(min(point[0] for point in _corners(command)) // third)
+        for command in commands
+        if command["color"] == "#FFFFFF"
+    }
+
+    places = {"prev": 0, "pause": 1, "resume": 1, "next": 2}
+    assert bright == {places[str(control)] for control in _controls(view)}
 
 
 def test_no_state_offers_a_stop_control() -> None:

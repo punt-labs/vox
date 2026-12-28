@@ -280,6 +280,20 @@ async def test_a_paused_track_that_left_its_album_can_be_resumed(
         assert engine.speaker.resumes == 1
 
 
+async def test_the_window_agrees_with_the_status_command_in_a_call(
+    tmp_path: Path,
+) -> None:
+    engine = _ScriptedEngine()
+    async with _playing(tmp_path, engine) as (window, service):
+        await engine.speaker.wait_for(1)
+        with service.hold_music_for_call():
+            _drop_first_track(tmp_path, service)
+
+            assert window.heading[1] == "A track no longer in the album"
+            said = service.status().summary()
+            assert said.endswith("paused on a track no longer in the album")
+
+
 @pytest.mark.parametrize("step", [ProgramService.advance, ProgramService.prev])
 async def test_a_step_from_outside_the_album_starts_its_first_track(
     tmp_path: Path, step: Callable[[ProgramService], bool]

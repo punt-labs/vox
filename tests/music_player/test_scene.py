@@ -18,9 +18,12 @@ from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
+from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
-from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.scene import AlbumListScene, PlayingTab
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -425,6 +428,12 @@ def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:
     assert request.frame.flags.floating
 
 
+def test_the_window_opens_at_the_approved_size(album_of: AlbumFactory) -> None:
+    request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request()
+    assert request.frame is not None
+    assert request.frame.size == (688, 680)
+
+
 def test_the_frame_id_is_the_frame_the_scene_lands_in(
     album_of: AlbumFactory,
 ) -> None:
@@ -483,7 +492,7 @@ def test_a_title_in_wide_letters_is_cut_to_one_line(
 
     # The widths, in hundredths of the letter size, that one line had on the screen.
     assert OneLine(title).width <= (1390 if covered else 2940)
-    assert title.startswith("Wwwwwwwwww")
+    assert title.startswith("Wwwwwwwwww Mmm")
 
 
 def test_without_a_cover_there_is_no_empty_square(
@@ -541,8 +550,43 @@ def test_the_controls_are_centred_between_two_blank_texts(
 
     assert group["layout"] == "columns"
     assert controls["id"] == "music.transport"
-    assert not str(left["content"]).strip()
-    assert not str(right["content"]).strip()
+    assert (left["id"], right["id"]) == ("music.left", "music.right")
+
+
+@pytest.mark.parametrize("state", ["idle", "playing", "covered"])
+def test_the_blanks_are_the_ones_that_centre_the_controls(
+    album_of: AlbumFactory, playing_of: PlayingFactory, state: str
+) -> None:
+    # Measured on the screen; the same blanks when idle, so starting moves nothing.
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle()
+    if state != "idle":
+        view = view.following(playing_of(album, 2, 3), (album,))
+    if state == "covered":
+        view = _with_cover(view, Path("/covers/a.png"))
+    elements = _scene((album,), view).render_request().elements
+    if state == "covered":
+        _, beside = cast("list[dict[str, object]]", elements[0]["children"])
+        elements = cast("list[dict[str, object]]", beside["children"])
+
+    row = _by_id(elements, "music.controls")
+    left, _, right = cast("list[dict[str, object]]", row["children"])
+
+    blanks = (left["content"], right["content"])
+    assert blanks == ((" " * 5, " " * 2) if state == "covered" else (" " * 14, " "))
+
+
+@pytest.mark.parametrize("durations", [None, 200_000])
+def test_the_columns_of_the_playing_table_can_be_resized(
+    album_of: AlbumFactory, playing_of: PlayingFactory, durations: int | None
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 1, 1), (album,))
+    part = PartEntry(
+        index=1, file="001.mp3", status=PartStatus.READY, duration_ms=durations
+    )
+    (table,) = PlayingTab(view, (part,), PartsState.READ).children()
+    assert "resizable" in cast("list[str]", table["flags"])
 
 
 def test_every_table_leaves_a_line_free_for_the_warning(
