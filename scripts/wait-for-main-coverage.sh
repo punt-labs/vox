@@ -71,13 +71,11 @@ report() {
 work_out=""
 work_err=""
 child_pid=""
-watchdog_pid=""
+# KILL, here and in the watchdog: bash can lose a TERM that lands on a child it
+# has just forked, and KILL cannot be lost.
 cleanup() {
-  if [ -n "$watchdog_pid" ]; then
-    kill "$watchdog_pid" 2>/dev/null || true
-  fi
   if [ -n "$child_pid" ]; then
-    kill "$child_pid" 2>/dev/null || true
+    kill -KILL "$child_pid" 2>/dev/null || true
   fi
   if [ -n "$work_out$work_err" ]; then
     rm -f "$work_out" "$work_err"
@@ -123,6 +121,13 @@ deadline=$((SECONDS + max_wait))
 # so a signal interrupts the wait at once. Output goes through files so a
 # killed command's orphaned children cannot hold this script's pipes open. On
 # return gh_out holds stdout; stderr is printed only on failure.
+#
+# The watchdog blocks reading a pipe only this shell can write (fd 9), with the
+# time left as the read's timeout. Closing fd 9 ends it, and so does this shell
+# exiting for any reason: no signal is sent to it and nothing waits for it, so
+# it can neither delay the script nor outlive it. The read returns early on
+# close, so the clock says whether time ran out: bash 3.2 gives both the same
+# status. gh starts before fd 9 opens, so it holds no copy.
 gh_out=""
 gh_bounded() {
   local secs=$((deadline - SECONDS)) rc=0
@@ -131,19 +136,16 @@ gh_bounded() {
   fi
   gh "$@" >"$work_out" 2>"$work_err" &
   child_pid=$!
-  (
-    sleeper=""
-    trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
-    sleep "$secs" &
-    sleeper=$!
-    wait "$sleeper" && kill "$child_pid" 2>/dev/null
-  ) >/dev/null 2>&1 &
-  watchdog_pid=$!
-  wait "$child_pid" || rc=$?
-  kill "$watchdog_pid" 2>/dev/null || true
-  wait "$watchdog_pid" 2>/dev/null || true
+  exec 9> >(
+    exec >/dev/null 2>&1
+    read -r -t "$secs" || true
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      kill -KILL "$child_pid"
+    fi
+  )
+  wait "$child_pid" 2>/dev/null || rc=$?
+  exec 9>&-
   child_pid=""
-  watchdog_pid=""
   gh_out=$(cat "$work_out")
   if [ "$rc" -ne 0 ]; then
     cat "$work_err" >&2

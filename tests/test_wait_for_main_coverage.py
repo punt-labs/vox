@@ -499,7 +499,7 @@ def _leftovers(pgid: int) -> list[str]:
 
 
 @pytest.mark.subprocess
-def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
+def test_the_watchdog_is_gone_when_the_call_finishes_first(
     tmp_path: Path,
 ) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
@@ -526,6 +526,23 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
     assert proc.returncode == 0, stderr
     assert "baseline is cached" in stdout
     assert leftovers == []
+
+
+@pytest.mark.subprocess
+def test_a_lost_signal_never_delays_a_finished_call(tmp_path: Path) -> None:
+    # bash can lose a TERM that lands on a subshell it has just forked. Here
+    # every signal that can be lost is: only KILL, which cannot be, arrives.
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0", "1"])
+    lossy = tmp_path / "lossy-kill.sh"
+    lossy.write_text(
+        'kill() { if [ "$1" = -KILL ]; then builtin kill "$@"; fi; return 0; }\n'
+    )
+
+    result = _run(tmp_path, extra_env={"BASH_ENV": str(lossy)})
+
+    assert result.returncode == 0, result.stderr
+    assert "baseline is cached" in result.stdout, result.stdout
+    assert len(gh.calls("cache")) == 2
 
 
 @pytest.mark.subprocess
