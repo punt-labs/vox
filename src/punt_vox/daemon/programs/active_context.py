@@ -79,11 +79,6 @@ class ActiveSelection:
         """Return what people call the replay."""
         return self._title
 
-    @property
-    def locators(self) -> frozenset[str]:
-        """Return the albums this selection spans."""
-        return self._selection.locators
-
 
 @final
 class ActiveContext:

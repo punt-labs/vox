@@ -1,4 +1,4 @@
-"""Project an active playback source for FIFO step admission."""
+"""Look ahead to the source the queued starts and stops leave, to admit steps."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from punt_vox.daemon.programs.select_signal import SwitchSelection
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.control_signal import ControlSignal
-    from punt_vox.daemon.programs.source_projection import SourceProjection
+    from punt_vox.daemon.programs.playback_source import PlaybackSource
 
 __all__ = ["StepAdmission"]
 
@@ -20,10 +20,10 @@ _SOURCE_CHANGES = (SwitchSelection, TurnOff)
 
 @final
 class StepAdmission:
-    """Keep only the start and stop projections of admitted commands."""
+    """Keep the source each admitted, unapplied start or stop leaves."""
 
     __slots__ = ("_queued",)
-    _queued: deque[SourceProjection]
+    _queued: deque[PlaybackSource]
 
     def __new__(cls) -> Self:
         """Start with no pending start or stop."""
@@ -31,27 +31,21 @@ class StepAdmission:
         self._queued = deque()
         return self
 
-    @property
-    def pending_locators(self) -> frozenset[str]:
-        """Return the albums every queued, unapplied switch will play.
+    def upcoming(self, current: PlaybackSource) -> PlaybackSource:
+        """Return the source the last queued start or stop leaves, else ``current``."""
+        return self._queued[-1] if self._queued else current
 
-        A switch is posted before the writer applies it, so for that window
-        the channel's source is still the old one. Every queued switch counts,
-        not only the last: an earlier one still starts playing before a later
-        one displaces it.
-        """
-        return frozenset[str]().union(*(p.locators for p in self._queued))
-
-    def admit(self, signal: ControlSignal, *, active: bool) -> bool:
-        """Record an admitted source change, or refuse a step projected off."""
-        tail_active = self._queued[-1].is_active if self._queued else active
-        if isinstance(signal, (StepBack, StepForward)) and not tail_active:
+    def admit(self, signal: ControlSignal, current: PlaybackSource) -> bool:
+        """Record an admitted source change, or refuse a step that finds none on."""
+        if isinstance(signal, (StepBack, StepForward)) and (
+            self.upcoming(current).is_off
+        ):
             return False
         if isinstance(signal, _SOURCE_CHANGES):
-            self._queued.append(signal.projection)
+            self._queued.append(signal.leaves)
         return True
 
     def consume(self, signal: ControlSignal) -> None:
-        """Remove the oldest projection when its signal leaves the FIFO."""
+        """Forget the oldest queued source when its signal leaves the FIFO."""
         if isinstance(signal, _SOURCE_CHANGES):
             self._queued.popleft()

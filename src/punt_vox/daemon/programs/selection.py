@@ -100,11 +100,6 @@ class Selection:
             (shelf.fault for shelf in self._shelves if shelf.fault is not None), None
         )
 
-    @property
-    def locators(self) -> frozenset[str]:
-        """Return the locators of every album this selection draws from."""
-        return frozenset(shelf.locator for shelf in self._shelves)
-
     def __len__(self) -> int:
         return sum(len(shelf.ready_parts()) for shelf in self._shelves)
 

@@ -8,7 +8,7 @@ the :class:`AlbumCreator` that starts creations. Creation and playback meet only
 in the catalog:
 ``create`` starts a creation and touches no playback state, and every playback
 command plays the catalog's finished tracks and never starts, waits for, or
-stops a creation.
+stops a creation. Only ``release``, which readies an album for removal, ends both.
 """
 
 from __future__ import annotations
@@ -197,15 +197,6 @@ class ProgramService:
         """Return the one catalog creation writes and playback reads."""
         return self._catalog
 
-    def active_backing_locators(self) -> frozenset[str]:
-        """Return the album locators ``remove`` must refuse.
-
-        An album a creation is writing into is protected, so removing it cannot
-        pull the directory out from under a track being made; so is every album
-        the playing selection spans or a posted switch is about to play.
-        """
-        return self._channel.backing_locators() | self._creator.locators()
-
     @property
     def creator(self) -> AlbumCreator:
         """Return the creator, which knows what each album still lacks."""
@@ -320,6 +311,22 @@ class ProgramService:
         """
         self._suspension.reset()
         self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
+
+    # -- removal -----------------------------------------------------------
+
+    async def release(self, album: Album) -> None:
+        """Stop making and playing ``album``, so its folder can be deleted.
+
+        Playback stops when a track of this album is the one playing or paused,
+        or is what a ``play`` still waiting to be applied will start. Nothing
+        is awaited after the creation ends, so a caller that deletes the album
+        at once leaves no moment for it to be played or made again.
+        """
+        await self._creator.cancel(album)
+        cue = self._channel.upcoming.cue
+        if cue is not None and album.lives_in(cue.part.identity.partition("/")[0]):
+            self.stop()
+        self._last_played.forget(album.id)
 
     # -- internals ---------------------------------------------------------
 

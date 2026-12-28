@@ -28,10 +28,6 @@ def _selection() -> Selection:
 
 
 class TestActiveSelection:
-    def test_locators_name_every_album_the_selection_spans(self) -> None:
-        active = ActiveSelection(Path("/music"), _selection(), "radio")
-        assert active.locators == frozenset({"album-a", "album-b"})
-
     def test_locate_names_each_part_under_root(self, tmp_path: Path) -> None:
         active = ActiveSelection(tmp_path, _selection(), "radio")
         first = _selection().parts[0]

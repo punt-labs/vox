@@ -318,23 +318,6 @@ class TestModelAlignment:
 
         assert fx.service.status().to_dict() == before
 
-    async def test_music_remove_refuses_playing_album(self, tmp_path: Path) -> None:
-        """``MusicRemove``: an album backing the active radio is refused (D-2)."""
-        root = tmp_path / "programs"
-        locator = seed_album(root, 1, 2, name="live", album_id="a3f1c9")
-        fx = _fx(tmp_path)
-        fx.service.replay_album(AlbumId("a3f1c9"))
-        await fx.service.run_once()
-
-        with pytest.raises(
-            ValueError,
-            match="is playing, about to play, or being made; stop playback or wait",
-        ):
-            fx.library.remove(
-                AlbumId("a3f1c9"), blocked=fx.service.active_backing_locators()
-            )
-        assert (fx.root / locator).is_dir()  # nothing deleted
-
     async def test_live_parts_stay_catalogued(self, tmp_path: Path) -> None:
         """F5: after an accepted new + remove, every live Part is still catalogued."""
         root = tmp_path / "programs"
@@ -345,8 +328,7 @@ class TestModelAlignment:
         await fx.service.run_once()
 
         await fx.library.new("a parked track", name=None)
-        blocked = fx.service.active_backing_locators()
-        fx.library.remove(AlbumId("bbbbbb"), blocked=blocked)
+        fx.library.remove(AlbumId("bbbbbb"))
 
         # The active radio's album is still catalogued; the idle one is gone.
         assert fx.service.catalog.by_id(AlbumId("a3f1c9")) is not None
@@ -440,14 +422,14 @@ class TestRemove:
         locator = seed_album(fx.root, 1, 2, name="idle", album_id="a3f1c9")
         # Rebuild the fixture's catalog to see the seeded album (scan at construct).
         fx2 = _fx(tmp_path)
-        fx2.library.remove(AlbumId("a3f1c9"), blocked=frozenset())
+        fx2.library.remove(AlbumId("a3f1c9"))
         assert fx2.service.catalog.by_id(AlbumId("a3f1c9")) is None
         assert not (fx.root / locator).exists()
 
     def test_remove_unknown_album_rejected(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         with pytest.raises(ValueError, match="no album named"):
-            fx.library.remove(AlbumId("abcdef"), blocked=frozenset())
+            fx.library.remove(AlbumId("abcdef"))
 
     def test_remove_forgets_entry_when_directory_already_gone(
         self, tmp_path: Path
@@ -459,12 +441,12 @@ class TestRemove:
         fx = _fx(tmp_path)  # scans the seeded album into the shared catalog
         shutil.rmtree(fx.root / locator)  # the directory disappears out from under it
 
-        fx.library.remove(AlbumId("a3f1c9"), blocked=frozenset())
+        fx.library.remove(AlbumId("a3f1c9"))
 
         assert fx.service.catalog.by_id(AlbumId("a3f1c9")) is None  # no ghost id
         # A second remove sees no entry -- the clean not-found, not a repeat failure.
         with pytest.raises(ValueError, match="no album named"):
-            fx.library.remove(AlbumId("a3f1c9"), blocked=frozenset())
+            fx.library.remove(AlbumId("a3f1c9"))
 
 
 @final

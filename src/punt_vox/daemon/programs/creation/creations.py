@@ -16,6 +16,7 @@ from punt_vox.daemon.programs.creation.track_recovery import TrackRecovery
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.creation.album_request import AlbumRequest
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.daemon.programs.producer import Producer
@@ -33,8 +34,8 @@ class Creations:
     A creation makes the missing tracks of one album, up to ``parts_at_once``
     of them at a time, starting them in ascending index order. Creations run in
     parallel with each other and with playback: nothing in this class reads the
-    playback state, and nothing outside it can stop a creation -- only the
-    daemon's own shutdown cancels the tasks. Each finished track is in the
+    playback state. A creation is cancelled only when its album is removed or
+    the daemon shuts down. Each finished track is in the
     manifest the moment it is made, so playback sees it at its next pick.
     """
 
@@ -55,7 +56,7 @@ class Creations:
     _parts_at_once: Callable[[], int]
     _scrub: Callable[[str], str]
     _changes: ChangeSignal  # fired as each track ends; unwired until attached
-    _tasks: set[asyncio.Task[None]]
+    _tasks: dict[asyncio.Task[None], str]  # each creation -> its album's locator
     _gate: asyncio.Semaphore  # provider requests in flight, across all creations
     # Album locator -> the tracks held by its creations and those unrecorded.
     _ledgers: dict[str, AlbumLedger]
@@ -80,7 +81,7 @@ class Creations:
         self._scrub = scrub
         self._recovery = TrackRecovery(scrub)
         self._changes = ChangeSignal()
-        self._tasks = set()
+        self._tasks = {}
         self._gate = asyncio.Semaphore(1)  # resized by _admit before any use
         self._ledgers = {}
         return self
@@ -127,7 +128,7 @@ class Creations:
         )
         run = CreationRun(locator, attempts, ledger, self._gate)
         task = asyncio.create_task(run.run(specs, self._changes.emit))
-        self._tasks.add(task)
+        self._tasks[task] = locator
         task.add_done_callback(partial(self._on_done, locator, indices))
         logger.info(
             "music: creating %d tracks for %s, %d at a time",
@@ -178,11 +179,24 @@ class Creations:
 
         The catalog calls this through its change signal, so an album removed
         from the catalog takes its unrecorded tracks with it. A busy album is
-        kept: removal refuses an album a creation is writing into.
+        kept: a sync that renamed its folder has not ended its creation.
         """
         for locator in tuple(self._ledgers):
             if locator not in live and not self._ledgers[locator].is_busy:
                 del self._ledgers[locator]
+
+    async def cancel(self, album: Album) -> None:
+        """Stop making ``album``'s tracks and forget them, once its tasks have ended.
+
+        A provider request already sent cannot be recalled: its thread ends by
+        itself, and finds no folder to write its audio into.
+        """
+        while tasks := [t for t, at in self._tasks.items() if album.lives_in(at)]:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for locator in filter(album.lives_in, tuple(self._ledgers)):
+            del self._ledgers[locator]
 
     async def join(self) -> None:
         """Wait until every creation started so far has ended."""
@@ -199,7 +213,7 @@ class Creations:
         so ``music list`` counts them and a later ``music on`` makes them; only
         this task's held indices are released, so the album is not "being made".
         """
-        self._tasks.discard(task)
+        self._tasks.pop(task)
         try:
             self._release_after_error(locator, indices, task)
         finally:

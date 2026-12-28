@@ -114,7 +114,7 @@ class TestRenamedFolder:
         service.replay_album(AlbumId("a3f1c9"))
         await service.run_once()
 
-        assert service.active_backing_locators() == {"night-drive-a3f1c9"}
+        assert str(service.status().name) == "night-drive-a3f1c9"
 
 
 class TestRenamedOnAnotherMachine:
@@ -169,24 +169,6 @@ class TestRenamedWhilePlaying:
         assert playing is not None
         assert active.locate(playing).album_dir == root / "night-drive-a3f1c9"
 
-    async def test_removing_the_playing_album_is_refused(self, tmp_path: Path) -> None:
-        root = tmp_path / "programs"
-        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
-        subsystem = _subsystem(root)
-        subsystem.service.replay_album(AlbumId("a3f1c9"))
-        await subsystem.service.run_once()
-        (root / old).rename(root / "night-drive-a3f1c9")
-        ws = MagicMock()
-        ws.send_json = AsyncMock()
-
-        await subsystem.handlers()["music_remove"]({"id": "r1", "album": "a3f1c9"}, ws)
-
-        reply: dict[str, object] = ws.send_json.await_args.args[0]
-        assert (reply["type"], (root / "night-drive-a3f1c9").is_dir()) == (
-            "error",
-            True,
-        )
-
     def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
@@ -240,9 +222,9 @@ class TestAddedFolder:
         service.replay_album(AlbumId("7b2e04"))
         await service.run_once()
 
-        assert (listed, service.active_backing_locators()) == (
+        assert (listed, str(service.status().name)) == (
             {"a3f1c9": 1, "7b2e04": 3},
-            frozenset({added}),
+            added,
         )
 
 
@@ -635,26 +617,7 @@ class TestMusicNewInFlight:
 
 
 class TestRemoveAfterRename:
-    """``music remove`` deletes or refuses by album id, wherever its folder is."""
-
-    async def test_an_album_a_creation_is_making_is_refused_after_a_rename(
-        self, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "programs"
-        producer = GatedProducer()
-        subsystem = _subsystem(root, producer)
-        await _send(
-            subsystem, "program_on", {"style": "trance", "vibe": "calm", **_PROMPTS}
-        )
-        (folder,) = _folders(root)
-        renamed = f"renamed-{folder[-6:]}"
-        (root / folder).rename(root / renamed)
-
-        reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
-        subsystem.service.creator.shutdown()
-        producer.release_all()
-
-        assert (reply["type"], _folders(root)) == ("error", [renamed])
+    """``music remove`` deletes by album id, wherever its folder is."""
 
     async def test_a_folder_renamed_as_it_is_removed_is_removed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

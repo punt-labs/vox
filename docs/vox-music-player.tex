@@ -239,7 +239,7 @@ The catalog changes under the player via \texttt{music on} and \texttt{music
 new} (each adds an album), a running creation (which adds finished tracks to an
 album), and \texttt{music remove}. They are modelled here only for their
 interaction with the view --- specifically, that a playing album grows in place
-and cannot be removed.
+and is stopped before it is removed.
 
 \subsection{CatalogAdd --- a fresh album appears}
 
@@ -263,12 +263,12 @@ Because the catalog only grows, $album \subseteq catalogued'$ still holds and
 
 \subsection{CatalogRemove --- delete a non-playing album}
 
-\texttt{music remove} deletes a catalogued album, but the playing album is
-refused --- the model image of the \texttt{active\_backing\_locators} guard.
-That guard also refuses an album a creation is writing into; the view holds no
-creation state, so the model states only the playing-album half. The
-precondition $gone? \notin album$ is exactly ``you cannot delete the album you
-are playing''.
+\texttt{music remove} deletes any catalogued album. When the album is the one
+playing, \texttt{ProgramService.release} first performs \texttt{PlayerStop}, so
+the removal is \texttt{PlayerStop} followed by this operation, and the
+precondition $gone? \notin album$ always holds here. \texttt{release} also
+cancels a creation writing into the album; the view holds no creation state, so
+the model leaves that out.
 
 \begin{schema}{CatalogRemove}
   \Delta PlayerView \\
@@ -283,11 +283,11 @@ are playing''.
   of' = of
 \end{schema}
 
-The guard is what preserves \texttt{I3} across a removal: with $gone? \notin
+Stopping first is what preserves \texttt{I3} across a removal: with $gone? \notin
 album$ and $album \subseteq catalogued$, removing \texttt{gone?} leaves
 $album \subseteq catalogued'$. Deleting the playing album would break
 $album' \subseteq catalogued'$, so the invariant is not decoration --- it forces
-the guard rather than the guard being an ad-hoc check.
+the stop to come before the deletion.
 
 \section{The Connection, Subscribe, and Lease Lifecycle}
 \label{sec:conn}

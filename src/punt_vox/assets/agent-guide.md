@@ -167,7 +167,7 @@ Catalog verbs (address a saved album by the id `list` prints):
   prompt into a fresh single-track catalog album. It does not touch playback.
 - `mic:music subcommand="get"` — export a saved album by id into a destination
   directory you name (`dest`); returns the written path/locator.
-- `mic:music subcommand="remove"` — delete a saved album by id (refused while it is playing).
+- `mic:music subcommand="remove"` — delete an album by id. If it is being made or playing, that stops first.
 
 ## Slash commands
 

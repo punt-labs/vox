@@ -21,10 +21,11 @@ from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.library import MusicLibrary
 
 __all__ = ["MusicManifestHandler", "MusicNewHandler", "MusicRemoveHandler"]
@@ -113,23 +114,23 @@ class MusicManifestHandler:
 
 @final
 class MusicRemoveHandler:
-    """Handle ``music_remove``: delete an idle album, refusing a playing one."""
+    """Handle ``music_remove``: delete an album, whatever is using it."""
 
-    __slots__ = ("_blocked", "_library")
+    __slots__ = ("_library", "_release")
     _library: MusicLibrary
-    _blocked: Callable[[], frozenset[str]]
+    _release: Callable[[Album], Awaitable[None]]
 
     def __new__(
-        cls, library: MusicLibrary, blocked: Callable[[], frozenset[str]]
+        cls, library: MusicLibrary, release: Callable[[Album], Awaitable[None]]
     ) -> Self:
-        """Create a music remove handler."""
+        """Create a remove handler; ``release`` stops whatever uses an album."""
         self = super().__new__(cls)
         self._library = library
-        self._blocked = blocked
+        self._release = release
         return self
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
-        """Catalog-resolve the album id and remove it unless it backs the source."""
+        """Catalog-resolve the album id, stop its making and playing, delete it."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
             album = WireMessage(msg).optional_str("album")
@@ -137,10 +138,8 @@ class MusicRemoveHandler:
                 await reply.error("music remove requires an album")
                 return
             album_id = AlbumId(album)
-            # Resolve first: the lookup moves an album a sync renamed to its new
-            # folder, so the playing selection's folders are read after the move.
-            self._library.album(album_id)
-            self._library.remove(album_id, blocked=self._blocked())
+            await self._release(self._library.album(album_id))
+            self._library.remove(album_id)
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return

@@ -28,12 +28,13 @@ def test_writes_every_chunk(tmp_path: Path) -> None:
     assert target.read_bytes() == b"abcde"
 
 
-def test_creates_the_parent_directory(tmp_path: Path) -> None:
-    target = tmp_path / "nested" / "out.mp3"
+def test_never_creates_the_parent_directory(tmp_path: Path) -> None:
+    target = tmp_path / "removed" / "out.mp3"
 
-    StreamFile(target).write([b"x"])
+    with pytest.raises(FileNotFoundError):
+        StreamFile(target).write([b"x"])
 
-    assert target.exists()
+    assert not target.parent.exists()
 
 
 def test_leaves_only_the_target_on_success(tmp_path: Path) -> None:

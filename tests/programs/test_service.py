@@ -646,116 +646,6 @@ class TestTransport:
         assert service.status().now_playing is not None
 
 
-class TestRemoveProtection:
-    """``remove`` refuses an album a creation writes into or playback spans.
-
-    Deleting an album mid-creation would pull its directory out from under a
-    track being made; deleting a playing album would strand the player. Once
-    neither holds, the album is removable.
-    """
-
-    async def test_album_being_made_is_protected(self, tmp_path: Path) -> None:
-        async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(
-                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
-            )
-            album = service.catalog_albums()[0]
-            assert service.active_backing_locators() == frozenset({album.locator})
-
-    async def test_remove_refused_while_creating(self, tmp_path: Path) -> None:
-        async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(
-                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
-            )
-            album = service.catalog_albums()[0]
-            library = _library(tmp_path, service)
-            with pytest.raises(ValueError, match="is playing"):
-                library.remove(album.id, blocked=service.active_backing_locators())
-            assert album.id in {a.id for a in service.catalog_albums()}
-
-    async def test_other_album_is_removable_while_creating(
-        self, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "programs"
-        idle = seed_album(root, 1, name="idle", album_id="b1b1b1")
-        async with _running(tmp_path, GatedProducer()) as (service, _):
-            service.create(
-                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
-            )
-            library = _library(tmp_path, service)
-            library.remove(AlbumId("b1b1b1"), blocked=service.active_backing_locators())
-        assert not (root / idle).exists()
-
-    async def test_remove_refused_while_playing(self, tmp_path: Path) -> None:
-        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))
-        await service.run_once()
-        assert service.active_backing_locators() == frozenset({locator})
-
-    async def test_finished_and_stopped_album_is_removable(
-        self, tmp_path: Path
-    ) -> None:
-        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))
-        await service.run_once()
-        service.stop()
-        await service.run_once()
-        library = _library(tmp_path, service)
-        library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
-        assert not (tmp_path / "programs" / locator).exists()
-
-
-class TestRemoveRacesPendingSwitch:
-    """``remove`` must refuse an album a posted-but-unapplied switch will play.
-
-    ``replay_album`` posts a switch to the single writer; until the writer
-    applies it the channel's source is still the old one. A remove landing in
-    that gap would delete the directory the switch is about to play.
-    """
-
-    async def test_album_of_a_pending_switch_is_protected(self, tmp_path: Path) -> None:
-        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))  # posted, writer has not run
-        assert service.active_backing_locators() == frozenset({locator})
-
-    async def test_remove_is_refused_before_the_switch_is_applied(
-        self, tmp_path: Path
-    ) -> None:
-        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))
-        library = _library(tmp_path, service)
-        with pytest.raises(ValueError, match="is playing"):
-            library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
-        assert (tmp_path / "programs" / locator).exists()
-
-    async def test_queued_stop_keeps_the_playing_album_protected_until_applied(
-        self, tmp_path: Path
-    ) -> None:
-        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))
-        await service.run_once()
-        service.stop()  # a queued stop frees nothing until applied
-        assert service.active_backing_locators() == frozenset({locator})
-        await service.run_once()
-        assert service.active_backing_locators() == frozenset()
-
-    async def test_protection_ends_once_the_pending_switch_is_stopped(
-        self, tmp_path: Path
-    ) -> None:
-        seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
-        service = _service(tmp_path)
-        service.replay_album(AlbumId("c1c1c1"))
-        service.stop()
-        await service.run_once()
-        await service.run_once()
-        assert service.active_backing_locators() == frozenset()
-
-
 class TestPlaybackThatRanOut:
     """A cursor emptied because its albums vanished is off, like a stopped one."""
 
@@ -773,12 +663,6 @@ class TestPlaybackThatRanOut:
         )  # the loop's end-of-part advance
         await service.run_once()
         return service, locator
-
-    async def test_its_albums_are_not_protected_from_removal(
-        self, tmp_path: Path
-    ) -> None:
-        service, _ = await self._ran_out(tmp_path)
-        assert service.active_backing_locators() == frozenset()
 
     async def test_pause_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
         service, _ = await self._ran_out(tmp_path)

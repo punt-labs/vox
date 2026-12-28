@@ -150,13 +150,10 @@ class _Crate:
         self.service = make_service(root)
         return self
 
-    def playing(self) -> frozenset[str]:
-        """Apply the queued switch and return the albums now backing playback."""
+    def playing(self) -> str:
+        """Apply the queued switch and return the folder of the album now playing."""
         asyncio.run(self.service.run_once())
-        return self.service.active_backing_locators()
-
-    def only(self, key: str) -> frozenset[str]:
-        return frozenset({self.locators[key]})
+        return str(self.service.status().name)
 
 
 def _service(root: Path) -> ProgramService:
@@ -167,14 +164,14 @@ def test_play_by_id_names_the_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
     reply = _play(crate.service, MusicArgs(subcommand="play", album_id="a3f1c9"))
     assert reply == "♪ Playing focus-beats."
-    assert crate.playing() == crate.only(_FOCUS)
+    assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_play_by_saved_name_names_the_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
     reply = _play(crate.service, MusicArgs(subcommand="play", album_id=_FOCUS))
     assert reply == "♪ Playing focus-beats."
-    assert crate.playing() == crate.only(_FOCUS)
+    assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_play_by_padded_name_names_the_stored_album(tmp_path: Path) -> None:
@@ -182,7 +179,7 @@ def test_play_by_padded_name_names_the_stored_album(tmp_path: Path) -> None:
     args = MusicArgs(subcommand="play", album_id="  focus-beats  ")
     reply = _play(crate.service, args)
     assert reply == "♪ Playing focus-beats."
-    assert crate.playing() == crate.only(_FOCUS)
+    assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_after_play_by_name_replays_that_album(tmp_path: Path) -> None:
@@ -193,7 +190,7 @@ def test_bare_play_after_play_by_name_replays_that_album(tmp_path: Path) -> None
     crate.playing()
     reply = _play(crate.service, MusicArgs(subcommand="play"))
     assert reply == "♪ Playing focus-beats."
-    assert crate.playing() == crate.only(_FOCUS)
+    assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_names_the_replayed_album(tmp_path: Path) -> None:
@@ -202,7 +199,7 @@ def test_bare_play_names_the_replayed_album(tmp_path: Path) -> None:
     crate.playing()
     reply = _play(crate.service, MusicArgs(subcommand="play"))
     assert reply == "♪ Playing focus-beats."
-    assert crate.playing() == crate.only(_FOCUS)
+    assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_names_the_last_of_several_plays(tmp_path: Path) -> None:

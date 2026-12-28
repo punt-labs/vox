@@ -110,6 +110,6 @@ class CatalogCli:
         self,
         album_id: Annotated[str, typer.Argument(help="Album id to delete.")],
     ) -> None:
-        """Delete a saved album by id; a playing album is refused."""
+        """Delete an album by id; if it is being made or playing, that stops first."""
         self._guard.run(lambda: self._gateway_factory().remove(album_id))
         self._formatter.emit({"removed": album_id}, f"removed {album_id}")

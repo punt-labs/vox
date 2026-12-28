@@ -37,8 +37,13 @@ if TYPE_CHECKING:
     import pytest
     from starlette.websockets import WebSocket
 
+    from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.producer import Producer
+
+
+async def _nothing_uses_it(_album: Album) -> None:
+    """Release an album nothing is making or playing."""
 
 
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
@@ -310,7 +315,7 @@ class TestMusicManifestHandler:
                 tasks.create_task(MusicManifestHandler(library)(msg, ws))
                 try:
                     await reading.wait()
-                    await MusicRemoveHandler(library, frozenset)(msg, remove_ws)
+                    await MusicRemoveHandler(library, _nothing_uses_it)(msg, remove_ws)
                 finally:
                     removed.set()
 
@@ -377,33 +382,10 @@ class TestMusicRemoveHandler:
         library = _library(root)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"type": "music_remove", "id": "r1", "album": "a3f1c9"}
-        asyncio.run(MusicRemoveHandler(library, frozenset)(msg, ws))
+        asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
 
         assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
         assert not (root / locator).exists()
-
-    def test_refuses_playing_album(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        root = tmp_path / "programs"
-        locator = seed_album(root, 1, name="live", album_id="a3f1c9")
-        library = _library(root)
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_remove", "id": "r2", "album": "a3f1c9"}
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(
-                MusicRemoveHandler(library, lambda: frozenset({locator}))(msg, ws)
-            )
-
-        assert sent[-1]["type"] == "error"
-        assert "is playing" in str(sent[-1]["message"])
-        assert (root / locator).is_dir()  # nothing deleted
-        # The D-2 backing refusal is a client rejection (ValueError), not a fault.
-        assert any(
-            "rejected op" in r.getMessage() and "r2" in r.getMessage()
-            for r in caplog.records
-        )
-        assert not any("operation failed" in r.getMessage() for r in caplog.records)
 
     def test_token_does_not_grant_fs_delete(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -417,7 +399,7 @@ class TestMusicRemoveHandler:
         for hostile in ("../../victim", "/etc/passwd", "a/b"):
             msg: dict[str, object] = {"type": "music_remove", "album": hostile}
             with caplog.at_level(logging.WARNING):
-                asyncio.run(MusicRemoveHandler(library, frozenset)(msg, ws))
+                asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
             assert sent[-1]["type"] == "error"
         assert outside.read_text() == "keep me"
 
@@ -492,17 +474,14 @@ class TestLibraryFaultClassification:
         seed_album(root, 1, name="idle", album_id="a3f1c9")
         library = _library(root)
 
-        def disk_fault(
-            _self: MusicLibrary, _album_id: object, *, blocked: object
-        ) -> object:
-            del blocked
+        def disk_fault(_self: MusicLibrary, _album_id: object) -> object:
             raise OSError("disk failure removing album")
 
         monkeypatch.setattr(MusicLibrary, "remove", disk_fault)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"type": "music_remove", "id": "r9", "album": "a3f1c9"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
-            asyncio.run(MusicRemoveHandler(library, frozenset)(msg, ws))
+            asyncio.run(MusicRemoveHandler(library, _nothing_uses_it)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert any(
             r.levelno == logging.ERROR and "operation failed" in r.getMessage()

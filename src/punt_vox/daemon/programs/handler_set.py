@@ -52,7 +52,5 @@ class ProgramHandlerSet:
             "program_status": StatusHandler(service, reader),
             "music_new": MusicNewHandler(library),
             "music_manifest": MusicManifestHandler(library),
-            "music_remove": MusicRemoveHandler(
-                library, service.active_backing_locators
-            ),
+            "music_remove": MusicRemoveHandler(library, service.release),
         }

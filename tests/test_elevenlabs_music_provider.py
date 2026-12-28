@@ -99,16 +99,16 @@ class TestGenerateTrack:
         assert out.stat().st_size > 0
 
     @pytest.mark.asyncio
-    async def test_creates_parent_directories(
+    async def test_never_creates_the_album_directory(
         self,
         music_provider: ElevenLabsMusicProvider,
         tmp_path: Path,
     ) -> None:
         out = tmp_path / "nested" / "deep" / "track.mp3"
-        result = await music_provider.generate_track(TrackRequest("lo-fi", 60_000), out)
+        with pytest.raises(FileNotFoundError):
+            await music_provider.generate_track(TrackRequest("lo-fi", 60_000), out)
 
-        assert result == out
-        assert out.exists()
+        assert not (tmp_path / "nested").exists()
 
     @pytest.mark.asyncio
     async def test_file_contains_all_streamed_bytes(

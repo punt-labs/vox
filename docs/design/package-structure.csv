@@ -433,7 +433,6 @@ src/punt_vox/daemon/programs/selection_shelf.py,daemon,domain,src/punt_vox/daemo
 src/punt_vox/daemon/programs/service.py,daemon,application,src/punt_vox/daemon/programs/service.py
 src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/programs/short_title.py
 src/punt_vox/daemon/programs/sleeper.py,daemon,domain,src/punt_vox/daemon/programs/sleeper.py
-src/punt_vox/daemon/programs/source_projection.py,daemon,domain,src/punt_vox/daemon/programs/source_projection.py
 src/punt_vox/daemon/programs/source_slot.py,daemon,domain,src/punt_vox/daemon/programs/source_slot.py
 src/punt_vox/daemon/programs/status_handler.py,daemon,adapters,src/punt_vox/daemon/programs/status_handler.py
 src/punt_vox/daemon/programs/status_projection.py,daemon,domain,src/punt_vox/daemon/programs/status_projection.py

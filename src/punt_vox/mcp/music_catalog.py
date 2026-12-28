@@ -56,7 +56,7 @@ class CatalogVerbs:
         return json.dumps(export.payload(args.album_id))
 
     def remove(self, args: MusicArgs) -> str:
-        """Delete a saved album by id (a playing album is refused)."""
+        """Delete an album by id; if it is being made or playing, that stops first."""
         if args.album_id is None:
             return MusicFault.rejecting("music remove requires album_id")
         try:

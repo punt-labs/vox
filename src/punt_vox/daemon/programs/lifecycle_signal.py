@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
-from punt_vox.daemon.programs.source_projection import SourceProjection
-
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.active_context import ActiveContext
     from punt_vox.daemon.programs.idle_playback import IdlePlayback
@@ -35,9 +33,9 @@ class TurnOff:
         return True
 
     @property
-    def projection(self) -> SourceProjection:
-        """Return the idle source this stop leaves, spanning no album."""
-        return SourceProjection.idle()
+    def leaves(self) -> PlaybackSource:
+        """Return the source this stop leaves: the idle one."""
+        return self.idle
 
     def apply(self, _source: PlaybackSource, /) -> bool:
         """Retarget the channel to idle and clear the active context."""

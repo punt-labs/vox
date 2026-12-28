@@ -32,6 +32,11 @@ class LastPlayed:
         """Record ``album_id`` as the album a later bare ``play`` repeats."""
         self._album = album_id
 
+    def forget(self, album_id: AlbumId) -> None:
+        """Drop ``album_id`` if it is the one remembered: it is being removed."""
+        if self._album == album_id:
+            self._album = None
+
     def require(self) -> AlbumId:
         """Return the last-played album id, or raise when none has played yet.
 

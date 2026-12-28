@@ -39,7 +39,7 @@ class ControlQueue:
         With no queued source change, check the current source instead. True
         means the signal was enqueued, not that it moved the cursor.
         """
-        if not self._admission.admit(signal, active=not self.is_off(source)):
+        if not self._admission.admit(signal, source):
             return False
         self._queue.put_nowait(signal)
         return True

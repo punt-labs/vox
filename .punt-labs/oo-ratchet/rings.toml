@@ -158,7 +158,6 @@ domain = [
     "punt_vox.daemon.programs.selection_shelf",
     "punt_vox.daemon.programs.short_title",
     "punt_vox.daemon.programs.sleeper",
-    "punt_vox.daemon.programs.source_projection",
     "punt_vox.daemon.programs.source_slot",
     "punt_vox.daemon.programs.status_projection",
     "punt_vox.daemon.programs.status_sources",

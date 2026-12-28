@@ -441,7 +441,6 @@
   "punt_vox.daemon.programs.service": "daemon_application",
   "punt_vox.daemon.programs.short_title": "daemon_domain",
   "punt_vox.daemon.programs.sleeper": "daemon_domain",
-  "punt_vox.daemon.programs.source_projection": "daemon_domain",
   "punt_vox.daemon.programs.source_slot": "daemon_domain",
   "punt_vox.daemon.programs.status_handler": "daemon_adapters",
   "punt_vox.daemon.programs.status_projection": "daemon_domain",
