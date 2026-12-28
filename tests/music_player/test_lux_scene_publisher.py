@@ -18,7 +18,7 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
-from _lux_display_fake import FakeDisplay
+from _lux_display_fake import FakeDisplay, NothingPainted
 from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
@@ -34,6 +34,7 @@ from punt_vox.daemon.music_player.player_view import (
 )
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.tab_bar import TabBar
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -73,7 +74,7 @@ def _shown(scene_id: str, content: str = "") -> SceneAtSize:
 
 
 @final
-class _FakeSceneAccessor:
+class _FakeSceneAccessor(NothingPainted):
     """Records every show and every update, answering both with success."""
 
     def __init__(self) -> None:
@@ -102,7 +103,7 @@ class _FakeClient:
 
 
 @final
-class _DownSceneAccessor:
+class _DownSceneAccessor(NothingPainted):
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
         raise HubUnavailableError("luxd is not running")
 
@@ -122,7 +123,7 @@ class _DownClient:
 
 
 @final
-class _RejectingSceneAccessor:
+class _RejectingSceneAccessor(NothingPainted):
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
         return OpError(code="rejected", reason="scene refused")
 
@@ -140,7 +141,7 @@ class _RejectingClient:
 
 
 @final
-class _RestartedSceneAccessor:
+class _RestartedSceneAccessor(NothingPainted):
     """Refuses the first update, as a restarted luxd refuses an unknown scene."""
 
     def __init__(self) -> None:
@@ -166,7 +167,7 @@ class _RestartedClient:
 
 
 @final
-class _BlockingSceneAccessor:
+class _BlockingSceneAccessor(NothingPainted):
     """Blocks for a long time inside show -- a slow luxd."""
 
     def __init__(self) -> None:
@@ -324,7 +325,7 @@ class TestTheClickRegionsReachTheWire:
             if status is None
             else PlayerView.idle().following(status, (album,))
         )
-        return AlbumListScene((album,), view).render_request(1)
+        return AlbumListScene((album,), view).render_request(WindowSize())
 
     @staticmethod
     def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:
@@ -478,7 +479,7 @@ async def test_an_unexpected_error_steps_back_to_the_confirmed_render() -> None:
     # next push re-sends what may not have landed. Proved observably: the third
     # submit patches against "1 of 12", and nothing reinstalls the window.
     @final
-    class _BoomOnceOnUpdateSceneAccessor:
+    class _BoomOnceOnUpdateSceneAccessor(NothingPainted):
         def __init__(self) -> None:
             self.shown = 0
             self.patches = 0
@@ -566,7 +567,7 @@ class TestTheTabTheSceneNames:
 
 
 @final
-class _Window:
+class _Window(NothingPainted):
     """A lux that shows what it is sent, and can be down or have lost the window."""
 
     def __init__(self) -> None:
@@ -608,7 +609,7 @@ class _Window:
         source = PlayingSource("night-drive", "Night Drive", self._album)
         view = PlayerView(PlayerMode.PLAYING, source, NowPlaying(index=part, of=12))
         shown = view if part else PlayerView.idle()
-        return AlbumListScene((), shown).render_request(1)
+        return AlbumListScene((), shown).render_request(WindowSize())
 
     async def send(self) -> None:
         """Let the publisher deliver what was submitted last."""
@@ -781,7 +782,7 @@ class TestWholeScenesNobodyAskedFor:
 
 
 @final
-class _Outage:
+class _Outage(NothingPainted):
     """A lux that answers, or is away while ``down``; counts every call."""
 
     def __init__(self) -> None:
@@ -906,7 +907,7 @@ class TestAPushLostToAnOutage:
 
 
 @final
-class _Judge:
+class _Judge(NothingPainted):
     """A lux with the window open that refuses what the test tells it to."""
 
     def __init__(self) -> None:

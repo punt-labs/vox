@@ -24,6 +24,7 @@ from punt_vox.daemon.music_player.presenter_ports import (
     FailurePresenter,
     ScenePresenter,
 )
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
@@ -77,7 +78,7 @@ class _CapturingPublisher:
         self.tabs: list[MusicTab] = []
 
     def submit(self, scene: SceneAtSize) -> None:
-        self.published.append(("submit", scene(1)))
+        self.published.append(("submit", scene(WindowSize())))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -90,7 +91,7 @@ class _CapturingPublisher:
         return None
 
     def reinstall(self, scene: SceneAtSize) -> None:
-        self.published.append(("reinstall", scene(1)))
+        self.published.append(("reinstall", scene(WindowSize())))
 
     def landed(self) -> list[tuple[_Operation, str]]:
         """Return each publish's operation and the frame lux derives for it."""

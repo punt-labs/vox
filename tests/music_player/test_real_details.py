@@ -10,6 +10,7 @@ import pytest
 from _audio_files import JPEG, write_audio
 
 from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
@@ -60,7 +61,7 @@ class _Window:
     def submit(self, scene: SceneAtSize) -> None:
         if self.elements:  # the first scene is drawn before the files are read
             self.read.set()
-        self.elements = list(self._flat(scene(1).elements))
+        self.elements = list(self._flat(scene(WindowSize()).elements))
 
     def _flat(self, elements: object) -> list[_Element]:
         found: list[_Element] = []

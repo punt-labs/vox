@@ -26,12 +26,12 @@ from punt_vox.daemon.music_player.album_table import (
     STATUS_LINES,
     AlbumTable,
 )
-from punt_vox.daemon.music_player.controls_place import WINDOW_WIDTH
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_header import PlayerHeader
 from punt_vox.daemon.music_player.tab_bar import TabBar
+from punt_vox.daemon.music_player.window_size import WINDOW_WIDTH, WindowSize
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
@@ -189,14 +189,12 @@ class AlbumListScene:
     row_clicks: int = 0  # goes up by one with each click on an album row
     now: float = 0  # the moment shown, on the clock the position was read by
 
-    def render_request(self, text_scale: float) -> RenderRequest:
-        """Return the whole scene: what plays, the controls, the tabs.
+    def render_request(self, size: WindowSize) -> RenderRequest:
+        """Return the whole scene for a window of ``size``.
 
-        ``text_scale`` is the user's text size as a multiple of lux's default one.
+        That is what plays, the controls and the tabs.
         """
-        header = PlayerHeader(
-            self.view, self.albums, self._track(), self.now, text_scale
-        )
+        header = PlayerHeader(self.view, self.albums, self._track(), self.now, size)
         elements: list[dict[str, object]] = [
             *header.elements(),
             TabBar(self._tabs()).to_dict(),

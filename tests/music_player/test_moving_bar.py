@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
-from _lux_display_fake import FakeDisplay
+from _lux_display_fake import FakeDisplay, NothingPainted
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 
 @final
-class _Lux:
+class _Lux(NothingPainted):
     """The scene and frame verbs of a lux client, and what they were called with."""
 
     def __init__(self) -> None:

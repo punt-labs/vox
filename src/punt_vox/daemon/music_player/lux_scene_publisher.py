@@ -23,8 +23,9 @@ stays open, and the scene is sent again, whole, as after an outage. From a close
 every refresh puts nothing on the wire, so a new track never brings the window back;
 only the menu click does.
 :meth:`end` and each push hold one lock, so a push planned before the close can never
-land after it. Neither waits for the text size, which :class:`TextSize` asks for on a
-task beside this one; only a menu click gives it a moment, before it takes the lock.
+land after it. Neither waits for the size of the window, which :class:`SizeReader`
+asks for on a task beside this one; only a menu click gives it a moment, before it
+takes the lock.
 
 A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
 to what luxd last confirmed. The scene is then sent again, after a delay
@@ -53,8 +54,8 @@ from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
+from punt_vox.daemon.music_player.size_reader import SizeReader
 from punt_vox.daemon.music_player.tab_bar import TabSelection
-from punt_vox.daemon.music_player.text_size import TextSize
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -124,8 +125,8 @@ class LuxScenePublisher:
         "_lock",
         "_mailbox",
         "_retry",
+        "_size",
         "_tabs",
-        "_text_size",
         "_unsure",
     )
     _connect: Callable[[], LuxClient]
@@ -137,7 +138,7 @@ class LuxScenePublisher:
     # interleave on the wire.
     _lock: asyncio.Lock
     _tabs: TabSelection
-    _text_size: TextSize
+    _size: SizeReader
     # Whether the next scene must go out whole: luxd refused the last one, or a whole
     # one may or may not have reached it.
     _unsure: bool
@@ -152,7 +153,7 @@ class LuxScenePublisher:
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
-        self._text_size = TextSize(self._ensure_client, self._mailbox.resend)
+        self._size = SizeReader(self._ensure_client, self._mailbox.resend)
         self._unsure = False
         return self
 
@@ -215,15 +216,15 @@ class LuxScenePublisher:
         )
 
     async def run(self) -> None:
-        """Push each newest scene to luxd forever, and keep up with its text size."""
+        """Push each newest scene to luxd forever, and keep up with its window."""
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(self._text_size.run())
+            tasks.create_task(self._size.run())
             tasks.create_task(self._drain())
 
     async def _drain(self) -> None:
         """Drain the mailbox forever, rendering each newest scene to luxd.
 
-        The scene of a menu click stays in the mailbox while the text size is asked
+        The scene of a menu click stays in the mailbox while the size is asked
         for, so that a close in the meantime still withdraws the click.
 
         The per-scene guard is the last line of defence: any unexpected error
@@ -233,7 +234,7 @@ class LuxScenePublisher:
         while True:
             await self._mailbox.filled()
             if self._mailbox.holds_install:
-                await self._text_size.settle()
+                await self._size.settle()
             delivery = await self._mailbox.get()
             with LuxFaultBoundary(
                 logger, "scene publisher: unexpected rendering error"
@@ -269,7 +270,7 @@ class LuxScenePublisher:
             return
         self._retry.succeeded()
         if self._live.is_open:
-            self._text_size.refresh()
+            self._size.refresh()
         _trace.log(
             logging.DEBUG if self._is_routine(push) else logging.INFO,
             "%s",
@@ -314,7 +315,7 @@ class LuxScenePublisher:
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:
         """Return the push this delivery asked for: a demanded install, or the plan."""
-        request = self._tabs.name_in(delivery.scene(self._text_size.scale))
+        request = self._tabs.name_in(delivery.scene(self._size.size))
         if delivery.install:
             return self._live.install(request)
         planned = self._live.reassert if self._unsure else self._live.plan

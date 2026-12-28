@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, cast, final
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
@@ -119,7 +120,7 @@ class _CapturingPublisher:
         self.tabs: list[MusicTab] = []
 
     def submit(self, scene: SceneAtSize) -> None:
-        self.submitted.append(scene(1))
+        self.submitted.append(scene(WindowSize()))
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
@@ -132,7 +133,7 @@ class _CapturingPublisher:
         return None
 
     def reinstall(self, scene: SceneAtSize) -> None:
-        self.installed.append(scene(1))
+        self.installed.append(scene(WindowSize()))
 
 
 async def test_notify_changed_projects_the_playing_scene_and_submits_once(

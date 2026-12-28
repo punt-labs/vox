@@ -26,6 +26,7 @@ from punt_vox.core.types.programs.playback_fault import (
     PlaybackFaultKind,
 )
 from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.daemon.programs.playback_health import FaultSlot
@@ -65,10 +66,10 @@ class _Window:
         return self
 
     def submit(self, scene: SceneAtSize) -> None:
-        self._scene = scene(1)
+        self._scene = scene(WindowSize())
 
     def reinstall(self, scene: SceneAtSize) -> None:
-        self._scene = scene(1)
+        self._scene = scene(WindowSize())
 
     def select_tab(self, tab: MusicTab) -> None: ...
 

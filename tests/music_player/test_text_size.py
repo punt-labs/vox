@@ -24,6 +24,7 @@ from punt_vox.daemon.music_player.player_view import (
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
 from . import design
@@ -31,6 +32,8 @@ from . import design
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import UpdateRequest
+    from punt_lux.wire.operations.inspect_scope import InspectScope
+    from punt_lux.wire.operations.query_inspection import SceneInspection
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _PLAYING = PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=2, of=3))
@@ -66,7 +69,7 @@ class TestEveryTextSize:
 
     def test_the_bar_fills_the_width(self, arrangement: str, scale: float) -> None:
         view, place = _PLACES[arrangement]
-        drawing = ProgressBar(ControlsPlace.of(view, scale)).to_dict()
+        drawing = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
         bar, *times = design.commands(drawing)
 
         width = _bar_width(arrangement, scale)
@@ -84,9 +87,9 @@ class TestEveryTextSize:
         self, arrangement: str, scale: float
     ) -> None:
         view, place = _PLACES[arrangement]
-        bar = ProgressBar(ControlsPlace.of(view, scale)).to_dict()
+        bar = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
         top = cast("int", bar["height"]) + design.GAP
-        row = design.commands(TransportRow(view, scale).to_dict())
+        row = design.commands(TransportRow(view, WindowSize(scale)).to_dict())
         shapes = [c for c in row if c["cmd"] != "text"]
 
         wider = _bar_width(arrangement, scale) - place.bar[2]
@@ -105,7 +108,7 @@ class TestEveryTextSize:
         self, arrangement: str, scale: float
     ) -> None:
         view, place = _PLACES[arrangement]
-        bar = ProgressBar(ControlsPlace.of(view, scale)).to_dict()
+        bar = ProgressBar(ControlsPlace.of(view, WindowSize(scale))).to_dict()
         *_, time = design.commands(bar)
         line = 14 * scale  # a line of text at the default size is 14 pixels high
 
@@ -122,6 +125,7 @@ class _Window:
         self.display = FakeDisplay(font_scale)
         self.widths: list[object] = []
         self.pushes = 0
+        self.is_behind = False
         self.publisher = LuxScenePublisher(lambda: cast("LuxClient", self))
 
     async def show(self, request: RenderRequest) -> SceneShown:
@@ -137,6 +141,20 @@ class _Window:
                 self.widths.append(cast("dict[str, object]", patch["set"])["width"])
         return SceneShown(scene_id=scene_id)
 
+    async def inspect(
+        self, scene_id: str, facts: InspectScope
+    ) -> SceneInspection | OpError:
+        """Return what is painted, or once what was before the last push."""
+        if not self.widths:
+            return OpError(code="not_found", reason="nothing is shown")
+        widths = self.widths[-2:] if self.is_behind else self.widths[-1:]
+        self.is_behind = False
+        painted = self.display.paint(
+            scene_id, [{"id": ProgressBar.ELEMENT_ID, "width": widths[0]}]
+        )
+        painted.elements[0].resolved_props["width"] = widths[-1]
+        return painted
+
     async def remove(self, frame_id: str) -> Ok:
         return Ok()
 
@@ -146,10 +164,10 @@ class _Window:
         async with asyncio.timeout(1):
             await self.publisher.end(AlbumListScene.FRAME_ID, generation)
 
-    async def deliver(self) -> None:
+    async def deliver(self, seconds: float = 0.02) -> None:
         """Let the publisher send what it holds."""
         task = asyncio.create_task(self.publisher.run())
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(seconds)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
@@ -159,9 +177,9 @@ class _Window:
         await self.deliver()
 
     async def change(self) -> None:
-        """Report that something changed in the daemon."""
+        """Report that something changed, and let a new size be read twice."""
         self.publisher.submit(AlbumListScene((), _PLAYING).render_request)
-        await self.deliver()
+        await self.deliver(0.3)
 
 
 class TestTheWindowTakesTheUsersTextSize:
@@ -237,7 +255,7 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         await asyncio.sleep(0.6)
         assert window.widths == [662]
         window.display.answers.set()
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.3)
         assert window.widths == [662, 318]
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -254,3 +272,32 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         assert window.widths == []
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+class TestTheRoomTheWindowReallyHas:
+    """The painted window says how wide it is and what the desktop enlarges."""
+
+    async def test_a_window_the_user_made_narrower_gets_a_narrower_drawing(
+        self,
+    ) -> None:
+        window = _Window(font_scale=1.0)
+        await window.open()
+        window.display.frame_width = 400
+        await window.change()
+        assert window.widths == [662, 374]
+
+    async def test_the_scale_of_the_desktop_counts(self) -> None:
+        window = _Window(font_scale=1.0)
+        window.display.desktop_scale = 2.0
+        await window.open()
+        await window.change()
+        assert window.widths == [662, 318]
+
+    async def test_a_picture_not_painted_yet_moves_nothing(self) -> None:
+        window = _Window(font_scale=1.0)
+        window.display.desktop_scale = 2.0
+        await window.open()
+        await window.change()
+        window.is_behind = True
+        await window.change()
+        assert window.widths == [662, 318]

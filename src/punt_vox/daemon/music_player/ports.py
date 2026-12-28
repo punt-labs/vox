@@ -16,14 +16,15 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
+    from punt_vox.daemon.music_player.window_size import WindowSize
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["PlayerService", "SceneAtSize", "ScenePublisher"]
 
-# A scene that is drawn once the user's text size is known, as a multiple of lux's
-# default one: only the publisher talks to lux, and so only it can know the size.
-type SceneAtSize = Callable[[float], RenderRequest]
+# A scene that is drawn once the size of the window is known: only the publisher talks
+# to lux, and so only it can know the size.
+type SceneAtSize = Callable[[WindowSize], RenderRequest]
 
 
 @runtime_checkable

@@ -13,6 +13,7 @@ from punt_vox.daemon.music_player.transport_row import TransportRow
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
+    from punt_vox.daemon.music_player.window_size import WindowSize
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.track_details import TrackDetails
 
@@ -30,15 +31,15 @@ class PlayerHeader:
     albums: tuple[Album, ...]
     track: TrackDetails | None  # None when no single track is known
     now: float  # the moment shown, on the clock the position was read by
-    text_scale: float  # the user's text size as a multiple of lux's default one
+    size: WindowSize
 
     def elements(self) -> list[dict[str, object]]:
         """Return the header's elements from top to bottom."""
-        place = ControlsPlace.of(self.view, self.text_scale)
+        place = ControlsPlace.of(self.view, self.size)
         lines = [
             *NowPlayingBlock(self.view, self.albums, self.track).elements(),
             ProgressBar(place, self._position(), self.now).to_dict(),
-            TransportRow(self.view, self.text_scale).to_dict(),
+            TransportRow(self.view, self.size).to_dict(),
         ]
         cover = self.view.cover
         if cover is None:

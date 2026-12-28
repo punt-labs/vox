@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast, final
 from unittest.mock import MagicMock
 
 import pytest
-from _lux_display_fake import FakeDisplay
+from _lux_display_fake import FakeDisplay, NothingPainted
 from _waiting import until
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
@@ -118,7 +118,7 @@ class _FlakyService:
 
 
 @final
-class _FakeSceneAccessor:
+class _FakeSceneAccessor(NothingPainted):
     def __init__(self, outer: _FakeClient) -> None:
         self._outer = outer
 
@@ -160,7 +160,7 @@ class _FakeClient:
 
 
 @final
-class _BlockingSceneAccessor:
+class _BlockingSceneAccessor(NothingPainted):
     """Take a scene and never answer."""
 
     def __init__(self) -> None:

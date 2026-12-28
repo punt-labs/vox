@@ -4,7 +4,8 @@ The design has two arrangements: across the whole window, which the idle window
 shares, and in the column beside a cover. All numbers are pixels on the screen, from
 the top left corner of the area under the two lines of text. At the text size of the
 design they are the design's. At any other the heights stay the same, and the bar and
-the controls spread over the room that the margins of lux leave in the window.
+the controls spread over the room that the margins of lux leave in the window. In a
+window made narrower the three controls move together, so that Next stays in it.
 
 The design also has controls that vox does not have yet: shuffle, repeat, back and
 ahead ten seconds, and the two that change the speed. Their places stay empty here,
@@ -15,16 +16,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Final, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.daemon.music_player.design_canvas import DesignCanvas
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
+    from punt_vox.daemon.music_player.window_size import WindowSize
 
-__all__ = ["WINDOW_WIDTH", "ControlsPlace"]
-
-WINDOW_WIDTH: Final = 688  # what the window opens at, its frame included
+__all__ = ["ControlsPlace"]
 
 
 @final
@@ -38,10 +38,9 @@ class ControlsPlace:
     in lux units, which differ with the user's text size, ``text_scale``.
     """
 
-    # What lux leaves between two elements, and from the edge of a window to what is in
-    # it, in its own units.
-    _GAP: ClassVar[int] = 6
-    _MARGIN: ClassVar[int] = 13
+    _GAP: ClassVar[int] = 6  # what lux leaves between two elements, in its own units
+    _STEP_ROOM: ClassVar[int] = 30  # from the left edge of Next to the end of the row
+    _HALF_SPEED: ClassVar[int] = 16  # half the speed's width at lux's default text size
 
     text_scale: float
     width: float  # of the bar, and of both drawings
@@ -56,23 +55,23 @@ class ControlsPlace:
     controls_room: float  # the same of the controls
 
     @classmethod
-    def of(cls, view: PlayerView, text_scale: float) -> Self:
+    def of(cls, view: PlayerView, size: WindowSize) -> Self:
         """Return the arrangement that ``view`` is shown in."""
         arrange = cls.wide if view.cover is None else cls.beside_cover
-        return arrange(text_scale)
+        return arrange(size)
 
     @classmethod
-    def wide(cls, text_scale: float) -> Self:
+    def wide(cls, size: WindowSize) -> Self:
         """Return the arrangement across the window, with or without playback."""
-        width = cls._room(text_scale)
+        width = size.room
         return cls(
-            text_scale=text_scale,
+            text_scale=size.text_scale,
             width=width,
             times_end=width,
             bar=16,
-            previous=width / 2 - 148,
+            previous=max(0, width / 2 - 148),
             play=width / 2 - 26,
-            following=width / 2 + 126,
+            following=min(width / 2 + 126, width - cls._STEP_ROOM),
             middle=98,
             speed=(width - 48, 98),
             bar_room=52,
@@ -80,27 +79,34 @@ class ControlsPlace:
         )
 
     @classmethod
-    def beside_cover(cls, text_scale: float) -> Self:
+    def beside_cover(cls, size: WindowSize) -> Self:
         """Return the arrangement in the column beside a cover.
 
         Lux makes the two columns equal and leaves its gap between them. The bar ends
         4 pixels short of the column, as it does in the design.
         """
-        gap = round(cls._GAP * text_scale)
-        width = cls._room(text_scale) / 2 - gap - 4
+        gap = round(cls._GAP * size.text_scale)
+        width = size.room / 2 - gap - 4
         return cls(
-            text_scale=text_scale,
+            text_scale=size.text_scale,
             width=width,
             times_end=width - 3,
             bar=26,
             previous=8,
             play=width / 2 - 26,
-            following=width - 30,
+            following=width - cls._STEP_ROOM,
             middle=108,
             speed=(width - 48, 182),
             bar_room=62,
             controls_room=137,
         )
+
+    @property
+    def has_speed(self) -> bool:
+        """Return whether the speed has a place clear of the controls."""
+        across, line = self.speed
+        left = across - self._HALF_SPEED * self.text_scale
+        return line != self.middle or self.following + self._STEP_ROOM <= left
 
     @property
     def drawing_width(self) -> int:
@@ -126,11 +132,6 @@ class ControlsPlace:
     def controls_canvas(self) -> DesignCanvas:
         """Return what the controls are drawn on, under the bar's drawing."""
         return DesignCanvas(self.text_scale, self.bar_height + self._GAP)
-
-    @classmethod
-    def _room(cls, text_scale: float) -> int:
-        """Return the pixels between the margins, which grow with the text."""
-        return WINDOW_WIDTH - 2 * round(cls._MARGIN * text_scale)
 
     def _units(self, pixels: float) -> int:
         """Return the whole lux units that hold ``pixels``; lux takes no others."""

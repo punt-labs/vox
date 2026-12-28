@@ -2991,10 +2991,10 @@
   },
   "src/punt_vox/daemon/music_player/controls_place.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.6,
+    "avg_params": 0.5,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 82.0,
+    "module_size": 85.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3204,7 +3204,7 @@
     "avg_params": 1.0,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 58.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3224,7 +3224,7 @@
     "avg_params": 0.57,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 29.0,
+    "module_size": 30.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3274,7 +3274,7 @@
     "avg_params": 0.31,
     "max_complexity": 6.0,
     "complexity_excess": 2.0,
-    "module_size": 160.0,
+    "module_size": 158.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3289,22 +3289,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/daemon/music_player/size_reader.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.44,
+    "max_complexity": 8.0,
+    "complexity_excess": 3.0,
+    "module_size": 127.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/daemon/music_player/tab_bar.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.5,
     "max_complexity": 7.0,
     "complexity_excess": 2.0,
     "module_size": 56.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/punt_vox/daemon/music_player/text_size.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.43,
-    "max_complexity": 3.0,
-    "complexity_excess": 0.0,
-    "module_size": 76.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3324,7 +3324,17 @@
     "avg_params": 1.0,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 136.0,
+    "module_size": 138.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/music_player/window_size.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 1.0,
+    "complexity_excess": 0.0,
+    "module_size": 15.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

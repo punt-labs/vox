@@ -41,14 +41,14 @@ def _paused(index: int, of: int) -> PlayerView:
 
 def _controls(view: PlayerView) -> list[object]:
     """Return the ids of the controls a click works on."""
-    regions = TransportRow(view, design.ENLARGED).to_dict()["regions"]
+    regions = TransportRow(view, design.SIZE).to_dict()["regions"]
     assert isinstance(regions, list)
     return [region["id"] for region in regions]
 
 
 def _outline(view: PlayerView) -> set[tuple[object, ...]]:
     """Return every filled square the size of the play button, by its corners."""
-    commands = TransportRow(view, design.ENLARGED).to_dict()["commands"]
+    commands = TransportRow(view, design.SIZE).to_dict()["commands"]
     assert isinstance(commands, list)
     return {
         (*command["min"], *command["max"])
@@ -58,7 +58,7 @@ def _outline(view: PlayerView) -> set[tuple[object, ...]]:
 
 
 def test_the_controls_are_one_drawing_that_publishes_the_clicked_control() -> None:
-    row = TransportRow(_playing(2, 3), design.ENLARGED).to_dict()
+    row = TransportRow(_playing(2, 3), design.SIZE).to_dict()
 
     assert (row["kind"], row["id"]) == ("draw", "music.transport")
     assert row["handlers"] == [
@@ -110,7 +110,7 @@ def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) 
     middles = {"prev": 188, "pause": 325, "resume": 325, "next": 462}
     white = [
         design.box([shape])
-        for shape in design.commands(TransportRow(view, design.ENLARGED).to_dict())
+        for shape in design.commands(TransportRow(view, design.SIZE).to_dict())
         if shape["color"] == "#FFFFFF"
     ]
     bright = {
@@ -129,7 +129,7 @@ def test_no_state_offers_a_stop_control() -> None:
 
 def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> None:
     views = (PlayerView.idle(), _playing(1, 3), _paused(3, 3))
-    rows = [TransportRow(view, design.ENLARGED).to_dict() for view in views]
+    rows = [TransportRow(view, design.SIZE).to_dict() for view in views]
 
     assert len({(row["width"], row["height"]) for row in rows}) == 1
     assert len({frozenset(_outline(view)) for view in views}) == 1
@@ -137,7 +137,7 @@ def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> No
 
 
 def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
-    row = TransportRow(_playing(2, 3), design.ENLARGED).to_dict()
+    row = TransportRow(_playing(2, 3), design.SIZE).to_dict()
     regions = row["regions"]
     assert isinstance(regions, list)
     edges = [(region["min"][0], region["max"][0]) for region in regions]
@@ -194,9 +194,9 @@ _VIEWS = {
 @pytest.mark.parametrize("state", _VIEWS)
 def test_every_control_stands_where_the_design_has_it(state: str) -> None:
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.ENLARGED).to_dict()
+    row = TransportRow(view, design.SIZE).to_dict()
     above = cast(
-        "int", ProgressBar(ControlsPlace.of(view, design.ENLARGED)).to_dict()["height"]
+        "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
     )
     top = above + design.GAP
     shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
@@ -213,9 +213,9 @@ def test_the_speed_stands_where_the_design_has_it_and_cannot_be_clicked(
     state: str,
 ) -> None:
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.ENLARGED).to_dict()
+    row = TransportRow(view, design.SIZE).to_dict()
     above = cast(
-        "int", ProgressBar(ControlsPlace.of(view, design.ENLARGED)).to_dict()["height"]
+        "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
     )
     (speed,) = [c for c in design.commands(row) if c["cmd"] == "text"]
     left, top = design.corner(speed, above + design.GAP)
@@ -232,7 +232,7 @@ def test_a_control_that_does_not_exist_yet_draws_nothing_and_takes_no_click(
 ) -> None:
     # Its place is kept: back and ahead ten seconds are beside the play button.
     view, place = _VIEWS[state]
-    row = TransportRow(view, design.ENLARGED).to_dict()
+    row = TransportRow(view, design.SIZE).to_dict()
     kept = [
         (place.previous[2] + 20, place.play[0] - 10),
         (place.play[2] + 10, place.following[0] - 20),
@@ -260,6 +260,6 @@ def test_a_source_mpv_cannot_sound_has_the_controls_of_the_idle_window() -> None
     stopped = replace(_playing(2, 3), mode=PlayerMode.STOPPED)
 
     assert (
-        TransportRow(stopped, design.ENLARGED).to_dict()
-        == TransportRow(PlayerView.idle(), design.ENLARGED).to_dict()
+        TransportRow(stopped, design.SIZE).to_dict()
+        == TransportRow(PlayerView.idle(), design.SIZE).to_dict()
     )
