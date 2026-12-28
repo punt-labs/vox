@@ -1,6 +1,6 @@
 """``AlbumListScene`` -- the pure projection of (catalog, view) onto a lux scene.
 
-Given the album roster and the :class:`PlayerView`, build the ``vox.music`` scene
+Given the catalog's albums and the :class:`PlayerView`, build the ``vox.music`` scene
 from top to bottom: what plays, the transport controls, and the tabs. The lux
 frame is already titled "Music", so the scene renders no heading of its own.
 
@@ -13,7 +13,7 @@ receives both.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, ClassVar, final
+from typing import TYPE_CHECKING, ClassVar, Final, final
 
 from punt_lux.wire.model import TextElement
 from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
@@ -26,16 +26,95 @@ from punt_vox.daemon.music_player.transport_row import TransportRow
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.music_player.album_roster import AlbumRoster
     from punt_vox.daemon.music_player.player_view import PlayerView
+    from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.part_entry import PartEntry
 
-__all__ = ["AlbumListScene"]
+__all__ = ["AlbumListScene", "PlayingTab"]
 
 _SCENE_ID = "vox.music"
 _TITLE = "Music"
 # The size the window opens at; the user's own resize is kept after that. Lux
 # covers the top of a frame taller than the screen, so this fits a small laptop.
 _SIZE = (682, 680)
+# How the part that plays stands out from the others in the Playing tab.
+_CURRENT: Final = {"color": "#FFFFFF", "bg": "#3A3A3A"}
+_OTHERS: Final = "#A8A8A8"
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class PlayingTab:
+    """List the playing album's parts, or say that several albums play.
+
+    The rows cannot be clicked: a click that played one part would be a command the
+    daemon does not have.
+    """
+
+    view: PlayerView
+    parts: tuple[PartEntry, ...]
+
+    def children(self) -> tuple[dict[str, object], ...]:
+        """Return the one element the tab shows."""
+        if self.view.album is None:
+            return (self._several(),)
+        return (self._table(),)
+
+    @staticmethod
+    def _several() -> dict[str, object]:
+        """Return the line shown for a selection, whose parts the status omits."""
+        return TextElement(
+            id="music.playing.several",
+            content="Playing the tracks of several albums.",
+            style="caption",
+        ).to_dict()
+
+    def _table(self) -> dict[str, object]:
+        """Return the parts in playing order, numbered as the position line counts.
+
+        Most albums record no lengths, and a column of blanks says nothing, so the
+        Length column is there only when a part has one. The two shapes have their
+        own ids: a table whose columns changed under it is a new table to lux.
+        """
+        timed = any(part.duration_ms is not None for part in self.parts)
+        columns = ["#", "File", "Length"] if timed else ["#", "File"]
+        rows = [self._row(n, part) for n, part in enumerate(self.parts, 1)]
+        return {
+            "kind": "table",
+            "id": "music.playing.timed" if timed else "music.playing",
+            "columns": columns,
+            "rows": [row[: len(columns)] for row in rows],
+            "key_column": 0,
+            "column_widths": [1, 8, 2][: len(columns)],
+            "column_align": ["left", "left", "right"][: len(columns)],
+            "column_colors": [_OTHERS] * len(columns),
+            "cell_styles": self._marks(len(columns)),
+            "flags": ["borders", "row_bg", "resizable"],
+        }
+
+    def _marks(self, columns: int) -> list[dict[str, object]]:
+        """Return the styles that mark the current part's row.
+
+        lux refuses a style for a row the table does not hold, which is what the
+        current part's row is until the parts have been read.
+        """
+        cursor = self.view.now_playing
+        if cursor is None or cursor.index > len(self.parts):
+            return []
+        return [
+            {"row_id": str(cursor.index), "column": column, **_CURRENT}
+            for column in range(columns)
+        ]
+
+    @staticmethod
+    def _row(number: int, part: PartEntry) -> list[object]:
+        """Return one part's cells; an unrecorded length is blank."""
+        if part.duration_ms is None:
+            return [number, part.file, ""]
+        minutes, seconds = divmod(round(part.duration_ms / 1000), 60)
+        hours, minutes = divmod(minutes, 60)
+        length = f"{hours}:{minutes:02}" if hours else f"{minutes}"
+        return [number, part.file, f"{length}:{seconds:02}"]
 
 
 @final
@@ -47,24 +126,25 @@ class AlbumListScene:
     controls, so it moves none of them; when silent (the default) the line is empty,
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
-    stay untouched -- and the projection stays a pure function of ``(roster, view,
-    notice)``.
+    stay untouched -- and the projection stays a pure function of ``(albums,
+    view, parts, notice)``.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
+    STATUS_ID: ClassVar[str] = "music.status"
 
-    roster: AlbumRoster
+    albums: tuple[Album, ...]
     view: PlayerView
+    parts: tuple[PartEntry, ...] = ()  # the playing album's, as last read from disk
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
 
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""
-        albums = AlbumTable(self.roster, self.view.album).to_dict()
         elements: list[dict[str, object]] = [
-            *NowPlayingBlock(self.view, self.roster.albums).elements(),
+            *NowPlayingBlock(self.view, self.albums).elements(),
             TransportRow(self.view).to_dict(),
-            TextElement(id="music.status", content=self.notice.message).to_dict(),
-            TabBar(((MusicTab.MUSIC, (albums,)),)).to_dict(),
+            TextElement(id=self.STATUS_ID, content=self.notice.message).to_dict(),
+            TabBar(self._tabs()).to_dict(),
         ]
         # The owner ends the frame, so the user's close reaches voxd and the window
         # stays closed through every later change until the Music entry reopens it.
@@ -79,3 +159,14 @@ class AlbumListScene:
                 end_action="owner",
             ),
         )
+
+    def _tabs(self) -> tuple[tuple[MusicTab, tuple[dict[str, object], ...]], ...]:
+        """Return the Music tab and, rightmost, the Playing tab while something plays.
+
+        A paused source keeps its tab, and several albums have one as one does.
+        """
+        music = (MusicTab.MUSIC, (AlbumTable(self.albums, self.view.album).to_dict(),))
+        if not self.view.mode.is_active:
+            return (music,)
+        playing = PlayingTab(self.view, self.parts).children()
+        return (music, (MusicTab.PLAYING, playing))

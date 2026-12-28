@@ -22,13 +22,17 @@ from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
-from punt_vox.daemon.music_player.album_display import AlbumDisplay
-from punt_vox.daemon.music_player.album_roster import AlbumRoster
+from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
-from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.player_view import (
+    PlayerMode,
+    PlayerView,
+    PlayingSource,
+)
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.tab_bar import TabBar
 from punt_vox.daemon.music_player.wire import MusicTab
+from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -297,13 +301,12 @@ class TestTheClickRegionsReachTheWire:
     @staticmethod
     def _render(album: Album, status: ProgramStatus | None) -> RenderRequest:
         """Render the real music scene for ``album``, idle when ``status`` is None."""
-        roster = AlbumRoster((AlbumDisplay(album, 12),))
         view = (
             PlayerView.idle()
             if status is None
-            else PlayerView.from_status(status, (album,))
+            else PlayerView.idle().following(status, (album,))
         )
-        return AlbumListScene(roster, view).render_request()
+        return AlbumListScene((album,), view, album.read().parts).render_request()
 
     @staticmethod
     def _controls_offered(patches: list[list[dict[str, object]]]) -> list[object]:
@@ -315,6 +318,15 @@ class TestTheClickRegionsReachTheWire:
             if op["id"] == "music.transport"
         ]
         return [[region["id"] for region in batch] for batch in regions]
+
+    @staticmethod
+    def _offered(scenes: list[RenderRequest]) -> list[object]:
+        """Return the controls each whole scene made clickable, by region id."""
+        rows = [
+            next(e for e in s.elements if e["id"] == "music.transport") for s in scenes
+        ]
+        regions = [cast("list[dict[str, object]]", row["regions"]) for row in rows]
+        return [[region["id"] for region in scene] for scene in regions]
 
     async def test_album_start_then_pause_moves_the_click_regions(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -333,9 +345,11 @@ class TestTheClickRegionsReachTheWire:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
-        assert len(client.scene.rendered) == 1  # idle installed; the rest patched
+        assert self._offered(client.scene.rendered) == [
+            [],
+            ["prev", "pause", "next"],  # a new tab: the whole scene again
+        ]
         assert self._controls_offered(client.scene.patched) == [
-            ["prev", "pause", "next"],
             ["prev", "resume", "next"],
         ]
 
@@ -531,3 +545,216 @@ class TestTheTabTheSceneNames:
         await _drain_once(publisher)
 
         assert (client.scene.rendered, client.scene.patched) == ([], [])
+
+
+@final
+class _Window:
+    """A lux that shows what it is sent, and can be down or have lost the window."""
+
+    def __init__(self) -> None:
+        self.scene = self  # the client and its scene accessor are one object here
+        self.wholes: list[RenderRequest] = []
+        self.patches: list[dict[str, object]] = []
+        self.down = False
+        self.gone = False
+        self._publisher = LuxScenePublisher(lambda: _as_client(self))
+        self._album = AlbumId("aa11bb")
+
+    async def show(self, request: RenderRequest) -> SceneShown | OpError:
+        if self.down:
+            raise HubUnavailableError("luxd is not running")
+        self.wholes.append(request)
+        return SceneShown(scene_id=request.scene_id)
+
+    async def update(
+        self, scene_id: str, request: UpdateRequest | OpError
+    ) -> SceneShown | OpError:
+        assert not isinstance(request, OpError)
+        if self.gone:
+            return OpError(code="rejected", reason="no such scene")
+        self.patches.extend(request.to_wire())
+        return SceneShown(scene_id=scene_id)
+
+    def tab(self) -> object:
+        """Return the tab the window shows after everything sent to it."""
+        shown = next(e for e in self.wholes[-1].elements if e["id"] == "music.tabs")
+        named = [
+            cast("dict[str, object]", patch["set"])["active_tab"]
+            for patch in self.patches
+            if patch["id"] == "music.tabs"
+        ]
+        return named[-1] if named else shown["active_tab"]
+
+    def _scene(self, part: int) -> RenderRequest:
+        source = PlayingSource("night-drive", "Night Drive", self._album)
+        view = PlayerView(PlayerMode.PLAYING, source, NowPlaying(index=part, of=12))
+        shown = view if part else PlayerView.idle()
+        return AlbumListScene((), shown).render_request()
+
+    async def send(self) -> None:
+        """Let the publisher deliver what was submitted last."""
+        await _drain_once(self._publisher)
+
+    async def open(self, part: int = 0) -> None:
+        """Click the menu entry; ``part`` 0 means that nothing plays."""
+        self._publisher.reinstall(self._scene(part))
+        await self.send()
+        self.patches.clear()
+
+    async def play(self, part: int = 1) -> None:
+        """Report that ``part`` plays."""
+        self._publisher.submit(self._scene(part))
+        await self.send()
+
+    async def stop(self) -> None:
+        """Report that playback stopped."""
+        self.patches.clear()
+        await self.play(0)
+
+    async def click(self, tab: MusicTab) -> None:
+        """Report the user's click on ``tab``."""
+        self._publisher.select_tab(tab)
+        await self.send()
+
+    def submit(self, part: int) -> None:
+        """Report a change without letting the publisher deliver it yet."""
+        self._publisher.submit(self._scene(part))
+
+
+class TestTheTabsFollowPlayback:
+    """What the user sees of the tabs as playback starts, changes and stops."""
+
+    async def test_finding_5_stopping_on_the_playing_tab_shows_music(self) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.click(MusicTab.PLAYING)
+        assert window.tab() == "playing"
+
+        await window.stop()
+
+        assert window.tab() == "music"
+
+    async def test_finding_8_a_vanished_tab_is_forgotten(self) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.click(MusicTab.PLAYING)
+        await window.stop()
+
+        await window.play()
+
+        assert window.tab() == "music"
+
+    async def test_finding_9_starting_playback_does_not_move_the_selection(
+        self,
+    ) -> None:
+        window = _Window()
+        await window.open()
+
+        await window.play()
+
+        assert len(window.wholes) == 2
+        assert window.tab() == "music"
+
+    async def test_one_album_after_another_leaves_the_user_on_the_playing_tab(
+        self,
+    ) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.click(MusicTab.PLAYING)
+
+        window.submit(0)  # the old album ends; the next starts before a delivery
+        await window.play(part=2)
+
+        assert window.tab() == "playing"
+        assert len(window.wholes) == 1
+
+    async def test_finding_11_a_click_is_answered_and_the_last_one_stays(self) -> None:
+        window = _Window()
+        await window.open()
+        await window.play()  # a whole scene naming Music, which the click crosses
+
+        await window.click(MusicTab.PLAYING)
+        assert window.tab() == "playing"
+        await window.click(MusicTab.MUSIC)
+        assert window.tab() == "music"
+
+    async def test_a_click_on_a_tab_that_has_gone_is_not_remembered(self) -> None:
+        window = _Window()
+        await window.open()
+
+        await window.click(MusicTab.PLAYING)
+        await window.play()
+
+        assert window.tab() == "music"
+
+    async def test_finding_13_a_late_click_on_a_tab_that_came_back_is_accepted(
+        self,
+    ) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.stop()
+        await window.play()
+
+        await window.click(MusicTab.PLAYING)
+
+        assert window.tab() == "playing"
+
+    async def test_finding_14_a_part_change_is_a_patch_that_names_no_tab(self) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.click(MusicTab.PLAYING)
+        window.patches.clear()
+
+        await window.play(part=2)
+
+        assert len(window.wholes) == 1
+        assert window.patches
+        assert "music.tabs" not in {patch["id"] for patch in window.patches}
+
+    async def test_finding_15_a_menu_click_keeps_the_selected_tab(self) -> None:
+        window = _Window()
+        await window.open(part=1)
+        await window.click(MusicTab.PLAYING)
+
+        await window.open(part=1)
+
+        assert window.wholes[-1].elements[-1]["active_tab"] == "playing"
+
+
+class TestWholeScenesNobodyAskedFor:
+    """The start and the end of playback resend the window, but never open one."""
+
+    async def test_finding_18_a_window_lux_no_longer_has_is_not_opened(self) -> None:
+        window = _Window()
+        await window.open()
+        window.gone = True
+
+        await window.play()
+        window.gone = False
+        await window.stop()
+
+        assert len(window.wholes) == 1  # the user's click, and nothing since
+        assert window.patches == []
+
+    async def test_finding_18_a_closed_window_is_sent_nothing(self) -> None:
+        window = _Window()
+
+        await window.play()
+        await window.stop()
+
+        assert (window.wholes, window.patches) == ([], [])
+
+    async def test_finding_19_a_scene_that_may_have_landed_is_sent_whole_again(
+        self,
+    ) -> None:
+        window = _Window()
+        await window.open(part=1)
+        window.down = True
+        await window.stop()  # lux goes away: whether the tab was removed is unknown
+        window.down = False
+
+        await window.play(part=1)  # what lux last confirmed, so no patch would go
+
+        assert len(window.wholes) == 2
+        await window.play(part=2)
+        assert len(window.wholes) == 2  # known again: back to patches

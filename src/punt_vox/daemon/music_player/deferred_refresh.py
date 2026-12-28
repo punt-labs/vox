@@ -23,8 +23,8 @@ class DeferredRefresh:
     """Hold the newest deferred refresh, and say so without flooding the log.
 
     A refresh asked for while a read is stuck cannot run, but dropping it would
-    leave albums added meanwhile uncounted. Only the newest request matters:
-    each read replaces every count, so an older one is superseded.
+    leave an album started meanwhile without its parts. Only the newest request
+    matters: each read replaces what is held, so an older one is superseded.
     """
 
     __slots__ = ("_last_warning", "_pending")
@@ -52,7 +52,7 @@ class DeferredRefresh:
             return
         self._last_warning = now
         logger.warning(
-            "music: a track-count read has been stuck for %.1fs; "
+            "music: a read of an album's parts has been stuck for %.1fs; "
             "deferring the refresh for %d albums until it returns",
             stuck_for,
             len(albums),

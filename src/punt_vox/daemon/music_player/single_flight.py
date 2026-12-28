@@ -1,7 +1,7 @@
 """``SingleFlightRefresh`` -- run at most one background coroutine at a time.
 
-:class:`~punt_vox.daemon.music_player.player.MusicPlayer` schedules its track-count
-cache refresh from a synchronous hot path (the control-channel single-writer)
+:class:`~punt_vox.daemon.music_player.player.MusicPlayer` schedules its parts
+refresh from a synchronous hot path (the control-channel single-writer)
 that must never await disk I/O itself. A burst of triggers -- one per completed
 Part -- must not queue an unbounded pile of overlapping background reads, so
 this holds the single-flight guard and the task's strong reference (asyncio
@@ -75,7 +75,7 @@ class SingleFlightRefresh:
         state at execution time rather than closing over a snapshot captured
         when ``schedule()`` was called. The current (and only) caller,
         :meth:`~punt_vox.daemon.music_player.player.MusicPlayer.
-        _refresh_track_counts`, satisfies this because it reads the live
+        _refresh_parts`, satisfies this because it reads the live
         catalog and ``self._latest_notice`` fresh at execution time -- but
         that safety is a property of the caller, not of this class.
 

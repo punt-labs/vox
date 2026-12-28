@@ -7,20 +7,24 @@ import itertools
 import pytest
 
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
+from punt_vox.daemon.music_player.player_view import (
+    PlayerMode,
+    PlayerView,
+    PlayingSource,
+)
 from punt_vox.daemon.music_player.transport_row import TransportIcons, TransportRow
 from punt_vox.daemon.programs.album_id import AlbumId
 
-_ALBUM = AlbumId("aa11bb")
+_SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _ICONS = TransportIcons(middle=100)
 
 
 def _playing(index: int, of: int) -> PlayerView:
-    return PlayerView(PlayerMode.PLAYING, _ALBUM, NowPlaying(index=index, of=of))
+    return PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=index, of=of))
 
 
 def _paused(index: int, of: int) -> PlayerView:
-    return PlayerView(PlayerMode.PAUSED, _ALBUM, NowPlaying(index=index, of=of))
+    return PlayerView(PlayerMode.PAUSED, _SOURCE, NowPlaying(index=index, of=of))
 
 
 def _controls(view: PlayerView) -> list[object]:

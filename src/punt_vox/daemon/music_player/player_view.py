@@ -1,27 +1,20 @@
 """``PlayerView`` -- voxd's one active source projected onto the player scene.
 
 The view is the object the Z model ``docs/vox-music-player-transport.tex`` pins. It
-is a three-mode value (idle, one album playing, or one album paused) carrying the
-active album's catalog id and the now-playing cursor, built from a
-:class:`ProgramStatus` and the current catalog. Its constructor enforces the
-modelled invariants so an inconsistent view cannot be built:
-
-* **T1** at most one album active -- ``album`` is a single id or ``None``.
-* **T2** now-playing present iff active -- ``mode`` is ``playing`` or ``paused``
-  exactly when an album and a cursor are present.
-* **T7** a played album is catalogued -- :meth:`from_status` only names an album it
-  matched in the catalog, so the view never reports an unknown album.
-
-The ``paused`` mode represents a held source that is neither torn
-down (``idle``) nor progressing (``playing``). The glyph the transport shows is a
-pure function of the mode (:meth:`is_active`, and the scene's own derivation).
+is a three-mode value (idle, playing or paused) carrying what plays and where in it
+playback is. Its constructor enforces the modelled invariant, so an inconsistent view
+cannot be built: a source and a cursor are present exactly when the mode is playing or
+paused. A paused source is held: neither torn down nor progressing.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
+from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.status import ProgramStatus
@@ -29,11 +22,11 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["PlayerMode", "PlayerView"]
+__all__ = ["PlayerMode", "PlayerView", "PlayingSource"]
 
 
 class PlayerMode(StrEnum):
-    """The player's three modes: nothing playing, one album playing, or paused."""
+    """The player's three modes: nothing playing, something playing, or paused."""
 
     IDLE = "idle"
     PLAYING = "playing"
@@ -41,68 +34,89 @@ class PlayerMode(StrEnum):
 
     @property
     def is_active(self) -> bool:
-        """Return whether an album is active in this mode (playing or paused)."""
+        """Return whether something is active in this mode (playing or paused)."""
         return self is not PlayerMode.IDLE
 
 
 @final
 @dataclass(frozen=True, slots=True)
+class PlayingSource:
+    """What plays: one album, or several under one name."""
+
+    handle: str  # the daemon's own name for the source, which outlives the album
+    name: str  # the name the window shows
+    album: AlbumId | None  # None when several albums play: no one album is meant
+
+    @classmethod
+    def named(cls, handle: str, albums: tuple[Album, ...]) -> Self:
+        """Return the source ``handle`` names.
+
+        An album's handle is its directory locator, so the album whose locator
+        matches is the one that plays. A handle no album has is a selection that
+        spans several.
+        """
+        album = next((a for a in albums if a.locator == handle), None)
+        if album is None:
+            return cls(handle, "Several albums", None)
+        return cls(handle, AlbumNames(albums).friendly(album), album.id)
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class PlayerView:
-    """The projection of the one active source: mode, album (<=1), and cursor."""
+    """The projection of the one active source: mode, source, and cursor."""
 
     mode: PlayerMode
-    album: AlbumId | None  # the single catalogued album active, None when idle
+    source: PlayingSource | None  # what is active, None when idle
     now_playing: NowPlaying | None  # the "Part N of M" cursor, None when idle
 
     def __post_init__(self) -> None:
-        """Enforce T2: active <=> an album is present <=> a cursor is present."""
+        """Enforce: active <=> a source is present <=> a cursor is present."""
         active = self.mode.is_active
-        if active != (self.album is not None) or active != (
+        if active != (self.source is not None) or active != (
             self.now_playing is not None
         ):
             msg = (
-                "inconsistent PlayerView: mode, album, and now_playing must agree "
-                f"(mode={self.mode}, album={self.album}, "
+                "inconsistent PlayerView: mode, source, and now_playing must agree "
+                f"(mode={self.mode}, source={self.source}, "
                 f"now_playing={self.now_playing})"
             )
             raise ValueError(msg)
 
+    @property
+    def album(self) -> AlbumId | None:
+        """Return the one album that plays; ``None`` when idle or when several do."""
+        return None if self.source is None else self.source.album
+
     @classmethod
     def idle(cls) -> Self:
-        """Return the idle view -- nothing playing (T2 in its empty shape)."""
-        return cls(mode=PlayerMode.IDLE, album=None, now_playing=None)
+        """Return the idle view -- nothing playing."""
+        return cls(mode=PlayerMode.IDLE, source=None, now_playing=None)
 
-    @classmethod
-    def from_status(cls, status: ProgramStatus, albums: tuple[Album, ...]) -> Self:
-        """Project the daemon status onto the view against the current catalog.
+    def following(self, status: ProgramStatus, albums: tuple[Album, ...]) -> Self:
+        """Return the view of ``status``, given that this was the view before it.
 
-        The view is ``playing`` or ``paused`` only when the daemon reports a live
-        cursor *and* the active source resolves to exactly one catalogued album
-        (T7); ``status.paused`` picks between the two active modes. A radio that
-        spans several albums, or any source the catalog does not name, reads as idle
-        here -- the player scene models single-album playback, not the generative
-        radio.
+        The view before matters in one case. When the files of the playing album are
+        deleted its part sounds on to the end, but the daemon can say neither the
+        album's name nor the position any more. Until the sound stops, the view
+        keeps the name and position it last knew.
         """
-        if status.now_playing is None:
-            return cls.idle()
-        album = cls._playing_album(status, albums)
-        if album is None:
-            return cls.idle()
+        if status.name is None:
+            return self.idle()
         mode = PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
-        return cls(mode=mode, album=album.id, now_playing=status.now_playing)
+        handle = status.name.value
+        known = self.source is not None and self.source.handle == handle
+        if status.now_playing is None:
+            sounding = known and not self._has_stopped(status)
+            return replace(self, mode=mode) if sounding else self.idle()
+        named = PlayingSource.named(handle, albums)
+        # A known album no longer in the catalog left the catalog, not the speakers.
+        gone = known and self.album is not None and named.album is None
+        source = self.source if gone else named
+        return replace(self, mode=mode, source=source, now_playing=status.now_playing)
 
     @staticmethod
-    def _playing_album(
-        status: ProgramStatus, albums: tuple[Album, ...]
-    ) -> Album | None:
-        """Return the one catalogued album backing the status, or None.
-
-        The active source's status handle is the album's directory locator (both a
-        single-album replay and a generate Program report it), so a locator match
-        against the catalog names the playing album; no match means a multi-album
-        radio or a source outside the catalog.
-        """
-        name = status.name
-        if name is None:
-            return None
-        return next((a for a in albums if a.locator == name.value), None)
+    def _has_stopped(status: ProgramStatus) -> bool:
+        """Return whether the daemon says its source ran out of parts to play."""
+        fault = status.playback_error
+        return fault is not None and fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY

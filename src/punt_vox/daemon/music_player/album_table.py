@@ -1,6 +1,6 @@
 """``AlbumTable`` -- the click-to-play album grid of the scene.
 
-One lux ``table`` of three sortable, resizable columns -- **Album · Genre · Tracks**
+One lux ``table`` of two sortable, resizable columns -- **Album · Genre**
 -- one row per catalogued album. The table renders directly, not inside a
 ``collapsing_header``: collapsing it only hid the grid while the lux frame stayed
 full-size, leaving an empty void. There is no id column and no now-playing marker *in
@@ -37,16 +37,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, final
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
-from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.wire import MusicTopic
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["AlbumTable"]
 
 _TABLE_ID: Final = "music.albums"
-_COLUMNS: Final = ("Album", "Genre", "Tracks")
+_COLUMNS: Final = ("Album", "Genre")
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
 _ROW_EVENT: Final = "row_selection_changed"
 # Keep the default grid chrome (borders + row backgrounds), let the user drag a
@@ -64,7 +64,7 @@ class AlbumTable:
     radio): its row is pre-selected so lux highlights it as the now-playing cue.
     """
 
-    roster: AlbumRoster
+    albums: tuple[Album, ...]
     playing: AlbumId | None = None
 
     def to_dict(self) -> dict[str, object]:
@@ -78,12 +78,15 @@ class AlbumTable:
         resizing and the Display-local column sort while keeping the default
         borders/row-backgrounds.
         """
-        names = AlbumNames(self.roster.albums)
+        names = AlbumNames(self.albums)
         return {
             "kind": "table",
             "id": _TABLE_ID,
             "columns": list(_COLUMNS),
-            "rows": [display.row(names) for display in self.roster.displays],
+            "rows": [
+                [names.friendly(album), album.manifest.tags.style]
+                for album in self.albums
+            ],
             "key_column": _KEY_COLUMN,
             "selection_mode": "single",
             "flags": list(_FLAGS),

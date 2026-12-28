@@ -45,6 +45,7 @@ class MusicTab(StrEnum):
     """The window's tabs by id; the Music tab is always there and leftmost."""
 
     MUSIC = "music"
+    PLAYING = "playing"
 
 
 ANCHOR_KEY: Final = "anchor"

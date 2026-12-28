@@ -440,16 +440,17 @@ async def test_an_end_owed_while_voxd_was_away_keeps_the_window_closed(
     assert (_FRAME in hub.on_screen, len(hub.patched)) == (False, 0)
 
 
-async def test_an_open_window_takes_only_patches_through_track_changes(
+async def test_finding_18_only_the_start_of_playback_sends_an_open_window_a_scene(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     # A docked window is an open frame the display has minimized: voxd never
-    # learns of it, and keeps it docked and current only by patching it and
-    # never showing over it.
+    # learns of it. The start of playback adds a tab, which takes a whole scene,
+    # sent only after a patch has shown that the window is there; every track
+    # change after it is a patch.
     hub, service, changes, task = await _running(album_of)
     shown_before = len(hub.shown)
 
     await _play_two_tracks(service, changes, playing_of)
     await _stop(task)
 
-    assert (len(hub.shown), len(hub.patched)) == (shown_before, 2)
+    assert (len(hub.shown), len(hub.patched)) == (shown_before + 1, 2)

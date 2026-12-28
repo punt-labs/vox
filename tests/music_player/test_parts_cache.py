@@ -1,10 +1,10 @@
-"""Tests for TrackCountCache: the one place left that reads a track count from disk.
+"""Tests for PartsCache: the one place that reads the playing album's parts from disk.
 
 :meth:`_refresh` is the blocking call this cache exists to isolate -- callers are
 required to run it via :meth:`serialized_refresh`, which owns the worker thread
 (proved in ``test_player.py``, where the caller lives); this module tests its own
 behavior in isolation: an
-unrefreshed album reads as zero, a refresh picks up the live count, a deleted
+unread album has no parts, a refresh picks up the live parts, a deleted
 album drops out of the refreshed set, and a genuine fault propagates rather than
 freezing that album's count silently.
 
@@ -27,10 +27,10 @@ import pytest
 
 from punt_vox.daemon.music_player import (
     deferred_refresh as deferred_refresh_module,
-    track_count_cache as track_count_cache_module,
+    parts_cache as parts_cache_module,
 )
+from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.read_worker import ReadWorker
-from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     type AlbumFactory = Callable[..., Album]
 
 
-async def _await_stuck(cache: TrackCountCache) -> None:
+async def _await_stuck(cache: PartsCache) -> None:
     """Wait until ``cache`` calls its in-flight read stuck.
 
     A caller's deadline starts before the worker is handed the read, so on a
@@ -55,8 +55,8 @@ async def _await_stuck(cache: TrackCountCache) -> None:
 
 
 class TestGet:
-    def test_an_unrefreshed_album_reads_as_zero(self) -> None:
-        assert TrackCountCache().get(AlbumId("aa11bb")) == 0
+    def test_an_unread_album_has_no_parts(self) -> None:
+        assert PartsCache().get(AlbumId("aa11bb")) == ()
 
 
 class TestRefresh:
@@ -65,34 +65,34 @@ class TestRefresh:
     ) -> None:
         one = album_of("aa11bb", name="One", tracks=0, on_disk=5)
         two = album_of("cc22dd", name="Two", tracks=0, on_disk=12)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         cache._refresh((one, two))
-        assert cache.get(one.id) == 5
-        assert cache.get(two.id) == 12
+        assert len(cache.get(one.id)) == 5
+        assert len(cache.get(two.id)) == 12
 
     def test_a_later_refresh_replaces_the_earlier_counts(
         self, album_of: AlbumFactory
     ) -> None:
         album = album_of("aa11bb", tracks=0, on_disk=3)
-        cache = TrackCountCache()
+        cache = PartsCache()
         cache._refresh((album,))
-        assert cache.get(album.id) == 3
+        assert len(cache.get(album.id)) == 3
 
         grown = album_of("aa11bb", tracks=0, on_disk=7)
         cache._refresh((grown,))
-        assert cache.get(album.id) == 7
+        assert len(cache.get(album.id)) == 7
 
     def test_a_deleted_album_drops_out_of_the_refreshed_set(
         self, album_of: AlbumFactory
     ) -> None:
         kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=4)
         gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         cache._refresh((kept, gone))
-        assert cache.get(kept.id) == 4
-        assert cache.get(gone.id) == 0  # never cached, not a real zero
+        assert len(cache.get(kept.id)) == 4
+        assert len(cache.get(gone.id)) == 0  # never cached, not a real zero
 
     def test_a_deleted_album_does_not_evict_a_stale_but_still_valid_entry(
         self, album_of: AlbumFactory
@@ -102,21 +102,21 @@ class TestRefresh:
         # fresh each refresh, per-album, not merged.
         kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=4)
         first_pass = album_of("cc22dd", name="Gone", tracks=0, on_disk=2)
-        cache = TrackCountCache()
+        cache = PartsCache()
         cache._refresh((kept, first_pass))
-        assert cache.get(kept.id) == 4
-        assert cache.get(first_pass.id) == 2
+        assert len(cache.get(kept.id)) == 4
+        assert len(cache.get(first_pass.id)) == 2
 
         gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
         cache._refresh((kept, gone))
-        assert cache.get(kept.id) == 4
-        assert cache.get(gone.id) == 0
+        assert len(cache.get(kept.id)) == 4
+        assert len(cache.get(gone.id)) == 0
 
     def test_a_real_fault_propagates_rather_than_freezing_the_count(
         self, album_of: AlbumFactory
     ) -> None:
         album = album_of("aa11bb", name="Blip", fails_with=OSError("EMFILE"))
-        cache = TrackCountCache()
+        cache = PartsCache()
         with pytest.raises(OSError, match="EMFILE"):
             cache._refresh((album,))
 
@@ -135,11 +135,11 @@ class TestSerializedRefresh:
 
     async def test_it_still_lands_the_live_count(self, album_of: AlbumFactory) -> None:
         album = album_of("aa11bb", tracks=0, on_disk=6)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         await cache.serialized_refresh((album,))
 
-        assert cache.get(album.id) == 6
+        assert len(cache.get(album.id)) == 6
 
     async def test_two_concurrent_callers_never_overlap(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
@@ -150,9 +150,9 @@ class TestSerializedRefresh:
         guard = threading.Lock()
         in_flight = 0
         max_in_flight = 0
-        real_refresh = TrackCountCache._refresh
+        real_refresh = PartsCache._refresh
 
-        def _slow_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _slow_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             nonlocal in_flight, max_in_flight
             with guard:
                 in_flight += 1
@@ -164,9 +164,9 @@ class TestSerializedRefresh:
                 with guard:
                     in_flight -= 1
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _slow_refresh)
+        monkeypatch.setattr(PartsCache, "_refresh", _slow_refresh)
         album = album_of("aa11bb", tracks=0, on_disk=5)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         await asyncio.gather(
             cache.serialized_refresh((album,)), cache.serialized_refresh((album,))
@@ -197,23 +197,23 @@ class TestSerializedRefreshTimeout:
         destroys it mid-flight. Closing a cache silences that callback, so
         nothing new is scheduled while the leftovers are cancelled.
         """
-        built: list[TrackCountCache] = []
-        build = cast("Callable[..., TrackCountCache]", TrackCountCache.__new__)
+        built: list[PartsCache] = []
+        build = cast("Callable[..., PartsCache]", PartsCache.__new__)
 
         def _recording_new(
-            cls: type[TrackCountCache], *args: object, **kwargs: object
-        ) -> TrackCountCache:
+            cls: type[PartsCache], *args: object, **kwargs: object
+        ) -> PartsCache:
             built.append(cache := build(cls, *args, **kwargs))
             return cache
 
-        monkeypatch.setattr(TrackCountCache, "__new__", _recording_new)
+        monkeypatch.setattr(PartsCache, "__new__", _recording_new)
         yield
         for cache in built:
             cache.close()
         leftovers = asyncio.all_tasks() - {asyncio.current_task()}
         # Only the cache's own refresh tasks may still be winding down; any
         # other pending task is a leak this fixture must not hide.
-        strangers = [t for t in leftovers if "TrackCountCache." not in repr(t)]
+        strangers = [t for t in leftovers if "PartsCache." not in repr(t)]
         for task in leftovers:
             task.cancel()
         done, stuck = (
@@ -236,15 +236,15 @@ class TestSerializedRefreshTimeout:
     async def test_close_leaves_no_task_pending_once_the_stuck_read_returns(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
 
-        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
         await cache.serialized_refresh((album,))  # deferred
@@ -258,14 +258,14 @@ class TestSerializedRefreshTimeout:
     async def test_a_stuck_refresh_times_out_and_the_caller_is_not_blocked(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
 
-        def _stuck_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _stuck_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             time.sleep(0.3)  # much longer than the monkeypatched timeout
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _stuck_refresh)
+        monkeypatch.setattr(PartsCache, "_refresh", _stuck_refresh)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         # If the timeout did not bound the wait, this would hang the test.
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
@@ -279,16 +279,14 @@ class TestSerializedRefreshTimeout:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         timeout = 0.05
-        monkeypatch.setattr(
-            track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", timeout
-        )
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", timeout)
 
-        def _stuck_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _stuck_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             time.sleep(0.3)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _stuck_refresh)
+        monkeypatch.setattr(PartsCache, "_refresh", _stuck_refresh)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         with caplog.at_level(logging.WARNING):
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
@@ -309,8 +307,8 @@ class TestSerializedRefreshTimeout:
         held-vs-displayed miss the whole change exists to close, reached
         through the one door that outlives its caller.
         """
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0)
-        real_refresh = TrackCountCache._refresh
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0)
+        real_refresh = PartsCache._refresh
         wait_for = asyncio.wait_for
         loop = asyncio.get_running_loop()
         worker_started = asyncio.Event()
@@ -324,20 +322,20 @@ class TestSerializedRefreshTimeout:
             await worker_started.wait()
             await wait_for(task, timeout=timeout)
 
-        def _blocked_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocked_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             loop.call_soon_threadsafe(worker_started.set)
             release_worker.wait()
             real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocked_refresh)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocked_refresh)
         album = album_of("aa11bb", name="Slow", tracks=0, on_disk=7)
         repaints: list[int] = []
 
         def _repaint() -> None:
-            repaints.append(cache.get(album.id))
+            repaints.append(len(cache.get(album.id)))
             repainted.set()
 
-        cache = TrackCountCache(_repaint)
+        cache = PartsCache(_repaint)
 
         async with asyncio.timeout(5):
             try:
@@ -346,13 +344,13 @@ class TestSerializedRefreshTimeout:
                         asyncio, "wait_for", _expire_after_worker_starts
                     )
                     await cache.serialized_refresh((album,))
-                assert cache.get(album.id) == 0  # gave up; still stale
+                assert len(cache.get(album.id)) == 0  # gave up; still stale
                 assert repaints == []
             finally:
                 release_worker.set()
             await repainted.wait()
 
-        assert cache.get(album.id) == 7
+        assert len(cache.get(album.id)) == 7
         assert repaints == [7], "the late write must ask for a repaint"
 
     async def test_a_write_nobody_is_watching_lands_without_complaint(
@@ -360,28 +358,28 @@ class TestSerializedRefreshTimeout:
     ) -> None:
         """A cache built with no observer still answers the same call."""
         album = album_of("aa11bb", tracks=0, on_disk=3)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         await cache.serialized_refresh((album,))
 
-        assert cache.get(album.id) == 3
+        assert len(cache.get(album.id)) == 3
 
     async def test_a_refresh_is_skipped_while_a_read_is_stuck(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         began = threading.Event()
         release = threading.Event()
         reads: list[int] = []
 
-        def _blocking_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocking_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(len(albums))
             began.set()
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocking_refresh)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocking_refresh)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         try:
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
@@ -400,8 +398,8 @@ class TestSerializedRefreshTimeout:
         That read still holds the thread's next turn, so later refreshes are
         remembered, newest only, not queued to run after their callers gave up.
         """
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
-        monkeypatch.setattr(track_count_cache_module, "_stuck_after", lambda: 0.0)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_stuck_after", lambda: 0.0)
         thread_may_run = threading.Event()
         real_serve = ReadWorker._serve
 
@@ -412,15 +410,15 @@ class TestSerializedRefreshTimeout:
         reads: list[int] = []
         newest_ran = threading.Event()
 
-        def _record(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _record(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(len(albums))
             if len(albums) == 3:
                 newest_ran.set()
 
         monkeypatch.setattr(ReadWorker, "_serve", _late_serve)
-        monkeypatch.setattr(TrackCountCache, "_refresh", _record)
+        monkeypatch.setattr(PartsCache, "_refresh", _record)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
 
         try:
             for count in (1, 2, 3):
@@ -435,35 +433,33 @@ class TestSerializedRefreshTimeout:
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Albums added while a read was stuck are counted once it frees up."""
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
-        real_refresh = TrackCountCache._refresh
+        real_refresh = PartsCache._refresh
         first = True
 
-        def _first_read_blocks(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        def _first_read_blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             nonlocal first
             if first:
                 first = False
                 release.wait(timeout=2.0)
             real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _first_read_blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _first_read_blocks)
         old = album_of("aa11bb", tracks=0, on_disk=4)
         added = album_of("cc22dd", tracks=0, on_disk=9)
         landed = asyncio.Event()
-        cache = TrackCountCache(landed.set)
+        cache = PartsCache(landed.set)
         await asyncio.wait_for(cache.serialized_refresh((old,)), timeout=1.0)
         await asyncio.wait_for(cache.serialized_refresh((old, added)), timeout=1.0)
 
         release.set()
         async with asyncio.timeout(5):
-            while cache.get(added.id) != 9:
+            while len(cache.get(added.id)) != 9:
                 await landed.wait()
                 landed.clear()
 
-        assert cache.get(added.id) == 9
+        assert len(cache.get(added.id)) == 9
 
     async def test_a_queued_refresh_that_finds_the_read_stuck_is_deferred_not_submitted(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
@@ -480,9 +476,7 @@ class TestSerializedRefreshTimeout:
         second_read = threading.Event()
         reads: list[str] = []
 
-        def _first_read_blocks(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        def _first_read_blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(str(albums[0].id))
             if len(reads) == 1:
                 in_read.set()
@@ -490,16 +484,16 @@ class TestSerializedRefreshTimeout:
             else:
                 second_read.set()
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _first_read_blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _first_read_blocks)
         first = album_of("aa11bb", name="One", tracks=0, on_disk=1)
         second = album_of("cc22dd", name="Two", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         holder = asyncio.ensure_future(cache._locked_refresh((first,)))  # pyright: ignore[reportPrivateUsage]
         await asyncio.to_thread(in_read.wait, 5.0)
         queued = asyncio.ensure_future(cache._locked_refresh((second,)))  # pyright: ignore[reportPrivateUsage]
         for _ in range(5):
             await asyncio.sleep(0)  # let `queued` reach the lock
-        monkeypatch.setattr(track_count_cache_module, "_stuck_after", lambda: 0.0)
+        monkeypatch.setattr(parts_cache_module, "_stuck_after", lambda: 0.0)
 
         try:
             holder.cancel()  # its caller timed out: the lock is released
@@ -516,21 +510,19 @@ class TestSerializedRefreshTimeout:
     async def test_only_the_newest_skipped_refresh_is_remembered(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
         reads: list[tuple[str, ...]] = []
 
-        def _first_read_blocks(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        def _first_read_blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(tuple(str(a.id) for a in albums))
             if len(reads) == 1:
                 release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _first_read_blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _first_read_blocks)
         one = album_of("aa11bb", name="One", tracks=0, on_disk=1)
         two = album_of("cc22dd", name="Two", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((one,)), timeout=1.0)
         await _await_stuck(cache)
         await cache.serialized_refresh((one,))
@@ -547,15 +539,15 @@ class TestSerializedRefreshTimeout:
     async def test_a_stuck_read_marks_the_cache_degraded_with_its_start_time(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
 
-        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         healthy_at_first = (cache.is_degraded, cache.stuck_since)
         assert healthy_at_first == (False, None)
         before = time.monotonic()
@@ -582,15 +574,15 @@ class TestSerializedRefreshTimeout:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
 
-        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
         logger_name = deferred_refresh_module.__name__
@@ -611,16 +603,16 @@ class TestSerializedRefreshTimeout:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         monkeypatch.setattr(deferred_refresh_module, "_WARNING_INTERVAL_SECONDS", 0.0)
         release = threading.Event()
 
-        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
         logger_name = deferred_refresh_module.__name__
@@ -638,15 +630,15 @@ class TestSerializedRefreshTimeout:
     async def test_stuck_reads_never_exhaust_the_shared_executor(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.01)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.01)
         release = threading.Event()
 
-        def _never_returns(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _never_returns(self: PartsCache, albums: tuple[Album, ...]) -> None:
             release.wait(timeout=30.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _never_returns)
+        monkeypatch.setattr(PartsCache, "_refresh", _never_returns)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         # More timeouts than the shared executor has threads.
         timeouts = (os.cpu_count() or 1) + 8
 
@@ -663,29 +655,29 @@ class TestSerializedRefreshTimeout:
         self, album_of: AlbumFactory
     ) -> None:
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         cache.close()
 
         await cache.serialized_refresh((album,))
 
-        assert cache.get(album.id) == 0
+        assert len(cache.get(album.id)) == 0
 
     async def test_close_silences_the_landing_observer(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
         started = threading.Event()
         landed: list[bool] = []
 
-        def _late_read(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _late_read(self: PartsCache, albums: tuple[Album, ...]) -> None:
             started.set()
             release.wait(timeout=2.0)
             self._announcer.announce()
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _late_read)
+        monkeypatch.setattr(PartsCache, "_refresh", _late_read)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache(lambda: landed.append(True))
+        cache = PartsCache(lambda: landed.append(True))
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await asyncio.to_thread(started.wait, 2.0)
 
@@ -698,17 +690,17 @@ class TestSerializedRefreshTimeout:
     async def test_close_discards_the_deferred_refresh_so_nothing_resumes(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(parts_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
         reads: list[int] = []
 
-        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _blocks(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(len(albums))
             release.wait(timeout=2.0)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        monkeypatch.setattr(PartsCache, "_refresh", _blocks)
         album = album_of("aa11bb", tracks=0, on_disk=1)
-        cache = TrackCountCache()
+        cache = PartsCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         await _await_stuck(cache)
         await cache.serialized_refresh((album,))  # deferred
@@ -729,16 +721,16 @@ class TestSerializedRefreshTimeout:
         would leave the new album at zero.
         """
         reads: list[tuple[str, ...]] = []
-        real_refresh = TrackCountCache._refresh
+        real_refresh = PartsCache._refresh
 
-        def _recording(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _recording(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(tuple(str(a.id) for a in albums))
             real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _recording)
+        monkeypatch.setattr(PartsCache, "_refresh", _recording)
         old = album_of("aa11bb", tracks=0, on_disk=1)
         new = album_of("cc22dd", tracks=0, on_disk=2)
-        cache = TrackCountCache()
+        cache = PartsCache()
         cache._deferred.defer((old,), 1.0)  # pyright: ignore[reportPrivateUsage]
 
         await cache.serialized_refresh((old, new))
@@ -756,16 +748,16 @@ class TestSerializedRefreshTimeout:
         arrives before that task runs must not be followed by the older read.
         """
         reads: list[tuple[str, ...]] = []
-        real_refresh = TrackCountCache._refresh
+        real_refresh = PartsCache._refresh
 
-        def _recording(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+        def _recording(self: PartsCache, albums: tuple[Album, ...]) -> None:
             reads.append(tuple(str(a.id) for a in albums))
             real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _recording)
+        monkeypatch.setattr(PartsCache, "_refresh", _recording)
         old = album_of("aa11bb", tracks=0, on_disk=1)
         new = album_of("cc22dd", tracks=0, on_disk=2)
-        cache = TrackCountCache()
+        cache = PartsCache()
         cache._deferred.defer((old,), 1.0)  # pyright: ignore[reportPrivateUsage]
 
         cache._resume_pending()  # pyright: ignore[reportPrivateUsage]
@@ -784,4 +776,4 @@ class TestSerializedRefreshTimeout:
         # own deadline and swallowed as "gave up waiting".
         album = album_of("aa11bb", fails_with=TimeoutError("ETIMEDOUT"))
         with pytest.raises(TimeoutError, match="ETIMEDOUT"):
-            await TrackCountCache().serialized_refresh((album,))
+            await PartsCache().serialized_refresh((album,))

@@ -2,25 +2,26 @@
 
 An install shows and raises; a change refreshes and never installs.
 No entry point -- ``notify_changed``, the
-failure presenters, or ``install`` alike -- may block on disk for a track
-count. All of them read
-:class:`~punt_vox.daemon.music_player.track_count_cache.TrackCountCache` instead,
+failure presenters, or ``install`` alike -- may block on disk for the playing
+album's parts. All of them read
+:class:`~punt_vox.daemon.music_player.parts_cache.PartsCache` instead,
 which is refreshed off the hot path via ``asyncio.to_thread`` and resubmits
 once the refresh lands, so a render fired the instant a state change (or a
 menu click, or a hub handshake) arrives can be a render or two behind the true
-disk count, converging shortly after.
+disk, converging shortly after.
 """
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.daemon.music_player.parts_cache import PartsCache
 from punt_vox.daemon.music_player.player import MusicPlayer
-from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -56,6 +57,17 @@ def _position_text(elements: list[dict[str, object]]) -> str:
     return str(_by_id(elements, "music.now.position")["content"])
 
 
+def _files_listed(request: RenderRequest) -> list[object]:
+    """Return the file names the Playing tab lists."""
+    rows = cast("list[list[object]]", _by_id(request.elements, "music.playing")["rows"])
+    return [row[1] for row in rows]
+
+
+def _files(count: int) -> list[object]:
+    """Return the names of an album's first ``count`` files."""
+    return [f"{n:03d}.mp3" for n in range(1, count + 1)]
+
+
 async def _settle() -> None:
     """Wait until every background task the player scheduled has finished."""
     current = asyncio.current_task()
@@ -79,8 +91,9 @@ class _FakeService:
     def catalog_albums(self) -> tuple[Album, ...]:
         return self._albums
 
-    def set_albums(self, albums: tuple[Album, ...]) -> None:
-        """Replace the catalog mid-test -- simulates an album joining live."""
+    def now(self, status: ProgramStatus, albums: tuple[Album, ...]) -> None:
+        """Change what plays and the catalog mid-test, as a live daemon does."""
+        self._status = status
         self._albums = albums
 
 
@@ -234,18 +247,18 @@ class TestInstallSurvivesARefreshFailure:
     """
 
     async def test_install_still_shows_the_window_when_the_refresh_fails(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # TrackCountCache._refresh propagates any non-LookupError fault. install()
+        # PartsCache._refresh propagates any non-LookupError fault. install()
         # no longer awaits the refresh at all -- it paints from the cache and
-        # backgrounds the refresh via _schedule_track_count_refresh -- so an
+        # backgrounds the refresh via _schedule_parts_refresh -- so an
         # OSError (disk pressure, fd exhaustion) surfacing there can never sink
         # the window install() already showed; only the background resubmit is
-        # skipped, exactly as :meth:`_try_refresh_cache` already guarantees for
+        # skipped, exactly as :meth:`_try_refresh_parts` already guarantees for
         # every other caller.
         album = album_of("aa11bb", name="Techno Mix", fails_with=OSError("EMFILE"))
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         await player.install()  # must not raise
 
@@ -253,17 +266,17 @@ class TestInstallSurvivesARefreshFailure:
         await _settle()  # let the background refresh fail and be dropped cleanly
 
     async def test_install_still_shows_the_window_on_a_corrupt_manifest(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         # A corrupt on-disk manifest surfaces as ValueError (AlbumManifest.
-        # from_json's documented contract), not OSError -- _try_refresh_cache
+        # from_json's documented contract), not OSError -- _try_refresh_parts
         # must catch both, or the background refresh's own task would raise
         # unretrieved.
         album = album_of(
             "aa11bb", name="Techno Mix", fails_with=ValueError("corrupt manifest")
         )
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         await player.install()  # must not raise
 
@@ -271,11 +284,11 @@ class TestInstallSurvivesARefreshFailure:
         await _settle()  # let the background refresh fail and be dropped cleanly
 
     async def test_a_real_bug_propagates_out_of_the_background_refresh_itself(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # _try_refresh_cache narrows its except clause to (OSError, ValueError)
+        # _try_refresh_parts narrows its except clause to (OSError, ValueError)
         # on purpose, because those two name a store-side data condition, not a
-        # programmer bug -- exercised directly against _refresh_track_counts,
+        # programmer bug -- exercised directly against _refresh_parts,
         # since install() no longer awaits it: both install() and
         # notify_changed() now fire it as the same background task via
         # SingleFlightRefresh, which catches broad Exception itself (logging it)
@@ -285,15 +298,18 @@ class TestInstallSurvivesARefreshFailure:
         # swallowed under the same log line as store corruption.
         album = album_of("aa11bb", name="Techno Mix", fails_with=AttributeError("boom"))
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
+
+        player.notify_changed()  # renders the album, whose parts are read below
+        await _settle()
 
         with pytest.raises(AttributeError, match="boom"):
-            await player._refresh_track_counts()
+            await player._refresh_parts()
 
-        assert publisher.submitted == []  # never reached the resubmit step
+        assert len(publisher.submitted) == 1  # never reached the resubmit step
 
     async def test_a_warning_install_clears_is_not_resurrected_by_a_refresh_in_flight(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         # notify_changed schedules a background refresh; before it lands, a
         # failed click raises a warning. install() (the menu click) then clears
@@ -303,7 +319,7 @@ class TestInstallSurvivesARefreshFailure:
         # brings the warning back right after the click just cleared it.
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()  # schedules a background refresh (not yet run)
         player.present_resolve_failure("Ghost")  # raises a warning before it lands
@@ -321,74 +337,71 @@ class TestInstallSurvivesARefreshFailure:
         assert resubmitted == ""  # never resurrected
 
 
-class TestTrackCountsNeverBlockTheHotPath:
+class TestPartsNeverBlockTheHotPath:
     """Disk reads must not run inline on a render path that holds the live hub's
     event loop.
     """
 
     async def test_notify_changed_never_blocks_on_the_live_read(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         # The immediate render -- before any background refresh has had a
-        # chance to run -- reads the cache's default (zero), not the disk.
+        # chance to run -- reads the cache's default (no parts), not the disk.
         # That is the whole point: notify_changed returns without waiting on
         # anything the store's disk access could stall on.
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()
 
-        assert _by_id(publisher.submitted[0].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 0]
-        ]
+        assert _files_listed(publisher.submitted[0]) == _files(0)
         await _settle()  # let the background refresh this scheduled drain cleanly
 
     async def test_notify_changed_schedules_a_background_cache_refresh(
-        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+        self,
+        album_of: AlbumFactory,
+        playing_of: PlayingFactory,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # Patched at the class level -- the method MusicPlayer itself calls
         # on its cache -- rather than reaching two objects deep through
         # player._cache to identity-check a private method it never calls
         # directly. Whether that refresh runs off the event loop via
-        # asyncio.to_thread is TrackCountCache's own contract, proved in
-        # test_track_count_cache.py; this test only owns MusicPlayer's side
+        # asyncio.to_thread is PartsCache's own contract, proved in
+        # test_parts_cache.py; this test only owns MusicPlayer's side
         # of the collaboration: that a state change schedules one.
         calls: list[tuple[Album, ...]] = []
-        real_refresh = TrackCountCache.serialized_refresh
+        real_refresh = PartsCache.serialized_refresh
 
-        async def _spying_refresh(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        async def _spying_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             calls.append(albums)
             await real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "serialized_refresh", _spying_refresh)
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _spying_refresh)
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()
         await _settle()
 
         assert calls == [(album,)]
 
-    async def test_the_background_refresh_resubmits_with_the_live_count(
-        self, album_of: AlbumFactory
+    async def test_the_background_refresh_resubmits_with_the_live_parts(
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()
         await _settle()
 
-        assert _by_id(publisher.submitted[-1].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 9]
-        ]
+        assert _files_listed(publisher.submitted[-1]) == _files(9)
 
     async def test_a_background_refresh_never_clobbers_a_warning_raised_after_it(
-        self, album_of: AlbumFactory
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         # notify_changed schedules a refresh; before it lands, a click fails
         # and raises a warning. The refresh's resubmit must carry that warning
@@ -396,7 +409,7 @@ class TestTrackCountsNeverBlockTheHotPath:
         # with.
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()
         player.present_resolve_failure("Ghost")
@@ -405,12 +418,15 @@ class TestTrackCountsNeverBlockTheHotPath:
         elements = publisher.submitted[-1].elements
         status = _by_id(elements, "music.status")["content"]
         assert status == "⚠ couldn't play Ghost — no longer in the crate"
-        # The count still converged even though the refresh in flight was
+        # The parts still converged even though the refresh in flight was
         # scheduled by notify_changed, not by the failure that followed it.
-        assert _by_id(elements, "music.albums")["rows"] == [["Techno Mix", "techno", 9]]
+        assert _files_listed(publisher.submitted[-1]) == _files(9)
 
     async def test_a_burst_of_changes_collapses_to_one_run_plus_one_follow_up(
-        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+        self,
+        album_of: AlbumFactory,
+        playing_of: PlayingFactory,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # One per completed Part could mean many notify_changed calls in a
         # row; every one after the first coalesces into a single pending
@@ -423,18 +439,16 @@ class TestTrackCountsNeverBlockTheHotPath:
         # coalescing guarantee; only a spy on the scheduled work itself, as
         # here, can tell two dispatches from three).
         calls: list[tuple[Album, ...]] = []
-        real_refresh = TrackCountCache.serialized_refresh
+        real_refresh = PartsCache.serialized_refresh
 
-        async def _spying_refresh(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        async def _spying_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             calls.append(albums)
             await real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "serialized_refresh", _spying_refresh)
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _spying_refresh)
         album = album_of("aa11bb", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         player.notify_changed()
         player.notify_changed()
@@ -443,186 +457,201 @@ class TestTrackCountsNeverBlockTheHotPath:
 
         assert len(calls) == 2
 
-    async def test_an_album_added_during_an_in_flight_refresh_is_not_stuck_at_zero(
-        self, album_of: AlbumFactory
+    async def test_an_album_started_before_the_read_runs_is_the_one_that_is_read(
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # The catalog must be captured when the refresh runs, not when it is scheduled.
-        # SingleFlightRefresh drops concurrent requests; a stale capture would leave
-        # newly added albums at zero until another change signal.
-        kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=3)
-        added = album_of("cc22dd", name="Added", tracks=0, on_disk=5)
-        service = _FakeService(ProgramStatus.idle(), (kept,))
+        # What plays must be looked up when the refresh runs, not when it is
+        # scheduled: a request made meanwhile is dropped, so a captured album would
+        # leave the new one without its parts until some later change.
+        first = album_of("aa11bb", name="First", tracks=0, on_disk=3)
+        second = album_of("cc22dd", name="Second", tracks=0, on_disk=5)
+        albums = (first, second)
+        service = _FakeService(playing_of(first, 1, 3), albums)
         publisher = _CapturingPublisher()
         player = MusicPlayer(service, publisher)
 
-        player.notify_changed()  # schedules a refresh over catalog {kept}
-        service.set_albums((kept, added))  # added joins before the run executes
-        player.notify_changed()  # dropped: a refresh is already in flight
-        await _settle()  # let the in-flight refresh land and resubmit
+        player.notify_changed()
+        service.now(playing_of(second, 1, 5), albums)
+        player.notify_changed()
+        await _settle()
 
-        assert _by_id(publisher.submitted[-1].elements, "music.albums")["rows"] == [
-            ["Kept", "techno", 3],
-            ["Added", "techno", 5],  # not stuck at 0
-        ]
+        assert _files_listed(publisher.submitted[-1]) == _files(5)
 
-    async def test_an_album_added_mid_refresh_is_not_left_stale_by_a_coalesced_call(
-        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    async def test_an_album_started_during_a_read_gets_its_parts_too(
+        self,
+        album_of: AlbumFactory,
+        playing_of: PlayingFactory,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        # The drop window that matters isn't just the gap
-        # between notify_changed calls -- it spans the ENTIRE in-flight run,
-        # including while _try_refresh_cache is awaiting the (here, slowed)
-        # disk read. Sequence: notify_changed schedules a refresh over catalog
-        # {kept} and its disk read starts (blocked on slow_event); ``added``
-        # joins the catalog while that read is still in flight; a second
-        # notify_changed arrives and is coalesced (SingleFlightRefresh marks
-        # it pending, since a run is still executing) rather than starting a
-        # second task. Before the pending-rerun fix, the in-flight run's
-        # resubmit would land using the STALE {kept}-only snapshot it read
-        # before the drop, and nothing would ever reschedule another refresh --
-        # ``added`` would be missing from the roster indefinitely. The fix
-        # makes SingleFlightRefresh loop once more after the stale resubmit,
-        # picking up the live catalog and landing ``added`` too.
-        kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=3)
-        added = album_of("cc22dd", name="Added", tracks=0, on_disk=5)
-        service = _FakeService(ProgramStatus.idle(), (kept,))
+        # The read of the first album is held while the second one starts. The
+        # request that announces the second is dropped, so the run in flight has to
+        # loop once more, or the second album's list would stay empty.
+        first = album_of("aa11bb", name="First", tracks=0, on_disk=3)
+        second = album_of("cc22dd", name="Second", tracks=0, on_disk=5)
+        albums = (first, second)
+        service = _FakeService(playing_of(first, 1, 3), albums)
         publisher = _CapturingPublisher()
         player = MusicPlayer(service, publisher)
-
         slow_event = asyncio.Event()
-        real_refresh = TrackCountCache.serialized_refresh
+        real_refresh = PartsCache.serialized_refresh
 
-        async def _slow_refresh(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        async def _slow_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             await slow_event.wait()
             await real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "serialized_refresh", _slow_refresh)
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _slow_refresh)
 
-        player.notify_changed()  # schedules a refresh; its disk read blocks
-        await asyncio.sleep(0)  # let the run start and reach the blocked read
+        player.notify_changed()
+        await asyncio.sleep(0)  # let the run start and reach the held read
+        service.now(playing_of(second, 1, 5), albums)
+        player.notify_changed()
+        slow_event.set()
+        await _settle()
 
-        service.set_albums((kept, added))  # added joins mid-refresh
-        player.notify_changed()  # coalesced: a run is already in flight
+        assert _files_listed(publisher.submitted[-1]) == _files(5)
 
-        slow_event.set()  # let the blocked (stale-catalog) read complete
-        await _settle()  # the stale resubmit lands, then the follow-up runs
+    async def test_nothing_is_read_while_nothing_or_several_albums_play(
+        self,
+        album_of: AlbumFactory,
+        radio_of: Callable[[int, int], ProgramStatus],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        calls: list[tuple[Album, ...]] = []
 
-        assert _by_id(publisher.submitted[-1].elements, "music.albums")["rows"] == [
-            ["Kept", "techno", 3],
-            ["Added", "techno", 5],  # not left stale by the mid-flight drop
-        ]
+        async def _spying_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
+            calls.append(albums)
+
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _spying_refresh)
+        album = album_of("aa11bb")
+        for status in (ProgramStatus.idle(), radio_of(5, 36)):
+            MusicPlayer(
+                _FakeService(status, (album,)), _CapturingPublisher()
+            ).notify_changed()
+            await _settle()
+
+        assert calls == []
 
     async def test_install_schedules_a_background_cache_refresh(
-        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+        self,
+        album_of: AlbumFactory,
+        playing_of: PlayingFactory,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # install() no longer awaits the refresh inline -- it fires the exact
         # same background path notify_changed() uses. See
         # test_notify_changed_schedules_a_background_cache_refresh above for why
-        # this patches TrackCountCache.serialized_refresh (a method MusicPlayer
+        # this patches PartsCache.serialized_refresh (a method MusicPlayer
         # calls directly) instead of reaching through player._cache.
         calls: list[tuple[Album, ...]] = []
-        real_refresh = TrackCountCache.serialized_refresh
+        real_refresh = PartsCache.serialized_refresh
 
-        async def _spying_refresh(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        async def _spying_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             calls.append(albums)
             await real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "serialized_refresh", _spying_refresh)
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _spying_refresh)
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=4)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         await player.install()
         await _settle()
 
         assert calls == [(album,)]
 
-    async def test_a_menu_click_shows_the_cached_count_at_once_then_converges(
-        self, album_of: AlbumFactory
+    async def test_a_menu_click_shows_the_cached_parts_at_once_then_converges(
+        self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         # install() must never block on the disk read: the
         # immediate install carries whatever _cache already holds -- the default
-        # zero, since nothing has refreshed it yet -- and the live count only
-        # lands a beat later once the background refresh resubmits.
+        # none, since nothing has refreshed it yet -- and the live parts only
+        # land a beat later once the background refresh resubmits.
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=4)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         await player.install()
 
-        assert _by_id(publisher.installed[0].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 0]
-        ]
+        assert _files_listed(publisher.installed[0]) == _files(0)
         assert publisher.submitted == []  # the background refresh hasn't landed yet
 
         await _settle()
 
-        assert _by_id(publisher.submitted[-1].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 4]
-        ]
+        assert _files_listed(publisher.submitted[-1]) == _files(4)
 
     async def test_install_does_not_wait_on_a_slow_disk_read(
-        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+        self,
+        album_of: AlbumFactory,
+        playing_of: PlayingFactory,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # A disk read must not stall the event loop handling hub handshakes and clicks.
         # A timeout much shorter than the blocked refresh proves install returns without
         # waiting for disk.
         slow_event = asyncio.Event()
-        real_refresh = TrackCountCache.serialized_refresh
+        real_refresh = PartsCache.serialized_refresh
 
-        async def _slow_refresh(
-            self: TrackCountCache, albums: tuple[Album, ...]
-        ) -> None:
+        async def _slow_refresh(self: PartsCache, albums: tuple[Album, ...]) -> None:
             await slow_event.wait()
             await real_refresh(self, albums)
 
-        monkeypatch.setattr(TrackCountCache, "serialized_refresh", _slow_refresh)
+        monkeypatch.setattr(PartsCache, "serialized_refresh", _slow_refresh)
         album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=9)
         publisher = _CapturingPublisher()
-        player = MusicPlayer(_FakeService(ProgramStatus.idle(), (album,)), publisher)
+        player = MusicPlayer(_FakeService(playing_of(album, 1, 9), (album,)), publisher)
 
         await asyncio.wait_for(player.install(), timeout=0.2)
 
         assert len(publisher.installed) == 1
-        assert _by_id(publisher.installed[0].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 0]  # the cache's stale default, shown at once
-        ]
+        assert _files_listed(publisher.installed[0]) == _files(0)
 
         slow_event.set()  # let the background refresh actually run
         await _settle()
 
-        assert _by_id(publisher.submitted[-1].elements, "music.albums")["rows"] == [
-            ["Techno Mix", "techno", 9]  # corrected a beat later, in the background
-        ]
+        assert _files_listed(publisher.submitted[-1]) == _files(9)
 
 
-async def test_an_album_the_disk_read_fails_for_keeps_its_row_at_zero(
-    album_of: AlbumFactory,
+async def test_finding_6_an_album_deleted_while_it_plays_keeps_its_name_and_parts(
+    album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    # A LookupError during the background refresh (the store's documented
-    # delete contract) drops the album from the CACHE, not from the render:
-    # the catalog decides which albums exist at all now (it already excludes a
-    # deleted album synchronously, in the same call that deletes its
-    # directory -- see Library.remove), so this only means the row keeps its
-    # default zero count instead of the whole row vanishing or the background
-    # refresh crashing.
-    kept = album_of("aa11bb", name="Kept", tracks=0, on_disk=3)
-    gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
+    # The part that is sounding plays to its end, and until then the window goes on
+    # showing the album, although the catalog and the disk no longer have it and the
+    # daemon can no longer give a position in it.
+    album = album_of("aa11bb", name="Night Drive", on_disk=3)
+    other = album_of("cc22dd", name="Deep Flow")
+    status = playing_of(album, 2, 3)
+    service = _FakeService(status, (album, other))
     publisher = _CapturingPublisher()
-    player = MusicPlayer(_FakeService(ProgramStatus.idle(), (kept, gone)), publisher)
-
+    player = MusicPlayer(service, publisher)
     player.notify_changed()
     await _settle()
 
-    elements = publisher.submitted[-1].elements
-    assert _by_id(elements, "music.albums")["rows"] == [
-        ["Kept", "techno", 3],
-        ["Gone", "techno", 0],
-    ]
-    assert _by_id(elements, "music.now.position")["content"] == "2 albums"
+    service.now(replace(status, now_playing=None), (other,))
+    player.notify_changed()
+    await _settle()
+
+    shown = publisher.submitted[-1]
+    assert _by_id(shown.elements, "music.now.album")["content"] == "### Night Drive"
+    assert _position_text(shown.elements) == "2 of 3"
+    assert _files_listed(shown) == _files(3)
+
+
+async def test_an_album_the_disk_no_longer_has_is_not_an_error(
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The catalog can lag the disk for a moment; the window then lists no parts.
+    gone = album_of("cc22dd", name="Gone", fails_with=LookupError("deleted"))
+    publisher = _CapturingPublisher()
+
+    MusicPlayer(
+        _FakeService(playing_of(gone, 1, 3), (gone,)), publisher
+    ).notify_changed()
+    await _settle()
+
+    assert _files_listed(publisher.submitted[-1]) == []
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
 def test_a_clicked_tab_is_passed_on_without_a_new_scene(album_of: AlbumFactory) -> None:

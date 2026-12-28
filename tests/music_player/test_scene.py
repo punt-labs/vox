@@ -7,7 +7,6 @@ so a playback transition is a patch and moves nothing.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
@@ -16,12 +15,9 @@ import pytest
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.daemon.music_player.album_display import AlbumDisplay
-from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -34,29 +30,14 @@ if TYPE_CHECKING:
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]
 
 
-def _primed_cache(albums: tuple[Album, ...]) -> TrackCountCache:
-    """Return a cache holding ``albums``' live counts, read synchronously.
-
-    Drives the real, public refresh -- ``asyncio.run`` supplies the loop it
-    needs -- rather than a test-only entry point on the cache itself, so
-    what these fixtures exercise is what ships.
-    """
-    cache = TrackCountCache()
-    asyncio.run(cache.serialized_refresh(albums))
-    return cache
-
-
 def _scene(
     albums: tuple[Album, ...],
     view: PlayerView,
     notice: PlaybackNotice | None = None,
 ) -> AlbumListScene:
-    """Build the scene the way the player does: from a cache refreshed live."""
-    cache = _primed_cache(albums)
-    roster = AlbumRoster.from_cache(albums, cache)
-    if notice is None:
-        return AlbumListScene(roster, view)
-    return AlbumListScene(roster, view, notice)
+    """Build the scene the way the player does: with the playing album's parts."""
+    parts = next((a.read().parts for a in albums if a.id == view.album), ())
+    return AlbumListScene(albums, view, parts, notice or PlaybackNotice.silent())
 
 
 def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]:
@@ -68,6 +49,12 @@ def _by_id(elements: list[dict[str, object]], elem_id: str) -> dict[str, object]
     )
     inside = [child for tab in tabs for child in tab["children"]]
     return next(e for e in [*elements, *inside] if e["id"] == elem_id)
+
+
+def _tab_ids(scene: AlbumListScene) -> list[object]:
+    """Return the ids of the tabs the scene has, left to right."""
+    bar = _by_id(scene.render_request().elements, "music.tabs")
+    return [tab["id"] for tab in cast("list[dict[str, object]]", bar["tabs"])]
 
 
 def _table(elements: list[dict[str, object]]) -> dict[str, object]:
@@ -101,7 +88,7 @@ def test_now_playing_block_shows_album_and_track_position(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix")
-    view = PlayerView.from_status(playing_of(album, 1, 3), (album,))
+    view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
 
     elements = _scene((album,), view).render_request().elements
 
@@ -122,7 +109,7 @@ def test_now_playing_name_is_the_playing_twins_own_row_name(
     # must carry the playing one's row name, not the bare title both share.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Techno Mix")
-    view = PlayerView.from_status(playing_of(second, 1, 3), (first, second))
+    view = PlayerView.idle().following(playing_of(second, 1, 3), (first, second))
 
     elements = _scene((first, second), view).render_request().elements
 
@@ -137,7 +124,7 @@ def test_now_playing_album_name_is_markdown_escaped(
     # metacharacters must render inert under the heading: the ``### `` marker
     # keeps its prominence, the name injects no heading, emphasis, or link.
     album = album_of("aa11bb", name="Pwn *x* #h [a](b)")
-    view = PlayerView.from_status(playing_of(album, 1, 3), (album,))
+    view = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
 
     elements = _scene((album,), view).render_request().elements
 
@@ -161,8 +148,8 @@ def test_playing_and_paused_offer_opposite_controls(
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix")
     status = playing_of(album, 1, 3)
-    playing = _scene((album,), PlayerView.from_status(status, (album,)))
-    paused = _scene((album,), PlayerView.from_status(_paused(status), (album,)))
+    playing = _scene((album,), PlayerView.idle().following(status, (album,)))
+    paused = _scene((album,), PlayerView.idle().following(_paused(status), (album,)))
 
     assert "pause" in _controls(playing.render_request().elements)
     assert "resume" in _controls(paused.render_request().elements)
@@ -193,7 +180,7 @@ def test_starting_and_stopping_moves_no_control(
     # Above the controls are one line of title and one of text in every state, and
     # the controls' drawing has one size; the warning line is below them.
     album = album_of("aa11bb", name="A name that goes on and on " * 5)
-    playing = PlayerView.from_status(playing_of(album, 1, 3), (album,))
+    playing = PlayerView.idle().following(playing_of(album, 1, 3), (album,))
     for view in (PlayerView.idle(), playing):
         elements = _scene((album,), view).render_request().elements
         above = [e["id"] for e in elements[:3]]
@@ -210,7 +197,7 @@ def test_album_table_columns_key_column_and_play_publish(
     table = _table(_scene(albums, PlayerView.idle()).render_request().elements)
 
     assert table["kind"] == "table"
-    assert table["columns"] == ["Album", "Genre", "Tracks"]  # no id column
+    assert table["columns"] == ["Album", "Genre"]  # no id column
     assert table["key_column"] == 0  # the Album (name) column is the row-id source
     assert table["selection_mode"] == "single"
     # Selecting a row publishes music.play; the ``publish`` sugar key IS the decorator
@@ -232,44 +219,14 @@ def test_album_table_is_sortable_with_resizable_columns(
     assert table["flags"] == ["borders", "row_bg", "resizable", "sortable"]
 
 
-def test_album_table_rows_carry_name_genre_and_track_count(
+def test_album_table_rows_carry_name_and_genre(
     album_of: AlbumFactory,
 ) -> None:
     album = album_of("aa11bb", name="Techno Mix", tracks=7)
     scene = _scene((album,), PlayerView.idle())
     table = _table(scene.render_request().elements)
 
-    assert table["rows"] == [["Techno Mix", "techno", 7]]
-
-
-def test_the_tracks_cell_agrees_with_the_position_line(
-    album_of: AlbumFactory, playing_of: PlayingFactory
-) -> None:
-    # The coherence invariant, and the reported bug's regression test: for the
-    # playing album, the Tracks cell IS the M in "N of M". Both count the same live
-    # ready-Part set, so a widget showing 0 next to "3 of 12" is the frozen
-    # creation-time snapshot leaking into a cell that must be live.
-    album = album_of("aa11bb", name="Techno Mix", tracks=0, on_disk=12)
-    view = PlayerView.from_status(playing_of(album, 3, 12), (album,))
-    elements = _scene((album,), view).render_request().elements
-
-    rows = _table(elements)["rows"]
-    assert isinstance(rows, list)
-    assert _by_id(elements, "music.now.position")["content"] == "3 of 12"
-    assert rows[0][2] == 12
-
-
-def test_the_projection_reads_the_store_not_at_all(album_of: AlbumFactory) -> None:
-    # The gate's projection carve-out: AlbumListScene is a pure function of what it
-    # is handed. Every album here has a store that raises on any read, and the
-    # roster is built without one -- so a render that reaches for the disk fails
-    # loudly instead of quietly costing a stat per album per repaint.
-    album = album_of("aa11bb", name="Techno Mix", fails_with=OSError("no store reads"))
-    roster = AlbumRoster((AlbumDisplay(album, 12),))
-
-    request = AlbumListScene(roster, PlayerView.idle()).render_request()
-
-    assert _table(request.elements)["rows"] == [["Techno Mix", "techno", 12]]
+    assert table["rows"] == [["Techno Mix", "techno"]]
 
 
 def test_album_table_leaves_the_playing_row_name_unmarked(
@@ -280,7 +237,7 @@ def test_album_table_leaves_the_playing_row_name_unmarked(
     # album). The now-playing block above already names what is playing.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Ambient Drift")
-    view = PlayerView.from_status(playing_of(first, 2, 3), (first, second))
+    view = PlayerView.idle().following(playing_of(first, 2, 3), (first, second))
 
     table = _table(_scene((first, second), view).render_request().elements)
     rows = table["rows"]
@@ -298,7 +255,7 @@ def test_playing_album_row_is_selected(
     # name), so lux highlights that row. Single-select carries exactly one id.
     first = album_of("aa11bb", name="Techno Mix")
     second = album_of("cc22dd", name="Ambient Drift")
-    view = PlayerView.from_status(playing_of(second, 2, 3), (first, second))
+    view = PlayerView.idle().following(playing_of(second, 2, 3), (first, second))
 
     table = _table(_scene((first, second), view).render_request().elements)
 
@@ -371,81 +328,85 @@ class TestSuccessiveRendersArePatchable:
         assert isinstance(push, PatchScene)
         return {patch.element_id: patch.fields for patch in push.patches.patches}
 
-    def test_a_track_change_patches_only_the_position_line(
+    def test_finding_14_a_track_change_is_a_patch_and_names_no_tab(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # Mid-pool, so no control changes with it: the whole widget's
-        # answer to advancing a track is one content string.
+        # Mid-pool, so no control changes with it: the position line and the
+        # marked row are the whole widget's answer to advancing a track.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         second = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 2, 12), (album,))
+            (album,), PlayerView.idle().following(playing_of(album, 2, 12), (album,))
         )
         third = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 3, 12), (album,))
+            (album,), PlayerView.idle().following(playing_of(album, 3, 12), (album,))
         )
 
         patched = self._patched(second.render_request(), third.render_request())
 
-        assert patched == {"music.now.position": {"content": "3 of 12"}}
+        assert patched["music.now.position"] == {"content": "3 of 12"}
+        assert set(patched["music.playing"]) == {"cell_styles"}
+        assert set(patched) == {"music.now.position", "music.playing"}
 
     def test_reaching_the_last_track_also_disables_next(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         before = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 11, 12), (album,))
+            (album,), PlayerView.idle().following(playing_of(album, 11, 12), (album,))
         )
         last = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 12, 12), (album,))
+            (album,), PlayerView.idle().following(playing_of(album, 12, 12), (album,))
         )
 
         patched = self._patched(before.render_request(), last.render_request())
 
         assert set(patched["music.transport"]) == {"commands", "regions"}
 
-    def test_idle_to_playing_patches_rather_than_installing(
+    def test_finding_5_the_playing_tab_comes_and_goes_with_playback(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # The most consequential refresh there is: the user just pressed play. An
-        # install here would replace the whole tree at exactly the wrong moment.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
+        status = playing_of(album, 1, 12)
         idle = _scene((album,), PlayerView.idle())
-        playing = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 1, 12), (album,))
+        playing = _scene((album,), PlayerView.idle().following(status, (album,)))
+        paused = _scene(
+            (album,), PlayerView.idle().following(_paused(status), (album,))
         )
 
-        patched = self._patched(idle.render_request(), playing.render_request())
+        assert _tab_ids(idle) == ["music"]
+        assert _tab_ids(playing) == ["music", "playing"]  # rightmost
+        assert _tab_ids(paused) == ["music", "playing"]
 
-        assert "music.now.album" in patched  # the heading, not a new element
+    def test_finding_7_several_albums_have_the_playing_tab_too(
+        self, album_of: AlbumFactory, radio_of: Callable[[int, int], ProgramStatus]
+    ) -> None:
+        album = album_of("aa11bb")
+        view = PlayerView.idle().following(radio_of(5, 36), (album,))
+
+        scene = _scene((album,), view)
+
+        elements = scene.render_request().elements
+        assert _tab_ids(scene) == ["music", "playing"]
+        assert _by_id(elements, "music.now.album")["content"] == "### Several albums"
+        regions = _by_id(elements, "music.transport")["regions"]
+        assert isinstance(regions, list)
+        assert [r["id"] for r in regions] == ["prev", "pause", "next"]
 
     def test_play_to_pause_patches_only_the_controls(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
         status = playing_of(album, 1, 12)
-        playing = _scene((album,), PlayerView.from_status(status, (album,)))
-        paused = _scene((album,), PlayerView.from_status(_paused(status), (album,)))
+        playing = _scene((album,), PlayerView.idle().following(status, (album,)))
+        paused = _scene(
+            (album,), PlayerView.idle().following(_paused(status), (album,))
+        )
 
         patched = self._patched(playing.render_request(), paused.render_request())
 
         assert {name: set(fields) for name, fields in patched.items()} == {
             "music.transport": {"commands", "regions"}
         }
-
-    def test_active_to_idle_empties_the_row_selection(
-        self, album_of: AlbumFactory, playing_of: PlayingFactory
-    ) -> None:
-        # The vanishing-field guard: stopping playback must actively clear the
-        # highlight, not silently leave it on the row that stopped.
-        album = album_of("aa11bb", name="Techno Mix", tracks=12)
-        playing = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 1, 12), (album,))
-        )
-        idle = _scene((album,), PlayerView.idle())
-
-        patched = self._patched(playing.render_request(), idle.render_request())
-
-        assert patched["music.albums"] == {"selected_row_ids": []}
 
 
 def test_the_frame_floats_above_the_tiles(album_of: AlbumFactory) -> None:

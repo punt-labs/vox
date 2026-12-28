@@ -187,7 +187,7 @@ async def _start_music(initial: str, programs: ProgramSubsystem, rpc: _Rpc) -> N
 
 def _pause_from_the_window(programs: ProgramSubsystem) -> None:
     """Click pause in the window, which offers it because the user did not pause."""
-    view = PlayerView.from_status(
+    view = PlayerView.idle().following(
         programs.service.status(user_pause_only=True),
         programs.service.catalog_albums(),
     )

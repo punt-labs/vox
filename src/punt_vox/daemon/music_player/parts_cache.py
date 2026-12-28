@@ -1,13 +1,13 @@
-"""Refresh cached track counts without blocking playback or the Lux listener.
+"""Refresh the playing album's parts without blocking playback or the Lux listener.
 
 Manifest reads run on a thread the cache owns (a ReadWorker), serialized behind
 a lock with a bounded wait. A timeout releases the lock but cannot stop that
 thread, so while a read is stuck, whether begun or still waiting for the thread,
 no further read is scheduled: a hung disk costs that one thread, never a slot of
 the loop's shared executor. The newest refresh requested meanwhile is remembered
-and runs as soon as the thread is free, so albums added during the stall are
-counted. Reads therefore finish in the order they started and each simply
-replaces the counts. A landing notifies the originating loop so committed counts
+and runs as soon as the thread is free, so an album that started during the stall
+gets its parts. Reads therefore finish in the order they started and each simply
+replaces the parts held. A landing notifies the originating loop so committed parts
 become visible without another event.
 """
 
@@ -19,10 +19,8 @@ import time
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon.music_player.count_reader import CountReader
-from punt_vox.daemon.music_player.count_store import CountStore
 from punt_vox.daemon.music_player.deferred_refresh import DeferredRefresh
-from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer
+from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer, nobody
 from punt_vox.daemon.music_player.read_worker import ReadWorker
 
 if TYPE_CHECKING:
@@ -30,39 +28,14 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.part_entry import PartEntry
 
-__all__ = ["TrackCountCache"]
+__all__ = ["PartsCache", "PartsStore"]
 
 logger = logging.getLogger(__name__)
 
-# Stateless: one shared instance rather than a new one per refresh.
-_READER: CountReader = CountReader()
 
-
-@final
-class _NoObserver:
-    """Null Object (PY-DP-9): the observer of a cache nobody is watching.
-
-    A cache built without one -- every test that only reads counts back --
-    still has to answer the same call when a write lands. Doing nothing is
-    the honest answer there, and a stand-in that answers it keeps the notify
-    path free of an is-there-an-observer branch only tests would ever take.
-    """
-
-    __slots__ = ()
-
-    def __new__(cls) -> Self:
-        """Create a no observer."""
-        return super().__new__(cls)
-
-    def __call__(self) -> None:
-        """Absorb the repaint request; there is nobody to pass it to."""
-
-
-# Stateless, so one shared instance stands in for every unwatched cache.
-_NOBODY: _NoObserver = _NoObserver()
-
-# A disk read across a real catalog should never legitimately take this long;
+# A disk read of one manifest should never legitimately take this long;
 # past this, the caller treats the worker thread as stuck rather than block on
 # it indefinitely.
 _REFRESH_TIMEOUT_SECONDS: float = 5.0
@@ -81,8 +54,50 @@ def _stuck_after() -> float:
 
 
 @final
-class TrackCountCache:
-    """The last-known ready-track count per album, refreshed off the hot path.
+class PartsStore:
+    """Finished parts per album, replaced wholesale by each read.
+
+    A read replaces the mapping in one assignment, so a reader on another thread
+    sees it before or after, never half done.
+    """
+
+    __slots__ = ("_parts",)
+    _parts: dict[AlbumId, tuple[PartEntry, ...]]
+
+    def __new__(cls) -> Self:
+        """Create an empty store."""
+        self = super().__new__(cls)
+        self._parts = {}
+        return self
+
+    def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:
+        """Return the album's last-read parts, in order; none if never read."""
+        return self._parts.get(album_id, ())
+
+    def read(self, albums: tuple[Album, ...]) -> None:
+        """Read each album's manifest from disk and hold its finished parts.
+
+        Blocking, one disk read per album. ``LookupError`` is the catalog's
+        documented "this was deleted" contract: such an album is skipped, and when
+        no album is left the parts already held stay, because a deleted album sounds
+        on to the end of its part. Every other fault propagates rather than freezing
+        the parts at their last-known value with nothing to say why.
+        """
+        fresh: dict[AlbumId, tuple[PartEntry, ...]] = {}
+        for album in albums:
+            try:
+                parts = album.read().parts
+            except LookupError:
+                logger.debug("album %s is no longer on disk", album.id)
+                continue
+            fresh[album.id] = tuple(part for part in parts if part.is_ready)
+        if fresh:
+            self._parts = fresh
+
+
+@final
+class PartsCache:
+    """The last-read finished parts of the playing album, refreshed off the hot path.
 
     ``@final``, with a leading underscore on every method but :meth:`get`,
     :meth:`serialized_refresh`, :meth:`close` and the two state properties, to
@@ -100,17 +115,16 @@ class TrackCountCache:
         "_store",
         "_worker",
     )
-    # The counts themselves. Held rather than inherited so this class keeps one
-    # job -- deciding when to read disk. See
-    # :mod:`punt_vox.daemon.music_player.count_store`.
-    _store: CountStore
+    # The parts themselves. Held rather than inherited so this class keeps one
+    # job -- deciding when to read disk.
+    _store: PartsStore
     # Guards :meth:`serialized_refresh` so overlapping callers run one at a
     # time instead of racing to overwrite the store with whichever thread
     # happens to finish last. Released early by a timeout -- see module
     # docstring.
     _lock: asyncio.Lock
     # Asks for a repaint when a write lands, from whichever thread wrote it; the
-    # observer is a Null Object when nobody is watching (see ``__new__``).
+    # observer does nothing when nobody is watching.
     _announcer: LandingAnnouncer
     # Runs every manifest read on a thread this cache owns, so one that never
     # returns strands that thread and nothing else.
@@ -121,20 +135,19 @@ class TrackCountCache:
     # run time: a request made since the snapshot was taken is newer than it.
     _requests: int
 
-    def __new__(cls, on_late_landing: Callable[[], None] = _NOBODY) -> Self:
+    def __new__(cls, on_late_landing: Callable[[], None] = nobody) -> Self:
         """Build the cache; *on_late_landing* is how it asks for a repaint.
 
         Called on the event loop when a refresh the caller had already given
-        up waiting for finally lands its counts -- see
-        :meth:`LandingAnnouncer.announce`. It defaults to a Null Object (PY-DP-9) so
-        a cache built with no observer, as every test that only reads counts
-        does, simply has nobody to tell.
+        up waiting for finally lands its parts -- see
+        :meth:`LandingAnnouncer.announce`. A cache built without an observer
+        has nobody to tell.
         """
         self = super().__new__(cls)
-        self._store = CountStore()
+        self._store = PartsStore()
         self._lock = asyncio.Lock()
         self._announcer = LandingAnnouncer(on_late_landing)
-        self._worker = ReadWorker("track-count-cache", self._resume_pending)
+        self._worker = ReadWorker("music-parts-cache", self._resume_pending)
         self._deferred = DeferredRefresh()
         self._requests = 0
         return self
@@ -150,7 +163,7 @@ class TrackCountCache:
 
     @property
     def is_degraded(self) -> bool:
-        """Return whether counts are stale because a read is stuck."""
+        """Return whether parts are stale because a read is stuck."""
         return self.stuck_since is not None
 
     def close(self) -> None:
@@ -164,36 +177,33 @@ class TrackCountCache:
         self._announcer.close()
         self._deferred.discard()
 
-    def get(self, album_id: AlbumId) -> int:
-        """Return the last-known ready-track count for ``album_id``, or zero."""
+    def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:
+        """Return the last-read finished parts of ``album_id``; none if never read."""
         return self._store.get(album_id)
 
     async def serialized_refresh(self, albums: tuple[Album, ...]) -> None:
         """Refresh off the event loop via :meth:`_refresh`, one caller at a time.
 
-        This is the entry point the real, async path always uses. The one
-        production caller today, the single-flighted background repaint, only
-        ever has one logical refresh in flight at a time -- but that guarantee
-        is the caller's, not this method's: a timed-out call's orphaned
-        dispatch (see module docstring) keeps running and keeps holding the
-        lock well after its own caller gave up, so the very next call from
-        that same single-flighted caller still has to wait its turn behind it
-        rather than race it. Without serialization, both would independently
-        build a ``fresh`` dict from their own snapshot and unconditionally
-        overwrite the store -- whichever thread happens to finish LAST wins,
-        not whichever started most recently. The lock is acquired here,
-        on the event loop, before the thread dispatch -- never inside
-        :meth:`_refresh` itself, which runs in a worker thread once dispatched
-        and cannot await an ``asyncio.Lock`` there -- so a caller that arrives
-        while the orphan is still running simply waits its turn instead of
-        racing it.
+        This is the entry point the real, async path always uses. The one production
+        caller today, the single-flighted background repaint, only ever has one logical
+        refresh in flight at a time -- but that guarantee is the caller's, not this
+        method's: a timed-out call's orphaned dispatch (see module docstring) keeps
+        running and keeps holding the lock well after its own caller gave up, so the
+        very next call from that same single-flighted caller still has to wait its turn
+        behind it rather than race it. Without serialization, both would read their own
+        snapshot and unconditionally overwrite the store -- whichever thread happens to
+        finish LAST wins, not whichever started most recently. The lock is acquired
+        here, on the event loop, before the thread dispatch -- never inside
+        :meth:`_refresh` itself, which runs in a worker thread once dispatched and
+        cannot await an ``asyncio.Lock`` there -- so a caller that arrives while the
+        orphan is still running simply waits its turn instead of racing it.
 
         Bounded by :data:`_REFRESH_TIMEOUT_SECONDS`: a stuck disk read gives up
         the wait rather than blocking this caller (and everyone serialized
         behind it) forever. The caller is answered with whatever the cache
         already held, while the abandoned worker thread goes on reading. Its
         write, if it ever lands, announces itself through
-        :meth:`LandingAnnouncer.announce` so those counts reach the display rather
+        :meth:`LandingAnnouncer.announce` so those parts reach the display rather
         than sitting in memory correct and invisible.
 
         While a read is stuck (:attr:`stuck_since`) no new one is scheduled:
@@ -207,7 +217,7 @@ class TrackCountCache:
         be caught by an unqualified ``except TimeoutError`` just the same --
         silently misreporting a genuine fault as "gave up waiting" and hiding
         it from :meth:`~punt_vox.daemon.music_player.player.MusicPlayer.
-        _try_refresh_cache`. :meth:`asyncio.wait_for` only cancels its inner
+        _try_refresh_parts`. :meth:`asyncio.wait_for` only cancels its inner
         task when ITS OWN deadline elapses, so checking ``task.cancelled()``
         distinguishes the two: cancelled means the deadline fired and this is
         our timeout; not cancelled means the task ran to completion and raised
@@ -231,8 +241,8 @@ class TrackCountCache:
             if not task.cancelled():
                 raise  # a genuine fault from the read itself, not our deadline
             logger.warning(
-                "music: track-count refresh for %d albums exceeded %.1fs; "
-                "abandoning the wait (its counts repaint if and when they land)",
+                "music: reading the parts of %d albums exceeded %.1fs; "
+                "abandoning the wait (they repaint if and when they land)",
                 album_count,
                 _REFRESH_TIMEOUT_SECONDS,
             )
@@ -268,7 +278,7 @@ class TrackCountCache:
 
         Taking the snapshot and running this task are separate loop turns; a
         request in between is newer than the snapshot, and replaying the
-        snapshot after it would overwrite its counts with older ones.
+        snapshot after it would overwrite its parts with older ones.
         """
         if requested == self._requests:
             await self.serialized_refresh(albums)
@@ -277,22 +287,18 @@ class TrackCountCache:
     def _log_resumed(task: asyncio.Future[None]) -> None:
         """Surface a fault in the resumed refresh, which no caller awaits."""
         if not task.cancelled() and (exc := task.exception()) is not None:
-            logger.error("music: the deferred track-count refresh failed", exc_info=exc)
+            logger.error(
+                "music: the deferred read of the album's parts failed", exc_info=exc
+            )
 
     def _refresh(self, albums: tuple[Album, ...]) -> None:
-        """Re-read every album's live count from disk; the one blocking call here.
+        """Re-read the albums' parts from disk; the one blocking call here.
 
-        Intended to run only via :meth:`serialized_refresh` -- a direct call
-        runs inline, blocking whatever event loop called it, and races any
-        concurrent :meth:`serialized_refresh` in flight. Only ``LookupError``
-        (the store's documented "this album was deleted" contract) drops an
-        album from the refreshed set; any other fault -- a transient
-        ``OSError`` from a permission blip or a descriptor exhaustion --
-        propagates rather than silently freezing that album's count at its
-        last-known value.
-
-        The counts replace the store's, and the write announces itself: whether
-        a caller is still waiting is the caller's state, not this cache's.
+        Intended to run only via :meth:`serialized_refresh` -- a direct call runs
+        inline, blocking whatever event loop called it, and races any concurrent
+        :meth:`serialized_refresh` in flight. A fault in the read propagates. What was
+        read is held, and announces itself: whether a caller is still waiting is the
+        caller's state, not this cache's.
         """
-        self._store.replace(_READER.read(albums))
+        self._store.read(albums)
         self._announcer.announce()

@@ -12,7 +12,7 @@ voxd reconnecting to lux and lux restarting all leave it as it is.
 :meth:`reinstall` is the Music menu click, the one way the window opens. While it
 is open, a refresh whose render is byte-identical costs nothing, one whose values
 moved is a field patch that leaves the frame where the user put it (docked
-included), and one whose element roster changed re-installs.
+included), and one that adds or removes the Playing tab re-installs.
 
 The Music frame is owner-ended: the user's close reaches :meth:`end`, the handler
 the hub listener's end server runs, which records the window closed and removes
@@ -24,22 +24,26 @@ hold one lock, so a push planned before the close can never land after it.
 
 A lux timeout / :class:`HubUnavailableError` is logged and dropped, and the live
 scene steps back to what luxd last confirmed, so the next change re-sends what may
-not have landed. No lux failure is propagated back into audio control.
+not have landed. When that was a whole scene, the next one goes out whole too:
+patches worked out against the wrong tree would leave the Playing tab standing after
+playback ended. No lux failure is propagated back into audio control.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Self, final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import Ok
+from punt_lux.wire.operations import Ok, OpError, UpdateRequest
 
 from punt_vox.core.lux_common import LiveScene
-from punt_vox.core.lux_common.scene_push import NoPush
+from punt_vox.core.lux_common.scene_push import InstallScene, NoPush
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
+from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
 from punt_vox.daemon.music_player.tab_bar import TabSelection
 
@@ -54,17 +58,58 @@ if TYPE_CHECKING:
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
     from punt_vox.daemon.music_player.wire import MusicTab
 
-__all__ = ["LuxScenePublisher"]
+__all__ = ["LuxScenePublisher", "RefreshWhole"]
 
 logger = logging.getLogger(__name__)
 _trace = LuxTrace(logger)
+# The element whose patch asks lux whether it still has the window.
+_PROBE: Final = AlbumListScene.STATUS_ID
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class RefreshWhole:
+    """Send a whole scene that no user asked for, into an open window only.
+
+    Playback starting or ending changes the tabs, which no patch can express. But a
+    whole scene also creates the window where lux has none -- after a lux restart,
+    say -- and only the user opens it. A patch creates nothing, so one goes first: if
+    luxd refuses it the window is gone, and the scene stays unsent.
+    """
+
+    install: InstallScene
+
+    async def apply(self, client: LuxClient) -> OpError | None:
+        """Ask whether the window is there, then send the scene; return a refusal."""
+        request = self.install.request
+        status = next(e for e in request.elements if e["id"] == _PROBE)
+        probe = UpdateRequest.parse(
+            [{"id": _PROBE, "set": {"content": status["content"]}}]
+        )
+        gone = await client.scene.update(request.scene_id, probe)
+        if isinstance(gone, OpError):
+            return gone
+        return await self.install.apply(client)
+
+    @property
+    def summary(self) -> str:
+        """Return the install line."""
+        return self.install.summary
 
 
 @final
 class LuxScenePublisher:
     """Own the scene mailbox and render each newest scene to luxd on its own task."""
 
-    __slots__ = ("_client", "_connect", "_live", "_lock", "_mailbox", "_tabs")
+    __slots__ = (
+        "_client",
+        "_connect",
+        "_live",
+        "_lock",
+        "_mailbox",
+        "_tabs",
+        "_unsure",
+    )
     _connect: Callable[[], LuxClient]
     _client: LuxClient | None  # None until first connect / after a drop
     _mailbox: SceneMailbox
@@ -73,6 +118,8 @@ class LuxScenePublisher:
     # interleave on the wire.
     _lock: asyncio.Lock
     _tabs: TabSelection
+    # Whether the last whole scene may or may not have reached luxd.
+    _unsure: bool
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
         """Create a lux scene publisher; the Music window starts closed."""
@@ -83,6 +130,7 @@ class LuxScenePublisher:
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
+        self._unsure = False
         return self
 
     def submit(self, request: RenderRequest) -> None:
@@ -96,8 +144,9 @@ class LuxScenePublisher:
     def select_tab(self, tab: MusicTab) -> None:
         """Take the user's tab and send the held scene again, now naming it.
 
-        Every report is answered. Usually lux shows the tab already, but a whole
-        scene naming the old one may have crossed the click and undone it.
+        Usually lux shows the tab already, but a whole scene naming the old one may
+        have crossed the click and undone it. A click on a tab that has gone needs
+        no answer: Music is the only tab left for lux to show.
         """
         self._tabs.report(tab)
         self._mailbox.resend()
@@ -154,7 +203,10 @@ class LuxScenePublisher:
             async with self._lock:
                 client = self._ensure_client()
                 push = self._plan(delivery)
+                # Stays set if the push raises: whether it landed is then unknown.
+                self._unsure = isinstance(push, InstallScene | RefreshWhole)
                 refusal = await push.apply(client)
+                self._unsure = False
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
             self._live.retract()  # re-send next time what may not have landed
@@ -184,7 +236,9 @@ class LuxScenePublisher:
         request = self._tabs.name_in(delivery.request)
         if delivery.install:
             return self._live.install(request)
-        return self._live.plan(request)
+        planned = self._live.reassert if self._unsure else self._live.plan
+        push = planned(request)
+        return RefreshWhole(push) if isinstance(push, InstallScene) else push
 
     def _ensure_client(self) -> LuxClient:
         """Return the connected client, building the facade on first use."""

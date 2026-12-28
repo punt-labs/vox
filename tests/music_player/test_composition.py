@@ -323,9 +323,8 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
     # End to end through the real subsystem: the menu click installs the scene,
     # and a subsequent state change writes onto the installed tree instead of
     # re-installing it -- which is what keeps the frame where the user left it.
-    # on_disk=0 matches the track-count cache's own pre-refresh default (also
-    # zero), so install()'s own background correction refresh is a no-op patch
-    # here -- this test is about the STATE-CHANGE patch below, not that one.
+    # on_disk=0 matches what the parts cache holds before it has read anything, so
+    # the background read changes nothing -- this test is about the state changes.
     album = album_of("aa11bb", name="Mix", on_disk=0)
     service = _FakeService(ProgramStatus.idle(), (album,))
     changes = ChangeSignal()
@@ -342,8 +341,14 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
         service.set_status(playing_of(album, 1, 3))
         changes.emit()  # a state change, as the control channel / catalog fires it
         await asyncio.sleep(0.1)
-        assert len(client.rendered) == 1  # NOT re-installed
-        assert len(client.patched) == 1  # patched in place instead
+        assert len(client.rendered) == 2  # playback adds the Playing tab
+        assert len(client.patched) == 1  # the patch that asks for the window
+
+        service.set_status(playing_of(album, 2, 3))
+        changes.emit()
+        await asyncio.sleep(0.1)
+        assert len(client.rendered) == 2  # NOT re-installed
+        assert len(client.patched) == 2  # patched in place instead
 
         await _stop(task)
     assert all(r.scene_id == "vox.music" for r in client.rendered)

@@ -1,15 +1,13 @@
 """``AlbumNames`` -- the catalogue-wide friendly-name map and its inverse.
 
-One album's display cells live on :class:`AlbumDisplay`, but a *friendly name*
-is not a per-album property: it must be unique across the whole catalog so a
-clicked row resolves back to exactly one album. ``AlbumNames`` builds that map
-once from the full catalog: each album's title-cased, timestamp-free
-:meth:`AlbumTags.display_title` is its base name, and when two albums share a
-base -- two pools of the same ``(style, vibe)`` minted minutes apart -- every
-colliding album is suffixed with its short id (``Synthwave (a1b2c3)``) so each
-row's key cell stays catalogue-unique. Dropping the timestamp is why they
-collide; the id suffix is why click-to-play still resolves the one the user
-clicked, never its twin.
+A *friendly name* is not a per-album property: it must be unique across the whole
+catalog so a clicked row resolves back to exactly one album. ``AlbumNames`` builds that
+map once from the full catalog: each album's title-cased, timestamp-free
+:meth:`AlbumTags.display_title` is its base name, and when two albums share a base --
+two pools of the same ``(style, vibe)`` minted minutes apart -- every colliding album is
+suffixed with its short id (``Synthwave (a1b2c3)``) so each row's key cell stays
+catalogue-unique. Dropping the timestamp is why they collide; the id suffix is why
+click-to-play still resolves the one the user clicked, never its twin.
 
 The map is invertible: :meth:`resolve` maps a clicked row's key cell -- the
 album's plain friendly name -- back to its :class:`Album`. The name cell carries

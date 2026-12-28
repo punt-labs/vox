@@ -16,8 +16,6 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 
 from punt_lux.wire.model import MarkdownElement, TextElement
 
-from punt_vox.daemon.music_player.album_names import AlbumNames
-
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
     from punt_vox.daemon.programs.catalog import Album
@@ -102,14 +100,9 @@ class NowPlayingBlock:
         ]
 
     def _title(self) -> str:
-        """Return the playing album's name, or the idle invitation.
-
-        The name comes from :class:`AlbumNames` so it is the same one the album's
-        table row shows.
-        """
-        if self.view.now_playing is None:
-            return _IDLE_TITLE
-        return AlbumNames(self.albums).friendly_for_id(self.view.album) or "album"
+        """Return the name of what plays, or the idle invitation."""
+        source = self.view.source
+        return _IDLE_TITLE if source is None else source.name
 
     def _detail(self) -> str:
         """Return the position in the album, or how many albums there are."""
