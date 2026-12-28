@@ -546,6 +546,32 @@ def test_a_lost_signal_never_delays_a_finished_call(tmp_path: Path) -> None:
 
 
 @pytest.mark.subprocess
+def test_a_hung_gh_is_cut_when_the_clock_lags_the_timer(tmp_path: Path) -> None:
+    # SECONDS counts whole seconds and can still be one short when a read's
+    # timeout fires. This read times out for real, then sets SECONDS that way.
+    # A gh that is never cut wakes up and answers that the baseline is cached.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"], hang_s=40)
+    lagging = tmp_path / "lagging-clock.sh"
+    lagging.write_text(
+        "read() {\n"
+        "  local at=$SECONDS limit=0 previous='' arg\n"
+        '  for arg in "$@"; do\n'
+        '    if [ "$previous" = -t ]; then limit=$arg; fi\n'
+        "    previous=$arg\n"
+        "  done\n"
+        '  if builtin read "$@"; then return 0; fi\n'
+        "  SECONDS=$((at + limit - 1))\n"
+        "  return 1\n"
+        "}\n"
+    )
+
+    result = _run(tmp_path, max_wait=2, extra_env={"BASH_ENV": str(lagging)})
+
+    assert result.returncode == 0, result.stderr
+    assert "gave-up:deadline" in _summary(tmp_path), result.stdout
+
+
+@pytest.mark.subprocess
 def test_sigterm_reports_interrupted_and_cleans_up(tmp_path: Path) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
     scratch = tmp_path / "scratch"
