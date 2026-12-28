@@ -96,8 +96,7 @@ class NowPlayingBlock:
         same unique friendly name the album's table row shows, not a bare re-derive
         that could drift from it.
         """
-        match = next((a for a in self.albums if a.id == self.view.album), None)
-        return "album" if match is None else AlbumNames(self.albums).friendly(match)
+        return AlbumNames(self.albums).friendly_for_id(self.view.album) or "album"
 
     def _position(self) -> dict[str, object]:
         """Return the ``N of M`` position slot, empty when nothing is playing."""

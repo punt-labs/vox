@@ -1,9 +1,9 @@
 """``AlbumTable`` -- the click-to-play album grid of the scene.
 
 A one-line count label (``Albums · 18 albums``) above one lux ``table`` of three
-sortable columns -- **Album · Genre · Tracks** -- one row per catalogued album.
-The table renders directly, not inside a ``collapsing_header``: collapsing it only
-hid the grid while the lux frame stayed full-size, leaving an empty void. There is
+sortable, resizable columns -- **Album · Genre · Tracks** -- one row per catalogued
+album. The table renders directly, not inside a ``collapsing_header``: collapsing it
+only hid the grid while the lux frame stayed full-size, leaving an empty void. There is
 no id column and no now-playing marker *in the name cell* -- a ``▶`` prefix would
 change the cell's sort order and its identity as the click key. Instead the
 now-playing album is shown by *selecting its row*: the table's authoritative
@@ -53,9 +53,10 @@ _TABLE_ID: Final = "music.albums"
 _COLUMNS: Final = ("Album", "Genre", "Tracks")
 _KEY_COLUMN: Final = 0  # the Album (name) column is the row-id source
 _ROW_EVENT: Final = "row_selection_changed"
-# Keep the default grid chrome (borders + row backgrounds) and add the
-# Display-local column sort; the wire form is the list of *enabled* flag names.
-_FLAGS: Final = ["borders", "row_bg", "sortable"]
+# Keep the default grid chrome (borders + row backgrounds), let the user drag a
+# column border, and add the Display-local column sort; the wire form is the list
+# of *enabled* flag names.
+_FLAGS: Final = ["borders", "row_bg", "resizable", "sortable"]
 
 
 @final
@@ -91,8 +92,9 @@ class AlbumTable:
         event: a selection publishes ``music.play``, carrying the selected row's key
         cell (the friendly album name) when lux passes the publish payload through.
         ``key_column`` is the Album column, so ``anchor`` is that
-        name; voxd resolves it to an id catalogue-side. ``flags`` turns on the
-        Display-local column sort while keeping the default borders/row-backgrounds.
+        name; voxd resolves it to an id catalogue-side. ``flags`` turns on column
+        resizing and the Display-local column sort while keeping the default
+        borders/row-backgrounds.
         """
         names = AlbumNames(self.roster.albums)
         return {

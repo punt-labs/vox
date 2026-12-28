@@ -16,6 +16,9 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from punt_lux.wire.model.elements.table import TableElement
+
+from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.album_table import AlbumTable
 from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
@@ -92,3 +95,36 @@ def test_the_tracks_cell_reads_the_live_count(album_of: AlbumFactory) -> None:
     rows = _elements(albums)["rows"]
 
     assert rows == [["Techno Mix", "techno", 7]]
+
+
+def _lux_table(albums: tuple[Album, ...]) -> TableElement:
+    """Return the table as lux decodes it.
+
+    The publish handler is left out: lux's standalone decoder has no publish bus.
+    """
+    wire = _elements(albums)
+    return TableElement.from_dict({k: v for k, v in wire.items() if k != "handlers"})
+
+
+def test_lux_reads_the_table_as_resizable_and_sortable(album_of: AlbumFactory) -> None:
+    flags = _lux_table((album_of("aa11bb"),)).flags
+
+    assert (flags.resizable, flags.sortable) == (True, True)
+
+
+def test_a_row_names_its_own_album_in_every_sort_order(album_of: AlbumFactory) -> None:
+    # Lux sorts the displayed rows but reports a click by the row's key cell, so
+    # each row must resolve to its own album wherever the sort puts it -- twins
+    # that share a title included.
+    albums = (
+        album_of("aa11bb", name="Techno Mix", on_disk=3),
+        album_of("cc22dd", name="Ambient Drift", on_disk=9),
+        album_of("ee33ff", name="Techno Mix", on_disk=5),
+    )
+    table = _lux_table(albums)
+    by_tracks = sorted(table.rows, key=lambda row: str(row[2]), reverse=True)
+    names = AlbumNames(albums)
+
+    clicked = [names.resolve(table.row_id(row)).id.value for row in by_tracks]
+
+    assert clicked == ["cc22dd", "ee33ff", "aa11bb"]

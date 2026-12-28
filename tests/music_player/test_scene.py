@@ -4,7 +4,7 @@ The scene is a flat, id-keyed list of wire elements in three regions -- now-play
 transport, and the album table under its count label. These tests pin the shape by
 element id (not list position, which shifts between the idle one-line now-playing and
 the active two-element one): the now-playing block for a playing and a paused source,
-the table columns, its sortable flag, and its ``music.play`` row-selection publish,
+the table columns, its render flags, and its ``music.play`` row-selection publish,
 and the idle greying of the transport. The publish assertion is the offline substitute
 for a live click -- it pins the exact wire contract :class:`LuxSubscription` decodes on
 the other leg.
@@ -129,6 +129,21 @@ def test_now_playing_block_shows_album_and_track_position(
     assert not any(e["id"] == "music.now.progress" for e in elements)
 
 
+def test_now_playing_name_is_the_playing_twins_own_row_name(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # Two albums sharing a title are told apart by id in the table; the heading
+    # must carry the playing one's row name, not the bare title both share.
+    first = album_of("aa11bb", name="Techno Mix")
+    second = album_of("cc22dd", name="Techno Mix")
+    view = PlayerView.from_status(playing_of(second, 1, 3), (first, second))
+
+    elements = _scene((first, second), view).render_request().elements
+
+    heading = _by_id(elements, "music.now.album")["content"]
+    assert heading == "### Techno Mix \\(cc22dd\\)"
+
+
 def test_now_playing_album_name_is_markdown_escaped(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
@@ -223,13 +238,15 @@ def test_album_table_columns_key_column_and_play_publish(
     ]
 
 
-def test_album_table_is_sortable(album_of: AlbumFactory) -> None:
-    # The sortable flag turns on ImGui's Display-local column sort; the default
-    # borders/row-backgrounds ride alongside it.
+def test_album_table_is_sortable_with_resizable_columns(
+    album_of: AlbumFactory,
+) -> None:
+    # ``resizable`` lets the user drag a column border and ``sortable`` turns on the
+    # Display-local column sort; the default borders/row-backgrounds ride alongside.
     table = _table(
         _scene((album_of("aa11bb"),), PlayerView.idle()).render_request().elements
     )
-    assert table["flags"] == ["borders", "row_bg", "sortable"]
+    assert table["flags"] == ["borders", "row_bg", "resizable", "sortable"]
 
 
 def test_album_table_rows_carry_name_genre_and_track_count(
