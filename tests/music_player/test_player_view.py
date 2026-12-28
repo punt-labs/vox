@@ -34,14 +34,14 @@ _IDLE = PlayerView.idle()
 def test_an_album_that_plays_is_named_as_the_table_names_it(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
-    album = album_of("aa11bb", name="night drive")
+    album = album_of("aa11bb", name="Hard-Won Calm")
 
     view = _IDLE.following(playing_of(album, 2, 4), (album,))
 
     assert view.mode is PlayerMode.PLAYING
     assert view.album == album.id
     assert view.source is not None
-    assert view.source.name == "Night Drive"
+    assert view.source.name == "Hard-Won Calm"
     assert view.now_playing == NowPlaying(index=2, of=4)
 
 

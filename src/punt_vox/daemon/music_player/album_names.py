@@ -2,8 +2,8 @@
 
 A *friendly name* is not a per-album property: it must be unique across the whole
 catalog so a clicked row resolves back to exactly one album. ``AlbumNames`` builds that
-map once from the full catalog: each album's title-cased, timestamp-free
-:meth:`AlbumTags.display_title` is its base name, and when two albums share a base --
+map once from the full catalog: each album's :meth:`AlbumTags.display_title`, which
+has no time stamp, is its base name, and when two albums share a base --
 two pools of the same ``(style, vibe)`` minted minutes apart -- every colliding album is
 suffixed with its short id (``Synthwave (a1b2c3)``) so each row's key cell stays
 catalogue-unique. Dropping the timestamp is why they collide; the id suffix is why

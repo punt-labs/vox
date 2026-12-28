@@ -290,9 +290,8 @@ async def test_lifespan_asks_the_injected_factory_for_its_lux_legs(
     against whatever luxd is running -- so this suite connected to the
     operator's live hub and published a ``vox.music`` scene built from its own
     scratch store. The row they saw was this module's own
-    ``turn_on(style="techno", ..., name="mix")``: ``display_title`` title-cases
-    ``mix`` to "Mix", the Genre cell is the style, and the blocking producer
-    leaves Tracks at 0.
+    ``turn_on(style="techno", ..., name="mix")``: the Album cell is the name, the
+    Genre cell is the style, and the blocking producer leaves Tracks at 0.
 
     The assertion is the call *count*, not an exception. Both legs run inside
     tasks the lifespan cancels on exit, and a task's exception is discarded

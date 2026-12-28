@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Vox Player window shows an album's name as it was given: "Hard-Won Calm", not "Hard Won Calm", and "Detroit to Berlin", not "Detroit To Berlin". A name vox made itself still loses its time stamp and hyphens (PL-2694).
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.
 - voxd no longer starts mpv again and resumes the music while it is stopping. That happened when a spoken reply held the stop open for more than 2 seconds.
