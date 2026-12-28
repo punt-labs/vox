@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import json
+import shutil
 import threading
 from typing import TYPE_CHECKING, Self, cast, final
 
@@ -155,3 +156,49 @@ async def test_a_track_a_creation_could_not_record_is_left_to_it(
         assert (row["ready"], row["unrecorded"]) == (13, [])
         first = json.loads(manifest.read_text())["parts"][0]
         assert (first["file"], "variation 1" in first["prompt"]) == ("001.mp3", True)
+
+
+async def test_a_copied_album_is_an_album_of_its_own(root: Path) -> None:
+    write_mp3(root / "Mix" / "a.mp3")
+    async with running(root, QuietProducer()) as daemon:
+        await until((root / "Mix" / "manifest.json").exists)
+        (original,) = await daemon.listed()
+        shutil.copytree(root / "Mix", root / "Mix 2")
+        write_mp3(root / "Mix 2" / "own.mp3")
+        copied = root / "Mix 2" / "manifest.json"
+        await until(lambda: original not in copied.read_text())
+        rows = {row["name"]: row["ready"] for row in (await daemon.listed()).values()}
+        assert rows == {"Mix": 1, "Mix 2": 2}
+        assert await daemon.remove(original) == "removed"
+        assert [path.name for path in root.iterdir()] == ["Mix 2"]
+        assert [row["name"] for row in (await daemon.listed()).values()] == ["Mix 2"]
+
+
+async def test_music_on_goes_on_with_the_original_of_a_copied_album(root: Path) -> None:
+    plan = _Plan(left=2)
+    async with running(root, plan) as daemon:
+        album_id = await daemon.create("techno")
+        await until(lambda: not daemon.service.creator.locators())
+        name = (await daemon.listed())[album_id]["name"]
+        (folder,) = root.iterdir()
+        # A name that sorts first and ends like an album's own folder.
+        copy = shutil.copytree(folder, root / f"Backup {folder.name}")
+        manifest = copy / "manifest.json"
+        await until(lambda: album_id not in manifest.read_text())
+        assert album_id in (folder / "manifest.json").read_text()
+        assert {r["name"] for r in (await daemon.listed()).values()} == {
+            name,
+            f"{name}1",
+        }
+        prompts = [part["prompt"] for part in json.loads(manifest.read_text())["parts"]]
+        assert ["variation 1" in prompts[0], "variation 2" in prompts[1]] == [True] * 2
+
+        plan.left = 12
+        plan.asked.clear()
+        assert await daemon.create("techno") == album_id
+        await until(lambda: not daemon.service.creator.locators())
+        assert sorted(plan.asked) == list(range(3, 13))
+        # The original is whole now, and the copy still is not.
+        plan.asked.clear()
+        assert await daemon.create("techno") == album_id
+        assert plan.asked == []

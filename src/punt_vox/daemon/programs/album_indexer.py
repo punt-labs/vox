@@ -7,7 +7,7 @@ import logging
 import os
 import re
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, Self, final
@@ -35,6 +35,7 @@ __all__ = ["AlbumIndexer", "IndexStore"]
 
 logger = logging.getLogger(__name__)
 
+_MANIFEST: Final = "manifest.json"
 # How vox names an album's folder.
 _VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
 
@@ -95,11 +96,36 @@ class _Round:
             {album.id for album in found.values()},
         )
 
-    def first(self, folder: str) -> AlbumManifest:
-        """Return the empty first manifest of a copied-in folder."""
+    def is_copy(self, folder: Path, album_id: AlbumId) -> bool:
+        """Return whether the album is listed in another folder that still holds it.
+
+        A link beside its folder is that same folder, so neither is a copy.
+        """
+        homes = (
+            folder.with_name(name) / _MANIFEST
+            for name, album in self.albums.items()
+            if album.id == album_id
+        )
+        return any(m.exists() and not m.samefile(folder / _MANIFEST) for m in homes)
+
+    def copied(self, folder: str, original: AlbumManifest) -> AlbumManifest:
+        """Return the manifest of ``folder``, copied with the one of ``original``.
+
+        An album no prompt made is named after its folder, as a new one is.
+        """
+        is_made = original.prompt_fingerprint != UNPROMPTED
+        tags = original.tags if is_made else replace(original.tags, name=folder)
+        return original.copied(self._mint(), tags.made_unique(self.names))
+
+    def _mint(self) -> AlbumId:
+        """Return an id no album has, and keep it from the next one."""
         album_id = AlbumId.mint(self.ids)
         self.ids.add(album_id)
-        draft = ManifestDraft(album_id, AlbumTags("", "", folder), UNPROMPTED)
+        return album_id
+
+    def first(self, folder: str) -> AlbumManifest:
+        """Return the empty first manifest of a copied-in folder."""
+        draft = ManifestDraft(self._mint(), AlbumTags("", "", folder), UNPROMPTED)
         return draft.stamped(datetime.now(UTC))
 
 
@@ -110,7 +136,7 @@ class _Stale:
 
     folder: Path
     paths: list[Path]
-    is_new: bool  # whether it is to have its first manifest
+    is_new: bool  # whether it holds no listed album yet
 
 
 @final
@@ -204,7 +230,7 @@ class AlbumIndexer:
         """Return ``folder`` if it is to be indexed; log one that cannot be read."""
         try:
             return (
-                self._look_new(folder)
+                self._look_new(folder, begun)
                 if folder.name not in begun.albums
                 else self._recount(folder, begun)
             )
@@ -227,22 +253,33 @@ class AlbumIndexer:
             return None
         return _Stale(folder, paths, is_new=False)
 
-    def _look_new(self, folder: Path) -> _Stale | None:
-        """Return a folder that holds no album yet, if it is to become one."""
+    def _look_new(self, folder: Path, begun: _Round) -> _Stale | None:
+        """Return a folder that holds no listed album, if it is to become one.
+
+        One with a manifest is a copy of an album; or it is torn, or its album is
+        still being made, and is left alone.
+        """
         paths = tracks_in(folder, ())
-        if not paths or self._is_waiting(folder, paths):
-            return None
-        return _Stale(folder, paths, is_new=True)
+        is_album = (
+            self._is_copy(folder, begun)
+            if (folder / _MANIFEST).exists()
+            else bool(paths) and not self._is_waiting(folder, paths)
+        )
+        return _Stale(folder, paths, is_new=True) if is_album else None
+
+    def _is_copy(self, folder: Path, begun: _Round) -> bool:
+        """Return whether the folder's manifest is that of an album listed elsewhere."""
+        try:
+            album_id = self._store.open(folder.name).manifest().id
+        except (ValueError, LookupError):
+            return False  # torn, or gone meanwhile: the catalog logs a torn one
+        return begun.is_copy(folder, album_id)
 
     def _is_waiting(self, folder: Path, paths: list[Path]) -> bool:
-        """Return whether a folder the catalog holds no album in is to be left alone.
+        """Return whether the folder's manifest is yet to come, brought by a sync.
 
-        One with a manifest is torn, or its album is still being made. One that
-        vox named, with a track vox named, is an album whose manifest a sync has yet
-        to bring.
+        So it is with a folder that vox named and that holds a track vox named.
         """
-        if (folder / "manifest.json").exists():
-            return True
         waits = _VOX_FOLDER.fullmatch(folder.name) is not None and any(
             track_number(path.name) for path in paths
         )
@@ -260,7 +297,7 @@ class AlbumIndexer:
             for file, reason in (tracks.broken | tracks.unread).items():
                 self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
             known = self._current(stale, tracks, begun)
-            is_saved = known is not None and self._save(tracks, known, begun)
+            is_saved = known is not None and self._save(stale, tracks, known, begun)
             self._unsettled.discard(stale.folder)
             if not tracks.is_settled:
                 self._unsettled.add(stale.folder)
@@ -285,14 +322,27 @@ class AlbumIndexer:
             AlbumNotFoundError: If the manifest goes as it is read.
         """
         folder = stale.folder
-        if (folder / "manifest.json").exists():
-            known = self._store.open(folder.name).manifest()
-            begun.names.discard(known.tags.name or "")
-            return known
+        if (folder / _MANIFEST).exists():
+            return self._saved(stale, begun)
         is_album = stale.is_new and bool(tracks.files) and folder.is_dir()
         return begun.first(folder.name) if is_album else None
 
-    def _save(self, tracks: FolderTracks, known: AlbumManifest, begun: _Round) -> bool:
+    def _saved(self, stale: _Stale, begun: _Round) -> AlbumManifest:
+        """Return the folder's manifest; that of a copy with its own id and name."""
+        folder = stale.folder
+        saved = self._store.open(folder.name).manifest()
+        if stale.is_new and begun.is_copy(folder, saved.id):
+            return begun.copied(folder.name, saved)
+        begun.names.discard(saved.tags.name or "")
+        return saved
+
+    def _save(
+        self,
+        stale: _Stale,
+        tracks: FolderTracks,
+        known: AlbumManifest,
+        begun: _Round,
+    ) -> bool:
         """Save ``known`` in step with ``tracks``; return whether that changed it.
 
         Raises:
@@ -300,7 +350,7 @@ class AlbumIndexer:
         """
         indexed = tracks.index(known, begun.names)
         begun.names.add(indexed.tags.name or "")
-        if indexed == known:
+        if indexed == known and not stale.is_new:
             return False
         self._store.save(tracks.folder.name, indexed)
         return True

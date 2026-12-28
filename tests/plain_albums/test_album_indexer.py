@@ -624,3 +624,29 @@ async def test_a_linked_file_is_indexed(music: _Music) -> None:
     (music.root / "Mix").mkdir()
     (music.root / "Mix" / "link.mp3").symlink_to(real)
     assert _files(await music.album()) == [(1, "link.mp3")]
+
+
+async def test_a_link_beside_its_folder_is_no_copy(music: _Music) -> None:
+    write_mp3(music.root / "Mix" / "a.mp3")
+    first = await music.album()
+    (music.root / "A link").symlink_to(music.root / "Mix")
+    for _ in range(3):
+        assert (await music.album()).id == first.id
+
+
+async def test_a_copy_with_no_track_yet_is_an_album_of_its_own(music: _Music) -> None:
+    folder = music.make(1)
+    first = await music.album()
+    copy = music.root / "Copy"
+    copy.mkdir()
+    shutil.copy(folder / "manifest.json", copy)
+    await music.indexer.refresh()
+    albums = {a.locator: a.read() for a in music.catalog.by_tags(TagQuery())}
+    assert albums[folder.name] == first
+    assert albums["Copy"].id != first.id
+    # Its track is copied last, and is known by its prompt.
+    shutil.copy(folder / "001.mp3", copy)
+    settle(copy / "001.mp3")
+    await music.indexer.refresh()
+    (part,) = music.store.open("Copy").manifest().parts
+    assert (part.status, part.prompt) == (PartStatus.READY, "p1")

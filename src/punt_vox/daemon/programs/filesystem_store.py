@@ -113,17 +113,21 @@ class FilesystemPartStore:
 class AlbumCopies:
     """Choose one folder per album id when a sync leaves a conflict copy.
 
-    The first folder named for the id wins -- the choice :class:`AlbumHome`
-    makes when it follows a renamed album -- so the catalog and playback
-    agree. Each conflict is logged once, though every scan finds it again.
+    The folder the last scan chose wins while it is there, so a copy never takes
+    an album's id from it. Otherwise the first folder named for the id does -- the
+    choice :class:`AlbumHome` makes when it follows a renamed album -- so the
+    catalog and playback agree. Each conflict is logged once, though every scan
+    finds it again.
     """
 
-    __slots__ = ("_logged",)
+    __slots__ = ("_homes", "_logged")
+    _homes: dict[AlbumId, str]  # the folder the last scan chose for each album
     _logged: set[frozenset[str]]  # the sets of folders already reported
 
     def __new__(cls) -> Self:
         """Create a chooser that has reported no conflict."""
         self = super().__new__(cls)
+        self._homes = {}
         self._logged = set()
         return self
 
@@ -138,11 +142,11 @@ class AlbumCopies:
         self._logged |= news
         for folders in news:
             logger.error(
-                "one album is in more than one folder (%s); using the first"
-                " named for its id",
-                ", ".join(sorted(folders)),
+                "one album is in more than one folder: %s", ", ".join(sorted(folders))
             )
-        return tuple(map(self._preferred, groups))
+        chosen = tuple(map(self._preferred, groups))
+        self._homes = {album.id: album.locator for album in chosen}
+        return chosen
 
     @staticmethod
     def _grouped(albums: Iterable[Album]) -> list[list[Album]]:
@@ -157,11 +161,13 @@ class AlbumCopies:
         """Return the folders the copies of one album live in."""
         return frozenset(album.locator for album in copies)
 
-    @staticmethod
-    def _preferred(copies: list[Album]) -> Album:
-        """Return the copy in the first folder named for the id, else the first."""
+    def _preferred(self, copies: list[Album]) -> Album:
+        """Return the copy chosen last, else the first named for the id, else first."""
         by_folder = {album.locator: album for album in copies}
-        named = AlbumHome.named_for(by_folder, copies[0].id)
+        album_id = copies[0].id
+        if (home := self._homes.get(album_id)) in by_folder:
+            return by_folder[home]
+        named = AlbumHome.named_for(by_folder, album_id)
         return by_folder[(named or sorted(by_folder))[0]]
 
 
