@@ -9,13 +9,14 @@ import os
 import shutil
 import threading
 from contextlib import contextmanager
-from itertools import permutations
+from itertools import count, permutations
 from typing import TYPE_CHECKING, Self
 
 import pytest
 from _waiting import until
 from mutagen import MutagenError
 
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.daemon.programs import album_indexer
 from punt_vox.daemon.programs.album_indexer import AlbumIndexer
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
@@ -531,6 +532,68 @@ async def test_one_bad_folder_does_not_stop_the_others(
     monkeypatch.setattr(FilesystemProgramStore, "save", failing)
     await music.indexer.refresh()
     assert [a.locator for a in music.catalog.by_tags(TagQuery())] == ["Good"]
+
+
+async def test_a_folder_that_cannot_be_written_is_logged_once_per_reason(
+    music: _Music, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    write_mp3(music.root / "Mix" / "a.mp3")
+    replace, tries = AtomicFile.replace, count()
+    errors = {"now": errno.EACCES}
+
+    def refused(file: AtomicFile, text: str, *, mode: int | None = None) -> None:
+        if code := errors["now"]:
+            name = file.path.with_name(f".manifest.json.{next(tries)}.tmp")
+            raise OSError(code, os.strerror(code), str(name))
+        replace(file, text, mode=mode)
+
+    monkeypatch.setattr(AtomicFile, "replace", refused)
+    for _ in range(3):
+        await music.indexer.refresh()
+    (line,) = [record.getMessage() for record in caplog.records]
+    assert "'Mix'" in line
+    assert "Permission denied" in line
+    assert "not listed" in line
+    assert next(tries) == 3
+
+    errors["now"] = errno.ENOSPC
+    await music.indexer.refresh()
+    assert len(caplog.records) == 2
+    errors["now"] = 0
+    assert _files(await music.album()) == [(1, "a.mp3")]
+
+    write_mp3(music.root / "Mix" / "b.mp3")
+    errors["now"] = errno.ENOSPC
+    await music.indexer.refresh()
+    assert len(caplog.records) == 3
+    assert "not listed" not in caplog.records[2].getMessage()  # it is, without b.mp3
+
+
+async def test_a_round_that_fails_is_logged_at_once_and_the_next_one_runs(
+    music: _Music, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(album_indexer, "REFRESH_SECONDS", 0)
+    rounds, refresh = count(1), AlbumIndexer.refresh
+    failing = {1, 2, 3, 5}
+    reached = []
+
+    async def failing_at_times(indexer: AlbumIndexer) -> None:
+        reached.append(next(rounds))
+        if reached[-1] in failing:
+            raise RuntimeError(f"broken in round {reached[-1]}")
+        await refresh(indexer)
+
+    monkeypatch.setattr(AlbumIndexer, "refresh", failing_at_times)
+    job = asyncio.create_task(music.indexer.run())
+    await until(lambda: job.done() or len(reached) > 6)
+    logged = [record for record in caplog.records if record.exc_info]
+    assert [str(r.exc_info[1]) for r in logged if r.exc_info] == [
+        "broken in round 1",
+        "broken in round 5",
+    ]
+    job.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await job
 
 
 async def test_the_job_outlives_a_root_that_cannot_be_listed(

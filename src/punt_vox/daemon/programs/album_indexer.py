@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import re
+import traceback
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 # How vox names an album's folder.
 _VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
+
+
+# The subject a failed round is logged under; no folder can have this name.
+_ROUND: Final = "/"
 
 
 class IndexStore(Protocol):
@@ -89,11 +94,11 @@ class AlbumIndexer:
     creation records a track.
     """
 
-    __slots__ = ("_catalog", "_changes", "_faults", "_store", "_unsettled")
+    __slots__ = ("_catalog", "_changes", "_logged", "_store", "_unsettled")
     _catalog: Catalog
     _store: IndexStore
     _changes: ChangeSignal
-    _faults: set[str]  # what was logged already, so each is logged once
+    _logged: dict[str, str]  # what a fault befell -> the reason last logged for it
     _unsettled: set[Path]  # folders to read once more when their files are whole
 
     def __new__(
@@ -104,14 +109,24 @@ class AlbumIndexer:
         self._catalog = catalog
         self._store = store
         self._changes = changes
-        self._faults = set()
+        self._logged = {}
         self._unsettled = set()
         return self
 
     async def run(self) -> None:
-        """Refresh every index now and at each interval, until cancelled."""
+        """Refresh every index now and at each interval, until cancelled.
+
+        A round that fails is logged, and the next one runs as usual.
+        """
         while True:
-            await self.refresh()
+            try:
+                await self.refresh()
+                self._logged.pop(_ROUND, None)
+            except Exception as exc:  # PY-EH-6 task boundary: the job must outlive it
+                # The place, not the message: that may differ in every round.
+                place = traceback.extract_tb(exc.__traceback__)[-1]
+                if self._is_news(_ROUND, f"{type(exc)} {place}"):
+                    logger.exception("music: looking for new music failed")
             await asyncio.sleep(REFRESH_SECONDS)
 
     async def refresh(self) -> None:
@@ -213,9 +228,10 @@ class AlbumIndexer:
             self._unsettled.discard(stale.folder)
             if not tracks.is_settled:
                 self._unsettled.add(stale.folder)
+            self._logged.pop(name, None)
             return is_saved
         except (OSError, ValueError, LookupError) as exc:
-            self._log_once(f"cannot index the music folder {name!r}: {exc}")
+            self._log_unindexed(stale, exc)
             return False
 
     # None: there is no album to save.
@@ -253,8 +269,27 @@ class AlbumIndexer:
         self._store.save(tracks.folder.name, indexed)
         return True
 
+    def _log_unindexed(self, stale: _Stale, fault: Exception) -> None:
+        """Log why a folder has no new index, unless that was logged last for it."""
+        # An OSError names its file, which has another random name at each save.
+        system = fault.strerror if isinstance(fault, OSError) else None
+        reason = system or str(fault)
+        effect = (
+            "its album is not listed" if stale.is_new else "its album is out of date"
+        )
+        name = stale.folder.name
+        if self._is_news(name, reason):
+            logger.warning(
+                "music: cannot index the folder %r, so %s: %s", name, effect, reason
+            )
+
     def _log_once(self, fault: str) -> None:
         """Log ``fault`` the first time it is met."""
-        if fault not in self._faults:
-            self._faults.add(fault)
+        if self._is_news(fault, fault):
             logger.warning("music: %s", fault)
+
+    def _is_news(self, subject: str, reason: str) -> bool:
+        """Return whether ``reason`` is not the one last logged for ``subject``."""
+        is_news = self._logged.get(subject) != reason
+        self._logged[subject] = reason
+        return is_news
