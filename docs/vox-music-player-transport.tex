@@ -4,7 +4,7 @@
 % Z specification of the Music player window: what is playing, which
 % controls and tabs the window offers, and which tab is selected.
 %
-% The invariants T1--T7 concern the player and its transport controls.
+% The rules T1--T8 concern the player and its transport controls.
 % docs/mpv-program-player.tex and the player code cite them by label.
 % W1--W4 concern the window's tabs.
 %
@@ -42,11 +42,11 @@ user sees. This document specifies the two together. The rules are
 these.
 
 \begin{enumerate}
-  \item The window has a Playing tab exactly while an album is playing
-    or paused, and it is the rightmost tab.
+  \item The window has a Playing tab exactly while something is playing
+    or paused, be it one album or several, and it is the rightmost tab.
   \item When the selected tab disappears, the selection falls back to a
     tab that exists.
-  \item Previous is enabled whenever an album is playing or paused. On
+  \item Previous is enabled whenever something is playing or paused. On
     the first part it starts that part again.
   \item Next is disabled on the last part.
   \item No control appears, disappears or moves between modes. Controls
@@ -64,16 +64,18 @@ subject of \texttt{docs/mpv-program-player.tex}.
 \subsection*{What the code does today}
 
 The model states the target. The code in
-\texttt{src/punt\_vox/daemon/music\_player/} has the player modes, the
-transitions and the invariants \texttt{T1}--\texttt{T4} and \texttt{T7}.
-It differs from the model in these respects.
+\texttt{src/punt\_vox/daemon/} differs from it in these respects.
 \begin{itemize}
-  \item The scene has no tabs.
-  \item The transport row has a Stop button.
+  \item The scene has no tabs, and its transport row has a Stop button.
   \item Previous is disabled on the first part, and the \texttt{prev}
     command does nothing there.
   \item A click on the album that is already playing or paused sends
-    nothing (Section~\ref{sec:findings}, finding~2).
+    nothing (finding~3).
+  \item A paused album can advance: when it is moved to a part whose file
+    is refused, or when it is paused after an advance has been queued
+    (findings~2 and~4).
+  \item Playback of several albums, or of an album whose files have been
+    deleted, is shown as nothing playing (findings~6 and~7).
 \end{itemize}
 
 % ===================================================================
@@ -96,6 +98,15 @@ starting the first part again could not be told from doing nothing.
 
 \begin{zed}
   Place ::= atStart | underway
+\end{zed}
+
+The end of a part is noticed some time before it is acted upon.
+$endCurrent$ says that the end of the current part has been noticed.
+$endStale$ says that an end has been noticed, but that playback has since
+been started afresh, so that it is not the end of what is playing now.
+
+\begin{zed}
+  End ::= noEnd | endCurrent | endStale
 \end{zed}
 
 A $Control$ is a button of the transport bar. $stopButton$ is in the
@@ -156,15 +167,16 @@ The components come first, with no constraint beyond their types.
 \begin{schema}{Player}
   catalogued : \power ALBUM \\
   mode : PlayerMode \\
-  album : \power ALBUM \\
+  source : \power ALBUM \\
   index : 0 \upto maxPart \\
   of : 0 \upto maxPart \\
-  place : Place
+  place : Place \\
+  end : End
 \end{schema}
 
-$album$ holds the active album, playing or paused, and is empty when
-there is none. $index$ is the current part and $of$ the number of
-parts; both are zero when there is no album.
+$source$ holds the albums being played, whether playing or paused, and is
+empty when there are none. $index$ is the current part and $of$ the number
+of parts in the whole source; both are zero when there is no source.
 
 \begin{schema}{Scene}
   bar : \seq Control \\
@@ -179,26 +191,23 @@ those that are enabled, the face of the play/pause button, and the tabs.
 \begin{schema}{Window}
   screenTabs : \seq TabId \\
   selected : TabId \\
-  chosen : TabId \\
-  reports : ZBOOL \\
-  unreported : \power TabId \\
-  ownerTab : \power TabId
+  unreported : \seq TabId \\
+  known : TabId \\
+  chosen : \power TabId
 \end{schema}
 
 $screenTabs$ are the tabs on the screen. They lag $tabs$ until
-\texttt{voxd}'s next scene arrives. $selected$ is the tab the user sees.
+\texttt{voxd}'s next whole scene arrives. $selected$ is the tab the user
+sees.
 
-$chosen$ is the tab the user last chose, or, if that tab has gone, the
-one the selection fell back to. It is a ghost: no program holds it. It
-is there so that ``the user's choice stays in force'' can be written as
-a predicate.
+When the user clicks a tab, Lux shows it and reports it to \texttt{voxd}.
+$unreported$ holds the clicks whose reports have not yet arrived, oldest
+first. $known$ is the tab \texttt{voxd} believes selected.
 
-$reports$ says whether Lux tells \texttt{voxd} when the user changes tab.
-It never changes, and the initial state leaves it open, so every
-result below covers both cases. $unreported$ holds the tab of a report
-that has been sent and not yet received. $ownerTab$ holds the tab
-\texttt{voxd} believes selected. It is empty when \texttt{voxd} has not
-been told of one, and then \texttt{voxd} names no tab.
+$chosen$ holds the tab the user last clicked, or nothing when that tab has
+gone or there has been no click. It is a ghost: no program holds it. It
+depends only on the clicks and on which tabs are on the screen, never on
+what \texttt{voxd} believes or does, so \texttt{voxd} can be judged by it.
 
 \begin{schema}{Parts}
   Player \\
@@ -211,11 +220,10 @@ The invariants follow, first those of the player alone.
 \begin{schema}{PlayerView}
   Player
 \where
-  \# album \leq 1 \\
-  mode \neq idle \iff album \neq \emptyset \\
+  mode \neq idle \iff source \neq \emptyset \\
   mode \neq idle \implies 1 \leq index \land index \leq of \\
   mode = idle \implies index = 0 \land of = 0 \land place = atStart \\
-  album \subseteq catalogued
+  end = endCurrent \implies mode \neq idle \land place = underway
 \end{schema}
 
 \begin{schema}{SceneRules}
@@ -237,11 +245,13 @@ The invariants follow, first those of the player alone.
   Window
 \where
   selected \in \ran screenTabs \\
-  chosen \in \ran screenTabs \\
-  \# unreported \leq 1 \land \# ownerTab \leq 1 \\
-  reports = ztrue \land unreported = \emptyset \implies selected = chosen \\
-  reports = zfalse \implies unreported = \emptyset \land ownerTab = \emptyset \\
-  reports = zfalse \implies selected = chosen \lor selected = homeTab
+  known \in \ran screenTabs \\
+  \# chosen \leq 1 \\
+  unreported = \langle \rangle \implies selected = known \\
+  unreported = \langle \rangle \land chosen \neq \emptyset \implies
+    selected \in chosen \\
+  unreported = \langle \rangle \land chosen = \emptyset \implies
+    selected \neq playingTab
 \end{schema}
 
 \begin{schema}{Invariant}
@@ -256,49 +266,54 @@ invariant in every reachable state. Its conjuncts discharge the rules as
 follows.
 
 \begin{description}
-  \item[\texttt{T1}, one source.] $\# album \leq 1$, and there is an
-    active album in exactly the two modes other than $idle$.
+  \item[\texttt{T1}, one source.] There is a source in exactly the two
+    modes other than $idle$. It is one source, though it may span several
+    albums: starting another replaces it.
   \item[\texttt{T2}, a position exactly while active.] $1 \leq index \leq
-    of$ when an album is active, and $index = of = 0$ when none is.
-  \item[\texttt{T3}, a paused album does not advance.] This constrains
-    steps, not states. The two operations that happen by themselves,
-    $Elapse$ and $AutoAdvance$, require $mode = playing$.
+    of$ when there is a source, and $index = of = 0$ when there is none.
+  \item[\texttt{T3}, a paused source does not advance.] This constrains
+    steps, not states. $Elapse$, $PartEnds$, $AutoAdvance$, $SkipRefused$
+    and $SourceLost$, which happen by themselves, require $mode = playing$.
   \item[\texttt{T4}, guards.] Each operation states the modes it is
-    enabled in on its first predicate line. $PlayAlbum$ has no such
-    guard, which is rule~7.
+    enabled in. $PlayAlbum$ is enabled in all of them, which is rule~7.
   \item[\texttt{T5}, bounds.] $index$ stays in $1 \upto of$. Next is
     enabled exactly below the last part (rule~4), and Previous exactly
-    while an album is active (rule~3).
+    while there is a source (rule~3).
   \item[\texttt{T6}, controls reflect the mode.] The face of the
     play/pause button is $pauseFace$ exactly while $playing$. The bar is
     the same sequence in every state (rule~5) and has no Stop button
     (rule~6).
-  \item[\texttt{T7}, a played album is catalogued.]
-    $album \subseteq catalogued$.
-  \item[\texttt{W1}, the Playing tab.] It is in $tabs$ exactly while an
-    album is active, and is then the last (rule~1).
+  \item[\texttt{T7}, a source is catalogued when it starts.] This is a
+    guard of $PlayAlbum$ and $PlaySeveral$. It is not an invariant: the
+    album may be deleted while it plays.
+  \item[\texttt{T8}, an end belongs to what was playing.] An end that
+    counts is the end of a part that has been heard. Since starting afresh
+    sets $place$ to $atStart$, an end noticed before it cannot count after
+    it.
+  \item[\texttt{W1}, the Playing tab.] It is in $tabs$ exactly while there
+    is a source, and is then the last (rule~1).
   \item[\texttt{W2}, the selected tab exists.] $selected \in \ran
-    screenTabs$ (rule~2). This holds whether or not Lux reports.
-  \item[\texttt{W3}, the user's choice stays in force.] If Lux reports,
-    and no report is on its way, then $selected = chosen$.
-  \item[\texttt{W4}, without reports.] The only wrong tab the user can be
-    shown is $homeTab$. \texttt{W3} is not claimed in this case, and
-    Section~\ref{sec:untold} shows how it fails.
+    screenTabs$ (rule~2).
+  \item[\texttt{W3}, the user's choice stays in force.] When no report is on
+    its way, the selected tab is the one the user last clicked. If that tab
+    has gone, it is a library tab: a tab that comes back is not selected
+    again.
+  \item[\texttt{W4}, \texttt{voxd} knows the tab.] When no report is on its
+    way, $known = selected$.
 \end{description}
 
 \begin{schema}{Init}
   Parts~'
 \where
-  mode' = idle \\
-  album' = \emptyset \\
-  index' = 0 \land of' = 0 \land place' = atStart \\
+  mode' = idle \land source' = \emptyset \\
+  index' = 0 \land of' = 0 \land place' = atStart \land end' = noEnd \\
   bar' = transportBar \land enabled' = \emptyset \land face' = playFace \\
   tabs' = libraryTabs \land screenTabs' = libraryTabs \\
-  selected' = homeTab \land chosen' = homeTab \\
-  unreported' = \emptyset \land ownerTab' = \emptyset
+  selected' = homeTab \land known' = homeTab \\
+  unreported' = \langle \rangle \land chosen' = \emptyset
 \end{schema}
 
-Two things are left open: the catalog, and $reports$.
+The catalog is left open.
 
 % ===================================================================
 \section{Framing}
@@ -341,57 +356,98 @@ chose.
   \Delta Parts \\
   \Xi Player \\
   \Xi Scene
+\end{schema}
+
+Three fragments are shared by the player operations. $Afresh$ starts a part
+from its beginning, and makes any end already noticed a stale one.
+$SamePlace$ leaves playback where it is. $SameSource$ keeps what is being
+played.
+
+\begin{schema}{Afresh}
+  \Delta Parts
 \where
-  reports' = reports
+  place' = atStart \\
+  (end = noEnd \land end' = noEnd) \lor
+    (end \neq noEnd \land end' = endStale)
+\end{schema}
+
+\begin{schema}{SamePlace}
+  \Delta Parts
+\where
+  place' = place \land end' = end
+\end{schema}
+
+\begin{schema}{SameSource}
+  \Delta Parts
+\where
+  catalogued' = catalogued \land source' = source \land mode' = mode
 \end{schema}
 
 % ===================================================================
 \section{Player Operations}
 % ===================================================================
 
-\subsection{PlayAlbum}
+\subsection{PlayAlbum and PlaySeveral}
 
 The user clicks an album, or a client names one. $count?$ is its number
 of finished parts.
 
 \begin{schema}{PlayAlbum}
   PlayerStep \\
+  Afresh \\
   target? : ALBUM \\
   count? : 1 \upto maxPart
 \where
   target? \in catalogued \\
   catalogued' = catalogued \\
-  mode' = playing \\
-  album' = \{ target? \} \\
-  index' = 1 \land of' = count? \land place' = atStart
+  mode' = playing \land source' = \{ target? \} \\
+  index' = 1 \land of' = count?
 \end{schema}
 
-There is no condition on $mode$ or on $album$. From $idle$ the album
-starts. From the other modes it displaces the active one. When $target?$
-is the active album, playing or paused, it starts again at its first
-part. This is rule~7.
+There is no condition on $mode$ or on $source$. From $idle$ the album
+starts. From the other modes it displaces what is active. When $target?$
+is itself active, playing or paused, it starts again at its first part.
+This is rule~7.
+
+A client can also play every album that matches some tags.
+
+\begin{schema}{PlaySeveral}
+  PlayerStep \\
+  Afresh \\
+  targets? : \power ALBUM \\
+  count? : 1 \upto maxPart
+\where
+  targets? \subseteq catalogued \land \# targets? \geq 2 \land
+    count? \geq 2 \\
+  catalogued' = catalogued \\
+  mode' = playing \land source' = targets? \\
+  index' = 1 \land of' = count?
+\end{schema}
+
+From here on nothing depends on the number of albums. The window treats
+the two alike.
 
 \subsection{Pause and Resume}
 
 \begin{schema}{Pause}
-  PlayerStep
+  PlayerStep \\
+  SamePlace
 \where
-  mode = playing \\
-  mode' = paused \\
-  catalogued' = catalogued \land album' = album \\
-  index' = index \land of' = of \land place' = place
+  mode = playing \land mode' = paused \\
+  catalogued' = catalogued \land source' = source \\
+  index' = index \land of' = of
 \end{schema}
 
 \begin{schema}{Resume}
-  PlayerStep
+  PlayerStep \\
+  SamePlace
 \where
-  mode = paused \\
-  mode' = playing \\
-  catalogued' = catalogued \land album' = album \\
-  index' = index \land of' = of \land place' = place
+  mode = paused \land mode' = playing \\
+  catalogued' = catalogued \land source' = source \\
+  index' = index \land of' = of
 \end{schema}
 
-Neither changes $tabs$: a paused album keeps its Playing tab.
+Neither changes $tabs$: a paused source keeps its Playing tab.
 
 \subsection{Stop}
 
@@ -399,113 +455,195 @@ The stop command comes from the command line or an agent, never from the
 window.
 
 \begin{schema}{Stop}
-  PlayerStep
+  PlayerStep \\
+  Afresh
 \where
-  mode \neq idle \\
-  mode' = idle \\
-  catalogued' = catalogued \land album' = \emptyset \\
-  index' = 0 \land of' = 0 \land place' = atStart
+  mode \neq idle \land mode' = idle \\
+  catalogued' = catalogued \land source' = \emptyset \\
+  index' = 0 \land of' = 0
 \end{schema}
-
-\subsection{SourceLost}
-
-Playback can also end with no command: the album's files are deleted
-underneath the player, and nothing is left to play.
-
-\begin{schema}{SourceLost}
-  PlayerStep
-\where
-  mode \neq idle \\
-  mode' = idle \\
-  catalogued' = catalogued \setminus album \land album' = \emptyset \\
-  index' = 0 \land of' = 0 \land place' = atStart
-\end{schema}
-
-The Playing tab goes here exactly as it does after $Stop$.
 
 \subsection{Prev}
 
 \begin{schema}{Prev}
-  PlayerStep
+  PlayerStep \\
+  SameSource \\
+  Afresh
 \where
   mode \neq idle \\
-  mode' = mode \\
-  catalogued' = catalogued \land album' = album \land of' = of \\
+  of' = of \\
   (index > 1 \land index' = index - 1) \lor
-    (index = 1 \land index' = 1) \\
-  place' = atStart
+    (index = 1 \land index' = 1)
 \end{schema}
 
 On the first part, $index' = 1$ and $place' = atStart$: the part starts
-again. This is rule~3. The mode is held, so on a paused album Previous
+again. This is rule~3. The mode is held, so on a paused source Previous
 moves to the start of a part and stays paused there.
 
 \subsection{Next}
 
-\begin{schema}{Next}
-  PlayerStep
+\begin{schema}{NextMoves}
+  PlayerStep \\
+  SameSource \\
+  Afresh
 \where
-  mode \neq idle \\
-  mode' = mode \\
-  catalogued' = catalogued \land album' = album \land of' = of \\
-  (index < of \land index' = index + 1 \land place' = atStart) \lor \\
-  ~~(index = of \land index' = index \land place' = place)
+  mode \neq idle \land index < of \\
+  index' = index + 1 \land of' = of
 \end{schema}
+
+\begin{schema}{NextStays}
+  PlayerStep \\
+  SameSource \\
+  SamePlace
+\where
+  mode \neq idle \land index = of \\
+  index' = index \land of' = of
+\end{schema}
+
+\begin{zed}
+  Next \defs NextMoves \lor NextStays
+\end{zed}
 
 On the last part $Next$ changes nothing, not even $place$. The button is
 disabled there, but the operation is still defined: the \texttt{next}
 command can be given at any time, and a press can arrive after the last
 part has begun.
 
-\subsection{Elapse and AutoAdvance}
+\subsection{The end of a part}
 
-Time passes, and the current part is under way.
+Time passes, and the current part is under way. Later it ends, and the end
+is noticed.
 
 \begin{schema}{Elapse}
-  PlayerStep
+  PlayerStep \\
+  SameSource
 \where
   mode = playing \land place = atStart \\
-  mode' = mode \\
-  catalogued' = catalogued \land album' = album \\
-  index' = index \land of' = of \land place' = underway
+  index' = index \land of' = of \\
+  place' = underway \land end' = end
 \end{schema}
 
-A part ends, and another part of the album begins. The choice is
-arbitrary, but it is a different part when there is one. A sole part is
-played again. The end of the last part is not special, and playback does
-not stop there.
-
-\begin{schema}{AutoAdvance}
-  PlayerStep
+\begin{schema}{PartEnds}
+  PlayerStep \\
+  SameSource
 \where
-  mode = playing \land place = underway \\
-  mode' = mode \\
-  catalogued' = catalogued \land album' = album \land of' = of \\
-  1 \leq index' \land index' \leq of \\
+  mode = playing \land place = underway \land end = noEnd \\
+  index' = index \land of' = of \\
+  place' = place \land end' = endCurrent
+\end{schema}
+
+If nothing intervenes, another part begins. The choice is arbitrary, but it
+is a different part when there is one. A sole part is played again. The end
+of the last part is not special, and playback does not stop there.
+
+\begin{schema}{Another}
+  PlayerStep \\
+  SameSource
+\where
+  source \cap catalogued \neq \emptyset \\
+  of' = of \land 1 \leq index' \land index' \leq of \\
   (of \geq 2 \land index' \neq index) \lor (of = 1 \land index' = index) \\
   place' = atStart
 \end{schema}
 
-\subsection{TrackLands}
-
-A part of the active album finishes being made while the album plays. It
-may come before or after the current part in the album's order, so the
-current part may be renumbered. The part itself, and the place in it, do
-not change.
-
-\begin{schema}{TrackLands}
-  PlayerStep
+\begin{schema}{AutoAdvance}
+  Another
 \where
-  mode \neq idle \land of < maxPart \\
-  mode' = mode \\
-  catalogued' = catalogued \land album' = album \\
-  of' = of + 1 \\
-  index' = index \lor index' = index + 1 \\
-  place' = place
+  mode = playing \land end = endCurrent \\
+  end' = noEnd
 \end{schema}
 
-If the current part was the last, $Next$ may become enabled with no
-action by the user.
+Between $PartEnds$ and $AutoAdvance$ the user may act. If they start a part
+afresh, with Previous on the first part, say, or a click on the album, the
+end becomes stale and is ignored. The part and the album are then the same as
+before, so comparing them does not reveal that anything has happened.
+
+\begin{schema}{IgnoreEnd}
+  PlayerStep \\
+  SameSource
+\where
+  end = endStale \land end' = noEnd \\
+  index' = index \land of' = of \land place' = place
+\end{schema}
+
+If they pause, the source must not advance. There is nothing left of the part
+to resume, so it is made ready again from its beginning.
+
+\begin{schema}{EndWhilePaused}
+  PlayerStep \\
+  SameSource
+\where
+  mode = paused \land end = endCurrent \land end' = noEnd \\
+  index' = index \land of' = of \land place' = atStart
+\end{schema}
+
+\subsection{SkipRefused}
+
+A part whose file cannot be played never starts. It is passed over.
+
+\begin{schema}{SkipRefused}
+  Another
+\where
+  mode = playing \land place = atStart \\
+  end' = end
+\end{schema}
+
+The guard on $mode$ matters here. Previous and Next can move a paused source
+to such a part. It stays there, paused, until the user resumes or moves on.
+
+\subsection{AlbumDeleted and SourceLost}
+
+An album's files can be deleted underneath the player. The part that is
+sounding goes on sounding. The catalog changes, and nothing else does.
+
+\begin{schema}{AlbumDeleted}
+  PlayerStep \\
+  SamePlace \\
+  gone? : ALBUM
+\where
+  gone? \in catalogued \\
+  catalogued' = catalogued \setminus \{ gone? \} \\
+  mode' = mode \land source' = source \\
+  index' = index \land of' = of
+\end{schema}
+
+Playback ends when another part is wanted and there is none.
+
+\begin{schema}{SourceLost}
+  PlayerStep
+\where
+  mode = playing \land source \cap catalogued = \emptyset \\
+  end = endCurrent \lor place = atStart \\
+  catalogued' = catalogued \\
+  mode' = idle \land source' = \emptyset \\
+  index' = 0 \land of' = 0 \land place' = atStart \\
+  (end = endStale \land end' = endStale) \lor
+    (end \neq endStale \land end' = noEnd)
+\end{schema}
+
+The Playing tab goes here, as it does after $Stop$, and not when the files
+are deleted. When only some of a source's albums are deleted, $of$ would
+shrink; the model does not describe that.
+
+\subsection{TrackLands}
+
+A part of an album finishes being made while the album plays. It may come
+before or after the current part in the album's order, so the current part
+may be renumbered. The part itself, and the place in it, do not change.
+
+\begin{schema}{TrackLands}
+  PlayerStep \\
+  SameSource \\
+  SamePlace
+\where
+  mode \neq idle \land source \cap catalogued \neq \emptyset \land
+    of < maxPart \\
+  of' = of + 1 \\
+  index' = index \lor index' = index + 1
+\end{schema}
+
+If the current part was the last, Next becomes enabled with no action by the
+user, unless the current part is renumbered and is still the last.
 
 \subsection{Admission of queued steps}
 \label{sec:stepadmission}
@@ -550,44 +688,72 @@ step is taken from the queue. A refused step is not queued and is answered
 
 \subsection{SelectTab}
 
-The user clicks a tab on the screen. If Lux reports, a report is on its
-way; a later click supersedes an earlier one.
+The user clicks a tab on the screen. Lux shows it at once and reports it. The
+bound on $unreported$ is for ProB; two is enough for a second click to
+overtake the report of the first.
 
 \begin{schema}{SelectTab}
   WindowStep \\
   tab? : TabId
 \where
   tab? \in \ran screenTabs \land tab? \neq selected \\
-  selected' = tab? \land chosen' = tab? \\
-  (reports = ztrue \land unreported' = \{ tab? \}) \lor
-    (reports = zfalse \land unreported' = \emptyset) \\
-  screenTabs' = screenTabs \land ownerTab' = ownerTab
+  \# unreported < 2 \\
+  selected' = tab? \land chosen' = \{ tab? \} \\
+  unreported' = unreported \cat \langle tab? \rangle \\
+  screenTabs' = screenTabs \land known' = known
+\end{schema}
+
+\subsection{Naming a tab}
+
+Whenever \texttt{voxd} sends a whole scene or answers a report, it names a
+tab, and Lux selects it. A click may cross that message and be applied after
+it. Then the click wins; or, if the clicked tab is not there, Lux falls back
+to the leftmost tab, whatever tab \texttt{voxd} named. If several clicks
+cross, the last decides.
+
+\begin{schema}{NameKnown}
+  WindowStep
+\where
+  selected' = known' \lor \\
+  ~~(unreported' \neq \langle \rangle \land
+    last~unreported' \in \ran screenTabs' \land \\
+  ~~~~selected' = last~unreported') \lor \\
+  ~~(unreported' \neq \langle \rangle \land
+    last~unreported' \notin \ran screenTabs' \land \\
+  ~~~~selected' = homeTab)
+\end{schema}
+
+The user's choice lapses when its tab is not on the screen and no click is on
+its way.
+
+\begin{schema}{Lapse}
+  WindowStep
+\where
+  (unreported' = \langle \rangle \land
+    chosen' = chosen \cap \ran screenTabs') \lor \\
+  ~~(unreported' \neq \langle \rangle \land chosen' = chosen)
 \end{schema}
 
 \subsection{Sending a whole scene}
 
 Lux can patch the fields of a scene it holds, but not add or remove a tab.
-A change to $tabs$ therefore sends the scene whole. A whole scene replaces
-the tab bar and with it the selection: Lux selects the tab the scene names,
-or the leftmost if it names none or one that is not there.
+A change to $tabs$ therefore sends the scene whole. That replaces the tab bar
+and with it the selection, so the scene must name a tab.
 
 \begin{schema}{SendScene}
-  WindowStep
+  NameKnown \\
+  Lapse
 \where
   screenTabs' = tabs \\
-  ownerTab' = ownerTab \cap \ran tabs \\
-  (ownerTab' \neq \emptyset \land selected' \in ownerTab') \lor
-    (ownerTab' = \emptyset \land selected' = homeTab) \\
-  (chosen \in \ran tabs \land chosen' = chosen) \lor
-    (chosen \notin \ran tabs \land chosen' = selected') \\
+  (known \in \ran tabs \land known' = known) \lor
+    (known \notin \ran tabs \land known' = homeTab) \\
   unreported' = unreported
 \end{schema}
 
-The third predicate is the fallback of rule~2, and the second is what
-makes it last. A tab that has gone is struck from $ownerTab$. If it were
-not, the next album to start would bring back the Playing tab, and the
-scene that did so would name it: the window would jump to Playing with no
-action by the user.
+The second predicate is the fallback of rule~2. It changes $known$ as well as
+the selection. If \texttt{voxd} went on believing Playing selected, the next
+album to start would bring the tab back and the scene that did so would name
+it: the window would jump to Playing with no action by the user.
 
 There are two occasions. The tabs have changed; or the user has clicked the
 window's menu entry, which sends the scene whether or not anything has
@@ -607,50 +773,42 @@ The fallback is decided when the scene is sent, not when playback stops. If
 one album stops and another starts before a scene is sent, the tabs on the
 screen never change, and a user on the Playing tab stays there.
 
-Every other update is a patch. It changes no component of $Window$, provided
-that it does not name a tab.
+Every other update is a patch that names no tab, and changes no component of
+$Window$.
 
 \subsection{ReportArrives}
 
 \begin{schema}{ReportArrives}
-  WindowStep
+  NameKnown \\
+  Lapse
 \where
-  unreported \neq \emptyset \\
-  unreported' = \emptyset \land screenTabs' = screenTabs \\
-  (unreported \subseteq \ran screenTabs \land ownerTab' = unreported \land \\
-  ~~~~selected' \in unreported \land chosen' = selected') \lor \\
-  ~~(\lnot (unreported \subseteq \ran screenTabs) \land \\
-  ~~~~ownerTab' = ownerTab \land selected' = selected \land chosen' = chosen)
+  unreported \neq \langle \rangle \\
+  unreported' = tail~unreported \land screenTabs' = screenTabs \\
+  (head~unreported \in \ran screenTabs \land
+    known' = head~unreported) \lor \\
+  ~~(head~unreported \notin \ran screenTabs \land known' = known)
 \end{schema}
 
-In the ordinary case the reported tab is already selected, and
-\texttt{voxd} only learns of it. The case that needs $selected' \in
-unreported$ is a race: the user clicks a tab, and a whole scene that names
-the previous one reaches Lux before the report reaches \texttt{voxd}. The
-report then tells \texttt{voxd} that its scene undid a click, and
-\texttt{voxd} selects the tab again.
+The rule for \texttt{voxd} is one sentence: \emph{answer every report by
+naming the tab you now know}. It needs no memory of what was sent before.
 
-A report for a tab that is no longer there is discarded.
+Usually the answer changes nothing, since the tab is already selected. It is
+needed when a scene that named an older tab has crossed the click and undone
+it. \texttt{voxd} cannot tell which case it is in.
 
-% ===================================================================
-\section{If Lux Does Not Report}
-\label{sec:untold}
-% ===================================================================
+The answer can itself undo a second click that is already on its way. The
+second report then arrives and is answered in turn, and the last tab clicked
+is the one that stays. The user may see the first tab again for as long as the
+second report takes to arrive. The alternative, answering only when a whole
+scene has been sent since the previous report, avoids that and loses a click
+for good (Section~\ref{sec:results}, mutant~2).
 
-Suppose $reports = zfalse$. Then \texttt{voxd} never names a tab, and every
-whole scene selects $homeTab$. \texttt{T1}--\texttt{T7}, \texttt{W1} and
-\texttt{W2} hold as before. \texttt{W3} is lost, to an extent that depends
-on the library tabs.
+A report for a tab that is no longer there teaches \texttt{voxd} nothing, but
+is answered too: the late click has made Lux fall back to the leftmost tab,
+and \texttt{voxd} may have named another.
 
-With Music as the only one, $TabsChanged$ is harmless. When playback starts,
-the only tab the user can be on is Music. When it ends, the only tab left is
-Music. The failure is confined to $MenuClick$: a user on the Playing tab who
-clicks the menu entry is moved to Music.
-
-With a second library tab, $TabsChanged$ fails too. A user reading Books is
-moved to Music each time playback starts or ends. Reporting, or some other
-way of asking Lux which tab is selected, is therefore needed before Books is
-added.
+A tab may go and come back before the report of a click on it arrives. The
+click is then accepted, and the user is taken to the tab they last clicked.
 
 % ===================================================================
 \section{Checking}
@@ -663,121 +821,145 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
-With two albums and three parts it visits all 2401 reachable states and
-49069 transitions, covers every operation, and finds no invariant violation
-and no deadlock. With $libraryTabs = \langle musicTab, booksTab, podcastsTab
-\rangle$ it visits 8401 states and 189501 transitions, with the same result.
+With two albums, three parts and two reports on their way it visits all 19265
+reachable states and 393849 transitions, covers every operation, and finds no
+invariant violation and no deadlock. Two variants were checked with one album
+and two parts, and pass as well: one with Music, Books and Podcasts as library
+tabs (15873 states), and one with three reports on their way (3777 states).
 
-The postconditions and guards are not invariants, and are checked as temporal
-formulas, given to \texttt{probcli} with \texttt{-ltlformula} and the same
-bounds. Each holds.
+Guards and postconditions are not invariants, and are checked as temporal
+formulas, given to \texttt{probcli} with \texttt{-ltlformula} and the bounds of
+the main run. Each holds.
 \begin{verbatim}
 G({mode /= idle} => e(Prev))
 G([Prev] => X({place = atStart}))
 G({catalogued /= {}} => e(PlayAlbum))
 G([PlayAlbum] => X({mode = playing & index = 1 & place = atStart}))
-G({mode = paused} => not(e(AutoAdvance)) & not(e(Elapse)))
+G({mode = paused} => not(e(Elapse)) & not(e(PartEnds)) &
+  not(e(AutoAdvance)) & not(e(SkipRefused)) & not(e(SourceLost)))
+G({place = atStart} => not(e(AutoAdvance)))
 G({screenTabs /= tabs} => e(TabsChanged))
 \end{verbatim}
 
-Six mutants show that the check is not vacuous. Each fails.
+Mutants show that the check is not vacuous. Each fails.
 \begin{enumerate}
-  \item $SendScene$ does not strike a vanished tab from $ownerTab$. The
-    user is on Playing, the album is lost, another starts, and the
-    window jumps to Playing: \texttt{W3}.
-  \item $SendScene$ leaves $selected$ alone when \texttt{voxd} names no
-    tab. The user is on Playing, the album stops, and the selected tab
-    does not exist: \texttt{W2}.
-  \item $ReportArrives$ records the tab and does not select it. A click on
-    Playing races a menu click, and is lost for good: \texttt{W3}.
+  \item $SendScene$ leaves $known$ alone when its tab has gone: \texttt{W2}.
+  \item \texttt{voxd} answers a report only if it has sent a whole scene since
+    the previous one. The shortest failure is \emph{PlayAlbum, MenuClick,
+    SelectTab(playingTab), SelectTab(musicTab), ReportArrives,
+    ReportArrives}. The first answer undoes the second click, and the second
+    report goes unanswered: \texttt{W3}, \texttt{W4}.
+  \item \texttt{voxd} never answers a report. A click that crosses a menu
+    click is lost: \texttt{W3}, \texttt{W4}.
+  \item With a Books tab, \texttt{voxd} does not answer a report for a tab
+    that has gone. It believes Books selected while Music is shown:
+    \texttt{W4}.
+  \item $Prev$ leaves $end$ alone: \texttt{T8}.
+  \item $PlayAlbum$ leaves $end$ alone: \texttt{T8}.
+  \item $AutoAdvance$ accepts a stale end. The sixth formula fails.
+  \item $SkipRefused$ is enabled while paused. The fifth formula fails.
   \item Previous is disabled on the first part: \texttt{T5}.
   \item Next is enabled on the last part: \texttt{T5}.
-  \item A paused album has no Playing tab: \texttt{W1}.
+  \item A paused source has no Playing tab: \texttt{W1}.
 \end{enumerate}
 
-Three further variants support Section~\ref{sec:untold}. Each claims
-\texttt{W3} also when Lux does not report.
-\begin{enumerate}
-  \item With Music as the only library tab it fails: \emph{PlayAlbum,
-    MenuClick, SelectTab(playingTab), MenuClick}.
-  \item With Music only, and $MenuClick$ removed, it holds in all 2001
-    states.
-  \item With Music and Books, and $MenuClick$ removed, it fails:
-    \emph{SelectTab(booksTab), PlayAlbum, TabsChanged}.
-\end{enumerate}
+Two things are outside the model. A report lost while \texttt{voxd} and Lux
+are disconnected leaves $known$ wrong until the next click. And a source that
+loses some of its albums, but not all, changes its number of parts.
 
 % ===================================================================
 \section{Findings}
 \label{sec:findings}
 % ===================================================================
 
-Each finding is something the implementation must provide, named as the
-test that should carry it. Statements about Lux come from reading the source
-of \texttt{punt-lux}~0.41, not from running it.
+Each finding is something the implementation must provide, named as the test
+that should carry it. Statements about Lux come from reading the source of
+\texttt{punt-lux}~0.41, except in finding~10, which was observed with a real
+click on a running Lux.
 
 \begin{enumerate}
   \item \textbf{previous on the first part starts it again, playing or
-    paused.} The step at the first part is not a step that did nothing: the
-    part must be loaded again from its beginning, and a paused album must
-    stay paused. The \texttt{prev} command behaves the same, because it is
-    the same operation. In \texttt{SelectionPlayback.\_step} both boundaries
-    return ``did not move'', and only the last part may keep that.
-  \item \textbf{a click on the playing or paused album starts it again.}
-    The album table shows the active album as its selected row, and Lux sends
-    a row click only when the selection changes. A click on that row sends
+    paused.} The step must count as a change, so that the part is loaded again
+    from its beginning, and a paused source must stay paused. The \texttt{prev}
+    command behaves the same. In \texttt{SelectionPlayback.\_step} both
+    boundaries return ``did not move'', and only the last part may keep that.
+  \item \textbf{an end noticed before a restart does not advance after it.}
+    \texttt{ProgramLoop.\_advance\_after} compares the part that ended with the
+    part that is current. After Previous on the first part, or a click on the
+    album there, the two are the same, and the restart would be lost. The
+    comparison is also made too early: the advance waits in the command queue,
+    and whatever is ahead of it, or a pause, can take effect first. Every
+    start of a part therefore needs its own number. The advance carries the
+    number of the start that ended, and when it is taken from the queue it is
+    dropped unless that number is current and the source is playing.
+  \item \textbf{a click on the playing or paused album starts it again.} The
+    album table shows the active album as its selected row, and Lux sends a row
+    click only when the selection changes, so a click on that row sends
     nothing. The window needs a click that is not a change of selection, or a
     table that does not select the active row.
+  \item \textbf{a refused part does not advance a paused source.}
+    \texttt{ProgramLoop.\_skip\_unplayable} advances without asking whether the
+    source is paused. It must ask, and then wait for a resume or another
+    command, not try the same file again and again.
   \item \textbf{when playback stops on the Playing tab, the window shows
-    Music.} The scene without the Playing tab must be sent whole, and Lux
-    then selects the leftmost tab. Music must therefore be leftmost, or be
-    named.
-  \item \textbf{a vanished tab is forgotten.} When a scene is sent without
-    the tab \texttt{voxd} believes selected, \texttt{voxd} must drop that
-    belief. Otherwise the next album to start moves the user to Playing.
-  \item \textbf{starting playback does not move the selection.} The scene
-    that adds the Playing tab must name the tab the user is on, if
-    \texttt{voxd} knows it. It never names Playing because playback started.
-  \item \textbf{the fallback is decided when the scene is sent.} An album
-    that stops and another that starts before a scene is sent leave the user
-    on Playing.
-  \item \textbf{playback that ends by itself removes the tab too.}
-    $SourceLost$ has the same effect on the window as $Stop$. The tab must
-    follow the player's state, not the stop command.
-  \item \textbf{a menu click keeps the selected tab.} It sends the scene
-    whole. Without reports this cannot be done, and the user is moved to
-    Music.
-  \item \textbf{tab reports are needed before a second library tab.}
-    Without them, a user on Books is moved to Music whenever playback starts
-    or ends.
-  \item \textbf{a part change is a patch, and does not name a tab.}
-    \texttt{SceneTree} treats an element with no \texttt{id} as impossible to
-    patch, so every tab needs an explicit one; without it every change is a
-    whole scene. The selected-tab field must be present in every render, and
-    must change only when \texttt{voxd} learns of a new tab.
-  \item \textbf{a report that crosses a whole scene wins.} \texttt{voxd}
-    must select the reported tab if it sent a whole scene since the previous
-    report. It should not do so otherwise: with two quick clicks, answering
-    the first report would undo the second click. The model holds only the
-    latest click and does not show this case.
-  \item \textbf{a report for a tab that is gone is discarded.} It must not
-    be remembered for the next time that tab appears.
+    Music.} The scene without the Playing tab is sent whole and names Music.
+    Music is also the leftmost tab, because that is where Lux falls back to by
+    itself.
+  \item \textbf{the Playing tab stays until the sound stops.} When the files of
+    the playing album are deleted, the album leaves the catalog and its part
+    sounds on. \texttt{PlayerView.from\_status} then reports idle, because it
+    looks the album up in the catalog and the part up in the files. The view
+    must keep the name and the position it last knew. The tab goes when the
+    part has ended and there is no other, with no stop command.
+  \item \textbf{any source that is playing has the Playing tab.} Playback of
+    several albums has the tab, Previous and Next as a single album does. The
+    view must be able to name such a source, and no row of the album table is
+    marked as playing.
+  \item \textbf{a vanished tab is forgotten.} When \texttt{voxd} sends a scene
+    without the tab it believes selected, it must believe Music selected from
+    then on. Otherwise the next album to start moves the user to Playing.
+  \item \textbf{starting playback does not move the selection.} The scene that
+    adds the Playing tab names the tab the user is on. The fallback to Music is
+    decided when a scene is sent, not when playback stops.
+  \item \textbf{voxd is told of every tab change.} The tab bar must declare a
+    \texttt{publish} handler for \texttt{tab\_changed}, and \texttt{voxd} must
+    subscribe to its topic. Lux sends nothing unless both are done. The message
+    carries the \texttt{tab\_id}.
+  \item \textbf{every report is answered by naming the known tab, and the last
+    click stays.} When the report names a new tab, no special path is needed:
+    the next render differs in \texttt{active\_tab} from the stored one, and
+    \texttt{LiveScene.plan} sends the difference. It must be sent, and not only
+    entered in the stored render. A stored render that says Playing while a
+    crossed scene has left Lux on Music would never be corrected.
+  \item \textbf{a report for a tab that is gone is answered too.} Lux has
+    fallen back to the leftmost tab, even if the last scene named another.
+    \texttt{voxd} keeps its known tab and names it again. The stored render
+    already names that tab, so \texttt{plan} would find no difference and send
+    nothing; this answer must be sent regardless.
+  \item \textbf{a late click on a tab that came back is accepted.} If playback
+    stops and starts while a click on Playing is on its way, the user is taken
+    to Playing. No attempt is made to tie a report to a scene.
+  \item \textbf{a part change is a patch, and names no tab.} Every tab needs an
+    explicit \texttt{id}: \texttt{SceneTree} treats an element without one as
+    impossible to patch, and every change would be a whole scene. Every tab
+    needs a constant label: Lux does not index tabs as elements, so a patch to
+    one is refused, and \texttt{voxd} then takes the window for closed. A label
+    must not carry a count or a title. \texttt{active\_tab} must be present in
+    every render.
+  \item \textbf{a menu click keeps the selected tab.} It sends the scene whole,
+    and the scene names the known tab.
   \item \textbf{next is enabled again when a part lands.} While an album is
     being made, the last part may cease to be the last. The window must be
     updated then, not only when the part changes.
-  \item \textbf{a next that arrives on the last part does nothing.} The
-    button may have been pressed before the window showed it disabled.
-  \item \textbf{adding or removing the tab never opens, raises or undocks
-    the window.} A whole scene is sent each time playback starts or ends, not
-    only after a menu click. A closed window must be sent nothing.
+  \item \textbf{a next that arrives on the last part does nothing.} The button
+    may have been pressed before the window showed it disabled.
+  \item \textbf{adding or removing the tab never opens, raises or undocks the
+    window.} A whole scene is sent each time playback starts or ends, not only
+    after a menu click. A closed window must be sent nothing.
   \item \textbf{a whole scene whose outcome is unknown is sent whole again.}
     After a timeout, \texttt{voxd} assumes the earlier scene is on the screen.
     If the new one did arrive, patches computed against the earlier one are
     wrong, and the Playing tab can stay after playback has ended.
-  \item \textbf{a source that is not one album needs a decision.}
-    \texttt{PlayerView.from\_status} reads playback across several albums as
-    $idle$, so music would play with no Playing tab and with Previous
-    disabled. The model covers a single album. The recommendation is that any
-    source that is playing has the Playing tab.
 \end{enumerate}
 
 \end{document}
