@@ -166,8 +166,17 @@ class TestPartFile:
         with pytest.raises(ValueError, match="part name"):
             ContainmentRoot.part_file(PartLocation(tmp_path, "../001.mp3"))
 
-    def test_a_symlinked_part_is_refused(self, tmp_path: Path) -> None:
+    def test_a_linked_part_is_the_file_it_points_at(self, tmp_path: Path) -> None:
+        album = tmp_path / "album"
+        album.mkdir()
         (tmp_path / "real.mp3").write_bytes(b"x")
-        (tmp_path / "link.mp3").symlink_to(tmp_path / "real.mp3")
-        with pytest.raises(ValueError, match="part name"):
-            ContainmentRoot.part_file(PartLocation(tmp_path, "link.mp3"))
+        (album / "link.mp3").symlink_to(tmp_path / "real.mp3")
+        found = ContainmentRoot.part_file(PartLocation(album, "link.mp3"))
+        assert found == tmp_path / "real.mp3"
+
+    def test_a_link_to_a_folder_or_to_nothing_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "folder.mp3").symlink_to(tmp_path)
+        (tmp_path / "gone.mp3").symlink_to(tmp_path / "nothing")
+        for name in ("folder.mp3", "gone.mp3"):
+            with pytest.raises(ValueError, match="part name"):
+                ContainmentRoot.part_file(PartLocation(tmp_path, name))

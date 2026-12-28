@@ -374,29 +374,22 @@ class TestManifestAndResolve:
         )
         album = fx.service.catalog.by_id(album_id)
         assert album is not None
-        # Resolved as an immediate child (no ``.resolve()`` follow), so a symlink
-        # part is never dereferenced -- the path is the direct child itself.
         assert resolved == fx.root / album.locator / "001.mp3"
         assert resolved.read_bytes()  # a real regular file, streamable
 
-    async def test_part_file_rejects_symlink_without_following(
+    async def test_part_file_of_a_linked_part_is_its_target(
         self, tmp_path: Path
     ) -> None:
-        """A part that is a symlink is refused -- its target is never served.
-
-        Mirrors ``PartFile.measured`` rejecting a symlink: ``part_file`` must
-        not follow a symlinked part to whatever it points at, even an in-root
-        file, because the store's no-symlink invariant forbids symlink parts.
-        """
+        """A track the user linked into the album is the file it points at."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
         album = fx.service.catalog.by_id(album_id)
         assert album is not None
-        secret = tmp_path / "secret.bin"
-        secret.write_bytes(b"x" * 4096)
-        (fx.root / album.locator / "link.mp3").symlink_to(secret)
-        with pytest.raises(ValueError, match="no part name"):
-            ContainmentRoot.part_file(fx.library.locate_part(album_id, "link.mp3"))
+        target = tmp_path / "elsewhere.mp3"
+        target.write_bytes(b"x" * 4096)
+        (fx.root / album.locator / "link.mp3").symlink_to(target)
+        location = fx.library.locate_part(album_id, "link.mp3")
+        assert ContainmentRoot.part_file(location) == target
 
     async def test_part_file_missing_is_a_clean_error(self, tmp_path: Path) -> None:
         """A well-formed but absent part is the clean not-found, not a probe."""

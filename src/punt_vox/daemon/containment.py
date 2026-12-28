@@ -8,9 +8,11 @@ a contained :class:`~pathlib.Path`: it validates the name through the shared
 separator-bearing, traversing, empty, NUL-bearing, or non-printable) *before*
 touching the filesystem, then resolves the candidate under its root and verifies
 ``is_relative_to`` *after* ``.resolve()`` so no symlink or normalization can
-escape. This is the  (P1) security primitive shared by recording naming,
-play/fetch references, and music-part fetch, so the containment invariant is
-enforced in exactly one place and unit-testable without a socket.
+escape. An album's part is the exception: its name is held to the album folder,
+but a link the user put there is followed. This is the security primitive shared
+by recording naming, play/fetch references, and music-part fetch, so the
+containment invariant is enforced in exactly one place and unit-testable without a
+socket.
 """
 
 from __future__ import annotations
@@ -58,10 +60,10 @@ class ContainmentRoot:
 
     @classmethod
     def part_file(cls, location: PartLocation) -> Path:
-        """Return *location*'s file once it is a regular file inside its album.
+        """Return the regular file that *location* names in its album, or links to.
 
         Raises:
-            ValueError: If the name is unsafe, absent, a symlink or not a file.
+            ValueError: If the name is unsafe or names no regular file.
             OSError: If the file cannot be inspected.
         """
         return cls.for_album(location.album_dir).contained_regular_file(location.file)
@@ -106,40 +108,35 @@ class ContainmentRoot:
         return self._root / BareName(name, self._label).value
 
     def contained_regular_file(self, name: str) -> Path:
-        """Return the direct child ``name`` only if it is a regular file, unfollowed.
+        """Return the regular file that the direct child ``name`` is or links to.
 
-        The read counterpart of :meth:`contained_child`: it takes the same
-        bare-name gate, then requires the child be a regular file via a no-follow
-        stat. A symlink (even one pointing at an in-root file), a directory, or a
-        well-formed but absent name raises ``ValueError`` rather than being
-        followed to whatever it targets -- the no-symlink read invariant a
-        fetch/measure shares, so an entry is served for itself and never a link's
-        target. Any other stat ``OSError`` (a permission/device fault) propagates.
+        The name takes the same gate as :meth:`contained_child`, so it can only name
+        an entry of the root. A link there was put there by the user, so it is
+        followed wherever it points. A directory or an absent file is refused. Any
+        other ``OSError`` (a permission or device fault) propagates.
 
         Raises:
-            ValueError: If the path is outside the root or is not a regular file.
+            ValueError: If the name is unsafe or names no regular file.
         """
-        child = self.contained_child(name)
-        if not PathStatus.of(child, follow_symlinks=False).is_regular_file:
+        file = self.contained_child(name).resolve()
+        if not PathStatus.of(file, follow_symlinks=False).is_regular_file:
             raise ValueError(f"no {self._label} {name!r}")
-        return child
+        return file
 
     def regular_file_size(self, name: str) -> int:
-        """Return the byte count of the direct child ``name``, a regular file.
+        """Return the byte count of the regular file ``name`` is or links to.
 
-        The same bare-name gate runs before the no-follow ``lstat``, so a corrupt
-        or hostile name can never stat a file outside the root. Unlike
-        :meth:`contained_regular_file`, absence is kept distinct: an absent child
-        raises ``FileNotFoundError``, so a caller can tell a file deleted out of
-        band from a corrupt entry. A symlink or directory never leaks the size of
-        whatever it targets.
+        The name takes the same gate as :meth:`contained_child` before any stat.
+        Unlike :meth:`contained_regular_file`, an absent file raises
+        ``FileNotFoundError``, so a caller can tell a file deleted out of band from
+        a corrupt entry.
 
         Raises:
-            ValueError: If the name is unsafe or the child is not a regular file.
-            FileNotFoundError: If the child does not exist.
-            OSError: If the child cannot be inspected for another reason.
+            ValueError: If the name is unsafe or names no regular file.
+            FileNotFoundError: If the file does not exist.
+            OSError: If the file cannot be inspected for another reason.
         """
-        info = (self._root / BareName(name, self._label).value).lstat()
+        info = self.contained_child(name).resolve().lstat()
         if not stat.S_ISREG(info.st_mode):
             raise ValueError(f"{self._label} {name!r} is not a regular file")
         return info.st_size

@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.containment import ContainmentRoot
-from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.regular_file import open_regular_file
 from punt_vox.daemon.wire_text import SafeText
 
@@ -147,10 +146,7 @@ class MpvProgramPlayer:
                 message has every host path stripped.
         """
         try:
-            named = self._directory.locate(part)
-            root = ContainmentRoot.for_album(named.album_dir)
-            file = root.contained_child(named.file).resolve()
-            path = ContainmentRoot.part_file(PartLocation(file.parent, file.name))
+            path = ContainmentRoot.part_file(self._directory.locate(part))
             with open_regular_file(path):
                 return str(path)
         except OSError as exc:
