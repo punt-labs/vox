@@ -442,6 +442,7 @@
   "punt_vox.daemon.programs.store": "daemon_domain",
   "punt_vox.daemon.programs.store_errors": "daemon_domain",
   "punt_vox.daemon.programs.suspension": "daemon_domain",
+  "punt_vox.daemon.programs.track_details": "daemon_domain",
   "punt_vox.daemon.programs.track_end": "daemon_domain",
   "punt_vox.daemon.programs.transport_handler": "daemon_adapters",
   "punt_vox.daemon.programs.types": "daemon_adapters",
