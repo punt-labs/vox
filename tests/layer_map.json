@@ -292,7 +292,6 @@
   "punt_vox.daemon.log_text": "daemon_domain",
   "punt_vox.daemon.mic_probe": "daemon_adapters",
   "punt_vox.daemon.music_player": "daemon_adapters",
-  "punt_vox.daemon.music_player.album_cover": "daemon_adapters",
   "punt_vox.daemon.music_player.album_names": "daemon_adapters",
   "punt_vox.daemon.music_player.album_table": "daemon_adapters",
   "punt_vox.daemon.music_player.command_ports": "daemon_adapters",

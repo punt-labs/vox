@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.programs.album_details import AlbumDetails
-from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioLength, AudioTags
-from punt_vox.daemon.programs.part_location import PartLocation
+from punt_vox.daemon.programs.audio_file import (
+    AUDIO_FAULTS,
+    AudioLength,
+    AudioTags,
+    Picture,
+)
+from punt_vox.daemon.programs.short_title import ShortTitle
 from punt_vox.daemon.programs.track_details import TrackDetails
+from punt_vox.daemon.programs.track_naming import TrackPrompt
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.daemon.music_player.album_cover import CoverShelf
     from punt_vox.daemon.programs.part_entry import PartEntry
 
 __all__ = ["TrackReader"]
@@ -36,14 +41,8 @@ class _Reading:
     """
 
     details: TrackDetails
-    cover: Path | None = None
-    stamp: _Stamp | None = None
-
-    def holds_for(self, stamp: _Stamp | None) -> bool:
-        """Return whether the file is unchanged and its cover is still on the shelf."""
-        if self.stamp is None or self.stamp != stamp:
-            return False
-        return self.cover is None or self.cover.is_file()
+    cover: Path | None
+    stamp: _Stamp | None
 
 
 @final
@@ -66,20 +65,21 @@ class _Faults:
 class TrackReader:
     """Read the details and covers of an album's finished tracks, blocking.
 
-    A file that has not changed since the last read of the album is not read again.
+    What is shown is what the file's ID3 tags say, and the length of its audio. A
+    file that has not changed since the last read of the album is not read again.
     A track whose file says nothing, or cannot be read, is called "Track 2" by its
     number. The reason is logged once, until the file reads well or fails otherwise.
     """
 
-    __slots__ = ("_known", "_reported", "_shelf")
-    _shelf: CoverShelf
+    __slots__ = ("_covers", "_known", "_reported")
+    _covers: Path
     _known: dict[tuple[Path, PartEntry], _Reading]  # of the album last read
     _reported: dict[Path, str]  # file -> the faults already logged for it
 
-    def __new__(cls, shelf: CoverShelf) -> Self:
-        """Create a reader that has read nothing and puts covers on ``shelf``."""
+    def __new__(cls, covers: Path) -> Self:
+        """Create a reader that has read nothing and writes covers into ``covers``."""
         self = super().__new__(cls)
-        self._shelf = shelf
+        self._covers = covers
         self._known = {}
         self._reported = {}
         return self
@@ -90,50 +90,89 @@ class TrackReader:
             (directory, part): self._reading(directory, part) for part in parts
         }
         readings = tuple(self._known.values())
-        covers = tuple(reading.cover for reading in readings)
-        self._shelf.keep_only_recent({cover for cover in covers if cover is not None})
-        return AlbumDetails(tuple(reading.details for reading in readings), covers)
+        return AlbumDetails(
+            tuple(reading.details for reading in readings),
+            tuple(reading.cover for reading in readings),
+        )
 
     def _reading(self, directory: Path, part: PartEntry) -> _Reading:
         """Return what the part's file gives, reading it only if it has changed."""
+        path = directory / part.file
         faults = _Faults()
-        location = PartLocation(directory, part.file)
-        path = faults.attempt(partial(ContainmentRoot.part_file, location), None)
-        if path is None:
-            reading = _Reading(self._details(AudioTags(), part, part.duration_ms))
-        else:
-            stamp = faults.attempt(partial(self._stamp, path), None)
-            known = self._known.get((directory, part))
-            if known is not None and known.holds_for(stamp):
-                return known
-            reading = self._read_file(path, part, faults, stamp)
-        self._report(directory / part.file, "; ".join(faults.seen))
+        stamp = faults.attempt(partial(self._stamp, path), None)
+        known = self._known.get((directory, part))
+        if known is not None and stamp is not None and known.stamp == stamp:
+            return known
+        reading = self._read_file(path, part, faults, stamp)
+        self._report(path, "; ".join(faults.seen))
         return reading
 
     def _read_file(
         self, path: Path, part: PartEntry, faults: _Faults, stamp: _Stamp | None
     ) -> _Reading:
-        """Read the file's tags and cover, and the length if the manifest has none."""
+        """Read the file's tags, cover and length.
+
+        The manifest's length stands in only for audio that cannot be measured.
+        """
+        if stamp is None:
+            return _Reading(
+                self._details(AudioTags(), part, part.duration_ms), None, None
+            )
         tags = faults.attempt(partial(AudioTags.of, path), AudioTags())
-        cover = faults.attempt(partial(self._shelf.put, tags.pictures), None)
-        length = part.duration_ms
-        if length is None:
-            length = faults.attempt(AudioLength(path).read, None)
+        length = faults.attempt(AudioLength(path).read, part.duration_ms)
+        cover = None
+        if tags.cover is not None:
+            cover = faults.attempt(partial(self._cover_file, tags.cover), None)
         details = self._details(tags, part, length)
         return _Reading(details, cover, None if faults.seen else stamp)
 
     @staticmethod
     def _stamp(path: Path) -> _Stamp:
         """Return what changes when the file is written again or replaced."""
-        status = path.lstat()
+        status = path.stat()
         return (status.st_mtime_ns, status.st_size, status.st_ino)
 
-    @staticmethod
-    def _details(tags: AudioTags, part: PartEntry, length: int | None) -> TrackDetails:
+    def _cover_file(self, picture: Picture) -> Path:
+        """Return the file holding ``picture``, which tracks with the same one share."""
+        name = hashlib.md5(picture.data, usedforsecurity=False).hexdigest()
+        path = self._covers / f"{name}.{picture.mime.rpartition('/')[2]}"
+        # A file cut short by a full disk is the wrong size, and is written again.
+        if not path.is_file() or path.stat().st_size != len(picture.data):
+            self._covers.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(picture.data)
+        return path
+
+    @classmethod
+    def _details(
+        cls, tags: AudioTags, part: PartEntry, length: int | None
+    ) -> TrackDetails:
         """Return the track as shown; a title that is the file's name is no name."""
-        nameless = tags.title in {"", part.file, part.file.partition(".")[0]}
-        title = f"Track {part.index}" if nameless else tags.title
-        return TrackDetails(title, tags.tempo_and_key, length)
+        title, tempo, key = tags.title, tags.tempo, tags.key
+        if cls._is_prompt(tags, part):
+            prompt = TrackPrompt(title)
+            title = prompt.name
+            tempo = tempo or ("" if prompt.bpm is None else f"{prompt.bpm} BPM")
+            key = key or ("" if prompt.key is None else prompt.key.words)
+        if title in {"", part.file, part.file.partition(".")[0]}:
+            title = f"Track {part.index}"
+        return TrackDetails(title, ", ".join(filter(None, (tempo, key))), length)
+
+    @staticmethod
+    def _is_prompt(tags: AudioTags, part: PartEntry) -> bool:
+        """Return whether the title is the prompt the track was made from.
+
+        The names vox gives are short and never state a tempo. Of the other titles,
+        a prompt is one the manifest records, or, where it records none, one on a
+        file by vox itself.
+        """
+        if (
+            len(tags.title) <= ShortTitle.MAX_CHARS
+            and TrackPrompt(tags.title).bpm is None
+        ):
+            return False
+        if part.prompt is not None:
+            return tags.title in part.prompt
+        return tags.artist == "vox"
 
     def _report(self, path: Path, faults: str) -> None:
         """Log ``faults`` unless they are the ones last logged for this file."""

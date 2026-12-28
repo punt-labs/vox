@@ -1,4 +1,4 @@
-"""What an mp3 says of itself: its ID3 name, tempo, key and pictures, and its length."""
+"""What an mp3 says of itself: its ID3 name, tempo, key and cover, and its length."""
 
 from __future__ import annotations
 
@@ -11,12 +11,11 @@ from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TextFrame
 from mutagen.mp3 import MP3
 
 from punt_vox.daemon.programs.musical_key import MusicalKey
-from punt_vox.daemon.programs.short_title import printable_words
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["AUDIO_FAULTS", "AudioLength", "AudioTags"]
+__all__ = ["AUDIO_FAULTS", "AudioLength", "AudioTags", "Picture"]
 
 logger = logging.getLogger(__name__)
 
@@ -28,16 +27,26 @@ _FRONT_COVER: Final = 3  # the ID3 picture type a player shows for the track
 
 @final
 @dataclass(frozen=True, slots=True)
-class AudioTags:
-    """The ID3 frames a player shows; a frame the file lacks is empty.
+class Picture:
+    """A picture as an ``APIC`` frame holds it."""
 
-    ``tempo_and_key`` is display text: ``100 BPM, C major``. ``pictures`` are the
-    front covers as stored, unchecked.
+    data: bytes
+    mime: str
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AudioTags:
+    """The ID3 frames a player shows; a text frame the file lacks is empty.
+
+    ``tempo`` and ``key`` are display text: ``100 BPM``, ``A minor``.
     """
 
     title: str = ""
-    tempo_and_key: str = ""
-    pictures: tuple[bytes, ...] = ()
+    artist: str = ""
+    tempo: str = ""
+    key: str = ""
+    cover: Picture | None = None  # None when the file carries no picture
 
     @classmethod
     def of(cls, path: Path) -> Self:
@@ -51,37 +60,30 @@ class AudioTags:
             tags = ID3(path)
         except ID3NoHeaderError:
             return cls()
-        shown = (cls._tempo(cls._text(tags, "TBPM")), cls._key(cls._text(tags, "TKEY")))
+        bpm = cls._text(tags, "TBPM")
+        key = cls._text(tags, "TKEY")
+        id3_key = MusicalKey.from_id3(key)
         return cls(
             title=cls._text(tags, "TIT2"),
-            tempo_and_key=", ".join(filter(None, shown)),
-            pictures=tuple(
-                frame.data
-                for frame in tags.getall("APIC")
-                if isinstance(frame, APIC) and frame.type == _FRONT_COVER
-            ),
+            artist=cls._text(tags, "TPE1"),
+            # Taggers write 0 for a tempo they do not know.
+            tempo=f"{bpm} BPM" if bpm not in {"", "0"} else "",
+            key=key if id3_key is None else id3_key.words,
+            cover=cls._cover(tags),
         )
 
     @staticmethod
     def _text(tags: ID3, frame_id: str) -> str:
-        """Return a text frame's first value on one line of printable characters."""
+        """Return a text frame's first value."""
         frames = [f for f in tags.getall(frame_id) if isinstance(f, TextFrame)]
-        values = str(frames[0]).split("\0") if frames else [""]
-        return " ".join(printable_words(values[0]))
+        return str(frames[0]).partition("\0")[0].strip() if frames else ""
 
     @staticmethod
-    def _tempo(value: str) -> str:
-        """Return the tempo as shown; a value that is no positive number is none."""
-        whole = value.partition(".")[0]
-        if not whole.isdecimal() or int(whole) == 0:
-            return ""
-        return f"{int(whole)} BPM"
-
-    @staticmethod
-    def _key(value: str) -> str:
-        """Return the key in words; a value in no ID3 form is already words."""
-        key = MusicalKey.from_id3(value)
-        return value if key is None else key.words
+    def _cover(tags: ID3) -> Picture | None:  # None: the file has no picture
+        """Return the front cover, else the first picture of any kind."""
+        frames = [f for f in tags.getall("APIC") if isinstance(f, APIC)]
+        frames.sort(key=lambda frame: frame.type != _FRONT_COVER)
+        return Picture(frames[0].data, frames[0].mime) if frames else None
 
 
 @final

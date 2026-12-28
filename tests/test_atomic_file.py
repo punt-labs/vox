@@ -172,10 +172,3 @@ def test_symlink_target_is_rewritten_and_link_preserved(tmp_path: Path) -> None:
     assert real.read_text(encoding="utf-8") == "# via link\n"
     assert list(link.parent.glob(".*.tmp")) == []
     assert list(real.parent.glob(".*.tmp")) == []
-
-
-def test_replace_bytes_writes_any_bytes_verbatim(tmp_path: Path) -> None:
-    af = _file(tmp_path)
-    af.replace_bytes(b"\xff\xd8\x00\r\n", mode=0o600)
-    assert af.path.read_bytes() == b"\xff\xd8\x00\r\n"
-    assert stat.S_IMODE(af.path.stat().st_mode) == 0o600

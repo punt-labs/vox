@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _audio_files import JPEG, SilentProducer, write_audio
 
-from punt_vox.core.paths import covers_dir
+from punt_vox.core.paths import user_state_dir
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.music_player.parts_refresh import PartsRefresher
 from punt_vox.daemon.programs.album_id import AlbumId
@@ -94,7 +94,8 @@ async def test_the_files_are_read_off_the_event_loop(
     assert readers[0] is not threading.current_thread()
     cover = refresher.details(album.id).cover_of(1)
     assert cover is not None
-    assert (cover.parent, cover.read_bytes()) == (covers_dir(), JPEG)
+    assert cover.parent == user_state_dir() / "cache" / "covers"
+    assert cover.read_bytes() == JPEG
 
 
 async def test_a_deleted_album_keeps_its_details(tmp_path: Path) -> None:

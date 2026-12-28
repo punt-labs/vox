@@ -8,7 +8,12 @@ import pytest
 from _audio_files import JPEG, write_audio
 from mutagen import MutagenError
 
-from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioLength, AudioTags
+from punt_vox.daemon.programs.audio_file import (
+    AUDIO_FAULTS,
+    AudioLength,
+    AudioTags,
+    Picture,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,25 +23,29 @@ def test_name_tempo_key_and_cover(tmp_path: Path) -> None:
     path = write_audio(
         tmp_path / "002.mp3", title="Dreamwave", bpm="100", key="C", pictures=(JPEG,)
     )
-    assert AudioTags.of(path) == AudioTags("Dreamwave", "100 BPM, C major", (JPEG,))
+    assert AudioTags.of(path) == AudioTags(
+        "Dreamwave", "", "100 BPM", "C", Picture(JPEG, "image/jpeg")
+    )
 
 
 @pytest.mark.parametrize(
     ("bpm", "key", "shown"),
     [
-        ("100", None, "100 BPM"),
-        (None, "D Dorian", "D Dorian"),
-        ("120.50", "F#m", "120 BPM, F-sharp minor"),
-        ("0", None, ""),
-        ("fast", "Bb", "B-flat major"),
-        (None, None, ""),
+        ("100", None, ("100 BPM", "")),
+        (None, "D Dorian", ("", "D Dorian")),
+        ("120.50", "F#m", ("120.50 BPM", "F-sharp minor")),
+        ("0", None, ("", "")),
+        (None, "Bb", ("", "B-flat")),
+        (None, "G", ("", "G")),
+        (None, None, ("", "")),
     ],
 )
 def test_tempo_and_key_as_shown(
-    tmp_path: Path, bpm: str | None, key: str | None, shown: str
+    tmp_path: Path, bpm: str | None, key: str | None, shown: tuple[str, str]
 ) -> None:
     path = write_audio(tmp_path / "001.mp3", bpm=bpm, key=key)
-    assert AudioTags.of(path).tempo_and_key == shown
+    tags = AudioTags.of(path)
+    assert (tags.tempo, tags.key) == shown
 
 
 def test_a_file_without_tags_is_no_fault(tmp_path: Path) -> None:
@@ -45,14 +54,9 @@ def test_a_file_without_tags_is_no_fault(tmp_path: Path) -> None:
     assert AudioTags.of(path) == AudioTags()
 
 
-def test_a_title_is_one_line_of_printable_text(tmp_path: Path) -> None:
-    path = write_audio(tmp_path / "001.mp3", title=" Night\n\tDrive\x07 ")
-    assert AudioTags.of(path).title == "Night Drive"
-
-
-def test_a_picture_that_is_not_the_front_cover_is_ignored(tmp_path: Path) -> None:
-    path = write_audio(tmp_path / "001.mp3", pictures=(JPEG,), picture_type=8)
-    assert AudioTags.of(path).pictures == ()
+def test_the_picture_is_taken_as_the_tag_gives_it(tmp_path: Path) -> None:
+    path = write_audio(tmp_path / "001.mp3", pictures=(b"GIF89a",), picture_type=0)
+    assert AudioTags.of(path).cover == Picture(b"GIF89a", "image/jpeg")
 
 
 def test_the_length_is_read_from_the_audio(tmp_path: Path) -> None:

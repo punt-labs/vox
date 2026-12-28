@@ -14,11 +14,11 @@ from punt_vox.daemon.programs.musical_key import MusicalKey
         ("outrun driver at 118 BPM in A minor, saw lead", "Am", "A minor"),
         ("retrowave at 115 BPM in F-sharp minor", "F#m", "F-sharp minor"),
         ("progressive trance at 132 BPM in F# minor", "F#m", "F-sharp minor"),
-        ("medium swing at 132 BPM in B-flat, muted trumpet", "Bb", "B-flat major"),
+        ("medium swing at 132 BPM in B-flat, muted trumpet", "Bb", "B-flat"),
         ("slow ballad in E♭ major", "Eb", "E-flat major"),
         ("Rhodes intro; 78 BPM, D minor, gentle", "Dm", "D minor"),
         ("warm cassette hiss over a C minor pad", "Cm", "C minor"),
-        ("swing waltz at 150 BPM in F 3/4, trumpet", "F", "F major"),
+        ("swing waltz at 150 BPM in F 3/4, trumpet", "F", "F"),
         ("modal jazz at 112 BPM in D dorian", "D Dorian", "D Dorian"),
         ("dread in C phrygian dominant", "C Phrygian dominant", "C Phrygian dominant"),
         ("boss theme in D harmonic minor", "D harmonic minor", "D harmonic minor"),
@@ -51,10 +51,10 @@ def test_no_key_is_guessed(text: str) -> None:
 @pytest.mark.parametrize(
     ("value", "words"),
     [
-        ("C", "C major"),
+        ("C", "C"),
         ("Am", "A minor"),
         ("F#m", "F-sharp minor"),
-        ("Bb", "B-flat major"),
+        ("Bb", "B-flat"),
     ],
 )
 def test_the_id3_form_reads_back_in_words(value: str, words: str) -> None:

@@ -34,7 +34,7 @@ from punt_vox.daemon.programs.track_naming import DistinctNames, TrackPrompt
         ),
         ("deep house at a slow 60 to 70 BPM groove", "Deep House"),
         ("taranta, free rubato in F-sharp Phrygian", "Taranta"),
-        ("bell\x00tones\nrising", "Bell Tones Rising"),
+        ("bell tones\nrising", "Bell Tones Rising"),
     ],
 )
 def test_the_opening_words_are_the_name(prompt: str, name: str) -> None:

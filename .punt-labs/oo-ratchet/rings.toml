@@ -465,7 +465,6 @@ adapters = [
     "punt_vox.daemon.log_level_handler",
     "punt_vox.daemon.mic_probe",
     "punt_vox.daemon.music_player",
-    "punt_vox.daemon.music_player.album_cover",
     "punt_vox.daemon.music_player.album_names",
     "punt_vox.daemon.music_player.album_table",
     "punt_vox.daemon.music_player.command_ports",

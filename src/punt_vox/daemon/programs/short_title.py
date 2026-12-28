@@ -7,18 +7,13 @@ from dataclasses import dataclass
 from itertools import accumulate
 from typing import ClassVar, Final, Self, final
 
-__all__ = ["ShortTitle", "printable_words"]
+__all__ = ["ShortTitle"]
 
 # Words a title does not capitalise, and never ends on.
 _SMALL: Final = re.compile(
     "a|an|and|as|at|by|de|for|from|if|in|into|of|on|or|over|por|that|the|to|under|with|y",
     re.IGNORECASE,
 )
-
-
-def printable_words(text: str) -> list[str]:
-    """Return the words of ``text``, split at unprintable characters too."""
-    return "".join(c if c.isprintable() else " " for c in text).split()
 
 
 @final
@@ -33,7 +28,7 @@ class ShortTitle:
     @classmethod
     def of(cls, text: str) -> Self:
         """Return the title ``text`` makes."""
-        return cls(tuple(word[: cls.MAX_CHARS] for word in printable_words(text)))
+        return cls(tuple(word[: cls.MAX_CHARS] for word in text.split()))
 
     @property
     def text(self) -> str:

@@ -43,10 +43,13 @@ _ID3: Final = re.compile(r"(?P<tonic>[A-G])(?P<sign>[#b]?)(?P<minor>m?)")
 @final
 @dataclass(frozen=True, slots=True)
 class MusicalKey:
-    """A key: its tonic in ID3 spelling (``F#``, ``Bb``, ``C``) and its scale."""
+    """A key: its tonic in ID3 spelling (``F#``, ``Bb``, ``C``) and its scale.
+
+    ``mode`` is empty when only the tonic is given; no scale is guessed for it.
+    """
 
     tonic: str
-    mode: str = "major"
+    mode: str = ""
 
     @classmethod
     def in_text(cls, text: str) -> Self | None:
@@ -66,14 +69,13 @@ class MusicalKey:
     def from_id3(cls, value: str) -> Self | None:
         """Return the key a ``TKEY`` value holds, or ``None`` if it is not ID3's form.
 
-        ID3 writes major and minor keys only: ``C``, ``Am``, ``F#m``, ``Bb``.
+        ``Am`` is A minor. ``C`` is what ID3 writes both for C major and for a key
+        whose scale is not known, so it is read as the tonic alone.
         """
         match = _ID3.fullmatch(value)
         if match is None:
             return None
-        return cls(
-            match["tonic"] + match["sign"], "minor" if match["minor"] else "major"
-        )
+        return cls(match["tonic"] + match["sign"], "minor" if match["minor"] else "")
 
     @staticmethod
     def without(text: str) -> str:
@@ -88,8 +90,8 @@ class MusicalKey:
 
     @staticmethod
     def _spelled(mode: str) -> str:
-        """Return the scale as written: ``minor``, ``Dorian``; none named is major."""
-        lowered = mode.lower() or "major"
+        """Return the scale as written: ``minor``, ``Dorian``; empty when none is."""
+        lowered = mode.lower()
         if "major" in lowered or "minor" in lowered:
             return lowered
         return lowered.capitalize()
@@ -98,7 +100,7 @@ class MusicalKey:
     def id3(self) -> str:
         """Return the ``TKEY`` value; a scale ID3 has no form for stays in words."""
         match self.mode:
-            case "major":
+            case "" | "major":
                 return self.tonic
             case "minor":
                 return f"{self.tonic}m"
@@ -107,5 +109,7 @@ class MusicalKey:
 
     @property
     def words(self) -> str:
-        """Return the key as a listener reads it: ``F-sharp minor``."""
-        return f"{self.tonic[0]}{_ACCIDENTAL_WORDS[self.tonic[1:]]} {self.mode}"
+        """Return the key as a listener reads it: ``F-sharp minor``, ``B-flat``."""
+        return (
+            f"{self.tonic[0]}{_ACCIDENTAL_WORDS[self.tonic[1:]]} {self.mode}".rstrip()
+        )

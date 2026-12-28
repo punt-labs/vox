@@ -7,8 +7,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.core.paths import covers_dir
-from punt_vox.daemon.music_player.album_cover import CoverShelf
+from punt_vox.core.paths import user_state_dir
 from punt_vox.daemon.music_player.track_reader import TrackReader
 from punt_vox.daemon.programs.album_details import AlbumDetails
 
@@ -61,7 +60,7 @@ class PartsStore:
         """Create an empty store."""
         self = super().__new__(cls)
         self._readings = {}
-        self._reader = TrackReader(CoverShelf(covers_dir()))
+        self._reader = TrackReader(user_state_dir() / "cache" / "covers")
         return self
 
     def get(self, album_id: AlbumId) -> tuple[PartEntry, ...]:

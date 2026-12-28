@@ -284,7 +284,6 @@ src/punt_vox/daemon/log_level_handler.py,daemon,adapters,src/punt_vox/daemon/log
 src/punt_vox/daemon/log_text.py,daemon,domain,src/punt_vox/daemon/log_text.py
 src/punt_vox/daemon/mic_probe.py,daemon,adapters,src/punt_vox/daemon/mic_probe.py
 src/punt_vox/daemon/music_player/__init__.py,daemon,adapters,src/punt_vox/daemon/music_player/__init__.py
-src/punt_vox/daemon/music_player/album_cover.py,daemon,adapters,src/punt_vox/daemon/music_player/album_cover.py
 src/punt_vox/daemon/music_player/album_names.py,daemon,adapters,src/punt_vox/daemon/music_player/album_names.py
 src/punt_vox/daemon/music_player/album_table.py,daemon,adapters,src/punt_vox/daemon/music_player/album_table.py
 src/punt_vox/daemon/music_player/command_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/command_ports.py
