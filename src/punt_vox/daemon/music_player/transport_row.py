@@ -18,13 +18,13 @@ What each control shows, and whether it can be clicked, is a pure function of th
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import ClassVar, Final, final
+from dataclasses import dataclass, field
+from typing import ClassVar, Final, Self, final
 
 from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
 from punt_vox.daemon.music_player.wire import MusicTopic, TransportControl
 
-__all__ = ["TransportIcons", "TransportRow"]
+__all__ = ["ControlPlaces", "TransportIcons", "TransportRow"]
 
 _ROW_ID: Final = "music.transport"
 _BACKGROUND: Final = "#00000000"
@@ -123,32 +123,49 @@ class TransportIcons:
 
 @final
 @dataclass(frozen=True, slots=True)
+class ControlPlaces:
+    """The size of the drawing and where the left edge of each control is in it.
+
+    Without a cover the drawing has the window's width and the same places in every
+    state, so starting and stopping move nothing.
+    """
+
+    width: int = 648
+    height: int = 128
+    middle: int = 100
+    previous: int = 176
+    play: int = 298
+    next: int = 449
+
+    @classmethod
+    def beside_cover(cls) -> Self:
+        """Return the places in the narrower room to the right of a cover."""
+        return cls(width=320, height=150, middle=120, previous=8, play=130, next=281)
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class TransportRow:
     """Project the player view onto the drawn transport controls."""
 
-    WIDTH: ClassVar[int] = 648
-    HEIGHT: ClassVar[int] = 128
-    _ICONS: ClassVar[TransportIcons] = TransportIcons(middle=100)
-    _PREV: ClassVar[int] = 176
-    _PLAY: ClassVar[int] = 298
-    _NEXT: ClassVar[int] = 449
     # Room around a step icon that still counts as a click on it.
     _MARGIN: ClassVar[int] = 14
 
     view: PlayerView
+    places: ControlPlaces = field(default_factory=ControlPlaces)
 
     def to_dict(self) -> dict[str, object]:
         """Return the drawing, with a click region for each control that works."""
         return {
             "kind": "draw",
             "id": _ROW_ID,
-            "width": self.WIDTH,
-            "height": self.HEIGHT,
+            "width": self.places.width,
+            "height": self.places.height,
             "bg_color": _BACKGROUND,
             "commands": [
-                *self._ICONS.previous(self._PREV, enabled=self._active),
+                *self._icons.previous(self.places.previous, enabled=self._active),
                 *self._play_button(),
-                *self._ICONS.next(self._NEXT, enabled=self._has_next),
+                *self._icons.next(self.places.next, enabled=self._has_next),
             ],
             "regions": self._regions(),
             "handlers": [
@@ -168,8 +185,8 @@ class TransportRow:
     def _play_button(self) -> list[dict[str, object]]:
         """Return the bold button showing what a click on it does."""
         if self.view.mode is PlayerMode.PLAYING:
-            return self._ICONS.pause(self._PLAY)
-        return self._ICONS.play(self._PLAY, enabled=self._active)
+            return self._icons.pause(self.places.play)
+        return self._icons.play(self.places.play, enabled=self._active)
 
     def _regions(self) -> list[dict[str, object]]:
         """Return one region per working control, named by what a click does."""
@@ -178,24 +195,29 @@ class TransportRow:
         playing = self.view.mode is PlayerMode.PLAYING
         toggle = TransportControl.PAUSE if playing else TransportControl.RESUME
         regions = [
-            self._region(TransportControl.PREV, self._PREV - self._MARGIN),
-            self._region(toggle, self._PLAY),
+            self._region(TransportControl.PREV, self.places.previous - self._MARGIN),
+            self._region(toggle, self.places.play),
         ]
         if self._has_next:
             regions.append(
-                self._region(TransportControl.NEXT, self._NEXT - self._MARGIN)
+                self._region(TransportControl.NEXT, self.places.next - self._MARGIN)
             )
         return regions
 
     def _region(self, control: TransportControl, left: int) -> dict[str, object]:
-        """Return a square region as high as the play button, starting at ``left``."""
+        """Return the click area ``left`` starts, kept inside the drawing."""
         half = TransportIcons.BUTTON // 2
-        middle = self._ICONS.middle
+        middle = self.places.middle
         return {
             "id": control.value,
-            "min": [left, middle - half],
+            "min": [max(0, left), middle - half],
             "max": [left + TransportIcons.BUTTON, middle + half],
         }
+
+    @property
+    def _icons(self) -> TransportIcons:
+        """Return the shapes, drawn at the height this drawing puts them."""
+        return TransportIcons(self.places.middle)
 
     @property
     def _active(self) -> bool:

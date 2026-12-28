@@ -22,7 +22,7 @@ from punt_vox.daemon.music_player.album_table import CURRENT_ROW, AlbumTable
 from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.transport_row import ControlPlaces, TransportRow
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
@@ -39,6 +39,16 @@ _TITLE = "Music"
 _SIZE = (682, 680)
 # The parts that do not play step back, so the one that does stands out.
 _OTHERS: Final = "#A8A8A8"
+_COVER: Final = 300  # the side of the cover, a square
+# An empty drawing that puts the title beside a cover a little below its top edge.
+_LEAD: Final[dict[str, object]] = {
+    "kind": "draw",
+    "id": "music.lead",
+    "width": 1,
+    "height": 8,
+    "bg_color": "#00000000",
+    "commands": [],
+}
 
 
 @final
@@ -141,8 +151,7 @@ class AlbumListScene:
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""
         elements: list[dict[str, object]] = [
-            *NowPlayingBlock(self.view, self.albums).elements(),
-            TransportRow(self.view).to_dict(),
+            *self._header(),
             TextElement(id=self.STATUS_ID, content=self.notice.message).to_dict(),
             TabBar(self._tabs()).to_dict(),
         ]
@@ -159,6 +168,34 @@ class AlbumListScene:
                 end_action="owner",
             ),
         )
+
+    def _header(self) -> list[dict[str, object]]:
+        """Return what plays and the controls, to the right of the cover if any."""
+        lines = NowPlayingBlock(self.view, self.albums).elements()
+        cover = self.view.cover
+        if cover is None:
+            return [*lines, TransportRow(self.view).to_dict()]
+        picture: dict[str, object] = {
+            "kind": "image",
+            "id": "music.cover",
+            "path": str(cover),
+            "width": _COVER,
+            "height": _COVER,
+        }
+        controls = TransportRow(self.view, ControlPlaces.beside_cover()).to_dict()
+        beside = self._group("music.beside", "rows", [_LEAD, *lines, controls])
+        return [self._group("music.header", "columns", [picture, beside])]
+
+    @staticmethod
+    def _group(
+        group_id: str, layout: str, children: list[dict[str, object]]
+    ) -> dict[str, object]:
+        return {
+            "kind": "group",
+            "id": group_id,
+            "layout": layout,
+            "children": children,
+        }
 
     def _tabs(self) -> tuple[tuple[MusicTab, tuple[dict[str, object], ...]], ...]:
         """Return the Music tab and, rightmost, the Playing tab while something plays.

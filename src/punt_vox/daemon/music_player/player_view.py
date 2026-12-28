@@ -17,6 +17,8 @@ from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -46,6 +48,7 @@ class PlayingSource:
     handle: str  # the daemon's own name for the source, which outlives the album
     name: str  # the name the window shows
     album: AlbumId | None  # None when several albums play: no one album is meant
+    cover: Path | None = None  # None when it has no picture, as today's albums do
 
     @classmethod
     def named(cls, handle: str, albums: tuple[Album, ...]) -> Self:
@@ -87,6 +90,11 @@ class PlayerView:
     def album(self) -> AlbumId | None:
         """Return the one album that plays; ``None`` when idle or when several do."""
         return None if self.source is None else self.source.album
+
+    @property
+    def cover(self) -> Path | None:
+        """Return the picture of what plays; ``None`` when idle or without one."""
+        return None if self.source is None else self.source.cover
 
     @classmethod
     def idle(cls) -> Self:

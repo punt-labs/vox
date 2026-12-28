@@ -8,9 +8,11 @@ so a playback transition is a patch and moves nothing.
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from punt_lux.wire.model.elements.image import ImageElement
 
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
@@ -269,7 +271,9 @@ def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
     )
     rows = table["rows"]
     assert isinstance(rows, list)
-    assert rows[0][0].rstrip() == "Album"  # the only unnamed one
+    assert (
+        rows[0][0].rstrip() == "Album"
+    )  # sole unnamed album titles cleanly as "Album"
 
 
 def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:
@@ -410,3 +414,73 @@ def test_the_frame_id_is_the_frame_the_scene_lands_in(
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request()
     named = request.frame.frame_id if request.frame is not None else None
     assert (named or request.scene_id) == AlbumListScene.FRAME_ID
+
+
+def _with_cover(view: PlayerView, cover: Path) -> PlayerView:
+    """Return ``view`` with a cover for what plays."""
+    assert view.source is not None
+    return replace(view, source=replace(view.source, cover=cover))
+
+
+def test_a_cover_stands_left_of_the_title_and_the_controls(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+    covered = _with_cover(view, Path("/covers/night-drive.png"))
+
+    elements = _scene((album,), covered).render_request().elements
+
+    header = _by_id(elements, "music.header")
+    cover, beside = cast("list[dict[str, object]]", header["children"])
+    texts = cast("list[dict[str, object]]", beside["children"])
+    assert (header["layout"], beside["layout"]) == ("columns", "rows")
+    assert (cover["kind"], cover["path"]) == ("image", "/covers/night-drive.png")
+    assert (cover["width"], cover["height"]) == (300, 300)
+    assert [e["id"] for e in texts][-3:] == [
+        "music.now.album",
+        "music.now.position",
+        "music.transport",
+    ]
+    assert [e["id"] for e in elements][1:] == ["music.status", "music.tabs"]
+
+
+def test_without_a_cover_there_is_no_empty_square(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+
+    for shown in (view, PlayerView.idle()):
+        elements = _scene((album,), shown).render_request().elements
+        assert not {"image", "group"} & {str(e["kind"]) for e in elements}
+
+
+def test_a_cover_leaves_with_the_album_it_belongs_to(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    first, second = album_of("aa11bb", name="One"), album_of("cc22dd", name="Two")
+    albums = (first, second)
+    view = PlayerView.idle().following(playing_of(first, 1, 3), albums)
+    covered = _with_cover(view, Path("/covers/one.png"))
+
+    other = covered.following(playing_of(second, 1, 3), albums)
+    stopped = covered.following(ProgramStatus.idle(), albums)
+
+    assert [view.cover for view in (covered, other, stopped)] == [
+        Path("/covers/one.png"),
+        None,
+        None,
+    ]
+
+
+def test_lux_accepts_the_scene_with_a_cover(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    view = PlayerView.idle().following(playing_of(album, 2, 3), (album,))
+    covered = _with_cover(view, Path("/covers/night-drive.png"))
+    header = _by_id(_scene((album,), covered).render_request().elements, "music.header")
+    cover = cast("list[dict[str, object]]", header["children"])[0]
+
+    assert ImageElement.from_dict(cover).validate() == ()

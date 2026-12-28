@@ -1,117 +1,114 @@
-# Music Player — Phase 3: Transport Controls
+# The Music player window
 
-Phase 3 adds a transport control bar to the `vox.music` scene — **prev · play/pause ·
-next · stop** — that controls the *now-playing* album and introduces a real
-**pause/resume** capability. It builds on the phase-1/2 player (the album-list scene,
-the `PlayerView`, the publish/subscribe receive leg).
+The Music window shows what is playing, controls it, and lists the saved albums. It
+is a Lux window (`vox.music`, titled "Music"). The daemon, `voxd`, owns the playback
+and everything the window shows. Lux draws it and reports clicks.
 
-This is a **stateful-audio** change (a third player mode + suspend/resume + part
-navigation), so it carries a Z model (`docs/vox-music-player-transport.tex`),
-`fuzz`-clean and ProB-checked, *before* implementation.
+The transitions and their invariants are specified in
+[`vox-music-player-transport.tex`](vox-music-player-transport.tex), a Z model. Its
+"Findings" section numbers what the code has to provide. The tests in
+`tests/music_player/` that cover a finding by itself carry its number in their name
+(`test_finding_5_...`).
 
-## The player state machine
+## Layout
 
-Three modes (the phase-1/2 player had two — `idle`, `playing`):
+From top to bottom: what is playing, the controls, a line for warnings, the tabs.
 
-```text
-        play(album)              pause
- idle ─────────────▶ playing ──────────▶ paused
-   ▲                  │  ▲                  │
-   │      stop        │  │     resume       │
-   └──────────────────┴──┴──────────────────┘
-                      (stop from playing OR paused → idle)
+| State | First line | Second line | Controls |
+|-------|------------|-------------|----------|
+| Nothing playing | "Choose your vibe" | the number of albums, or how to make the first one | drawn dim, none works |
+| Playing | the album's name | "2 of 12" | previous, pause, next |
+| Paused | the album's name | "2 of 12" | previous, play, next |
 
- playing│paused ──prev──▶ previous part  (cursor − 1, floored at 1)
- playing│paused ──next──▶ next part       (cursor + 1, capped at M)
- playing        ──(part ends)──▶ auto-advance (existing behavior)
-```
+- The name is the one the album's row shows. It stays on one line; the whole of a
+  longer one is in the tooltip. Playback of several albums at once is called
+  "Several albums".
+- Without a cover, the three states have the same elements at the same places. So
+  starting, pausing and stopping move no control.
+- With a cover, the cover is on the left and the lines and controls are beside it. A
+  cover is an optional path on `PlayingSource`, and leaves with the album it belongs
+  to. No album supplies one yet. The Lux Hub reads the file, so it has to be on the
+  machine `voxd` runs on, not on the one that shows the window.
+- The space above the controls is kept for a progress bar.
 
-- **play(album X)** — from `idle`, starts album X at part 1 (the album-list Play
-  buttons; unchanged from phase 2).
-- **pause** — from `playing`, suspends playback in place; the part cursor is held.
-- **resume** — from `paused`, continues the suspended playback from where it stopped.
-- **stop** — from `playing` or `paused`, halts and returns to `idle`.
-- **prev / next** — from `playing` or `paused`, move the part cursor within the
-  now-playing album (prev = previous part, next = next part).
+## Controls
 
-The **pause/resume mechanism is an implementation decision** for the daemon
-specialist (e.g. `SIGSTOP`/`SIGCONT` of the playback subprocess per DES-030, or a
-playback-loop suspend) — this brief fixes the *behavior and invariants*, not the
-mechanism.
+The three controls are one drawing (`TransportRow`) with a click region for each
+control that works.
 
-## Invariants (to model)
+| Control | Works | Topic and value | Daemon call |
+|---------|-------|-----------------|-------------|
+| Previous | while something is playing or paused, on the first track too | `music.control`, `prev` | `ProgramService.prev()` |
+| Pause | while playing | `music.control`, `pause` | `ProgramService.pause()` |
+| Play | while paused | `music.control`, `resume` | `ProgramService.resume()` |
+| Next | while a track follows the current one | `music.control`, `next` | `ProgramService.advance()` |
 
-- **T1 — single active source.** At most one album is active (playing or paused).
-  (Extends phase-2 I1.)
-- **T2 — now-playing iff active.** A now-playing cursor is present exactly when the
-  mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.)
-- **T3 — paused is suspended.** `paused` ⟹ playback is not progressing (the cursor
-  does not auto-advance while paused).
-- **T4 — transition guards.** `pause` only from `playing`; `resume` only from
-  `paused`; `prev`/`next` only from `playing` or `paused`; `play(album)` only from
-  `idle`.
-- **T5 — cursor bounds.** Whenever active, the part cursor ∈ 1..M. `prev` at part 1
-  is a no-op; `next` at part M is a no-op (auto-advance past M is the existing
-  end-of-album behavior, unchanged).
-- **T6 — glyph reflects state.** The play/pause button shows `⏸` (U+23F8) iff
-  `playing`, and `⏵` (U+23F5) iff `paused`. When `idle` the transport is inert
-  (see the scene).
-- **T7 — catalogued.** A played album is catalogued (phase-2 I3, unchanged).
+- Play and pause share one place, and it is the only bold shape. A click sends the
+  one command its picture shows, never a "toggle".
+- Next works again when a new track lands behind the last one.
+- There is no stop button. `vox music stop` and the `music` tool stop playback.
 
-## Wire (receive leg)
+## Tabs
 
-New pub/sub topics the in-scene buttons publish, decoded by the receive leg into
-player events that call the daemon:
+**Music** is leftmost and always there. It lists every album with its genre. The
+columns sort and resize, and the playing album's row is highlighted.
 
-| Topic | Button | Daemon call |
-|-------|--------|-------------|
-| `music.prev` | `⏮` prev | `ProgramService.prev()` — previous part (**new**) |
-| `music.pause` | `⏸` (while playing) | `ProgramService.pause()` (**new**) |
-| `music.resume` | `⏵` (while paused) | `ProgramService.resume()` (**new**) |
-| `music.next` | `⏭` next | `ProgramService.advance()` (**exists**) |
-| `music.stop` | `⏹` stop | `ProgramService.stop()` (**exists**) |
-| `music.play` | list Play | `replay_album` (**exists**, phase 2) |
+- A click on a row publishes `music.play` with the row's key, and `voxd` plays that
+  album from its first track. A click on the album that is already playing or paused
+  starts it again.
+- Lux reports a click only when it selects a row that was not selected, and it keeps
+  a clicked row selected by its key. So the table never declares a selected row, and
+  after each click all the keys change: a key is the album's name followed by blanks
+  that spell the number of clicks. `AlbumNames.resolve` ignores the blanks.
 
-The play/pause button is **one button** whose `publish` and glyph the projection
-sets from the current mode: `playing` → `⏸` + `music.pause`; `paused` → `⏵` +
-`music.resume`. No daemon-side toggle ambiguity — the button always publishes the
-one unambiguous transition for the state it was rendered in.
+**Playing** is rightmost and there while something plays or is paused.
 
-The daemon gains `pause()`, `resume()`, and `prev()` alongside the existing
-`advance()`, `stop()`, and `replay_album`.
+- For one album it lists the tracks by number and file name, and highlights the
+  current one. The length column is there when the manifest records a length for at
+  least one track.
+- For several albums it says so in one line, because the daemon's status does not
+  list their tracks.
+- The rows cannot be clicked.
 
-## Scene (projection)
+Lux keeps the selected tab but forgets it when a whole scene replaces the window's
+content. So Lux publishes every tab click as `music.tab`, `TabSelection` remembers
+the last one, and every scene names it. Playback never moves the user to another tab,
+with one exception: when it stops on the Playing tab, that tab goes and Music is
+shown. The next album to start then leaves the user on Music.
 
-A transport **row** (a `group`, `layout=columns`) rendered in `vox.music` near the
-now-playing status: four `ButtonElement`s carrying the verified media glyphs as
-labels (operator-verified on the lux ImGui/macOS font stack) plus a tooltip and the
-`publish` attribute:
+## What is sent to Lux
 
-- prev `⏮` U+23EE → `music.prev`, tooltip "Previous"
-- play/pause `⏸`U+23F8 / `⏵`U+23F5 → `music.pause` / `music.resume`, tooltip
-  "Pause"/"Play"
-- next `⏭` U+23ED → `music.next`, tooltip "Next"
-- stop `⏹` U+23F9 → `music.stop`, tooltip "Stop"
+- A change of words, colours or rows is a patch. A change of the elements themselves,
+  such as the Playing tab coming or going, is a whole scene.
+- A closed window is sent nothing. A whole scene would open a window that Lux no
+  longer has, so `voxd` first patches the warning line. When Lux refuses that patch,
+  the window is gone and stays closed.
+- When a whole scene times out or fails, `voxd` cannot know what is on the screen, so
+  the next one is sent whole too.
+- The Music menu entry opens the window, on the tab the user was on.
 
-(Not `▶` U+25B6 — it renders undersized from Arial Unicode; U+23F5 is the matching
-play.)
+## When something cannot be played
 
-**Idle state:** when nothing is playing the transport is inert — the four buttons
-render `disabled` (greyed). Playback starts from the album list's per-album Play
-buttons (phase 2). At part 1, `prev` renders `disabled`; at part M, `next` renders
-`disabled`.
+A failed click shows one line under the controls and moves nothing. It uses the name
+of the row the user clicked.
 
-The projection stays a pure, I/O-free function of `(albums, view, notice)` extended
-with the transport state — `AlbumListScene` gains the transport row; the button
-`publish`/glyph/`disabled` follow from the `PlayerView` mode + cursor. The
-`PlaybackNotice` status slot (failed-click surfacing) is unchanged.
+- The album has no finished tracks: "couldn't play Night Drive — it has no tracks yet".
+- The album is gone: "couldn't play Night Drive — no longer in the crate".
 
-## Decomposition (specialist owns the write-set)
+When the files of the playing album are deleted, its current track sounds on to its
+end. Until then the window keeps the album's name, position and tracks.
 
-The design mission's output is the write-set. Expected touch points, for the
-specialist to confirm or restructure: the daemon `ProgramService` (the `pause` /
-`resume` / `prev` capabilities + the suspend mechanism); the receive leg
-(`lux_subscription`, `player_events` — the new events + dispatch); the projection
-(`scene`, the transport row); the `PlayerView` (a `paused` mode + the cursor already
-present); and the `mic:music` / `vox music` surface (a `prev` / `pause` / `resume`
-caller so each capability has a non-UI caller too, mirroring `next`).
+## Where the code is
+
+Everything is in `src/punt_vox/daemon/music_player/`.
+
+| Module | What it does |
+|--------|--------------|
+| `player_view.py` | what plays, as a value the constructor keeps consistent |
+| `scene.py` | the whole window as a pure function of its inputs |
+| `now_playing_block.py`, `transport_row.py`, `album_table.py`, `tab_bar.py` | the parts of the window |
+| `wire.py` | the topics and values Lux and `voxd` exchange |
+| `music_event_receiver.py`, `player_event_codec.py`, `player_events.py` | a click, from Lux to the daemon call |
+| `player.py` | builds the scene again when playback or the catalog changes |
+| `lux_scene_publisher.py` | sends it, as a patch or whole |
+| `parts_cache.py` | the playing album's tracks, read off the event loop |

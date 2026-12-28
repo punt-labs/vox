@@ -12,7 +12,11 @@ from punt_vox.daemon.music_player.player_view import (
     PlayerView,
     PlayingSource,
 )
-from punt_vox.daemon.music_player.transport_row import TransportIcons, TransportRow
+from punt_vox.daemon.music_player.transport_row import (
+    ControlPlaces,
+    TransportIcons,
+    TransportRow,
+)
 from punt_vox.daemon.programs.album_id import AlbumId
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
@@ -107,9 +111,9 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
     assert isinstance(regions, list)
     edges = [(region["min"][0], region["max"][0]) for region in regions]
 
-    assert all(0 <= low < high <= TransportRow.WIDTH for low, high in edges)
+    assert all(0 <= low < high <= ControlPlaces().width for low, high in edges)
     assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
-    assert all(region["max"][1] <= TransportRow.HEIGHT for region in regions)
+    assert all(region["max"][1] <= ControlPlaces().height for region in regions)
 
 
 def _without_color(commands: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -143,3 +147,16 @@ def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> No
     assert (pause["min"], pause["max"]) == ([10, 74], [62, 126])
     assert (off["min"], off["max"]) == (pause["min"], pause["max"])
     assert off["color"] != pause["color"]
+
+
+def test_beside_a_cover_the_same_controls_fit_a_narrower_drawing() -> None:
+    wide = TransportRow(_playing(2, 3)).to_dict()
+    narrow = TransportRow(_playing(2, 3), ControlPlaces.beside_cover()).to_dict()
+    regions = narrow["regions"]
+    assert isinstance(regions, list)
+    edges = [(region["min"][0], region["max"][0]) for region in regions]
+
+    assert [region["id"] for region in regions] == ["prev", "pause", "next"]
+    assert (narrow["id"], narrow["handlers"]) == (wide["id"], wide["handlers"])
+    assert all(0 <= low < high <= narrow["width"] for low, high in edges)
+    assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))

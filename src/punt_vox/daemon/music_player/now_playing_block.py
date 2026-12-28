@@ -26,8 +26,11 @@ _TITLE_ID: Final = "music.now.album"
 _DETAIL_ID: Final = "music.now.position"
 _IDLE_TITLE: Final = "Choose your vibe"
 _EMPTY_CATALOG: Final = "No albums yet. Ask for some music to make the first one."
-# The widest title that stays on one line at the window's default width.
+# How much of a title stays on one line at the window's default width, across the whole
+# window and in the room beside a cover. Beside a cover a title in wide capitals can
+# still wrap; a limit that allowed for them would cut most ordinary names in half.
 _TITLE_LIMIT: Final = 48
+_TITLE_LIMIT_BESIDE_COVER: Final = 32
 
 
 @final
@@ -93,11 +96,15 @@ class NowPlayingBlock:
     def elements(self) -> list[dict[str, object]]:
         """Return the title and the dimmer line under it, always both."""
         return [
-            HeadingText(self._title(), _TITLE_LIMIT).element(_TITLE_ID),
+            HeadingText(self._title(), self._limit()).element(_TITLE_ID),
             TextElement(
                 id=_DETAIL_ID, content=self._detail(), style="caption"
             ).to_dict(),
         ]
+
+    def _limit(self) -> int:
+        """Return how many characters of the title fit on its line."""
+        return _TITLE_LIMIT if self.view.cover is None else _TITLE_LIMIT_BESIDE_COVER
 
     def _title(self) -> str:
         """Return the name of what plays, or the idle invitation."""
