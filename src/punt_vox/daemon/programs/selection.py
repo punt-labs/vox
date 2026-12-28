@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.selection_shelf import Shelf
 
-__all__ = ["SelectedPart", "Selection"]
+__all__ = ["SelectedPart", "Selection", "TrackChoice", "TrackFile", "TrackNumber"]
 
 
 @final
@@ -50,6 +50,57 @@ class SelectedPart:
     def album_of(playable: Part) -> str:
         """Return the id of the album a :attr:`playable` Part was drawn from."""
         return playable.identity.partition("/")[0]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class TrackNumber:
+    """A track by its place among the finished tracks, the first being 1."""
+
+    number: int
+
+    def pick(self, parts: tuple[SelectedPart, ...]) -> SelectedPart:
+        """Return the track that has this place in ``parts``.
+
+        Raises:
+            ValueError: If there is no such place.
+        """
+        if not 1 <= self.number <= len(parts):
+            tracks = "is 1 finished track"
+            if len(parts) != 1:
+                tracks = f"are {len(parts)} finished tracks"
+            msg = f"cannot play {self}: there {tracks}"
+            raise ValueError(msg)
+        return parts[self.number - 1]
+
+    def __str__(self) -> str:
+        return f"track {self.number}"
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class TrackFile:
+    """A track by its file, which stays the same when its place changes."""
+
+    file: str
+
+    def pick(self, parts: tuple[SelectedPart, ...]) -> SelectedPart:
+        """Return the track of ``parts`` with this file.
+
+        Raises:
+            ValueError: If none of them has it.
+        """
+        for selected in parts:
+            if selected.part.identity == self.file:
+                return selected
+        msg = f"cannot play {self}: it is no longer in the album"
+        raise ValueError(msg)
+
+    def __str__(self) -> str:
+        return "the chosen track"
+
+
+type TrackChoice = TrackNumber | TrackFile
 
 
 @final

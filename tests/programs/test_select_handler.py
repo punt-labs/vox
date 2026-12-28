@@ -261,7 +261,7 @@ class TestSelectHandler:
         seed_album(tmp_path / "programs", 1, style="trance", vibe="calm")
         service = make_service(tmp_path / "programs")
 
-        def disk_fault(_self: ProgramService, _query: object) -> None:
+        def disk_fault(_self: ProgramService, *_args: object) -> None:
             raise OSError("selection store fault")
 
         monkeypatch.setattr(type(service), "replay", disk_fault)

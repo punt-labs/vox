@@ -25,6 +25,7 @@ class PlayRefusal(StrEnum):
     EMPTY = "empty"
     BEING_MADE = "being_made"
     MISSING = "missing"
+    NO_TRACK = "no_track"  # the album can play, but not the track asked for
     # Something other than the album failed; no refusal by the daemon carries it.
     FAULT = "fault"
 
@@ -37,6 +38,7 @@ _TEXTS: Final = {
         "album {!r} has no finished tracks yet; its tracks are being made"
     ),
     PlayRefusal.MISSING: "no album with id {!r}",
+    PlayRefusal.NO_TRACK: "album {!r} cannot play that track",
     PlayRefusal.FAULT: "could not play album {!r}",
 }
 

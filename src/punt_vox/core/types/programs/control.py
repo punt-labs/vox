@@ -152,6 +152,9 @@ class SelectionRequest:
     vibe: str | None = None
     name: str | None = None
     id: str | None = None  # specific album, resolved id-or-name; never a tag axis
+    # The track to start at, counted from 1; None starts at the first. It says
+    # where in the selection to start, not what is selected.
+    part: int | None = None
 
     def __post_init__(self) -> None:
         """Trim every axis, ``id`` included, so no request can carry a blank one.
@@ -178,6 +181,8 @@ class SelectionRequest:
             fields["vibe"] = self.vibe
         if self.name is not None:
             fields["name"] = self.name
+        if self.part is not None:
+            fields["part"] = self.part
         return fields
 
     @property

@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.part_location import PartLocation
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
     from punt_vox.daemon.programs.playback_source import PlaybackSource
+    from punt_vox.daemon.programs.selection import TrackChoice
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.store import ProgramStore
 
@@ -220,12 +221,14 @@ class ProgramService:
 
     # -- playback (never touches creation) ---------------------------------
 
-    def replay(self, query: TagQuery) -> None:
+    # A track of None starts at the first one, here and in ``replay_album``.
+    def replay(self, query: TagQuery, track: TrackChoice | None = None) -> None:
         """Play the union Selection of every album matching ``query``.
 
         Raises:
             ValueError: If no album matches, or albums match but none has a
-                finished track -- the two are told apart.
+                finished track -- the two are told apart -- or ``track`` cannot
+                be played.
         """
         selection = self._catalog.select(query)
         if not selection:
@@ -233,11 +236,18 @@ class ProgramService:
                 selection.read_fault()
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
-        self._start_replay(selection, _RADIO_LABEL, _RADIO_TITLE)
+        active = ActiveSelection(self._root, selection, _RADIO_LABEL, _RADIO_TITLE)
+        start = None if track is None else active.choose(track)
+        self._switch_to(active, SelectionPlayback(selection, start))
 
-    # None is the bare ``play``: replay the album played last.
-    def replay_album(self, album_id: AlbumId | None) -> Album:
+    # An album_id of None is the bare ``play``: replay the album played last.
+    def replay_album(
+        self, album_id: AlbumId | None, track: TrackChoice | None = None
+    ) -> Album:
         """Replay a single album resolved by its id, or the last one played.
+
+        It starts at ``track``, from the beginning of it, whatever plays or is
+        paused, and goes on in order from there.
 
         With no id this is the no-argument ``play`` path: it repeats the album
         last recorded here, so a bare ``play`` never silently falls back to an
@@ -251,7 +261,8 @@ class ProgramService:
 
         Raises:
             AlbumNotPlayableError: If the album is missing or contains no
-                playable parts; its reason tells the cases apart.
+                playable parts, or ``track`` cannot be played; its reason tells
+                the cases apart. What plays is left alone.
             ValueError: If there is no last-played album.
         """
         if album_id is None:
@@ -263,9 +274,15 @@ class ProgramService:
         if not selection:
             being_made = album.id in self._creator.making()
             raise NothingToPlay.for_album(album, selection, being_made=being_made)
-        self._last_played.remember(album_id)
         title = album.manifest.tags.display_title()
-        self._start_replay(selection, album.locator, title)
+        active = ActiveSelection(self._root, selection, album.locator, title)
+        try:
+            start = None if track is None else active.choose(track)
+        except ValueError as exc:
+            reason = PlayRefusal.NO_TRACK
+            raise AlbumNotPlayableError(album_id, reason, str(exc)) from exc
+        self._last_played.remember(album_id)
+        self._switch_to(active, SelectionPlayback(selection, start))
         return album
 
     def advance(self) -> bool:
@@ -340,17 +357,15 @@ class ProgramService:
         cue = source.cue
         return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
 
-    def _start_replay(self, selection: Selection, label: str, title: str) -> None:
-        """Seed a replay over ``selection`` and post the switch, rejecting empty.
+    def _switch_to(self, active: ActiveSelection, playback: SelectionPlayback) -> None:
+        """Post the switch to ``playback``, whose files ``active`` locates.
 
         A switch is start-or-switch (Z Fork A, SWITCH): from idle it starts, and
         from a playing *or* paused source it displaces the active album and begins
-        the new one at part 1. Resetting the user pause prevents the newly chosen
+        the new one. Resetting the user pause prevents the newly chosen
         album from inheriting the displaced one's pause; a call hold still applies.
-        Both callers have already refused an empty ``selection``.
+        Both callers have already refused a selection that cannot play.
         """
-        playback = SelectionPlayback(selection)
-        active = ActiveSelection(self._root, selection, label, title)
         self._suspension.reset()
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)

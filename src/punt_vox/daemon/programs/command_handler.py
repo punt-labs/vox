@@ -87,3 +87,20 @@ class ProgramCommandHandler(ABC):
             return value
         msg_text = f"field {key!r} must be a string, got {type(value).__name__}"
         raise ValueError(msg_text)
+
+    # None is the documented "not supplied" contract, as for :meth:`_opt_str`.
+    @staticmethod
+    def _opt_int(msg: dict[str, object], key: str) -> int | None:
+        """Return a present whole-number field, or ``None`` when absent or null.
+
+        Raises:
+            ValueError: If the value is of any other type, ``bool`` included.
+        """
+        value = msg.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            kind = type(value).__name__
+            msg_text = f"field {key!r} must be a whole number, got {kind}"
+            raise ValueError(msg_text)
+        return value

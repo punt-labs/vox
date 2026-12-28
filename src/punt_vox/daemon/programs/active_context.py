@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.daemon.programs.part import Part
-    from punt_vox.daemon.programs.selection import Selection
+    from punt_vox.daemon.programs.selection import Selection, TrackChoice
 
 __all__ = ["ActiveContext", "ActiveSelection"]
 
@@ -49,6 +49,18 @@ class ActiveSelection:
         self._label = label
         self._title = title
         return self
+
+    def choose(self, track: TrackChoice) -> Part:
+        """Return the playable part ``track`` names, once its audio file is seen.
+
+        Raises:
+            ValueError: If the selection has no such track, or its file is missing.
+        """
+        chosen = track.pick(self._selection.parts)
+        if not (self._root / chosen.locator / chosen.part.identity).is_file():
+            msg = f"cannot play {track}: its audio file is missing"
+            raise ValueError(msg)
+        return chosen.playable
 
     def locate(self, part: Part) -> PartLocation:
         """Return ``part``'s album directory and its manifest file name.

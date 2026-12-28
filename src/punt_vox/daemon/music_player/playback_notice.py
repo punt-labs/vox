@@ -37,6 +37,7 @@ _REASONS: Final = {
     PlayRefusal.EMPTY: " — it has no finished tracks",
     PlayRefusal.BEING_MADE: " — its first track is still being made",
     PlayRefusal.MISSING: _DELETED,
+    PlayRefusal.NO_TRACK: " — that track is gone",
     PlayRefusal.FAULT: "",
 }
 

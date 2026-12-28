@@ -20,7 +20,7 @@ _NOTHING_LEFT: Final = "no finished tracks are left to play"
 
 @final
 class SelectionPlayback:
-    """A cursor over a Selection: begins at the first track and goes round in order.
+    """A cursor over a Selection that goes round its tracks in order.
 
     The pool is read from the selection at every pick, never cached: a track
     a creation finishes while this plays takes its place in the order. The
@@ -33,12 +33,13 @@ class SelectionPlayback:
     _selection: Selection
     _cue: Cue | None  # None means nothing plays -- the documented contract
 
-    def __new__(cls, selection: Selection) -> Self:
-        """Create a selection playback at the selection's first finished part."""
+    # ``start`` is None to begin at the first finished part.
+    def __new__(cls, selection: Selection, start: Part | None = None) -> Self:
+        """Create a selection playback at ``start``, a part of the selection."""
         self = super().__new__(cls)
         self._selection = selection
-        pool = selection.playable_pool()
-        self._cue = Cue(pool[0]) if pool else None
+        first = start or next(iter(selection.playable_pool()), None)
+        self._cue = None if first is None else Cue(first)
         return self
 
     @property

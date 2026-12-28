@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `vox music play <album> --part N`, and `part` on `mic:music play`, start at the Nth finished track of the album, from its beginning, and go on in order. It also plays when the music was paused, and starts the track again when it is the one playing. A track that is not there is refused, and what plays is left alone (PL-2699).
 - A folder of ordinary MP3s is an album. Copy one into the music folder and vox lists and plays it within seconds, without a restart; an MP3 added to an album's folder later joins it. The names, order, genre, tempo, key and cover come from the ID3 tags. Vox writes a `manifest.json` into the folder as its index and reads the tags again only when the number of MP3s changes, so a file that is renamed or retagged is not noticed. A file that is still being copied, or an album whose manifest has not synced yet, waits until it is complete (PL-2749).
 - `vox music status`, its `--json` form and `mic:music status` say how far the track is: "playing 2 of 12, 1:12 of 3:15" (PL-1738).
 - The Music window shows the cover stored in the playing track (PL-2536).
