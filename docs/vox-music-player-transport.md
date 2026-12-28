@@ -12,7 +12,7 @@ The transitions and their invariants are specified in
 
 ## Layout
 
-From top to bottom: what is playing, the controls, a line for warnings, the tabs.
+From top to bottom: what is playing, the controls, the tabs, a line for warnings.
 
 | State | First line | Second line | Controls |
 |-------|------------|-------------|----------|
@@ -29,7 +29,13 @@ From top to bottom: what is playing, the controls, a line for warnings, the tabs
   cover is an optional path on `PlayingSource`, and leaves with the album it belongs
   to. No album supplies one yet. The Lux Hub reads the file, so it has to be on the
   machine `voxd` runs on, not on the one that shows the window.
-- The space above the controls is kept for a progress bar.
+- Lux enlarges a drawing with the user's text size, but not a cover or the size the
+  window opens at (688 by 680 pixels). So the controls keep their proportion to the
+  words at every text size, and a cover stays 300 pixels wide.
+- Lux cannot centre a drawing. The controls stand between two blank texts, and Lux
+  shares the width between the three by what each needs. That centres them at the
+  opening width when the text is about 1.46 times Lux's default size. At the default
+  size they are about 36 pixels left of the middle.
 
 ## Controls
 
@@ -41,7 +47,7 @@ control that works.
 | Previous | while something is playing or paused, on the first track too | `music.control`, `prev` | `ProgramService.prev()` |
 | Pause | while playing | `music.control`, `pause` | `ProgramService.pause()` |
 | Play | while paused | `music.control`, `resume` | `ProgramService.resume()` |
-| Next | while a track follows the current one | `music.control`, `next` | `ProgramService.advance()` |
+| Next | while a track follows the current one, or the current one has left its album | `music.control`, `next` | `ProgramService.advance()` |
 
 - Play and pause share one place, and it is the only bold shape. A click sends the
   one command its picture shows, never a "toggle".
@@ -89,7 +95,8 @@ shown. The next album to start then leaves the user on Music.
 
 ## When something cannot be played
 
-A failed click shows one line under the controls and moves nothing. It uses the name
+A failed click shows one line under the tabs and moves nothing. Every table leaves
+room for that line. It uses the name
 of the row the user clicked.
 
 - The album has no finished tracks: "couldn't play Night Drive — it has no tracks yet".
@@ -97,6 +104,11 @@ of the row the user clicked.
 
 When the files of the playing album are deleted, its current track sounds on to its
 end. Until then the window keeps the album's name, position and tracks.
+
+When only the current track has left its album, it too sounds on or stays paused.
+The controls work and the Playing tab stays, but no row is highlighted. The second
+line keeps the last known position, or says "A track no longer in the album" when the
+window never knew one. Next then starts the album's first track.
 
 ## Where the code is
 
