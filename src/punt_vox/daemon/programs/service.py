@@ -37,7 +37,7 @@ from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
 from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
-from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection import SelectedPart, Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.status_projection import StatusProjection
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -325,14 +325,14 @@ class ProgramService:
         caller that deletes the album at once leaves no moment for it to be
         played or made again.
         """
-        await self._creator.cancel(album)
+        await self._creator.cancel(album.id)
         while self._plays(album, self._channel.source) or self._plays(
             album, self._channel.upcoming
         ):
             if self._plays(album, self._channel.upcoming):
                 self.stop()
             await self._channel.join()
-            await self._creator.cancel(album)
+            await self._creator.cancel(album.id)
         self._last_played.forget(album.id)
 
     # -- internals ---------------------------------------------------------
@@ -341,7 +341,7 @@ class ProgramService:
     def _plays(album: Album, source: PlaybackSource) -> bool:
         """Return whether ``source`` is on a track of ``album``."""
         cue = source.cue
-        return cue is not None and album.lives_in(cue.part.identity.partition("/")[0])
+        return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
 
     def _start_replay(self, selection: Selection, label: str, title: str) -> None:
         """Seed a replay over ``selection`` and post the switch, rejecting empty.

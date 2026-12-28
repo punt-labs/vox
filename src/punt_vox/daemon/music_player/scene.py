@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 from punt_lux.wire.model import TextElement
 from punt_lux.wire.operations import FrameFlags, FrameSpec, RenderRequest
 
+from punt_vox.core.types.programs.playback_position import clock_time
 from punt_vox.daemon.music_player.album_table import (
     CURRENT_ROW,
     DETAIL,
@@ -31,7 +32,6 @@ from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_header import PlayerHeader
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.track_time import clock_time
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:

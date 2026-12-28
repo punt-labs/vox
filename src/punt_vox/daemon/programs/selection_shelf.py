@@ -25,6 +25,11 @@ class Shelf(Protocol):
         """Return the album's opaque directory locator."""
         ...
 
+    @property
+    def album(self) -> str:
+        """Return the album's id, which no rename changes."""
+        ...
+
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's finished parts, ordered by index."""
         ...
@@ -68,6 +73,11 @@ class AlbumShelf:
     def locator(self) -> str:
         """Return the album's opaque directory locator."""
         return self._album.locator
+
+    @property
+    def album(self) -> str:
+        """Return the album's id, which no rename changes."""
+        return self._album.id.value
 
     # None is the documented "read cleanly" contract: there is no fault.
     @property
@@ -150,6 +160,11 @@ class FixedShelf:
 
     locator: str
     parts: tuple[Part, ...]
+
+    @property
+    def album(self) -> str:
+        """Return the locator: a fixed set has no other name."""
+        return self.locator
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the fixed parts."""
