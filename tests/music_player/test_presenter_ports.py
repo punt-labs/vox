@@ -81,6 +81,10 @@ class _CapturingPublisher:
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
 
+    @property
+    def is_watched(self) -> bool:
+        return True
+
     def reconnected(self) -> None:
         return None
 

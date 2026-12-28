@@ -12,6 +12,9 @@ from memory rather than the disk, and
 the background: paint from whatever is already known, and render again once a read has
 ended.
 
+While a track sounds, the player also renders once a second for the progress bar, but
+only if the window is open. Only the bar differs then, so only the bar is sent.
+
 Every projection is the same tree; only the *intent* differs. :meth:`notify_changed`
 and the failure presenters refresh, so a parked window stays parked;
 :meth:`install` is the one verb that shows, reached only from the Music menu
@@ -22,13 +25,16 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.music_player.parts_refresh import PartsRefresher
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.progress_bar import ProgressClock
 from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.programs.album_details import AlbumDetails
 
 if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
@@ -59,6 +65,8 @@ class MusicPlayer:
     """
 
     __slots__ = (
+        "_albums",
+        "_clock",
         "_latest_notice",
         "_parts",
         "_publisher",
@@ -69,6 +77,11 @@ class MusicPlayer:
     _service: PlayerService
     _publisher: ScenePublisher
     _parts: PartsRefresher
+    # Moves the progress bar on while a track sounds.
+    _clock: ProgressClock
+    # The catalog as last rendered. A second that passes changes no album, so the bar
+    # moves without reading the catalog again.
+    _albums: tuple[Album, ...]
     # The notice a background refresh's resubmit must carry -- read fresh at
     # resubmit time (not the notice captured when the refresh was scheduled) so
     # a warning surfaced *after* scheduling is never clobbered by a refresh that
@@ -85,6 +98,8 @@ class MusicPlayer:
         self._service = service
         self._publisher = publisher
         self._parts = PartsRefresher(self._playing, self._repaint_from_cache)
+        self._clock = ProgressClock(self._move_bar)
+        self._albums = ()
         self._latest_notice = PlaybackNotice.silent()
         # Lux outlives voxd and holds the row the user clicked last by its key, so a
         # count from zero would give that key again and leave the row dead.
@@ -93,11 +108,12 @@ class MusicPlayer:
         return self
 
     def close(self) -> None:
-        """Release the parts cache's worker thread at daemon shutdown.
+        """Stop the clock and release the parts cache's thread at daemon shutdown.
 
         The pending notice goes with it: nothing repaints after shutdown, so a
         warning held back for the next render would never be shown.
         """
+        self._clock.follow(None)
         self._parts.close()
         self._latest_notice = PlaybackNotice.silent()
 
@@ -195,19 +211,29 @@ class MusicPlayer:
         """
         status = self._service.status(user_pause_only=True)
         self._view = view = self._view.following(status, albums)
+        playing = view.album
+        details = AlbumDetails() if playing is None else self._parts.details(playing)
+        self._albums = albums
+        self._clock.follow(view.position)
         return AlbumListScene(
             albums,
-            view,
-            () if view.album is None else self._parts.get(view.album),
-            PartsState.UNREAD if view.album is None else self._parts.state(view.album),
+            view.covered(details),
+            details.tracks,
+            PartsState.UNREAD if playing is None else self._parts.state(playing),
             notice,
             self._row_clicks,
+            time.monotonic(),
         ).render_request()
 
     def _playing(self) -> tuple[Album, ...]:
         """Return the one album that plays, or none if there is no single one."""
         albums = self._service.catalog_albums()
         return tuple(album for album in albums if album.id == self._view.album)
+
+    def _move_bar(self) -> None:
+        """Render again for the second that has passed, if anybody can see it."""
+        if self._publisher.is_watched:
+            self._publisher.submit(self._render(self._albums, self._latest_notice))
 
     def _repaint_from_cache(self) -> None:
         """Render again from what is known now, after a read ended or a row click.

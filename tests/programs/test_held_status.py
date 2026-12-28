@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -52,6 +53,10 @@ class _FakeEngine:
     # None: this engine is always healthy.
     @property
     def fault(self) -> None:
+        return None
+
+    # None: this engine never says where it is.
+    def position_for(self, part: Part | None) -> None:
         return None
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:

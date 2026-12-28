@@ -368,7 +368,6 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
         changes.emit()
         await _settled(lambda: len(client.patched) >= 3)
         assert len(client.rendered) == 2  # NOT re-installed
-        assert len(client.patched) == 3  # patched in place instead
 
         await _stop(task)
     assert all(r.scene_id == "vox.music" for r in client.rendered)

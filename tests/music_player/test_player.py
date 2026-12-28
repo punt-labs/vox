@@ -57,8 +57,8 @@ def _position_text(elements: list[dict[str, object]]) -> str:
     return str(_by_id(elements, "music.now.position")["content"])
 
 
-def _files_listed(request: RenderRequest) -> list[object]:
-    """Return the file names the Playing tab lists; a message row has no number."""
+def _tracks_listed(request: RenderRequest) -> list[object]:
+    """Return the names the Playing tab lists; a message row has no number."""
     rows = cast("list[list[object]]", _by_id(request.elements, "music.playing")["rows"])
     return [row[1] for row in rows if row[0]]
 
@@ -69,9 +69,9 @@ def _album_keys(request: RenderRequest) -> list[object]:
     return [row[0] for row in rows]
 
 
-def _files(count: int) -> list[object]:
-    """Return the names of an album's first ``count`` files."""
-    return [f"{n:03d}.mp3" for n in range(1, count + 1)]
+def _track_names(count: int) -> list[object]:
+    """Return the names of an album's first ``count`` tracks."""
+    return [f"Track {n}" for n in range(1, count + 1)]
 
 
 async def _settle() -> None:
@@ -122,6 +122,10 @@ class _CapturingPublisher:
 
     def select_tab(self, tab: MusicTab) -> None:
         self.tabs.append(tab)
+
+    @property
+    def is_watched(self) -> bool:
+        return True
 
     def reconnected(self) -> None:
         return None
@@ -335,7 +339,7 @@ class TestPartsNeverBlockTheHotPath:
 
         player.notify_changed()
 
-        assert _files_listed(publisher.submitted[0]) == _files(0)
+        assert _tracks_listed(publisher.submitted[0]) == _track_names(0)
         await _settle()  # let the background refresh this scheduled drain cleanly
 
     async def test_notify_changed_schedules_a_background_cache_refresh(
@@ -378,7 +382,7 @@ class TestPartsNeverBlockTheHotPath:
         player.notify_changed()
         await _settle()
 
-        assert _files_listed(publisher.submitted[-1]) == _files(9)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(9)
 
     async def test_a_background_refresh_never_clobbers_a_warning_raised_after_it(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -400,7 +404,7 @@ class TestPartsNeverBlockTheHotPath:
         assert status == "⚠ couldn't play Ghost — its files were deleted"
         # The parts still converged even though the refresh in flight was
         # scheduled by notify_changed, not by the failure that followed it.
-        assert _files_listed(publisher.submitted[-1]) == _files(9)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(9)
 
     async def test_a_burst_of_changes_collapses_to_one_run_plus_one_follow_up(
         self,
@@ -455,7 +459,7 @@ class TestPartsNeverBlockTheHotPath:
         player.notify_changed()
         await _settle()
 
-        assert _files_listed(publisher.submitted[-1]) == _files(5)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(5)
 
     async def test_an_album_started_during_a_read_gets_its_parts_too(
         self,
@@ -488,7 +492,7 @@ class TestPartsNeverBlockTheHotPath:
         slow_event.set()
         await _settle()
 
-        assert _files_listed(publisher.submitted[-1]) == _files(5)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(5)
 
     async def test_nothing_is_read_while_nothing_or_several_albums_play(
         self,
@@ -552,12 +556,12 @@ class TestPartsNeverBlockTheHotPath:
 
         await player.install()
 
-        assert _files_listed(publisher.installed[0]) == _files(0)
+        assert _tracks_listed(publisher.installed[0]) == _track_names(0)
         assert publisher.submitted == []  # the background refresh hasn't landed yet
 
         await _settle()
 
-        assert _files_listed(publisher.submitted[-1]) == _files(4)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(4)
 
     async def test_install_does_not_wait_on_a_slow_disk_read(
         self,
@@ -583,12 +587,12 @@ class TestPartsNeverBlockTheHotPath:
         await asyncio.wait_for(player.install(), timeout=0.2)
 
         assert len(publisher.installed) == 1
-        assert _files_listed(publisher.installed[0]) == _files(0)
+        assert _tracks_listed(publisher.installed[0]) == _track_names(0)
 
         slow_event.set()  # let the background refresh actually run
         await _settle()
 
-        assert _files_listed(publisher.submitted[-1]) == _files(9)
+        assert _tracks_listed(publisher.submitted[-1]) == _track_names(9)
 
 
 async def test_finding_6_an_album_deleted_while_it_plays_keeps_its_name_and_parts(
@@ -613,7 +617,7 @@ async def test_finding_6_an_album_deleted_while_it_plays_keeps_its_name_and_part
     shown = publisher.submitted[-1]
     assert _by_id(shown.elements, "music.now.album")["content"] == "### Night Drive"
     assert _position_text(shown.elements) == "A track no longer in the album"
-    assert _files_listed(shown) == _files(3)
+    assert _tracks_listed(shown) == _track_names(3)
 
 
 async def test_an_album_the_disk_no_longer_has_is_not_an_error(

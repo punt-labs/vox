@@ -1,7 +1,9 @@
 """``NowPlayingBlock`` -- the two lines at the top of the window.
 
-The first line says what plays and the second says where in it playback is. With
-nothing playing they invite the user to pick an album and say how many there are.
+The first line is the name of the track and the second is its album and its place in
+it. Until the album's tracks have been read, and for a track that has left its album,
+the first line is the album. With nothing playing they invite the user to pick an album
+and say how many there are.
 
 Both lines are always there and each keeps its height, so starting or stopping
 playback changes their words and moves nothing below them. It also keeps the
@@ -21,6 +23,7 @@ from punt_vox.daemon.music_player.one_line import OneLine
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
     from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.track_details import TrackDetails
 
 __all__ = ["HeadingText", "NowPlayingBlock"]
 
@@ -33,6 +36,10 @@ _NO_POSITION: Final = "A track no longer in the album"
 # beside a cover, in hundredths of its letter size.
 _TITLE_ROOM: Final = 2900
 _TITLE_ROOM_BESIDE_COVER: Final = 1350
+# The same for the smaller letters of the line under it.
+_DETAIL_ROOM: Final = 3600
+_DETAIL_ROOM_BESIDE_COVER: Final = 1700
+_BETWEEN: Final = "  \N{MIDDLE DOT}  "
 
 
 @final
@@ -83,15 +90,34 @@ class NowPlayingBlock:
 
     view: PlayerView
     albums: tuple[Album, ...]
+    track: TrackDetails | None = None  # None when no single track is known
 
     def elements(self) -> list[dict[str, object]]:
         """Return the title and the dimmer line under it, always both."""
         return [
             HeadingText(OneLine(self._title()), self._room()).element(_TITLE_ID),
-            TextElement(
-                id=_DETAIL_ID, content=self._detail(), style="caption"
-            ).to_dict(),
+            self._second_line(),
         ]
+
+    def _second_line(self) -> dict[str, object]:
+        """Return the line under the title, which never takes a second one.
+
+        A long album name is cut and its place in the album is not. The tooltip then
+        holds the whole line.
+        """
+        whole = shown = self._detail()
+        if self.track is not None and self.view.source is not None:
+            album, place = OneLine(self.view.source.name), f"{_BETWEEN}{shown}"
+            wide = self.view.cover is None
+            room = _DETAIL_ROOM if wide else _DETAIL_ROOM_BESIDE_COVER
+            whole = f"{album.text}{place}"
+            shown = f"{album.within(room - OneLine(place).width)}{place}"
+        return TextElement(
+            id=_DETAIL_ID,
+            content=shown,
+            style="caption",
+            tooltip=whole if shown != whole else "",
+        ).to_dict()
 
     def _room(self) -> int:
         """Return how much room the title has on its line."""
@@ -99,6 +125,8 @@ class NowPlayingBlock:
 
     def _title(self) -> str:
         """Return the name of what plays, or the idle invitation."""
+        if self.track is not None:
+            return self.track.title
         source = self.view.source
         return _IDLE_TITLE if source is None else source.name
 

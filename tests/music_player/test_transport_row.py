@@ -4,23 +4,31 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import replace
+from pathlib import Path
+from typing import cast
 
 import pytest
 
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.daemon.music_player.controls_place import ControlsPlace
+from punt_vox.daemon.music_player.design_canvas import DesignCanvas
 from punt_vox.daemon.music_player.player_view import (
     PlayerMode,
     PlayerView,
     PlayingSource,
 )
+from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from punt_vox.daemon.music_player.transport_row import (
     TransportIcons,
     TransportRow,
 )
 from punt_vox.daemon.programs.album_id import AlbumId
 
+from . import design
+
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
-_ICONS = TransportIcons(middle=100)
+_COVERED = replace(_SOURCE, cover=Path("/covers/night-drive.png"))
+_ICONS = TransportIcons(DesignCanvas(), middle=100)
 
 
 def _playing(index: int, of: int) -> PlayerView:
@@ -36,12 +44,6 @@ def _controls(view: PlayerView) -> list[object]:
     regions = TransportRow(view).to_dict()["regions"]
     assert isinstance(regions, list)
     return [region["id"] for region in regions]
-
-
-def _corners(command: dict[str, object]) -> list[list[float]]:
-    """Return the points a drawn shape is given by."""
-    points = (command.get(key) for key in ("min", "max", "p1", "p2", "p3"))
-    return [point for point in points if isinstance(point, list)]
 
 
 def _outline(view: PlayerView) -> set[tuple[object, ...]]:
@@ -105,17 +107,19 @@ def test_nothing_works_while_nothing_plays() -> None:
     ],
 )
 def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) -> None:
-    commands = TransportRow(view).to_dict()["commands"]
-    assert isinstance(commands, list)
-    third = TransportRow.WIDTH / 3
+    middles = {"prev": 188, "pause": 325, "resume": 325, "next": 462}
+    white = [
+        design.box([shape])
+        for shape in design.commands(TransportRow(view).to_dict())
+        if shape["color"] == "#FFFFFF"
+    ]
     bright = {
-        int(min(point[0] for point in _corners(command)) // third)
-        for command in commands
-        if command["color"] == "#FFFFFF"
+        middle
+        for middle in middles.values()
+        if any(left - 12 <= middle <= right + 12 for left, _, right, _ in white)
     }
 
-    places = {"prev": 0, "pause": 1, "resume": 1, "next": 2}
-    assert bright == {places[str(control)] for control in _controls(view)}
+    assert bright == {middles[str(control)] for control in _controls(view)}
 
 
 def test_no_state_offers_a_stop_control() -> None:
@@ -138,10 +142,10 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
     assert isinstance(regions, list)
     edges = [(region["min"][0], region["max"][0]) for region in regions]
 
-    assert all(0 <= low < high <= TransportRow.WIDTH for low, high in edges)
+    assert all(0 <= low < high <= cast("int", row["width"]) for low, high in edges)
     assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
     assert all(region["min"][1] >= 0 for region in regions)
-    assert all(region["max"][1] <= TransportRow.HEIGHT for region in regions)
+    assert all(region["max"][1] <= cast("int", row["height"]) for region in regions)
 
 
 def _without_color(commands: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -180,24 +184,64 @@ def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> No
     assert off["color"] != pause["color"]
 
 
-def test_at_the_users_text_size_the_controls_have_the_designed_size() -> None:
-    # Lux enlarges a drawing with the text, 1.46 times at the size of the design.
-    commands = TransportRow(_playing(2, 3)).to_dict()["commands"]
-    assert isinstance(commands, list)
-    spans: list[tuple[float, float]] = []
-    for shapes in (commands[:2], commands[2:3], commands[5:]):
-        xs = [
-            point[0] * 1.46
-            for shape in shapes
-            for name, point in shape.items()
-            if name in {"min", "max", "p1", "p2", "p3"}
-        ]
-        spans.append((min(xs), max(xs)))
-    previous, button, following = spans
+_VIEWS = {
+    "idle": (PlayerView.idle(), design.WIDE),
+    "playing": (_playing(2, 3), design.WIDE),
+    "covered": (replace(_playing(2, 3), source=_COVERED), design.BESIDE_COVER),
+}
 
-    assert [high - low for low, high in spans] == pytest.approx([22, 52, 22], abs=1)
-    assert button[0] - previous[1] == pytest.approx(38, abs=1)
-    assert following[0] - button[1] == pytest.approx(38, abs=1)
+
+@pytest.mark.parametrize("state", _VIEWS)
+def test_every_control_stands_where_the_design_has_it(state: str) -> None:
+    view, place = _VIEWS[state]
+    row = TransportRow(view).to_dict()
+    above = cast("int", ProgressBar(ControlsPlace.of(view)).to_dict()["height"])
+    top = above + design.GAP
+    shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
+
+    assert design.box(shapes[:2], top) == pytest.approx(place.previous, abs=0.5)
+    assert design.box(shapes[2:-2], top) == pytest.approx(place.play, abs=0.5)
+    assert design.box(shapes[-2:], top) == pytest.approx(place.following, abs=0.5)
+    bottom = (top + cast("int", row["height"])) * design.ENLARGED
+    assert bottom == pytest.approx(place.height, abs=1)
+
+
+@pytest.mark.parametrize("state", _VIEWS)
+def test_the_speed_stands_where_the_design_has_it_and_cannot_be_clicked(
+    state: str,
+) -> None:
+    view, place = _VIEWS[state]
+    row = TransportRow(view).to_dict()
+    above = cast("int", ProgressBar(ControlsPlace.of(view)).to_dict()["height"])
+    (speed,) = [c for c in design.commands(row) if c["cmd"] == "text"]
+    left, top = design.corner(speed, above + design.GAP)
+
+    assert (speed["text"], speed["color"]) == ("1.0x", "#9A9A9A")
+    # "1.0x" is 31.7 pixels wide at the size of the design.
+    assert (left + 31.7 / 2, top) == pytest.approx(place.speed, abs=0.5)
+    assert "speed" not in str(row["regions"])
+
+
+@pytest.mark.parametrize("state", _VIEWS)
+def test_a_control_that_does_not_exist_yet_draws_nothing_and_takes_no_click(
+    state: str,
+) -> None:
+    # Its place is kept: back and ahead ten seconds are beside the play button.
+    view, place = _VIEWS[state]
+    row = TransportRow(view).to_dict()
+    kept = [
+        (place.previous[2] + 20, place.play[0] - 10),
+        (place.play[2] + 10, place.following[0] - 20),
+    ]
+    regions = cast("list[dict[str, object]]", row["regions"])
+    shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
+    taken = [design.box([item]) for item in [*shapes, *regions]]
+
+    assert all(
+        right <= left_free or left >= right_free
+        for left, _, right, _ in taken
+        for left_free, right_free in kept
+    )
 
 
 def test_every_control_works_for_a_track_that_left_its_album() -> None:

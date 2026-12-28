@@ -1,7 +1,7 @@
-"""The roles the status projection reads: a playing selection and a fault holder.
+"""The roles the status projection reads: a selection, the engine, a fault holder.
 
-The projection answers "what is playing, and what is wrong?" from these two
-roles alone, so it never depends on the cursor, the mpv supervisor, or the
+The projection answers "what is playing, how far is it, and what is wrong?" from
+these roles alone, so it never depends on the cursor, the mpv supervisor, or the
 track-health record that fill them.
 """
 
@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.daemon.programs.part import Part
 
-__all__ = ["FaultSource", "SelectionStatus", "TrackFaultSource"]
+__all__ = ["EngineStatus", "FaultSource", "SelectionStatus", "TrackFaultSource"]
 
 
 @runtime_checkable
@@ -51,6 +52,15 @@ class FaultSource(Protocol):
     @property
     def fault(self) -> PlaybackFault | None:
         """Return the standing fault, or ``None`` when healthy."""
+        ...
+
+
+class EngineStatus(FaultSource, Protocol):
+    """The audio process, as status sees it: its fault and where in a part it is."""
+
+    # None is the documented "nothing is known" contract.
+    def position_for(self, part: Part | None) -> PlaybackPosition | None:
+        """Return how far into *part* playback is, or ``None``."""
         ...
 
 

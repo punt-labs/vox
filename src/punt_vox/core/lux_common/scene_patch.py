@@ -82,6 +82,11 @@ class ScenePatchSet:
 
     patches: tuple[ElementPatch, ...]
 
+    @property
+    def ids(self) -> tuple[str, ...]:
+        """Return the ids of the patched elements, in tree order."""
+        return tuple(patch.element_id for patch in self.patches)
+
     def to_wire(self) -> list[dict[str, object]]:
         """Return the patch entries in tree order, ready for ``UpdateRequest``."""
         return [patch.to_wire() for patch in self.patches]

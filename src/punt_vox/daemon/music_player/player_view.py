@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
+    from punt_vox.daemon.programs.album_details import AlbumDetails
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
@@ -57,7 +59,7 @@ class PlayingSource:
     handle: str  # the daemon's own name for the source, which outlives the album
     name: str  # the name the window shows
     album: AlbumId | None  # None when several albums play: no one album is meant
-    cover: Path | None = None  # None when it has no picture, as today's albums do
+    cover: Path | None = None  # None when it has no picture, or none is read yet
 
     @classmethod
     def named(cls, handle: str, albums: tuple[Album, ...]) -> Self:
@@ -96,6 +98,8 @@ class PlayerView:
     unlisted: bool = False
     # What is wrong with playback, in the daemon's words; empty when nothing is.
     trouble: str = ""
+    # How far into the part playback is; None when idle or when nobody knows.
+    position: PlaybackPosition | None = None
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
@@ -118,6 +122,14 @@ class PlayerView:
     def cover(self) -> Path | None:
         """Return the picture of what plays; ``None`` when idle or without one."""
         return None if self.source is None else self.source.cover
+
+    def covered(self, details: AlbumDetails) -> Self:
+        """Return the view with the cover of the current track, or of its album."""
+        if self.source is None:
+            return self
+        cursor = self.now_playing
+        cover = details.cover_of(None if cursor is None else cursor.index)
+        return replace(self, source=replace(self.source, cover=cover))
 
     @classmethod
     def idle(cls) -> Self:
@@ -146,6 +158,7 @@ class PlayerView:
             now_playing=cursor,
             unlisted=status.unlisted,
             trouble=trouble,
+            position=status.position,
         )
 
     @staticmethod

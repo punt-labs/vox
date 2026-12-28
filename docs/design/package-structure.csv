@@ -194,6 +194,7 @@ src/punt_vox/core/types/programs/mode.py,core,domain,src/punt_vox/core/types/pro
 src/punt_vox/core/types/programs/mpv_event.py,core,domain,src/punt_vox/core/types/programs/mpv_event.py
 src/punt_vox/core/types/programs/mpv_version.py,core,domain,src/punt_vox/core/types/programs/mpv_version.py
 src/punt_vox/core/types/programs/playback_fault.py,core,domain,src/punt_vox/core/types/programs/playback_fault.py
+src/punt_vox/core/types/programs/playback_position.py,core,domain,src/punt_vox/core/types/programs/playback_position.py
 src/punt_vox/core/types/programs/prompts.py,core,domain,src/punt_vox/core/types/programs/prompts.py
 src/punt_vox/core/types/programs/status.py,core,domain,src/punt_vox/core/types/programs/status.py
 src/punt_vox/core/types/programs/status_views.py,core,domain,src/punt_vox/core/types/programs/status_views.py
@@ -288,6 +289,8 @@ src/punt_vox/daemon/music_player/album_names.py,daemon,adapters,src/punt_vox/dae
 src/punt_vox/daemon/music_player/album_table.py,daemon,adapters,src/punt_vox/daemon/music_player/album_table.py
 src/punt_vox/daemon/music_player/command_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/command_ports.py
 src/punt_vox/daemon/music_player/composition.py,daemon,entry,src/punt_vox/daemon/music_player/composition.py
+src/punt_vox/daemon/music_player/controls_place.py,daemon,adapters,src/punt_vox/daemon/music_player/controls_place.py
+src/punt_vox/daemon/music_player/design_canvas.py,daemon,adapters,src/punt_vox/daemon/music_player/design_canvas.py
 src/punt_vox/daemon/music_player/hub_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/hub_ports.py
 src/punt_vox/daemon/music_player/landing_announcer.py,daemon,adapters,src/punt_vox/daemon/music_player/landing_announcer.py
 src/punt_vox/daemon/music_player/lux_clients.py,daemon,adapters,src/punt_vox/daemon/music_player/lux_clients.py
@@ -307,15 +310,17 @@ src/punt_vox/daemon/music_player/playback_notice.py,daemon,adapters,src/punt_vox
 src/punt_vox/daemon/music_player/player.py,daemon,adapters,src/punt_vox/daemon/music_player/player.py
 src/punt_vox/daemon/music_player/player_event_codec.py,daemon,adapters,src/punt_vox/daemon/music_player/player_event_codec.py
 src/punt_vox/daemon/music_player/player_events.py,daemon,adapters,src/punt_vox/daemon/music_player/player_events.py
+src/punt_vox/daemon/music_player/player_header.py,daemon,adapters,src/punt_vox/daemon/music_player/player_header.py
 src/punt_vox/daemon/music_player/player_view.py,daemon,adapters,src/punt_vox/daemon/music_player/player_view.py
 src/punt_vox/daemon/music_player/ports.py,daemon,adapters,src/punt_vox/daemon/music_player/ports.py
 src/punt_vox/daemon/music_player/presenter_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/presenter_ports.py
+src/punt_vox/daemon/music_player/progress_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/progress_bar.py
 src/punt_vox/daemon/music_player/read_worker.py,daemon,adapters,src/punt_vox/daemon/music_player/read_worker.py
 src/punt_vox/daemon/music_player/retry_timer.py,daemon,adapters,src/punt_vox/daemon/music_player/retry_timer.py
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py
-src/punt_vox/daemon/music_player/track_reader.py,daemon,adapters,src/punt_vox/daemon/music_player/track_reader.py
+src/punt_vox/daemon/music_player/track_time.py,daemon,adapters,src/punt_vox/daemon/music_player/track_time.py
 src/punt_vox/daemon/music_player/transport_row.py,daemon,adapters,src/punt_vox/daemon/music_player/transport_row.py
 src/punt_vox/daemon/music_player/wire.py,daemon,adapters,src/punt_vox/daemon/music_player/wire.py
 src/punt_vox/daemon/outcome_discard.py,daemon,adapters,src/punt_vox/daemon/outcome_discard.py
@@ -349,7 +354,6 @@ src/punt_vox/daemon/programs/active_context.py,daemon,domain,src/punt_vox/daemon
 src/punt_vox/daemon/programs/album_binder.py,daemon,application,src/punt_vox/daemon/programs/album_binder.py
 src/punt_vox/daemon/programs/album_contents.py,daemon,domain,src/punt_vox/daemon/programs/album_contents.py
 src/punt_vox/daemon/programs/album_creator.py,daemon,application,src/punt_vox/daemon/programs/album_creator.py
-src/punt_vox/daemon/programs/album_details.py,daemon,domain,src/punt_vox/daemon/programs/album_details.py
 src/punt_vox/daemon/programs/album_export_reader.py,daemon,adapters,src/punt_vox/daemon/programs/album_export_reader.py
 src/punt_vox/daemon/programs/album_id.py,daemon,domain,src/punt_vox/daemon/programs/album_id.py
 src/punt_vox/daemon/programs/album_indexer.py,daemon,domain,src/punt_vox/daemon/programs/album_indexer.py
@@ -359,8 +363,6 @@ src/punt_vox/daemon/programs/album_manifest_file.py,daemon,adapters,src/punt_vox
 src/punt_vox/daemon/programs/album_reservation.py,daemon,domain,src/punt_vox/daemon/programs/album_reservation.py
 src/punt_vox/daemon/programs/album_tag_matches.py,daemon,domain,src/punt_vox/daemon/programs/album_tag_matches.py
 src/punt_vox/daemon/programs/album_tags.py,daemon,domain,src/punt_vox/daemon/programs/album_tags.py
-src/punt_vox/daemon/programs/audio_file.py,daemon,domain,src/punt_vox/daemon/programs/audio_file.py
-src/punt_vox/daemon/programs/authored_track.py,daemon,domain,src/punt_vox/daemon/programs/authored_track.py
 src/punt_vox/daemon/programs/catalog.py,daemon,domain,src/punt_vox/daemon/programs/catalog.py
 src/punt_vox/daemon/programs/catalog_rescan.py,daemon,domain,src/punt_vox/daemon/programs/catalog_rescan.py
 src/punt_vox/daemon/programs/change_listener.py,daemon,domain,src/punt_vox/daemon/programs/change_listener.py
@@ -403,11 +405,10 @@ src/punt_vox/daemon/programs/mpv/mpv_outage.py,daemon,adapters,src/punt_vox/daem
 src/punt_vox/daemon/programs/mpv/mpv_program_player.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/mpv_program_player.py
 src/punt_vox/daemon/programs/mpv/mpv_supervisor.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/mpv_supervisor.py
 src/punt_vox/daemon/programs/mpv/orphan_reaper.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/orphan_reaper.py
-src/punt_vox/daemon/programs/made_track.py,daemon,domain,src/punt_vox/daemon/programs/made_track.py
+src/punt_vox/daemon/programs/mpv/position_reader.py,daemon,adapters,src/punt_vox/daemon/programs/mpv/position_reader.py
 src/punt_vox/daemon/programs/music_producer.py,daemon,adapters,src/punt_vox/daemon/programs/music_producer.py
 src/punt_vox/daemon/programs/music_volume.py,daemon,domain,src/punt_vox/daemon/programs/music_volume.py
 src/punt_vox/daemon/programs/music_wiring.py,daemon,entry,src/punt_vox/daemon/programs/music_wiring.py
-src/punt_vox/daemon/programs/musical_key.py,daemon,domain,src/punt_vox/daemon/programs/musical_key.py
 src/punt_vox/daemon/programs/nothing_to_play.py,daemon,domain,src/punt_vox/daemon/programs/nothing_to_play.py
 src/punt_vox/daemon/programs/on_handler.py,daemon,adapters,src/punt_vox/daemon/programs/on_handler.py
 src/punt_vox/daemon/programs/part.py,daemon,domain,src/punt_vox/daemon/programs/part.py
@@ -431,7 +432,6 @@ src/punt_vox/daemon/programs/selection.py,daemon,domain,src/punt_vox/daemon/prog
 src/punt_vox/daemon/programs/selection_playback.py,daemon,application,src/punt_vox/daemon/programs/selection_playback.py
 src/punt_vox/daemon/programs/selection_shelf.py,daemon,domain,src/punt_vox/daemon/programs/selection_shelf.py
 src/punt_vox/daemon/programs/service.py,daemon,application,src/punt_vox/daemon/programs/service.py
-src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/programs/short_title.py
 src/punt_vox/daemon/programs/sleeper.py,daemon,domain,src/punt_vox/daemon/programs/sleeper.py
 src/punt_vox/daemon/programs/source_slot.py,daemon,domain,src/punt_vox/daemon/programs/source_slot.py
 src/punt_vox/daemon/programs/status_handler.py,daemon,adapters,src/punt_vox/daemon/programs/status_handler.py
@@ -444,7 +444,6 @@ src/punt_vox/daemon/programs/store_errors.py,daemon,domain,src/punt_vox/daemon/p
 src/punt_vox/daemon/programs/suspension.py,daemon,domain,src/punt_vox/daemon/programs/suspension.py
 src/punt_vox/daemon/programs/track_details.py,daemon,domain,src/punt_vox/daemon/programs/track_details.py
 src/punt_vox/daemon/programs/track_end.py,daemon,domain,src/punt_vox/daemon/programs/track_end.py
-src/punt_vox/daemon/programs/track_naming.py,daemon,domain,src/punt_vox/daemon/programs/track_naming.py
 src/punt_vox/daemon/programs/transport_handler.py,daemon,adapters,src/punt_vox/daemon/programs/transport_handler.py
 src/punt_vox/daemon/programs/types.py,daemon,adapters,src/punt_vox/daemon/programs/types.py
 src/punt_vox/daemon/programs/unreadable_log.py,daemon,adapters,src/punt_vox/daemon/programs/unreadable_log.py
@@ -885,3 +884,11 @@ src/punt_vox/mcp/caller_settings.py,mcp,entry,src/punt_vox/mcp/caller_settings.p
 src/punt_vox/plugins/claude_code/caller_stamp.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/caller_stamp.py
 src/punt_vox/plugins/claude_code/claude_process.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/claude_process.py
 src/punt_vox/mcp/rec_store.py,mcp,entry,src/punt_vox/mcp/rec_store.py
+src/punt_vox/daemon/music_player/track_reader.py,daemon,adapters,src/punt_vox/daemon/music_player/track_reader.py
+src/punt_vox/daemon/programs/album_details.py,daemon,domain,src/punt_vox/daemon/programs/album_details.py
+src/punt_vox/daemon/programs/audio_file.py,daemon,domain,src/punt_vox/daemon/programs/audio_file.py
+src/punt_vox/daemon/programs/authored_track.py,daemon,domain,src/punt_vox/daemon/programs/authored_track.py
+src/punt_vox/daemon/programs/made_track.py,daemon,domain,src/punt_vox/daemon/programs/made_track.py
+src/punt_vox/daemon/programs/musical_key.py,daemon,domain,src/punt_vox/daemon/programs/musical_key.py
+src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/programs/short_title.py
+src/punt_vox/daemon/programs/track_naming.py,daemon,domain,src/punt_vox/daemon/programs/track_naming.py

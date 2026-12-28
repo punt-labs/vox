@@ -66,6 +66,20 @@ class SteeringTool:
         return choice
 
     @staticmethod
+    def _choice(arguments: dict[str, object], *, urgent: bool) -> object:
+        """Return the answer to a permission prompt; ``None`` when it is not one."""
+        choice = arguments.get("choice")
+        if choice is None and "prompt_seq" in arguments:
+            raise ValueError("prompt_seq requires choice=approve or choice=deny")
+        if choice is not None and choice not in ("approve", "deny"):
+            raise ValueError("choice must be approve or deny")
+        if choice is not None and urgent:
+            raise ValueError(
+                "A decision choice must not interrupt the permission dialog"
+            )
+        return choice
+
+    @staticmethod
     def _spoken(choice: object, words: str) -> str:
         """Return the words to deliver: a denial carries only the fixed refusal."""
         return DENIAL if choice == "deny" else words

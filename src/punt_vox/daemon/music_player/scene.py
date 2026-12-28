@@ -25,32 +25,28 @@ from punt_vox.daemon.music_player.album_table import (
     STATUS_LINES,
     AlbumTable,
 )
-from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
 from punt_vox.daemon.music_player.parts_store import PartsState
 from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
+from punt_vox.daemon.music_player.player_header import PlayerHeader
 from punt_vox.daemon.music_player.tab_bar import TabBar
-from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.track_time import clock_time
 from punt_vox.daemon.music_player.wire import MusicTab
 
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.player_view import PlayerView
     from punt_vox.daemon.programs.catalog import Album
-    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.track_details import TrackDetails
 
 __all__ = ["AlbumListScene", "PlayingTab"]
 
 _SCENE_ID = "vox.music"
 _TITLE = "Music"
-# The size the window opens at; the user's own resize is kept after that. Lux
-# covers the top of a frame taller than the screen, so this fits a small laptop.
-_SIZE = (688, 680)
-_COVER: Final = 300  # the side of the cover, a square
-# The blanks left and right of the controls that centre them at the width the window
-# opens at and the text size it was designed for.
-_ACROSS_WINDOW: Final = (14, 1)
-_BESIDE_COVER: Final = (5, 2)
-# What the Playing tab says when it has no part to list.
+# The size the window opens at, its frame included; the user's own resize is kept after
+# that. On a screen too low for it lux makes it as tall as the screen has room for, and
+# the table shows fewer rows.
+_SIZE = (688, 932)
+# What the Playing tab says when it has no track to list.
 _NO_PARTS: Final = {
     PartsState.UNREAD: "Reading the tracks…",
     PartsState.READ: "No finished tracks",
@@ -61,16 +57,34 @@ _NO_PARTS: Final = {
 
 @final
 @dataclass(frozen=True, slots=True)
-class PlayingTab:
-    """List the playing album's parts, or say that several albums play.
+class _Column:
+    """One column of the Playing table, with a cell for every row."""
 
-    The rows cannot be clicked: a click that played one part would be a command the
+    heading: str
+    width: float  # its share of the width of the table
+    cells: tuple[object, ...]
+    color: str = DETAIL
+    align: str = "left"
+    mark: str = ""  # what it adds to the id of a table that has it
+
+    @property
+    def is_filled(self) -> bool:
+        """Return whether any row has something in this column."""
+        return any(self.cells)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class PlayingTab:
+    """List the playing album's tracks, or say that several albums play.
+
+    The rows cannot be clicked: a click that played one track would be a command the
     daemon does not have.
     """
 
     view: PlayerView
-    parts: tuple[PartEntry, ...]
-    state: PartsState  # why there are these parts, or none
+    tracks: tuple[TrackDetails, ...]
+    state: PartsState  # why there are these tracks, or none
 
     def children(self) -> tuple[dict[str, object], ...]:
         """Return the one element the tab shows."""
@@ -80,7 +94,7 @@ class PlayingTab:
 
     @staticmethod
     def _several() -> dict[str, object]:
-        """Return the line shown for a selection, whose parts the status omits."""
+        """Return the line shown for a selection, whose tracks the status omits."""
         return TextElement(
             id="music.playing.several",
             content="Playing the tracks of several albums.",
@@ -88,41 +102,54 @@ class PlayingTab:
         ).to_dict()
 
     def _table(self) -> dict[str, object]:
-        """Return the parts in playing order, numbered as the position line counts.
+        """Return the tracks in playing order, numbered as the position line counts.
 
-        Most albums record no lengths, and a column of blanks says nothing, so the
-        Length column is there only when a part has one. The two shapes have their
-        own ids: a table whose columns changed under it is a new table to lux.
+        Each set of columns has its own id: a table whose columns changed under it is
+        a new table to lux.
         """
-        timed = any(part.duration_ms is not None for part in self.parts)
-        columns = ["#", "File", "Length"] if timed else ["#", "File"]
-        rows = [self._row(n, part) for n, part in enumerate(self.parts, 1)]
-        if not rows:
-            # In a row, so that parts arriving are a patch and move nothing.
-            rows = [["", _NO_PARTS[self.state]]]
+        columns = self._columns()
         return {
             "kind": "table",
-            "id": "music.playing.timed" if timed else "music.playing",
-            "columns": columns,
-            "rows": [row[: len(columns)] for row in rows],
+            "id": "music.playing" + "".join(column.mark for column in columns),
+            "columns": [column.heading for column in columns],
+            "rows": self._rows(columns),
             "key_column": 0,
-            "column_widths": [42, 465, 82] if timed else [40, 548],
-            "column_align": ["left", "left", "right"][: len(columns)],
-            "column_colors": [DETAIL, NAME, DETAIL][: len(columns)],
+            "column_widths": [column.width for column in columns],
+            "column_align": [column.align for column in columns],
+            "column_colors": [column.color for column in columns],
             "cell_styles": self._marks(len(columns)),
             "scroll_reserve_lines": STATUS_LINES,
             "flags": ["borders", "row_bg", "resizable"],
         }
 
+    def _rows(self, columns: list[_Column]) -> list[list[object]]:
+        """Return a row for each track, or one that says why there is none."""
+        cells = [column.cells for column in columns]
+        rows = [list(row) for row in zip(*cells, strict=True)]
+        return rows or [["", _NO_PARTS[self.state]]]
+
+    def _columns(self) -> list[_Column]:
+        """Return the columns, without those that no track has anything for."""
+        numbers = tuple(range(1, len(self.tracks) + 1))
+        titles = tuple(track.title for track in self.tracks)
+        tempos = tuple(track.tempo_and_key for track in self.tracks)
+        tempo = _Column("Tempo and key", 4, tempos, mark=".tempo")
+        lengths = tuple(map(self._length, self.tracks))
+        length = _Column("Length", 1.4, lengths, align="right", mark=".timed")
+        # The name takes the room of the tempo when no track has one.
+        name = _Column("Track", 4 if tempo.is_filled else 8, titles, NAME)
+        optional = [column for column in (tempo, length) if column.is_filled]
+        return [_Column("#", 0.7, numbers), name, *optional]
+
     def _marks(self, columns: int) -> list[dict[str, object]]:
-        """Return the styles that mark the current part's row.
+        """Return the styles that mark the current track's row.
 
         lux refuses a style for a row the table does not hold, which is what the
-        current part's row is until the parts have been read. A part that left the
+        current track's row is until the tracks have been read. A track that left the
         album has no cursor, and so no row.
         """
         cursor = self.view.now_playing
-        if cursor is None or cursor.index > len(self.parts):
+        if cursor is None or cursor.index > len(self.tracks):
             return []
         return [
             {"row_id": str(cursor.index), "column": column, **CURRENT_ROW}
@@ -130,14 +157,11 @@ class PlayingTab:
         ]
 
     @staticmethod
-    def _row(number: int, part: PartEntry) -> list[object]:
-        """Return one part's cells; an unrecorded length is blank."""
-        if part.duration_ms is None:
-            return [number, part.file, ""]
-        minutes, seconds = divmod(round(part.duration_ms / 1000), 60)
-        hours, minutes = divmod(minutes, 60)
-        length = f"{hours}:{minutes:02}" if hours else f"{minutes}"
-        return [number, part.file, f"{length}:{seconds:02}"]
+    def _length(track: TrackDetails) -> str:
+        """Return the track's length, blank when nobody could read it."""
+        if track.duration_ms is None:
+            return ""
+        return clock_time(round(track.duration_ms / 1000))
 
 
 @final
@@ -150,7 +174,7 @@ class AlbumListScene:
     so the scene shape is the same whether or not a click failed. It is a value the
     projection carries, never a flag on the view, so :class:`PlayerView`'s invariants
     stay untouched -- and the projection stays a pure function of ``(albums,
-    view, parts, parts_state, notice, row_clicks)``.
+    view, tracks, parts_state, notice, row_clicks, now)``.
     """
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
@@ -158,15 +182,17 @@ class AlbumListScene:
 
     albums: tuple[Album, ...]
     view: PlayerView
-    parts: tuple[PartEntry, ...] = ()  # the playing album's, as last read from disk
+    tracks: tuple[TrackDetails, ...] = ()  # the playing album's, as last read
     parts_state: PartsState = PartsState.UNREAD
     notice: PlaybackNotice = field(default_factory=PlaybackNotice.silent)
     row_clicks: int = 0  # goes up by one with each click on an album row
+    now: float = 0  # the moment shown, on the clock the position was read by
 
     def render_request(self) -> RenderRequest:
         """Return the whole scene: what plays, the controls, the tabs."""
+        header = PlayerHeader(self.view, self.albums, self._track(), self.now)
         elements: list[dict[str, object]] = [
-            *self._header(),
+            *header.elements(),
             TabBar(self._tabs()).to_dict(),
             self._status(),
         ]
@@ -204,48 +230,13 @@ class AlbumListScene:
             return self.notice.message
         return f"⚠ {self.view.trouble}"
 
-    def _header(self) -> list[dict[str, object]]:
-        """Return what plays and the controls, to the right of the cover if any."""
-        lines = NowPlayingBlock(self.view, self.albums).elements()
-        cover = self.view.cover
-        if cover is None:
-            return [*lines, self._centred(_ACROSS_WINDOW)]
-        picture: dict[str, object] = {
-            "kind": "image",
-            "id": "music.cover",
-            "path": str(cover),
-            "width": _COVER,
-            "height": _COVER,
-        }
-        controls = self._centred(_BESIDE_COVER)
-        beside = self._group("music.beside", "rows", [*lines, controls])
-        return [self._group("music.header", "columns", [picture, beside])]
-
-    def _centred(self, blanks: tuple[int, int]) -> dict[str, object]:
-        """Return the controls between two columns of blanks that centre them.
-
-        Lux has no way to centre a drawing: it paints one at the left of its column.
-        It does share a row's width between its columns by what each needs, a text by
-        its length and a drawing by a fixed amount. So the controls stay near the
-        middle, but not exactly in it, at other widths and text sizes.
-        """
-        left, right = (
-            TextElement(id=f"music.{side}", content=" " * count).to_dict()
-            for side, count in zip(("left", "right"), blanks, strict=True)
-        )
-        row = [left, TransportRow(self.view).to_dict(), right]
-        return self._group("music.controls", "columns", row)
-
-    @staticmethod
-    def _group(
-        group_id: str, layout: str, children: list[dict[str, object]]
-    ) -> dict[str, object]:
-        return {
-            "kind": "group",
-            "id": group_id,
-            "layout": layout,
-            "children": children,
-        }
+    # None: nothing of the one album is playing, or its tracks are not read yet.
+    def _track(self) -> TrackDetails | None:
+        """Return the track that plays."""
+        cursor = self.view.now_playing
+        if cursor is None or cursor.index > len(self.tracks):
+            return None
+        return self.tracks[cursor.index - 1]
 
     def _tabs(self) -> tuple[tuple[MusicTab, tuple[dict[str, object], ...]], ...]:
         """Return the Music tab and, rightmost, the Playing tab while something plays.
@@ -256,5 +247,5 @@ class AlbumListScene:
         music = (MusicTab.MUSIC, (table.to_dict(),))
         if not self.view.mode.is_active:
             return (music,)
-        playing = PlayingTab(self.view, self.parts, self.parts_state).children()
+        playing = PlayingTab(self.view, self.tracks, self.parts_state).children()
         return (music, (MusicTab.PLAYING, playing))

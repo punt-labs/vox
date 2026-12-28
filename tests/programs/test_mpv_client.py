@@ -194,3 +194,24 @@ async def test_socket_eof_fails_pending_and_crashes_the_ended_future(
         await asyncio.wait_for(pending, 1.0)
     assert link.crashes.count == 1
     assert link.client.is_ready is False
+
+
+async def test_a_watcher_hears_that_mpv_began_or_stopped_sounding(link: _Link) -> None:
+    heard = _Crashes()
+    link.client.watch(heard)
+    sent = await link.read_command()
+    assert sent["command"] == ["observe_property", 1, "core-idle"]
+    link.send({"event": "property-change", "id": 1, "name": "core-idle", "data": True})
+    link.send({"event": "playback-restart"})
+    link.send({"event": "audio-reconfig"})  # no news about sounding
+    ended = link.client.arm_ended()
+    link.send({"event": "end-file", "reason": "eof"})
+    await asyncio.wait_for(ended, 1.0)
+    assert heard.count == 2
+
+
+async def test_motion_without_a_watcher_is_ignored(link: _Link) -> None:
+    link.send({"event": "playback-restart"})
+    ended = link.client.arm_ended()
+    link.send({"event": "end-file", "reason": "eof"})
+    assert await asyncio.wait_for(ended, 1.0) is EndFileReason.EOF
