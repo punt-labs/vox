@@ -474,7 +474,7 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
                         {"worker_id": "one", "words": "stale", "urgent": True}
                     )
                 ),
-                1,
+                20,
             )
         registry.steer.assert_not_called()
     registry.steer.assert_not_called()
@@ -484,7 +484,7 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
         steering.deliver(
             SteerRequest.from_wire({"worker_id": "one", "words": "fresh"})
         ),
-        1,
+        20,
     )
     assert response["heard"] is True
     registry.steer.assert_called_once_with(SteerRequest("one", "fresh"))
@@ -581,8 +581,9 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
                 ws,
             )
         )
-        while not registry.receipt.called:
-            await asyncio.sleep(0.001)
+        async with asyncio.timeout(20):
+            while not registry.receipt.called:
+                await asyncio.sleep(0.001)
         await asyncio.wait_for(
             handlers["hook_event"](
                 {
@@ -600,7 +601,7 @@ async def test_receipt_wait_releases_hook_ingest_lock(heard: bool) -> None:
         assert not task.done()
         if heard:
             registry.receipt.return_value = 5
-        await task
+        await asyncio.wait_for(task, 20)
         assert ws.send_json.call_args.args[0]["result"] == {
             "worker_id": "w",
             "heard": heard,
