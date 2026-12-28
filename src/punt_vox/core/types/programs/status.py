@@ -134,19 +134,24 @@ class ProgramStatus:
     def _way_out(self) -> str | None:
         """Return what leaves a held track that cannot be played, if anything does.
 
-        Next does nothing on the last track, a program of one track has no other
-        to move on to, and a resume cannot end the hold of a call. What a track
-        off the album would move to is not known here.
+        Next does nothing on the last track, previous only starts the first one
+        again, and a resume cannot end the hold of a call. What a track off the
+        album would move to is not known here.
         """
         now = self.now_playing
         if now is None:
             return None
-        is_last = now.index == now.of
-        if self.call_held:
-            return None if is_last else "next moves on"
         if now.of == 1:
-            return "resume tries it again"
-        return "resume moves on" if is_last else "resume or next moves on"
+            return None if self.call_held else "resume tries it again"
+        works = {
+            "resume": not self.call_held,
+            "next": now.index < now.of,
+            "previous": now.index > 1,
+        }
+        # With two tracks or more, next or previous always works.
+        *others, last = (name for name, moves in works.items() if moves)
+        ways = f"{', '.join(others)} or {last}" if others else last
+        return f"{ways} moves on"
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.

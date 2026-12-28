@@ -98,27 +98,40 @@ def test_summary_of_a_named_source_with_no_cursor_reports_stopped() -> None:
     assert summary.endswith("stopped")
 
 
-def _held(index: int, of: int) -> ProgramStatus:
-    """Return a paused program held on a track whose file cannot be played."""
-    fault = PlaybackFault(index, "no such file", PlaybackFaultKind.TRACK_ERROR)
-    status = ProgramStatus.radio(ProgramName("x"), NowPlaying(index, of), fault)
-    return replace(status, paused=True)
+# None: the track has left its album, so it has no place there.
+def _held(now: NowPlaying | None, *, by_call: bool) -> ProgramStatus:
+    """Return a program held on a track whose file cannot be played."""
+    fault = PlaybackFault(1, "no such file", PlaybackFaultKind.TRACK_ERROR)
+    status = ProgramStatus.radio(ProgramName("x"), now, fault)
+    return replace(status, paused=True, call_held=by_call, unlisted=now is None)
 
 
 @pytest.mark.parametrize(
-    ("index", "of", "way_out"),
+    ("now", "by_call", "way_out"),
     [
-        (2, 12, "resume or next moves on"),
-        (12, 12, "resume moves on"),  # next does nothing on the last track
-        (1, 1, "resume tries it again"),  # there is no other track
+        (NowPlaying(1, 1), False, "; resume tries it again"),
+        (NowPlaying(1, 1), True, ""),
+        (NowPlaying(1, 3), False, "; resume or next moves on"),
+        (NowPlaying(1, 3), True, "; next moves on"),
+        (NowPlaying(2, 3), False, "; resume, next or previous moves on"),
+        (NowPlaying(2, 3), True, "; next or previous moves on"),
+        (NowPlaying(3, 3), False, "; resume or previous moves on"),
+        (NowPlaying(3, 3), True, "; previous moves on"),
+        (None, False, ""),
+        (None, True, ""),
     ],
 )
 def test_summary_of_a_held_unplayable_track_says_why_and_the_way_out(
-    index: int, of: int, way_out: str
+    now: NowPlaying | None, by_call: bool, way_out: str
 ) -> None:
-    assert _held(index, of).summary() == (
-        f"x [music] — paused {index} of {of}: "
-        f"this track cannot be played (no such file); {way_out}"
+    place = (
+        "on a track no longer in the album"
+        if now is None
+        else f"{now.index} of {now.of}"
+    )
+    assert _held(now, by_call=by_call).summary() == (
+        f"x [music] — paused {place}: "
+        f"this track cannot be played (no such file){way_out}"
     )
 
 

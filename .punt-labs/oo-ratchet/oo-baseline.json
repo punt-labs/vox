@@ -1992,9 +1992,9 @@
   "src/punt_vox/core/types/programs/status.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.45,
-    "max_complexity": 6.0,
-    "complexity_excess": 2.0,
-    "module_size": 118.0,
+    "max_complexity": 7.0,
+    "complexity_excess": 3.0,
+    "module_size": 122.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

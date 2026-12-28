@@ -174,23 +174,33 @@ class TestTheFaultBelongsToItsTrack:
 class TestAdviceDuringACall:
     """A call holds the music whatever the listener does, so resume moves nothing."""
 
-    async def test_next_is_the_only_way_offered(self, tmp_path: Path) -> None:
+    async def test_a_middle_track_offers_next_and_previous(
+        self, tmp_path: Path
+    ) -> None:
         async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
             service,
             player,
         ):
             with service.hold_music_for_call():
                 await _next_onto_a_bad_track(service, player)
-                assert _line(service) == f"paused 2 of 3: {_BAD}; next moves on"
+                assert _line(service) == (
+                    f"paused 2 of 3: {_BAD}; next or previous moves on"
+                )
 
-    async def test_the_last_track_offers_no_way(self, tmp_path: Path) -> None:
+    async def test_previous_leaves_the_last_track_as_offered(
+        self, tmp_path: Path
+    ) -> None:
         async with _playing(tmp_path, 1, 2, sleeper=_QuickSleeper()) as (
             service,
             player,
         ):
             with service.hold_music_for_call():
                 await _next_onto_a_bad_track(service, player)
-                assert _line(service) == f"paused 2 of 2: {_BAD}"
+                assert _line(service) == f"paused 2 of 2: {_BAD}; previous moves on"
+                service.prev()
+                await _settle()
+                assert _line(service) == "paused 1 of 2"
+                assert [part.index for part in player.parts] == [1, 1]
 
 
 class TestATrackThatLeftTheAlbum:
