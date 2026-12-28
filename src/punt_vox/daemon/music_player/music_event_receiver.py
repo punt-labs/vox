@@ -46,24 +46,46 @@ class MusicEventReceiver:
         operation = self._operation(topic, payload)
         logger.info("[lux] received %s; applying", operation)
         with LuxFaultBoundary(logger, "dropping music event: reason=unexpected_error"):
-            try:
-                if topic == MusicTopic.TAB:
-                    self._presenter.select_tab(PlayerEventCodec.tab(payload))
-                    return
-                if topic == MusicTopic.PLAY:
-                    self._presenter.release_row()
-                codec = PlayerEventCodec(self._service.catalog_albums())
-                event = codec.decode(topic, payload)
-            except AnchorUnresolvedError as exc:
-                logger.warning(
-                    "[lux] anchor on %s names no catalogued album; surfacing", operation
-                )
-                self._surface_resolve_failure(exc.anchor)
-                return
-            except ValueError:  # malformed frame or unknown topic: a rejection
-                logger.warning("[lux] dropping music event: reason=invalid_event")
-                return
+            if topic == MusicTopic.TAB:
+                self._select_tab(payload)
+            else:
+                self._decode_and_apply(topic, payload)
+        if topic == MusicTopic.PLAY:
+            self._release_row()
+
+    def _select_tab(self, payload: Mapping[str, object]) -> None:
+        """Pass on the tab the user is on; drop a report that names none."""
+        try:
+            tab = PlayerEventCodec.tab(payload)
+        except ValueError:
+            self._log_invalid_event()
+            return
+        self._presenter.select_tab(tab)
+
+    def _decode_and_apply(self, topic: str, payload: Mapping[str, object]) -> None:
+        """Apply one click; surface an unresolved anchor, drop a malformed frame."""
+        codec = PlayerEventCodec(self._service.catalog_albums())
+        try:
+            event = codec.decode(topic, payload)
+        except AnchorUnresolvedError as exc:
+            logger.warning(
+                "[lux] anchor on %s names no catalogued album; surfacing", topic
+            )
+            self._surface_resolve_failure(exc.anchor)
+        except ValueError:
+            self._log_invalid_event()
+        else:
             self._apply(event)
+
+    @staticmethod
+    def _log_invalid_event() -> None:
+        """Record a malformed frame or an unknown topic: a rejection, not a fault."""
+        logger.warning("[lux] dropping music event: reason=invalid_event")
+
+    def _release_row(self) -> None:
+        """Make the clicked row clickable again, once the click has had its effect."""
+        with LuxFaultBoundary(logger, "could not give the album rows new keys"):
+            self._presenter.release_row()
 
     @staticmethod
     def _operation(topic: str, payload: Mapping[str, object]) -> str:

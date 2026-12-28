@@ -197,3 +197,34 @@ def test_finding_3_every_row_click_releases_the_row_played_or_not(
 def test_a_control_releases_no_row(service: Mock, presenter: Mock) -> None:
     MusicEventReceiver(service, presenter).receive("music.control", {"value": "next"})
     presenter.release_row.assert_not_called()
+
+
+def test_a_fault_in_repainting_the_rows_does_not_lose_the_click(
+    service: Mock,
+    presenter: Mock,
+    album_of: Callable[..., Album],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    album = album_of("aa11bb", name="Night Drive")
+    service.catalog_albums.return_value = (album,)
+    presenter.release_row.side_effect = ValueError(_PRIVATE)
+
+    MusicEventReceiver(service, presenter).receive(
+        "music.play", {"anchor": "Night Drive"}
+    )
+
+    service.replay_album.assert_called_once_with(album.id)
+    presenter.present_play_failure.assert_not_called()
+    assert "reason=invalid_event" not in caplog.text
+    assert "could not give the album rows new keys" in caplog.text
+    assert _PRIVATE not in caplog.text
+
+
+def test_a_fault_in_reading_the_catalog_is_not_called_a_bad_event(
+    service: Mock, presenter: Mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    service.catalog_albums.side_effect = ValueError(_PRIVATE)
+    MusicEventReceiver(service, presenter).receive("music.play", {"anchor": "x"})
+    assert "reason=invalid_event" not in caplog.text
+    assert "reason=unexpected_error" in caplog.text
+    presenter.release_row.assert_called_once_with()
