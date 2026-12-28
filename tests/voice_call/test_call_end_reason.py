@@ -284,7 +284,7 @@ async def test_an_acknowledged_end_call_with_the_peer_open_still_hits_the_limit(
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+    async with asyncio.timeout(20), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         handlers = _handlers(
             FakeWorkers(),

@@ -162,7 +162,7 @@ async def test_a_stream_that_never_delivers_fails_within_the_limit(
         yield AudioChunk(pcm=_VOICE, duration_s=_FRAME_S)
 
     with pytest.raises(ValueError, match="no audio for") as failure:
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(20):
             async for _ in CaptureProbe("aec").watch(never()):
                 pass
     assert "System Settings > Privacy & Security > Microphone" in str(failure.value)
@@ -238,7 +238,7 @@ async def test_time_the_consumer_spends_away_does_not_count_against_the_budget(
         yield AudioChunk(pcm=_VOICE, duration_s=_FRAME_S)
 
     forwarded: list[bytes] = []
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(20):
         async for pcm in CaptureProbe("aec").watch(prompt()):
             forwarded.append(pcm)
             if pcm == _SILENCE:

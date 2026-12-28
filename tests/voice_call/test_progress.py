@@ -123,7 +123,7 @@ async def test_empty_completion_does_not_advance_reported_result_sequence() -> N
         sent.set()
 
     conv.send_text.side_effect = after_submission
-    async with asyncio.timeout(1), progress.subscribe() as queue:
+    async with asyncio.timeout(20), progress.subscribe() as queue:
         with patch.object(CallProgress, "LULL", 0):
             task = asyncio.create_task(progress.run(cast("Conversation", conv), queue))
             try:

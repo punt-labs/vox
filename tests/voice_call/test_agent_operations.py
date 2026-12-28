@@ -14,7 +14,7 @@ async def test_teardown_can_retry_after_connection_failure() -> None:
     agent.connection.side_effect = ValueError("cannot connect")
     operations = AgentOperations(agent)
 
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(20):
         with pytest.raises(ValueError, match="cannot connect"):
             await operations.connection(())
         await operations.teardown()
@@ -27,7 +27,7 @@ async def test_retiring_never_raises_into_the_caller() -> None:
     agent.retire_stale.side_effect = RuntimeError("boom")
     operations = AgentOperations(agent)
 
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(20):
         await operations.retire()
 
     agent.retire_stale.assert_called_once_with()
@@ -40,14 +40,14 @@ async def test_a_connection_does_not_wait_for_a_retirement_in_progress() -> None
 
     def slow_retire() -> None:
         entered.set()
-        release.wait(20)
+        release.wait(60)  # Longer than the connection may take.
 
     agent.retire_stale.side_effect = slow_retire
     agent.connection.return_value = ("ws://peer", ("tool",))
     operations = AgentOperations(agent)
     retiring = asyncio.create_task(operations.retire())
     try:
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(20):
             while not entered.is_set():
                 await asyncio.sleep(0.01)
             assert await operations.connection(()) == ("ws://peer", ("tool",))

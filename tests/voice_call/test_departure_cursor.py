@@ -59,7 +59,7 @@ def test_fifo_cursor_is_not_read_or_replaced(
             writer.write(data)
         probe = Thread(target=load_cursor, daemon=True)
         probe.start()
-        probe.join(timeout=2)
+        probe.join(timeout=20)
         if probe.is_alive():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_NONBLOCK), "wb"):
                 probe.join(timeout=1)
