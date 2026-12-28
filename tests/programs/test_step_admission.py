@@ -1,53 +1,38 @@
-"""Tests for projecting step admission from pending source changes."""
+"""Tests for admitting steps against the source queued starts and stops leave."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import create_autospec
 
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.playback_signal import StepForward
 from punt_vox.daemon.programs.select_signal import SwitchSelection
-from punt_vox.daemon.programs.source_projection import SourceProjection
 from punt_vox.daemon.programs.step_admission import StepAdmission
 
+if TYPE_CHECKING:
+    from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 
-def test_last_source_change_decides_until_consumed() -> None:
+
+def test_last_source_change_decides_until_consumed(rotating: SelectionPlayback) -> None:
     admission = StepAdmission()
-    on = SourceProjection(is_active=True, locators=frozenset())
-    start = create_autospec(SwitchSelection, instance=True, projection=on)
-    restart = create_autospec(SwitchSelection, instance=True, projection=on)
-    stop = create_autospec(TurnOff, instance=True, projection=SourceProjection.idle())
+    idle = IdlePlayback()
+    start = create_autospec(SwitchSelection, instance=True, leaves=rotating)
+    restart = create_autospec(SwitchSelection, instance=True, leaves=rotating)
+    stop = create_autospec(TurnOff, instance=True, leaves=idle)
     step = StepForward()
 
-    assert admission.admit(start, active=False)
-    assert admission.admit(stop, active=False)
-    assert not admission.admit(step, active=False)
+    assert admission.admit(start, idle)
+    assert admission.upcoming(idle) is rotating
+    assert admission.admit(stop, idle)
+    assert not admission.admit(step, idle)
     admission.consume(start)
-    assert not admission.admit(step, active=True)
-    assert admission.admit(restart, active=True)
+    assert not admission.admit(step, rotating)
+    assert admission.admit(restart, rotating)
     admission.consume(stop)
-    assert admission.admit(step, active=False)
+    assert admission.admit(step, idle)
     admission.consume(restart)
-    assert not admission.admit(step, active=False)
-    assert admission.admit(step, active=True)
-
-
-def test_pending_locators_span_every_queued_switch_until_consumed() -> None:
-    admission = StepAdmission()
-    first = create_autospec(
-        SwitchSelection,
-        instance=True,
-        projection=SourceProjection(is_active=True, locators=frozenset({"a"})),
-    )
-    second = create_autospec(
-        SwitchSelection,
-        instance=True,
-        projection=SourceProjection(is_active=True, locators=frozenset({"b"})),
-    )
-    admission.admit(first, active=False)
-    admission.admit(second, active=False)
-    assert admission.pending_locators == frozenset({"a", "b"})
-    admission.consume(first)
-    assert admission.pending_locators == frozenset({"b"})
-    admission.consume(second)
-    assert admission.pending_locators == frozenset()
+    assert not admission.admit(step, idle)
+    assert admission.admit(step, rotating)
+    assert admission.upcoming(rotating) is rotating

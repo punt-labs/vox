@@ -115,6 +115,13 @@ class Album:
         """
         return self._home.settle(folders)
 
+    def lives_in(self, folder: str) -> bool:
+        """Return whether ``folder`` is this album's, now or before a sync renamed it.
+
+        A creation and a playing track keep the folder name they began with.
+        """
+        return folder == self.locator or bool(AlbumHome.named_for((folder,), self.id))
+
     def move_to(self, locator: str) -> None:
         """Record that the album's folder is now ``locator`` (a sync renamed it).
 

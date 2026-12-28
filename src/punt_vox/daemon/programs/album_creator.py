@@ -11,7 +11,7 @@ from punt_vox.daemon.programs.creation import AlbumRequest, AlbumTally, Creation
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.control import StartRequest
-    from punt_vox.daemon.programs.catalog import Catalog
+    from punt_vox.daemon.programs.catalog import Album, Catalog
     from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.daemon.programs.store import ProgramStore
@@ -116,6 +116,10 @@ class AlbumCreator:
         clean_style = AlbumTags.canonical(style or "") if usable else _DEFAULT_STYLE
         clean_vibe = VibeLabel(vibe or "").value or VibeLabel(clean_style).value
         return clean_style, clean_vibe
+
+    async def cancel(self, album: Album) -> None:
+        """Stop making ``album``'s tracks; return once nothing writes them."""
+        await self._creations.cancel(album)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

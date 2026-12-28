@@ -475,7 +475,7 @@ class VoxClient:
             return album.require_str("album_id")
 
     async def music_remove(self, album_id: str) -> None:
-        """Delete a catalog album by id (a playing album is refused, D-2).
+        """Delete an album by id; if it is being made or playing, that stops first.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.

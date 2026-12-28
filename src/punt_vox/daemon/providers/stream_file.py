@@ -38,12 +38,13 @@ class StreamFile:
         """Drain *chunks* into the target and return the number of bytes written.
 
         Whatever *chunks* raises propagates unchanged, with no file left at the
-        target and no temp file left beside it.
+        target and no temp file left beside it. The target's directory must
+        exist: making it here would bring back an album removed meanwhile.
 
         Raises:
             RuntimeError: The stream ended without yielding any audio.
+            FileNotFoundError: The target's directory does not exist.
         """
-        self._target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(dir=self._target.parent, suffix=".tmp")
         tmp = Path(tmp_name)
         try:

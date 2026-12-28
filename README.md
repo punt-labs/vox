@@ -215,7 +215,7 @@ failure cases and a script that reads partial results.
 | `vox music list` | List saved albums |
 | `vox music get 7f3a91` | Copy an album into the current directory |
 | `vox music get 7f3a91 --dest ~/Music` | Copy an album into a directory you name |
-| `vox music remove 7f3a91` | Delete an album (a playing album is refused) |
+| `vox music remove 7f3a91` | Delete an album; stops making or playing it first |
 | `vox music stop` | Stop background music |
 
 #### Voice Calls

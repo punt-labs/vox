@@ -14,8 +14,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
-from punt_vox.daemon.programs.source_projection import SourceProjection
-
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
     from punt_vox.daemon.programs.playback_source import PlaybackSource
@@ -31,7 +29,7 @@ class SwitchSelection:
 
     ``playback`` is the cursor over the resolved Selection; ``active`` is the
     backing context over the same Selection, which resolves each Part's opaque
-    locator to a directory under root and names the albums it spans.
+    locator to a directory under root.
     """
 
     channel: SourceSlot
@@ -45,9 +43,9 @@ class SwitchSelection:
         return True
 
     @property
-    def projection(self) -> SourceProjection:
-        """Return the active source this switch leaves, spanning its albums."""
-        return SourceProjection(is_active=True, locators=self.active.locators)
+    def leaves(self) -> PlaybackSource:
+        """Return the source this switch leaves: the seeded replay."""
+        return self.playback
 
     def apply(self, _source: PlaybackSource, /) -> bool:
         """Retarget the channel and context to the seeded replay Selection.

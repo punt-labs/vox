@@ -9,7 +9,7 @@ from both.
 
 :meth:`new` grows the catalog by one single-track album and leaves playback
 untouched; a generation rejection leaves the catalog unchanged; :meth:`remove`
-refuses an album a creation is writing into or the playing selection spans.
+deletes an album that nothing uses any more.
 """
 
 from __future__ import annotations
@@ -145,40 +145,19 @@ class MusicLibrary:
         """
         return PartLocation(self._root / self.album(album_id).locator, part_name)
 
-    def remove(self, album_id: AlbumId, *, blocked: frozenset[str]) -> None:
-        """Delete a catalog album, refusing one that plays or is being made.
+    def remove(self, album_id: AlbumId) -> None:
+        """Delete a catalog album: its folder, every part, and its catalog entry.
 
-        ``MusicRemove``: refused (``ValueError``) when ``music new`` is still
-        making the album, or when ``blocked`` -- the folders the active
-        pool/selection and the creations hold (D-2) -- names it. A creation
-        names the folder it began in, which a sync may have renamed since, so
-        a blocked folder protects the album its ``-<id>`` suffix names.
-        Otherwise the album's folder and every part are removed and the
-        catalog forgets it.
+        The caller first stops whatever still uses the album
+        (:meth:`ProgramService.release`).
 
         Raises:
-            ValueError: If the album is protected from deletion, or a sync kept
+            ValueError: If the catalog holds no such album, or a sync kept
                 moving its folder while it was being removed.
             OSError: If the root cannot be listed or the folder deleted.
         """
-        album = self.album(album_id)
-        if album.locator in blocked or album_id in self._blocked_ids(blocked):
-            msg = (
-                f"album {album_id.value} is playing, about to play, or being made;"
-                " stop playback or wait for its tracks to finish, then remove it"
-            )
-            raise ValueError(msg)
-        album.delete()
+        self.album(album_id).delete()
         self._catalog.remove(album_id)
-
-    @staticmethod
-    def _blocked_ids(blocked: frozenset[str]) -> frozenset[AlbumId]:
-        """Return the album ids the ``-<id>`` suffixes of ``blocked`` folders name."""
-        return frozenset(
-            album_id
-            for locator in blocked
-            if (album_id := AlbumId.try_from(locator.rpartition("-")[2])) is not None
-        )
 
     async def _materialise(
         self, draft: ManifestDraft, reservation: AlbumReservation

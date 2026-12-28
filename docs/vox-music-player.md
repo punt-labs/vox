@@ -24,7 +24,7 @@ every playback primitive the player needs:
 | now-playing | `ProgramService.status()` → `ProgramStatus.radio(..., NowPlaying(index, of))` |
 | browse the catalog | `ProgramService.catalog_albums()` → `tuple[Album, ...]` |
 | auto-advance within the album | `SelectionPlayback.rotate()` (the loop drives it on track-end) |
-| refuse deleting a playing album | `active_backing_locators()` guards `music remove` |
+| delete an album, even the playing one | `ProgramService.release(album)` cancels its creation and stops it, then `MusicLibrary.remove` deletes it |
 
 The single-active-source invariant already holds: `ActiveContext.current` is zero
 or one source, and play, stop and rotate are voxd's own playback operations. So
@@ -190,14 +190,14 @@ view:
 | `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor advances |
 | `PlayerTrackFinished` | a creation finishes a track into the playing album | `playing`, same album and cursor, track count M rises by one |
 | `PlayerStop` | `stop` → `TurnOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
-| album removed while playing | refused by `active_backing_locators` guard | no view change — a playing album cannot be removed |
+| album removed while playing | `release` → `TurnOff`, then the album is deleted | `idle`, `album = ∅`, `nowPlaying = ∅`, one row fewer |
 
 The three invariants are exactly the contract's "at most one album playing;
 now-playing present iff playing; stop returns to idle." They are consequences of
 the single-active-source model, not new runtime checks: I1 because the channel
 holds one source; I2 because stop empties the cursor and a play fills it; I3
-because a play resolves its album through the catalog and `music remove` refuses
-an album the playing selection spans.
+because a play resolves its album through the catalog and `music remove` stops
+the album before it deletes it.
 
 **One shared audio slot.** There is one audio device and one active source.
 `PlayerPlay` displaces whatever album is playing (it is a `SwitchSelection`
@@ -261,8 +261,8 @@ transitions. Assessment, part by part:
   audio-state transition of its own.
 - **Phase-2 playback transitions — voxd's own operations.** `PlayerPlay` /
   `PlayerStop` / `PlayerTrackEnd` are `replay_album` / `stop` /
-  `SelectionPlayback.rotate` on a single-album selection, and "cannot remove a
-  playing album" is the `active_backing_locators` guard. The player adds no
+  `SelectionPlayback.rotate` on a single-album selection, and removing the
+  playing album is a stop followed by the deletion. The player adds no
   playback transition; `vox-music-player.tex` states what each does to the
   view.
 - **The player-view invariants — modeled now.** The new, stable content worth

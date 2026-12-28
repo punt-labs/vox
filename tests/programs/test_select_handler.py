@@ -184,7 +184,7 @@ class TestSelectHandler:
         reply = await _reply(service, {"id": "w", "album_id": "   "})
         assert reply["type"] == "error"
         assert reply["message"] == "album_id must not be blank"
-        assert service.active_backing_locators() == frozenset()
+        assert service._channel.upcoming.is_off
 
     async def test_padded_name_plays_and_names_the_stored_album(
         self, tmp_path: Path
@@ -195,7 +195,7 @@ class TestSelectHandler:
         reply = await _reply(service, {"id": "p", "album_id": "  focus-beats  "})
         assert reply["message"] == "Playing focus-beats."
         await service.run_once()
-        assert service.active_backing_locators() == frozenset({focus})
+        assert str(service.status().name) == focus
 
     async def test_bare_play_repeats_an_album_played_by_name(
         self, tmp_path: Path
@@ -208,7 +208,7 @@ class TestSelectHandler:
         reply = await _reply(service, {"id": "2"})
         assert reply["message"] == "Playing focus-beats."
         await service.run_once()
-        assert service.active_backing_locators() == frozenset({focus})
+        assert str(service.status().name) == focus
 
     async def test_bare_play_without_history_errors_not_union_radio(
         self, tmp_path: Path
