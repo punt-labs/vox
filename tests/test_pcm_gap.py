@@ -669,12 +669,10 @@ class TestACloseBeforeTheDrainOwesNoPlayoutReport:
         waiter = asyncio.create_task(sink.wait())
         await asyncio.sleep(0.05)
         waiter.cancel()
-        started = time.monotonic()
         report = await sink.close()
-        elapsed = time.monotonic() - started
         stop.set()
         thread.join()
-        assert elapsed < 0.2
+        assert report.dropped.nbytes > 0  # waiting for playout would drop nothing
         assert device.opened.aborted
         assert not device.opened.stopped
         assert not report.device_lost
