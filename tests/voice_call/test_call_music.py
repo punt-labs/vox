@@ -17,8 +17,11 @@ from websockets.asyncio.server import serve
 from punt_vox.daemon.daemon_settings import DaemonSettings
 from punt_vox.daemon.handler_registry import HandlerRegistry
 from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.music_player.wire import CONTROL_KEY, MusicTopic
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
@@ -153,7 +156,7 @@ async def test_call_music_lifecycle(
             connect.set()
             started = await start
             if outcome == "pause during call":
-                await _pause_from_the_panel(programs, rpc)
+                _pause_from_the_window(programs)
                 pause_player.assert_called_once()
                 resume_player.assert_not_called()
             if outcome != "failed":
@@ -182,16 +185,19 @@ async def _start_music(initial: str, programs: ProgramSubsystem, rpc: _Rpc) -> N
         await programs.service.run_once()
 
 
-async def _pause_from_the_panel(programs: ProgramSubsystem, rpc: _Rpc) -> None:
-    """Press pause on the panel, which offers it because the user did not pause."""
+def _pause_from_the_window(programs: ProgramSubsystem) -> None:
+    """Click pause in the window, which offers it because the user did not pause."""
     view = PlayerView.from_status(
         programs.service.status(user_pause_only=True),
         programs.service.catalog_albums(),
     )
-    buttons = TransportRow(view).to_dict()["children"]
-    assert isinstance(buttons, list)
-    assert buttons[1]["publish"] == {"topic": "music.pause"}
-    await rpc("program_pause")
+    regions = TransportRow(view).to_dict()["regions"]
+    assert isinstance(regions, list)
+    (pause,) = [region["id"] for region in regions if region["id"] == "pause"]
+    presenter = Mock(spec=ScenePresenter)
+    window = MusicEventReceiver(programs.service, presenter)
+    window.receive(MusicTopic.CONTROL, {CONTROL_KEY: pause})
+    presenter.present_transport_failure.assert_not_called()
 
 
 async def _end_the_call(
