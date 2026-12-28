@@ -6,7 +6,8 @@ import os
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import count, filterfalse
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
 
-__all__ = ["REFRESH_SECONDS", "UNPROMPTED", "FolderTracks", "tracks_in"]
+__all__ = ["REFRESH_SECONDS", "UNPROMPTED", "FolderTracks", "track_number", "tracks_in"]
 
 REFRESH_SECONDS: Final = 5.0
 """How often the folders are looked at, and how long a file must lie unchanged."""
@@ -29,7 +30,14 @@ UNPROMPTED: Final = PromptFingerprint.from_prompts("", ())
 """The fingerprint of an album no prompts made: its folder was copied in."""
 
 # The name vox gives track N of an album it makes.
-_MADE_TRACK: Final = re.compile(r"(\d{3})\.mp3")
+_MADE_TRACK: Final = re.compile(r"(?!000)(\d{3})\.mp3")
+
+
+# None: vox did not name this file.
+def track_number(name: str) -> int | None:
+    """Return the number of the track vox gave this file name, if it did."""
+    match = _MADE_TRACK.fullmatch(name)
+    return int(match[1]) if match else None
 
 
 def tracks_in(folder: Path, listed: Container[str]) -> list[Path]:
@@ -74,32 +82,47 @@ class TaggedFile:
 @final
 @dataclass(frozen=True, slots=True)
 class FolderTracks:
-    """What one read of a folder found: its tracks in order, and the broken files."""
+    """What one read of a folder found: its tracks in order, and what is no track."""
 
     folder: Path
     files: tuple[TaggedFile, ...]
-    skipped: dict[str, str]  # why each broken file could not be read, by name
+    skipped: dict[str, str]  # why each broken file is no MP3, by name
+    unread: dict[str, str]  # why the host could not read a file this time, by name
 
     @classmethod
     def read(cls, folder: Path, paths: Iterable[Path]) -> Self:
         """Read the tags and length of each MP3 of ``folder``; this blocks."""
         files: list[TaggedFile] = []
         skipped: dict[str, str] = {}
+        unread: dict[str, str] = {}
         for path in paths:
             try:
                 length = AudioLength(path).read()
                 files.append(TaggedFile(path.name, AudioTags.of(path), length))
             except AUDIO_FAULTS as exc:
-                skipped[path.name] = str(exc)
+                faults = unread if cls._is_of_host(exc) else skipped
+                faults[path.name] = str(exc)
         ordered = tuple(sorted(files, key=lambda file: file.position))
-        return cls(folder, ordered, skipped)
+        return cls(folder, ordered, skipped, unread)
+
+    @staticmethod
+    def _is_of_host(fault: Exception) -> bool:
+        """Return whether the system failed to read a file that may be sound.
+
+        Mutagen wraps the system's error. It also raises a bare ``OSError`` of its
+        own for some broken tags, which carries no error number.
+        """
+        return any(
+            isinstance(error, OSError) and error.errno is not None
+            for error in (fault, *fault.args)
+        )
 
     def index(self, known: AlbumManifest, taken: Container[str]) -> AlbumManifest:
         """Return ``known`` brought in step with the folder.
 
         Its id, vibe, fingerprint, creation time, prompts and failed tracks stay.
-        So does a track recorded while the folder was being read. ``taken`` are
-        the names of the other albums.
+        So does a track recorded while the folder was being read, and one whose file
+        is away. ``taken`` are the names of the other albums.
         """
         tags = AlbumTags(
             style=self._commonest(f.tags.genre for f in self.files) or known.tags.style,
@@ -111,8 +134,7 @@ class FolderTracks:
 
     def _entries(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
         """Return an entry per track, with its prompt, and the kept entries."""
-        read = {file.name for file in self.files}
-        kept = [e for e in known.parts if e.file not in read and self._still_holds(e)]
+        kept = self._kept(known)
         indices = self._indices(known, kept)
         prompts = {entry.file: entry.prompt for entry in known.parts}
         found = (
@@ -127,30 +149,48 @@ class FolderTracks:
         )
         return (*kept, *found)
 
-    def _still_holds(self, entry: PartEntry) -> bool:
-        """Return whether an entry whose file was not read stays in the index."""
-        if not entry.is_ready:
-            return True
-        return entry.file not in self.skipped and (self.folder / entry.file).exists()
+    def _kept(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
+        """Return the entries of ``known`` whose files gave no track.
 
-    def _indices(self, known: AlbumManifest, kept: list[PartEntry]) -> dict[str, int]:
+        A failed track stays as it is, and so does one that is there but was not
+        read. One whose file is away stays, unplayable, until the file is back. One
+        whose file is broken goes.
+        """
+        read = {file.name for file in self.files}
+        rest = (entry for entry in known.parts if entry.file not in read)
+        return tuple(self._as_found(entry) for entry in rest if self._stays(entry))
+
+    def _stays(self, entry: PartEntry) -> bool:
+        """Return whether the entry is kept: its track failed, or is not broken."""
+        return entry.status is PartStatus.FAILED or entry.file not in self.skipped
+
+    def _as_found(self, entry: PartEntry) -> PartEntry:
+        """Return the entry, marked pending if its finished track's file is away."""
+        if not entry.is_ready or (self.folder / entry.file).exists():
+            return entry
+        return replace(entry, status=PartStatus.PENDING, duration_ms=None)
+
+    def _indices(
+        self, known: AlbumManifest, kept: tuple[PartEntry, ...]
+    ) -> dict[str, int]:
         """Return the number of each track, by file name.
 
         A track vox made keeps the number in its file name, which a creation goes
-        by. Any other is numbered in order, after the tracks vox makes if it did
-        make this album.
+        by. Any other takes the next number that is free, in order, after those of
+        the tracks vox makes if it did make this album.
         """
         is_made = known.prompt_fingerprint != UNPROMPTED
         made = self._made() if is_made else {}
         floor = known.format.pool_size if is_made else 0
-        last = max((floor, *made.values(), *(entry.index for entry in kept)))
+        used = {*made.values(), *(entry.index for entry in kept)}
+        free = filterfalse(used.__contains__, count(floor + 1))
         others = (file.name for file in self.files if file.name not in made)
-        return made | {name: i for i, name in enumerate(others, last + 1)}
+        return made | dict(zip(others, free, strict=False))
 
     def _made(self) -> dict[str, int]:
         """Return the number in the name of each file named as vox names a track."""
-        matches = (_MADE_TRACK.fullmatch(file.name) for file in self.files)
-        return {match[0]: int(match[1]) for match in matches if match}
+        numbers = {file.name: track_number(file.name) for file in self.files}
+        return {name: number for name, number in numbers.items() if number}
 
     @staticmethod
     def _commonest(values: Iterable[str]) -> str:

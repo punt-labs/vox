@@ -18,6 +18,7 @@ from punt_vox.daemon.programs.folder_tracks import (
     REFRESH_SECONDS,
     UNPROMPTED,
     FolderTracks,
+    track_number,
     tracks_in,
 )
 
@@ -69,6 +70,16 @@ class _Used:
 
 
 @final
+@dataclass(frozen=True, slots=True)
+class _Stale:
+    """A folder to index, and its MP3s."""
+
+    folder: Path
+    paths: list[Path]
+    is_new: bool  # whether it is to have its first manifest
+
+
+@final
 class AlbumIndexer:
     """Index a folder again when the number of MP3s in it has changed.
 
@@ -107,7 +118,7 @@ class AlbumIndexer:
         try:
             stale = await asyncio.to_thread(self._stale, known)
         except OSError as exc:
-            self._fault(f"cannot look for new music: {exc}")
+            self._log_once(f"cannot look for new music: {exc}")
             return
         if not stale:
             return
@@ -116,23 +127,18 @@ class AlbumIndexer:
         used = _Used(
             set(self._catalog.reserved_names()), {album.id for album in albums}
         )
-        indexed = [await self._index(folder, paths, used) for folder, paths in stale]
+        indexed = [await self._index(folder, used) for folder in stale]
         if any(indexed):
             self._changes.emit()
 
-    def _stale(self, known: dict[str, AlbumManifest]) -> list[tuple[Path, list[Path]]]:
-        """Return the folders to index, each with its MP3s.
+    def _stale(self, known: dict[str, AlbumManifest]) -> list[_Stale]:
+        """Return the folders to index.
 
         Raises:
             OSError: If the root cannot be listed.
         """
-        folders = [
-            folder
-            for folder in self._folders()
-            if folder.name in known or self._is_unindexed(folder)
-        ]
-        found = [(f, self._changed(f, known.get(f.name))) for f in folders]
-        return [(folder, paths) for folder, paths in found if paths is not None]
+        found = [self._look(f, known.get(f.name)) for f in self._folders()]
+        return [stale for stale in found if stale is not None]
 
     def _folders(self) -> list[Path]:
         """Return the folders in the root; links to folders are left out."""
@@ -142,64 +148,101 @@ class AlbumIndexer:
         with os.scandir(root) as entries:
             return [Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)]
 
-    # None: the catalog holds no album in this folder.
-    def _changed(self, folder: Path, known: AlbumManifest | None) -> list[Path] | None:
-        """Return the MP3s of ``folder`` if their number is not the one in ``known``."""
-        parts = known.parts if known else ()
-        indexed = known.mp3_count if known else 0
+    # A known of None: the catalog holds no album in this folder. A result of None:
+    # there is nothing to index.
+    def _look(self, folder: Path, known: AlbumManifest | None) -> _Stale | None:
+        """Return ``folder`` if it is to be indexed; log one that cannot be read."""
         try:
-            paths = tracks_in(folder, {part.file for part in parts})
+            return (
+                self._look_new(folder)
+                if known is None
+                else self._recount(folder, known)
+            )
         except OSError as exc:
-            self._fault(f"cannot read the music folder {folder.name!r}: {exc}")
+            self._log_once(f"cannot read the music folder {folder.name!r}: {exc}")
             return None
-        return None if len(paths) == indexed else paths
 
     @staticmethod
-    def _is_unindexed(folder: Path) -> bool:
-        """Return whether a folder the catalog holds no album in may get an index.
+    def _recount(folder: Path, known: AlbumManifest) -> _Stale | None:
+        """Return the folder if its number of MP3s is not the one in ``known``."""
+        paths = tracks_in(folder, {part.identity for part in known.ready_parts()})
+        if len(paths) == known.mp3_count:
+            return None
+        return _Stale(folder, paths, is_new=False)
 
-        One with a manifest is torn, or its album is still being made. One vox named
-        waits for the manifest a sync has yet to bring.
+    def _look_new(self, folder: Path) -> _Stale | None:
+        """Return a folder that holds no album yet, if it is to become one."""
+        paths = tracks_in(folder, ())
+        if not paths or self._is_waiting(folder, paths):
+            return None
+        return _Stale(folder, paths, is_new=True)
+
+    def _is_waiting(self, folder: Path, paths: list[Path]) -> bool:
+        """Return whether a folder the catalog holds no album in is to be left alone.
+
+        One with a manifest is torn, or its album is still being made. One in which
+        vox named everything is an album whose manifest a sync has yet to bring.
         """
-        has_manifest = (folder / "manifest.json").exists()
-        return not has_manifest and not _VOX_FOLDER.fullmatch(folder.name)
+        if (folder / "manifest.json").exists():
+            return True
+        waits = _VOX_FOLDER.fullmatch(folder.name) is not None and all(
+            track_number(path.name) for path in paths
+        )
+        if waits:
+            self._log_once(f"waiting for the manifest of {folder.name!r}")
+        return waits
 
-    async def _index(self, folder: Path, paths: list[Path], used: _Used) -> bool:
+    async def _index(self, stale: _Stale, used: _Used) -> bool:
         """Read the folder's tags, then save its index; return whether it was saved."""
+        name = stale.folder.name
         try:
-            tracks = await asyncio.to_thread(FolderTracks.read, folder, paths)
-            for name, reason in tracks.skipped.items():
-                self._fault(f"skipping {f'{folder.name}/{name}'!r}: {reason}")
-            return self._save(tracks, used)
+            tracks = await asyncio.to_thread(
+                FolderTracks.read, stale.folder, stale.paths
+            )
+            for file, reason in (tracks.skipped | tracks.unread).items():
+                self._log_once(f"skipping {f'{name}/{file}'!r}: {reason}")
+            known = self._current(stale, tracks, used)
+            return known is not None and self._save(tracks, known, used)
         except (OSError, ValueError, LookupError) as exc:
-            self._fault(f"cannot index the music folder {folder.name!r}: {exc}")
+            self._log_once(f"cannot index the music folder {name!r}: {exc}")
             return False
 
-    def _save(self, tracks: FolderTracks, used: _Used) -> bool:
-        """Merge ``tracks`` into the folder's manifest as it is now, and save it.
+    # None: there is no album to save.
+    def _current(
+        self, stale: _Stale, tracks: FolderTracks, used: _Used
+    ) -> AlbumManifest | None:
+        """Return the folder's manifest as it is now, or the first one of a new album.
 
-        A folder with no manifest and no readable MP3 is not an album, so nothing
-        is saved.
+        A folder with no readable MP3 is not an album. One that went while it was
+        read, or whose manifest did, is an album removed meanwhile.
 
         Raises:
-            OSError: If the manifest cannot be read or written.
+            OSError: If the manifest cannot be read.
             ValueError: If the manifest is damaged.
-            AlbumNotFoundError: If the album was removed meanwhile.
+            AlbumNotFoundError: If the manifest goes as it is read.
         """
-        folder = tracks.folder.name
-        if (tracks.folder / "manifest.json").exists():
-            known = self._store.open(folder).manifest()
+        folder = stale.folder
+        if (folder / "manifest.json").exists():
+            known = self._store.open(folder.name).manifest()
             used.names.discard(known.tags.name or "")
-        elif tracks.files:
-            known = used.first(folder)
-        else:
-            return False
+            return known
+        is_album = stale.is_new and bool(tracks.files) and folder.is_dir()
+        return used.first(folder.name) if is_album else None
+
+    def _save(self, tracks: FolderTracks, known: AlbumManifest, used: _Used) -> bool:
+        """Save ``known`` in step with ``tracks``; return whether that changed it.
+
+        Raises:
+            OSError: If the manifest cannot be written.
+        """
         indexed = tracks.index(known, used.names)
         used.names.add(indexed.tags.name or "")
-        self._store.save(folder, indexed)
+        if indexed == known:
+            return False
+        self._store.save(tracks.folder.name, indexed)
         return True
 
-    def _fault(self, fault: str) -> None:
+    def _log_once(self, fault: str) -> None:
         """Log ``fault`` the first time it is met."""
         if fault not in self._faults:
             self._faults.add(fault)

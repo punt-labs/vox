@@ -17,10 +17,9 @@ __all__ = ["Part", "PartStatus"]
 class PartStatus(StrEnum):
     """The lifecycle status of a stored Part (Z free type ``PartStatus``).
 
-    Only ``READY`` and ``FAILED`` are ever written -- atomic delivery hides
-    ``PENDING``/``GENERATING``; the two in-flight statuses are declared now so
-    the spoken formats promote them to stored per-Part state without a
-    signature change.
+    A creation writes ``READY`` and ``FAILED``. ``PENDING`` marks a track whose
+    file is not in the album folder, for example because a sync has yet to bring
+    it. ``GENERATING`` is never written.
     """
 
     PENDING = "pending"

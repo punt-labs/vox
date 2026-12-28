@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import errno
 import json
+import os
 import shutil
 import threading
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Self
 
 import pytest
+from _waiting import until
+from mutagen import MutagenError
 
+from punt_vox.daemon.programs import album_indexer
 from punt_vox.daemon.programs.album_indexer import AlbumIndexer
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
+from punt_vox.daemon.programs.audio_file import AudioLength
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
@@ -22,7 +30,7 @@ from punt_vox.daemon.programs.part_entry import PartEntry
 from .conftest import settle, silence, write_broken, write_mp3
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Generator, Iterable
     from pathlib import Path
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
@@ -95,8 +103,24 @@ def music(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Music:
     return _Music(root, monkeypatch)
 
 
+@contextmanager
+def _unreadable(path: Path) -> Generator[None]:
+    """Fail to read ``path`` as mutagen does without permission to open it."""
+    read = AudioLength.read
+
+    def refused(length: AudioLength) -> int:
+        if length.path == path:
+            raise MutagenError(PermissionError(errno.EACCES, "Permission denied"))
+        return read(length)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AudioLength, "read", refused)
+        yield
+
+
 def _files(manifest: AlbumManifest) -> list[tuple[int, str]]:
-    return [(part.index, part.file) for part in manifest.parts]
+    """Return the number and name of each track that can be played."""
+    return [(part.index, part.identity) for part in manifest.ready_parts()]
 
 
 async def test_a_copied_in_folder_is_indexed_and_a_later_file_joins_it(
@@ -183,7 +207,7 @@ async def test_a_deleted_file_and_a_deleted_folder_leave(music: _Music) -> None:
     write_mp3(music.root / "Mix" / "b.mp3")
     await music.album()
     (music.root / "Mix" / "a.mp3").unlink()
-    assert _files(await music.album()) == [(1, "b.mp3")]
+    assert _files(await music.album()) == [(2, "b.mp3")]
     shutil.rmtree(music.root / "Mix")
     await music.indexer.refresh()
     assert music.catalog.by_tags(TagQuery()) == ()
@@ -195,7 +219,7 @@ async def test_a_vox_album_keeps_what_tags_cannot_give(music: _Music) -> None:
     assert music.reads == []
     write_mp3(folder / "bonus.mp3", album="Night", genre="jazz")
     after = await music.album()
-    assert _files(after) == [
+    assert [(part.index, part.file) for part in after.parts] == [
         (1, "001.mp3"),
         (2, "002.mp3"),
         (3, "003.mp3"),
@@ -300,10 +324,171 @@ async def test_a_track_just_made_does_not_index_its_album_again(
     assert music.reads == []
 
 
-async def test_a_synced_album_waits_for_its_manifest(music: _Music) -> None:
+async def test_a_synced_album_waits_for_its_manifest(
+    music: _Music, caplog: pytest.LogCaptureFixture
+) -> None:
     write_mp3(music.root / "calm-jazz-1a2b3c" / "001.mp3")
     await music.indexer.refresh()
+    await music.indexer.refresh()
     assert not (music.root / "calm-jazz-1a2b3c" / "manifest.json").exists()
+    assert ["calm-jazz-1a2b3c" in r.getMessage() for r in caplog.records] == [True]
+
+
+@pytest.mark.parametrize("name", ["mix-241224", "x-decade", "best-facade"])
+async def test_a_copied_in_folder_that_ends_like_an_album_id_is_indexed(
+    music: _Music, name: str
+) -> None:
+    write_mp3(music.root / name / "001.mp3")
+    write_mp3(music.root / name / "a song.mp3")
+    assert len(_files(await music.album())) == 2
+
+
+async def test_tracks_a_sync_brings_after_the_manifest_keep_their_prompts(
+    music: _Music,
+) -> None:
+    folder = music.make(1, 2, 3)
+    held = music.root.parent
+    for name in ("002.mp3", "003.mp3"):
+        (folder / name).rename(held / name)
+    partial = await music.album()
+    assert _files(partial) == [(1, "001.mp3")]
+    assert [p.prompt for p in partial.parts] == ["p1", "p2", "p3"]
+
+    (held / "003.mp3").rename(folder / "003.mp3")
+    assert _files(await music.album()) == [(1, "001.mp3"), (3, "003.mp3")]
+    (held / "002.mp3").rename(folder / "002.mp3")
+    whole = await music.album()
+    assert _files(whole) == [(1, "001.mp3"), (2, "002.mp3"), (3, "003.mp3")]
+    assert [p.prompt for p in whole.parts] == ["p1", "p2", "p3"]
+
+
+async def test_a_track_that_comes_back_waits_until_it_is_whole(music: _Music) -> None:
+    folder = music.make(1, 2)
+    (folder / "002.mp3").unlink()
+    await music.album()
+    whole = silence(2_000)
+    (folder / "002.mp3").write_bytes(whole[: len(whole) // 3])
+    assert _files(await music.album()) == [(1, "001.mp3")]
+
+
+async def test_a_vox_album_is_not_given_a_track_zero(music: _Music) -> None:
+    write_mp3(music.make(1) / "000.mp3")
+    assert _files(await music.album()) == [(1, "001.mp3"), (13, "000.mp3")]
+
+
+async def test_a_track_that_cannot_be_opened_keeps_its_entry(music: _Music) -> None:
+    folder = music.make(1, 2)
+    write_mp3(folder / "bonus.mp3")
+    with _unreadable(folder / "002.mp3"):
+        entry = (await music.album()).parts[1]
+    assert (entry.index, entry.prompt, entry.is_ready) == (2, "p2", True)
+
+
+async def test_a_new_file_that_cannot_be_opened_is_tried_again(music: _Music) -> None:
+    write_mp3(music.root / "Mix" / "a.mp3")
+    late = write_mp3(music.root / "Mix" / "b.mp3")
+    with _unreadable(late):
+        assert _files(await music.album()) == [(1, "a.mp3")]
+        await music.album()
+        assert music.redraws == 1
+    assert _files(await music.album()) == [(1, "a.mp3"), (2, "b.mp3")]
+
+
+async def test_a_track_that_breaks_loses_its_entry(music: _Music) -> None:
+    folder = music.make(1, 2)
+    write_broken(folder / "002.mp3")
+    write_mp3(folder / "bonus.mp3")
+    album = await music.album()
+    assert [part.file for part in album.parts] == ["001.mp3", "bonus.mp3"]
+
+
+@pytest.mark.parametrize("manifest", [True, False])
+async def test_a_folder_that_goes_while_it_is_read_does_not_come_back(
+    music: _Music, monkeypatch: pytest.MonkeyPatch, *, manifest: bool
+) -> None:
+    folder = music.root / "Mix"
+    write_mp3(folder / "a.mp3")
+    if manifest:
+        await music.album()
+        write_mp3(folder / "b.mp3")
+    read = FolderTracks.read
+
+    def during(path: Path, paths: Iterable[Path]) -> FolderTracks:
+        found = read(path, paths)
+        shutil.rmtree(path)
+        return found
+
+    monkeypatch.setattr(FolderTracks, "read", during)
+    await music.indexer.refresh()
+    assert not folder.exists()
+
+
+async def test_a_manifest_that_goes_while_its_folder_is_read_is_not_made_anew(
+    music: _Music, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = music.make(1)
+    write_mp3(folder / "bonus.mp3")
+    read = FolderTracks.read
+
+    def during(path: Path, paths: Iterable[Path]) -> FolderTracks:
+        found = read(path, paths)
+        (path / "manifest.json").unlink()
+        return found
+
+    monkeypatch.setattr(FolderTracks, "read", during)
+    await music.indexer.refresh()
+    assert not (folder / "manifest.json").exists()
+
+
+async def test_two_folders_with_one_album_tag_get_two_names(music: _Music) -> None:
+    for name in ("One", "Two"):
+        write_mp3(music.root / name / "a.mp3", album="Same")
+    await music.indexer.refresh()
+    assert music.catalog.taken_names() == {"Same", "Same1"}
+
+
+async def test_a_linked_folder_is_not_followed(music: _Music) -> None:
+    write_mp3(music.root.parent / "elsewhere" / "a.mp3")
+    (music.root / "link").symlink_to(music.root.parent / "elsewhere")
+    await music.indexer.refresh()
+    assert not (music.root.parent / "elsewhere" / "manifest.json").exists()
+
+
+async def test_one_bad_folder_does_not_stop_the_others(
+    music: _Music, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("Bad", "Good"):
+        write_mp3(music.root / name / "a.mp3")
+    save = music.store.save
+
+    def failing(store: FilesystemProgramStore, folder: str, m: AlbumManifest) -> None:
+        if folder == "Bad":
+            raise OSError(28, "No space left on device")
+        save(folder, m)
+
+    monkeypatch.setattr(FilesystemProgramStore, "save", failing)
+    await music.indexer.refresh()
+    assert [a.locator for a in music.catalog.by_tags(TagQuery())] == ["Good"]
+
+
+async def test_the_job_outlives_a_root_that_cannot_be_listed(
+    music: _Music, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(album_indexer, "REFRESH_SECONDS", 0.01)
+    write_mp3(music.root / "Mix" / "a.mp3")
+    scan, failures = os.scandir, [1, 2]
+
+    def scandir(path: Path) -> object:
+        if path == music.root and failures:
+            failures.pop()
+            raise OSError(5, "Input/output error")
+        return scan(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    job = asyncio.create_task(music.indexer.run())
+    await until((music.root / "Mix" / "manifest.json").exists)
+    job.cancel()
+    assert failures == []
 
 
 async def test_a_linked_file_is_indexed(music: _Music) -> None:

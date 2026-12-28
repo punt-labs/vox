@@ -100,7 +100,7 @@ class AlbumListReader:
         manifest = album.read()
         tags = manifest.tags
         # Entries are in index order, so the last failure is the highest index.
-        failures = [entry for entry in manifest.parts if not entry.is_ready]
+        failures = manifest.failed_parts()
         return AlbumListRow(
             id=manifest.id.value,
             format=manifest.format.label,

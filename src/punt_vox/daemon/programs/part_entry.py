@@ -18,7 +18,8 @@ class PartEntry:
 
     A ``ready`` entry carries a ``duration_ms`` and no reason; a ``failed``
     entry carries a ``reason`` and no duration. A ready entry lacks its
-    ``duration_ms`` only when the length could not be read from the audio.
+    ``duration_ms`` only when the length could not be read from the audio. A
+    ``pending`` entry keeps the track's place and prompt while its file is away.
     ``prompt`` is the request the Part was made from, kept with the Part so it can be
     read back or made again.
     """

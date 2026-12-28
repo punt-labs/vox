@@ -99,7 +99,7 @@ class AlbumCreator:
         ready = len(manifest.ready_parts())
         return CreationStart.nothing_to_make(
             manifest.tags,
-            AlbumTally(ready, len(manifest.parts) - ready, lost, held),
+            AlbumTally(ready, len(manifest.failed_parts()), lost, held),
             album_id=album.id.value,
         )
 
