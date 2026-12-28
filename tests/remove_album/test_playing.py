@@ -128,15 +128,20 @@ class TestAnotherAlbumPlays:
             assert (daemon.service.status(), daemon.player.stops) == before
             assert daemon.folders() == [_OTHER]
 
-    async def test_one_just_asked_for_still_starts(self, tmp_path: Path) -> None:
+    async def test_one_just_asked_for_still_starts(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The removed album still plays when the other's ``play`` is waiting."""
         seed_album(tmp_path, 1, album_id=_LIVE)
         seed_album(tmp_path, 1, album_id=_OTHER)
         async with running(tmp_path, QuietProducer()) as daemon:
+            daemon.service.changes.subscribe(_Window(daemon))
             await daemon.play(_LIVE)
             await daemon.ask("program_select", album_id=_OTHER)
             await daemon.remove(_LIVE)
             await until(lambda: len(daemon.player.parts) == 2)
             assert _OTHER in daemon.player.parts[-1].identity
+        assert not [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
 
     async def test_a_mix_plays_on_without_the_removed_album(
         self, tmp_path: Path

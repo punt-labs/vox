@@ -22,6 +22,7 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
+from _waiting import until
 
 from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.control import StartRequest
@@ -412,7 +413,8 @@ class TestFinishedAlbumLiveReads:
             )
             await _settle()
             producer.release(1)
-            await _settle()
+            (album,) = service.catalog_albums()
+            await until(lambda: len(album.ready_parts()) == 1)
             service.replay(TagQuery(style="lofi"))
             await service.run_once()
             assert _now(service).of == 1
@@ -538,7 +540,8 @@ class TestStop:
             )
             await _settle()
             producer.release(1)
-            await _settle()
+            (album,) = service.catalog_albums()
+            await until(lambda: len(album.ready_parts()) == 1)
             service.replay(TagQuery(style="techno"))
             await service.run_once()
             service.stop()

@@ -226,8 +226,7 @@ class TestCatalogWrites:
         _start(creations, _LOCATOR, request)
         await _settle()
         producer.release(2)
-        await _settle()
-        assert [p.index for p in request.store.ready_parts()] == [2]
+        await until(lambda: [p.index for p in request.store.ready_parts()] == [2])
         creations.shutdown()
 
     async def test_each_track_keeps_its_prompt(self, tmp_path: Path) -> None:

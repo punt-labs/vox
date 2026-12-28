@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.part_location import PartLocation
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
+    from punt_vox.daemon.programs.playback_source import PlaybackSource
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.store import ProgramStore
 
@@ -318,23 +319,28 @@ class ProgramService:
         """Stop making and playing ``album``, so its folder can be deleted.
 
         Playback stops when a track of this album is the one playing or paused,
-        or is what a ``play`` still waiting to be applied will start. The stop
-        has been applied on return, and nothing is awaited after the last look
-        at both, so a caller that deletes the album at once leaves no moment
-        for it to be played or made again.
+        or is what a ``play`` still waiting to be applied will start. When a
+        waiting ``play`` of another album ends this one, it is only waited for.
+        Nothing is awaited after the last look at playback and creation, so a
+        caller that deletes the album at once leaves no moment for it to be
+        played or made again.
         """
         await self._creator.cancel(album)
-        while self._will_play(album):
-            self.stop()
+        while self._plays(album, self._channel.source) or self._plays(
+            album, self._channel.upcoming
+        ):
+            if self._plays(album, self._channel.upcoming):
+                self.stop()
             await self._channel.join()
             await self._creator.cancel(album)
         self._last_played.forget(album.id)
 
     # -- internals ---------------------------------------------------------
 
-    def _will_play(self, album: Album) -> bool:
-        """Return whether ``album`` has the track once all commands are applied."""
-        cue = self._channel.upcoming.cue
+    @staticmethod
+    def _plays(album: Album, source: PlaybackSource) -> bool:
+        """Return whether ``source`` is on a track of ``album``."""
+        cue = source.cue
         return cue is not None and album.lives_in(cue.part.identity.partition("/")[0])
 
     def _start_replay(self, selection: Selection, label: str, title: str) -> None:
