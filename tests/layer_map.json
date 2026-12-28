@@ -196,6 +196,7 @@
   "punt_vox.core.types.programs.mpv_event": "core_domain",
   "punt_vox.core.types.programs.mpv_version": "core_domain",
   "punt_vox.core.types.programs.playback_fault": "core_domain",
+  "punt_vox.core.types.programs.playback_position": "core_domain",
   "punt_vox.core.types.programs.prompts": "core_domain",
   "punt_vox.core.types.programs.status": "core_domain",
   "punt_vox.core.types.programs.status_views": "core_domain",
