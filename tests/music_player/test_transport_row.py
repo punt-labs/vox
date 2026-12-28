@@ -22,6 +22,7 @@ from punt_vox.daemon.music_player.transport_row import (
     TransportIcons,
     TransportRow,
 )
+from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
 from . import design
@@ -146,6 +147,33 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
     assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
     assert all(region["min"][1] >= 0 for region in regions)
     assert all(region["max"][1] <= cast("int", row["height"]) for region in regions)
+
+
+@pytest.mark.parametrize("text_scale", [1.0, 2.0])
+@pytest.mark.parametrize(("index", "count"), [(2, 3), (3, 2)])
+def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
+    text_scale: float, index: int, count: int
+) -> None:
+    view = replace(_playing(index, 3), source=_COVERED)
+    size = WindowSize(text_scale, width=0)
+    place = ControlsPlace.of(view, size)
+    previous, play, following = (
+        place.previous + TransportIcons.STEP / 2,
+        place.play + TransportIcons.BUTTON / 2,
+        place.following + TransportIcons.STEP / 2,
+    )
+    ends = [0, (previous + play) / 2, (play + following) / 2, place.width]
+
+    regions = TransportRow(view, size).to_dict()["regions"]
+
+    assert size.room == 220
+    assert isinstance(regions, list)
+    edges = [design.box([region], enlarged=text_scale) for region in regions]
+    # On the last track next takes no click, and pause does not take its place.
+    assert len(edges) == count
+    assert [(left, right) for left, _, right, _ in edges] == [
+        pytest.approx(pair, abs=0.01) for pair in itertools.pairwise(ends)
+    ][:count]
 
 
 def _without_color(commands: list[dict[str, object]]) -> list[dict[str, object]]:

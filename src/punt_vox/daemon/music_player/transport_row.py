@@ -179,21 +179,28 @@ class TransportRow:
         place, half_step = self._place, TransportIcons.STEP / 2
         playing = self.view.mode is PlayerMode.PLAYING
         toggle = TransportControl.PAUSE if playing else TransportControl.RESUME
+        previous = place.previous + half_step
+        play = place.play + TransportIcons.BUTTON / 2
+        following = place.following + half_step
+        before, after = (previous + play) / 2, (play + following) / 2
         regions = [
-            self._region(TransportControl.PREV, place.previous + half_step),
-            self._region(toggle, place.play + TransportIcons.BUTTON / 2),
+            self._region(TransportControl.PREV, previous, (0, before)),
+            self._region(toggle, play, (before, after)),
         ]
         if self._has_next:
             regions.append(
-                self._region(TransportControl.NEXT, place.following + half_step)
+                self._region(TransportControl.NEXT, following, (after, place.width))
             )
         return regions
 
-    def _region(self, control: TransportControl, across: float) -> dict[str, object]:
-        """Return a click area as big as the play button, kept inside the drawing."""
+    def _region(
+        self, control: TransportControl, across: float, free: tuple[float, float]
+    ) -> dict[str, object]:
+        """Return a click area as big as the play button, or as ``free`` allows."""
         half, middle = TransportIcons.BUTTON / 2, self._place.middle
-        low = (max(0, across - half), middle - half)
-        high = (min(self._place.width, across + half), middle + half)
+        left, right = free
+        low = (max(left, across - half), middle - half)
+        high = (min(right, across + half), middle + half)
         point = self._icons.canvas.point
         return {"id": control.value, "min": point(low), "max": point(high)}
 
