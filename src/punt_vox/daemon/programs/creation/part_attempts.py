@@ -9,6 +9,7 @@ from punt_vox.daemon.programs.creation.unrecorded_track import (
     UnrecordedTrack,
     UnrecordedTrackError,
 )
+from punt_vox.daemon.programs.made_track import MadeTrack
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.producer_errors import (
@@ -20,6 +21,7 @@ from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from punt_vox.daemon.programs.producer import PartSpec, Producer
     from punt_vox.daemon.programs.sleeper import Sleeper
@@ -158,7 +160,7 @@ class PartAttempts:
             logger.exception("music: unexpected error making part %d", spec.index)
             self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
         else:
-            self._finished(spec, target.name)
+            self._finished(spec, target)
         return None
 
     def give_up(self, spec: PartSpec, exc: Exception) -> None:
@@ -169,9 +171,9 @@ class PartAttempts:
         """
         self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
 
-    def _finished(self, spec: PartSpec, file: str) -> None:
-        """Write the finished part, with its prompt, to the manifest."""
-        self._record(PartEntry(spec.index, file, PartStatus.READY, prompt=spec.prompt))
+    def _finished(self, spec: PartSpec, target: Path) -> None:
+        """Write the finished part, with its length and prompt, to the manifest."""
+        self._record(MadeTrack(spec.index, target, spec.prompt).entry())
         logger.info("music: made part %d", spec.index)
 
     def _failed(self, spec: PartSpec, reason: str) -> None:

@@ -66,3 +66,17 @@ def test_unicode_title_round_trips(tmp_path: Path) -> None:
         tmp_path / "001.mp3", title="夜", album="néon 夜", genre="ambient"
     )
     assert frames["TALB"].text == ["néon 夜"]
+
+
+def test_tempo_and_key_land_in_their_frames(tmp_path: Path) -> None:
+    """The tempo rides ``TBPM`` and the key ``TKEY``, in ID3's own form."""
+    path = tmp_path / "001.mp3"
+    PartTags("Dreamwave", "Night Drive", "synthwave", 2, 12, 100, "C").write_to(path)
+    frames = ID3(path)
+    assert (frames["TBPM"].text, frames["TKEY"].text) == (["100"], ["C"])
+
+
+def test_an_unknown_tempo_and_key_write_no_frame(tmp_path: Path) -> None:
+    """Absent means unknown; a zero or an empty text would claim something."""
+    frames = _read_back(tmp_path / "001.mp3", title="drift", album="Midnight Drive")
+    assert not {"TBPM", "TKEY"} & {f for f in ("TBPM", "TKEY") if f in frames}

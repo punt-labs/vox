@@ -37,7 +37,7 @@ def _run(
 ) -> tuple[CreationRun, tuple[PartSpec, ...]]:
     ledger.hold(_ALL)
     attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
-    specs = tuple(request.spec_for(i) for i in _ALL)
+    specs = request.specs_for(tuple(_ALL))
     return CreationRun("album", attempts, ledger, asyncio.Semaphore(3)), specs
 
 

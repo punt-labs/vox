@@ -3659,6 +3659,26 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/daemon/programs/audio_file.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.83,
+    "max_complexity": 5.0,
+    "complexity_excess": 0.0,
+    "module_size": 65.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/programs/authored_track.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.5,
+    "max_complexity": 4.0,
+    "complexity_excess": 0.0,
+    "module_size": 33.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/daemon/programs/catalog.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.62,
@@ -3761,10 +3781,10 @@
   },
   "src/punt_vox/daemon/programs/creation/album_request.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.43,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 55.0,
+    "module_size": 67.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3804,7 +3824,7 @@
     "avg_params": 1.9,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 139.0,
+    "module_size": 141.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3931,10 +3951,10 @@
   },
   "src/punt_vox/daemon/programs/library.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.83,
-    "max_complexity": 4.0,
+    "avg_params": 1.73,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 119.0,
+    "module_size": 105.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3985,6 +4005,16 @@
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
     "module_size": 101.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/programs/made_track.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 1.0,
+    "complexity_excess": 0.0,
+    "module_size": 23.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4099,6 +4129,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/daemon/programs/musical_key.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.71,
+    "max_complexity": 5.0,
+    "complexity_excess": 0.0,
+    "module_size": 75.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/daemon/programs/nothing_to_play.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
@@ -4162,9 +4202,9 @@
   "src/punt_vox/daemon/programs/part_tags.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
-    "max_complexity": 1.0,
+    "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 26.0,
+    "module_size": 32.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4329,6 +4369,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/daemon/programs/short_title.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.71,
+    "max_complexity": 6.0,
+    "complexity_excess": 1.0,
+    "module_size": 45.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/daemon/programs/sleeper.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
@@ -4455,6 +4505,16 @@
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
     "module_size": 19.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/programs/track_naming.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.5,
+    "max_complexity": 4.0,
+    "complexity_excess": 0.0,
+    "module_size": 78.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
