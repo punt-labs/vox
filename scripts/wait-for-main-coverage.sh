@@ -139,12 +139,15 @@ deadline=$((SECONDS + max_wait))
 # neither delay the script nor outlive it. gh starts before fd 9 opens, so it
 # holds no copy.
 #
-# The watchdog removes gh's stderr file before it kills: that is how this shell
-# knows. Exit status 137 alone could be a kill from elsewhere, a real failure.
+# The watchdog removes gh's stderr file, then kills. This shell takes both signs
+# together as a cut: status 137 alone could be a kill from elsewhere, and a
+# missing file alone a gh that ended by itself just before the KILL. If the file
+# cannot be removed, gh is still killed, and the call counts as a failed query.
 gh_out=""
 gh_cut=0
 gh_bounded() {
   local secs=$((deadline - SECONDS)) rc=0
+  gh_cut=0
   if [ "$secs" -lt 1 ]; then
     secs=1
   fi
@@ -153,7 +156,7 @@ gh_bounded() {
   exec 9> >(
     exec >/dev/null 2>&1
     if ! read -r -t "$secs"; then
-      rm -f "$work_err"
+      rm -f "$work_err" || true
       kill -KILL "$child_pid"
     fi
   )
@@ -162,10 +165,12 @@ gh_bounded() {
   exec 9>&-
   child_pid=""
   gh_out=$(cat "$work_out")
-  if [ ! -e "$work_err" ]; then
+  if [ -e "$work_err" ]; then
+    if [ "$rc" -ne 0 ]; then
+      cat "$work_err" >&2
+    fi
+  elif [ "$rc" -eq 137 ]; then
     gh_cut=1
-  elif [ "$rc" -ne 0 ]; then
-    cat "$work_err" >&2
   fi
   return "$rc"
 }

@@ -46,6 +46,8 @@ class _FakeGh:
 
     `cache list` answers 0 or 1; `run list` answers "<id> <status>" or "none";
     `run view` answers "<job status> <job conclusion>" for the `test` job.
+    `fail` fails every call, after any hang; `fail_on` names one subcommand
+    that fails at once.
     """
 
     def __init__(
@@ -56,6 +58,7 @@ class _FakeGh:
         caches: list[str],
         jobs: list[str] | None = None,
         fail: bool = False,
+        fail_on: str = "",
         hang_s: int = 0,
     ) -> None:
         self._log = bin_dir / "calls.log"
@@ -69,8 +72,9 @@ class _FakeGh:
         gh.write_text(
             "#!/usr/bin/env bash\n"
             f'echo "$*" >> "{self._log}"\n'
-            + ("exit 1\n" if fail else "")
+            + (f"if [ \"$1 $2\" = '{fail_on}' ]; then exit 1; fi\n" if fail_on else "")
             + (f"sleep {hang_s}\n" if hang_s else "")
+            + ("exit 1\n" if fail else "")
             + 'case "$1 $2" in\n'
             + "  'cache list') q=caches ;;\n"
             + "  'run list') q=runs ;;\n"
@@ -624,6 +628,68 @@ def test_a_gh_that_ended_by_itself_is_never_killed(tmp_path: Path) -> None:
     assert "baseline is cached" in result.stdout, result.stderr
     assert _until(lambda: log.exists() and "ended" in log.read_text())
     assert log.read_text() == "ended\n"
+
+
+def _hold_the_gap(tmp_path: Path) -> dict[str, str]:
+    """Hold the watchdog between its `rm` and its KILL until gh has ended.
+
+    The KILL is dropped: gh's process id is reaped by then.
+    """
+    held = tmp_path / "held-gap.sh"
+    held.write_text(
+        "kill() { :; }\n"
+        "rm() {\n"
+        '  command rm "$@"\n'
+        '  while builtin kill -0 "${child_pid:-}" 2>/dev/null; do sleep 0.05; done\n'
+        "}\n"
+    )
+    return {"BASH_ENV": str(held)}
+
+
+@pytest.mark.subprocess
+def test_a_gh_failing_by_itself_as_time_runs_out_is_a_query_error(
+    tmp_path: Path,
+) -> None:
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=3, fail=True)
+
+    result = _run(tmp_path, max_wait=1, extra_env=_hold_the_gap(tmp_path))
+
+    assert result.returncode == 1, result.stdout
+    assert "query-error" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+def test_a_gh_answering_as_time_runs_out_does_not_excuse_a_later_failure(
+    tmp_path: Path,
+) -> None:
+    _FakeGh(
+        tmp_path,
+        runs=["77 in_progress"],
+        caches=["0"],
+        hang_s=3,
+        fail_on="run list",
+    )
+
+    result = _run(tmp_path, max_wait=1, extra_env=_hold_the_gap(tmp_path))
+
+    assert result.returncode == 1, result.stdout
+    assert "query-error" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+def test_a_hung_gh_is_cut_even_when_rm_fails(tmp_path: Path) -> None:
+    # A gh that is never cut wakes up and answers that the baseline is cached.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"], hang_s=40)
+    broken = tmp_path / "broken-rm.sh"
+    broken.write_text("rm() { return 1; }\n")
+
+    result = _run(
+        tmp_path,
+        max_wait=2,
+        extra_env={"BASH_ENV": str(broken), "TMPDIR": str(tmp_path)},
+    )
+
+    assert "baseline is cached" not in result.stdout
 
 
 @pytest.mark.subprocess
