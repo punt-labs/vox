@@ -45,7 +45,9 @@ mechanism.
 - **T1 — single active source.** At most one album is active (playing or paused).
   (Extends phase-2 I1.)
 - **T2 — now-playing iff active.** A now-playing cursor is present exactly when the
-  mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.)
+  mode is `playing` or `paused` (not `idle`). (Extends I2 to cover `paused`.) A
+  track that left the album while it was loaded is active too, but has no position:
+  the scene names the album and says so, and every button works.
 - **T3 — paused is suspended.** `paused` ⟹ playback is not progressing (the cursor
   does not auto-advance while paused).
 - **T4 — transition guards.** `pause` only from `playing`; `resume` only from

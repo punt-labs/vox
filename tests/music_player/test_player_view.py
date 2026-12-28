@@ -14,9 +14,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.daemon.music_player.now_playing_block import NowPlayingBlock
 from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
+from punt_vox.daemon.music_player.transport_row import TransportRow
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -116,3 +119,51 @@ def test_t2_rejects_a_paused_view_without_a_cursor(album_of: AlbumFactory) -> No
     album = album_of("aa11bb")
     with pytest.raises(ValueError, match="inconsistent PlayerView"):
         PlayerView(mode=PlayerMode.PAUSED, album=album.id, now_playing=None)
+
+
+def _off_the_album(album: Album, *, paused: bool) -> ProgramStatus:
+    """Return the status of a loaded track that *album* no longer holds."""
+    status = ProgramStatus.radio(ProgramName(album.locator), None)
+    return replace(status, unlisted=True, paused=paused)
+
+
+@pytest.mark.parametrize(
+    ("paused", "mode"), [(False, PlayerMode.PLAYING), (True, PlayerMode.PAUSED)]
+)
+def test_a_track_off_its_album_keeps_the_album_active(
+    album_of: AlbumFactory, *, paused: bool, mode: PlayerMode
+) -> None:
+    album = album_of("aa11bb")
+    view = PlayerView.from_status(_off_the_album(album, paused=paused), (album,))
+    assert (view.mode, view.album, view.now_playing) == (mode, album.id, None)
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_every_control_works_for_a_track_off_its_album(
+    album_of: AlbumFactory, *, paused: bool
+) -> None:
+    album = album_of("aa11bb")
+    view = PlayerView.from_status(_off_the_album(album, paused=paused), (album,))
+    children = TransportRow(view).to_dict()["children"]
+    assert isinstance(children, list)
+    assert [button["disabled"] for button in children] == [False] * 4
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_the_heading_says_what_the_status_line_says(
+    album_of: AlbumFactory, *, paused: bool
+) -> None:
+    album = album_of("aa11bb", name="Held")
+    status = _off_the_album(album, paused=paused)
+    view = PlayerView.from_status(status, (album,))
+    heading, position = NowPlayingBlock(view, (album,)).elements()
+    assert heading["content"] == "### Held"
+    assert position["content"] == status.summary().partition(" — ")[2]
+
+
+def test_t2_rejects_a_position_for_a_track_off_its_album(
+    album_of: AlbumFactory,
+) -> None:
+    album = album_of("aa11bb")
+    with pytest.raises(ValueError, match="inconsistent PlayerView"):
+        PlayerView(PlayerMode.PLAYING, album.id, NowPlaying(1, 3), unlisted=True)
