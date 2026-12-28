@@ -1,29 +1,12 @@
 %
 % vox-music-player-transport.tex
 %
-% Z Specification for the voxd Music Player's phase-3 transport controls.
+% Z specification of the Music player window: what is playing, which
+% controls and tabs the window offers, and which tab is selected.
 %
-% Phase 1/2 (docs/vox-music-player.tex) modelled a two-mode PlayerView --- idle
-% and playing --- projecting voxd's single active source onto a lux scene, with
-% three invariants:
-%
-%   I1  at most one album playing
-%   I2  now-playing present iff playing
-%   I3  a played album is catalogued
-%
-% Phase 3 adds a transport bar (prev / play-pause / next / stop) and a real
-% pause/resume capability. The player becomes a THREE-mode machine --- idle,
-% playing, paused --- and the phase-2 invariants generalise. This model pins the
-% phase-3 PlayerView and the seven invariants T1--T7 of
-% docs/vox-music-player-transport.md across the transport transitions.
-%
-% It supersedes the two-mode PlayerView of phase 2 by forward integration: the
-% same object, one extra mode. It does not contradict phase 2 --- every phase-2
-% behaviour survives with `paused' added. The brief once proposed a single
-% departure (T4 restricting play to the idle mode, against the phase-2
-% start-or-switch PlayerPlay), which this model surfaced as Fork A; the leader
-% resolved it to SWITCH, keeping the phase-2 semantics with no regression, so
-% PlayAlbum carries no mode guard. See Section~\ref{sec:forks}.
+% The invariants T1--T7 concern the player and its transport controls.
+% docs/mpv-program-player.tex and the player code cite them by label.
+% W1--W4 concern the window's tabs.
 %
 
 \documentclass[a4paper,10pt,fleqn]{article}
@@ -33,538 +16,768 @@
 
 \begin{document}
 
-\title{The voxd Music Player, Phase 3: A Z Specification of the Transport}
-\author{Formal model of the transport state machine}
-\date{July 2026}
+\title{The Music Player Window: A Z Specification}
+\author{Formal model for PL-2694}
+\date{December 2026}
+\setlength{\emergencystretch}{6em}
 \hypersetup{
-  pdftitle={The voxd Music Player, Phase 3: A Z Specification of the Transport},
+  pdftitle={The Music Player Window: A Z Specification},
   pdfauthor={Punt Labs},
   pdfsubject={Z Specification},
   pdfcreator={fuzz/probcli}
 }
 \maketitle
 
+\tableofcontents
+\newpage
+
+% ===================================================================
 \section{Introduction}
+% ===================================================================
 
-The transport bar adds four buttons to the \texttt{vox.music} scene --- prev,
-play/pause, next, stop --- and, with them, a genuine \emph{pause/resume}
-capability the earlier player lacked. The phase-1/2 player
-(\texttt{docs/vox-music-player.tex}) was a two-mode machine: \texttt{idle} or
-\texttt{playing}. Phase~3 inserts a third mode, \texttt{paused}, between them: a
-held source that is neither torn down (as \texttt{stop} would) nor progressing
-(as \texttt{playing} does).
+The Music window shows the user's albums and what is playing, and lets
+the user control it. The daemon, \texttt{voxd}, owns the playback and
+the content of the window; Lux draws the window and owns the tab the
+user sees. This document specifies the two together. The rules are
+these.
 
-This specification pins the phase-3 \emph{PlayerView} --- the projection of
-\texttt{voxd}'s single active source onto the scene --- and the seven invariants
-\texttt{T1}--\texttt{T7} the transport must preserve across every transition. It
-reuses the style, the naming, and the opaque \texttt{ALBUM} type of
-\texttt{docs/vox-music-player.tex}, and it supersedes that document's two-mode
-\texttt{PlayerView} by forward integration: the same object with one more mode,
-not a parallel one. The transport carries no new playback machinery of its own;
-\texttt{pause}/\texttt{resume}/\texttt{prev} name new \texttt{ProgramService}
-capabilities whose mechanism (a \texttt{SIGSTOP}/\texttt{SIGCONT} of the playback
-subprocess, or a playback-loop suspend) is the daemon specialist's decision. The
-model fixes the behaviour and the invariants, not the mechanism.
+\begin{enumerate}
+  \item The window has a Playing tab exactly while an album is playing
+    or paused, and it is the rightmost tab.
+  \item When the selected tab disappears, the selection falls back to a
+    tab that exists.
+  \item Previous is enabled whenever an album is playing or paused. On
+    the first part it starts that part again.
+  \item Next is disabled on the last part.
+  \item No control appears, disappears or moves between modes. Controls
+    are only enabled or disabled.
+  \item The window has no Stop button. The stop command remains.
+  \item A click on an album plays it, also when that album is paused.
+\end{enumerate}
 
-The relationship to the phase-2 invariants is exact: \texttt{T1} is \texttt{I1}
-widened to count \texttt{paused} as active; \texttt{T2} is \texttt{I2} widened so
-the cursor is present in both active modes; \texttt{T7} is \texttt{I3},
-unchanged. \texttt{T3}, \texttt{T4}, \texttt{T5}, and \texttt{T6} are new with the
-transport.
+Opening, closing, docking and updating the window are the subject of
+\texttt{docs/z-spec/lux-window-lifecycle.tex}. Here the window is taken
+to be open, and the lifecycle appears only as the two occasions on which
+\texttt{voxd} sends a whole scene. The mechanism of playback is the
+subject of \texttt{docs/mpv-program-player.tex}.
 
-\section{Basic Types, Modes, and Constants}
-\label{sec:types}
+\subsection*{What the code does today}
 
-An \texttt{ALBUM} is the opaque catalog identifier of
-\texttt{docs/vox-music-player.tex} --- the id \texttt{vox music list} prints and
-the scene's Play button carries. It is a catalog key, never a filesystem path;
-the model treats it as opaque.
+The model states the target. The code in
+\texttt{src/punt\_vox/daemon/music\_player/} has the player modes, the
+transitions and the invariants \texttt{T1}--\texttt{T4} and \texttt{T7}.
+It differs from the model in these respects.
+\begin{itemize}
+  \item The scene has no tabs.
+  \item The transport row has a Stop button.
+  \item Previous is disabled on the first part, and the \texttt{prev}
+    command does nothing there.
+  \item A click on the album that is already playing or paused sends
+    nothing (Section~\ref{sec:findings}, finding~2).
+\end{itemize}
+
+% ===================================================================
+\section{Types and Constants}
+% ===================================================================
+
+An album is an opaque catalog identifier.
 
 \begin{zed}
   [ALBUM]
 \end{zed}
 
-The player is now a three-mode machine: nothing playing, one album playing, or
-one album held.
-
 \begin{zed}
   PlayerMode ::= idle | playing | paused
 \end{zed}
 
-The play/pause button carries one of three glyphs. \texttt{pauseGlyph} is
-\texttt{U+23F8} ($\Box\Box$, shown while \emph{playing} --- press it to pause);
-\texttt{playGlyph} is \texttt{U+23F5} ($\triangleright$, shown while
-\emph{paused} --- press it to resume); \texttt{inertGlyph} stands for the
-disabled, greyed transport when \texttt{idle}. The glyph is a derived
-observation of the mode, never an independent variable
-(Section~\ref{sec:state}); \texttt{T6} pins the two live cases as
-biconditionals.
+$atStart$ says that the current part is at its beginning; $underway$
+says that some of it has been heard. Without the distinction,
+starting the first part again could not be told from doing nothing.
 
 \begin{zed}
-  GLYPH ::= pauseGlyph | playGlyph | inertGlyph
+  Place ::= atStart | underway
 \end{zed}
 
-A \texttt{ZBOOL} is a Z boolean, named to avoid the ProB/B clash with
-\texttt{BOOL}. It flags the derived \texttt{advancing} observation --- whether the
-cursor is auto-progressing --- which is how \texttt{T3} enters the state
-predicate as a fact rather than as prose.
+A $Control$ is a button of the transport bar. $stopButton$ is in the
+type so that its absence from the window can be stated.
+
+\begin{zed}
+  Control ::= prevButton | playPauseButton | nextButton | stopButton
+\end{zed}
+
+The play/pause button is one button with two faces. $pauseFace$ shows
+\texttt{U+23F8} and sends \emph{pause}; $playFace$ shows \texttt{U+23F5}
+and sends \emph{resume}.
+
+\begin{zed}
+  Face ::= pauseFace | playFace
+\end{zed}
+
+\begin{zed}
+  TabId ::= musicTab | booksTab | podcastsTab | playingTab
+\end{zed}
 
 \begin{zed}
   ZBOOL ::= ztrue | zfalse
 \end{zed}
 
-The part cursor and the album's part count are bounded so that ProB can explore
-the reachable state space; \texttt{maxPart} is a model bound, not a product
-limit. The phase-2 model wrote the cursor over \texttt{\nat}; here it is refined
-to $0 \upto maxPart$ precisely so the exploration terminates. Three parts is
-enough to exercise every boundary: \texttt{prev} at part~1, \texttt{next} at
-part~$M$, and the interior.
+Parts are counted from 1. The bound $maxPart$ exists so that ProB can
+enumerate the states; three parts give a first, a middle and a last.
 
 \begin{axdef}
   maxPart : \nat_1
-  \where
+\where
   maxPart = 3
 \end{axdef}
 
+The transport bar is a constant. So are the library tabs, those that
+are present in every mode. In this stage Music is the only one. Books
+and Podcasts are added by extending $libraryTabs$; nothing else in the
+model depends on its value.
+
+\begin{axdef}
+  transportBar : \seq Control \\
+  libraryTabs : \seq TabId \\
+  homeTab : TabId
+\where
+  transportBar = \langle prevButton, playPauseButton, nextButton \rangle \\
+  libraryTabs = \langle musicTab \rangle \\
+  homeTab = libraryTabs~1
+\end{axdef}
+
+$homeTab$ is the leftmost tab. It is a library tab, so it always exists.
+
+% ===================================================================
 \section{State}
-\label{sec:state}
+% ===================================================================
 
-The \texttt{PlayerView} carries the catalog of saved albums; the mode; the
-optional active album (a set of at most one, the album that is playing
-\emph{or} paused); the now-playing cursor \texttt{(index, of)} --- the 1-based
-part position and the album's part count, both zero when idle; and two derived
-observations, \texttt{advancing} and \texttt{glyph}, that lift \texttt{T3} and
-\texttt{T6} into the state predicate.
+The components come first, with no constraint beyond their types.
 
-The predicate carries every invariant. Read the conjuncts in the order of the
-brief's \texttt{T1}--\texttt{T7}.
-
-\begin{schema}{PlayerView}
+\begin{schema}{Player}
   catalogued : \power ALBUM \\
   mode : PlayerMode \\
   album : \power ALBUM \\
   index : 0 \upto maxPart \\
   of : 0 \upto maxPart \\
-  advancing : ZBOOL \\
-  glyph : GLYPH
-  \where
+  place : Place
+\end{schema}
+
+$album$ holds the active album, playing or paused, and is empty when
+there is none. $index$ is the current part and $of$ the number of
+parts; both are zero when there is no album.
+
+\begin{schema}{Scene}
+  bar : \seq Control \\
+  enabled : \power Control \\
+  face : Face \\
+  tabs : \seq TabId
+\end{schema}
+
+$Scene$ is what \texttt{voxd} projects from the player: the controls,
+those that are enabled, the face of the play/pause button, and the tabs.
+
+\begin{schema}{Window}
+  screenTabs : \seq TabId \\
+  selected : TabId \\
+  chosen : TabId \\
+  reports : ZBOOL \\
+  unreported : \power TabId \\
+  ownerTab : \power TabId
+\end{schema}
+
+$screenTabs$ are the tabs on the screen. They lag $tabs$ until
+\texttt{voxd}'s next scene arrives. $selected$ is the tab the user sees.
+
+$chosen$ is the tab the user last chose, or, if that tab has gone, the
+one the selection fell back to. It is a ghost: no program holds it. It
+is there so that ``the user's choice stays in force'' can be written as
+a predicate.
+
+$reports$ says whether Lux tells \texttt{voxd} when the user changes tab.
+It never changes, and the initial state leaves it open, so every
+result below covers both cases. $unreported$ holds the tab of a report
+that has been sent and not yet received. $ownerTab$ holds the tab
+\texttt{voxd} believes selected. It is empty when \texttt{voxd} has not
+been told of one, and then \texttt{voxd} names no tab.
+
+\begin{schema}{Parts}
+  Player \\
+  Scene \\
+  Window
+\end{schema}
+
+The invariants follow, first those of the player alone.
+
+\begin{schema}{PlayerView}
+  Player
+\where
   \# album \leq 1 \\
-  (mode \in \{ playing, paused \} \iff \# album = 1) \\
-  (mode = idle \iff album = \emptyset) \\
-  (mode \in \{ playing, paused \} \implies (1 \leq index \land index \leq of \land of \geq 1)) \\
-  (mode = idle \implies (index = 0 \land of = 0)) \\
-  (advancing = ztrue \iff mode = playing) \\
-  (glyph = pauseGlyph \iff mode = playing) \\
-  (glyph = playGlyph \iff mode = paused) \\
-  (glyph = inertGlyph \iff mode = idle) \\
+  mode \neq idle \iff album \neq \emptyset \\
+  mode \neq idle \implies 1 \leq index \land index \leq of \\
+  mode = idle \implies index = 0 \land of = 0 \land place = atStart \\
   album \subseteq catalogued
 \end{schema}
 
-The conjuncts discharge the invariants as follows.
-
-\begin{description}
-  \item[\texttt{T1} --- single active source.] $\# album \leq 1$ with
-    $(mode \in \{ playing, paused \} \iff \# album = 1)$: at most one album is
-    active, and it is active in exactly the two non-idle modes. A \texttt{paused}
-    album still occupies the one active slot, so a \texttt{play} cannot start a
-    second alongside it.
-  \item[\texttt{T2} --- now-playing iff active.] The cursor is live
-    ($1 \leq index \leq of$, $of \geq 1$) exactly in the active modes, and is
-    pinned to $(0,0)$ when \texttt{idle}. Widened from \texttt{I2} to admit
-    \texttt{paused}: a paused album keeps its cursor, unlike a stopped one.
-  \item[\texttt{T3} --- paused is suspended.] $advancing = ztrue \iff mode =
-    playing$. Hence $mode = paused \implies advancing = zfalse$: the cursor
-    auto-advances only while playing. \texttt{AutoAdvance}
-    (Section~\ref{sec:autoadvance}) is guarded by $advancing = ztrue$, so it can
-    never fire in the paused mode --- the state face of ``paused does not
-    progress''.
-  \item[\texttt{T4} --- transition guards.] Not a state invariant but a family
-    of preconditions, one per operation; it is discharged in
-    Sections~\ref{sec:play}--\ref{sec:autoadvance}, where each transition names
-    the mode it is enabled from. \texttt{PlayAlbum} is the one transition
-    enabled from \emph{every} mode --- it starts from \texttt{idle} and switches
-    from \texttt{playing} or \texttt{paused} (Section~\ref{sec:forks},
-    Fork~A) --- while \texttt{pause}, \texttt{resume}, \texttt{stop},
-    \texttt{prev}, and \texttt{next} each carry the mode guard named in their
-    schema. For \texttt{prev} and \texttt{next} those are execution guards;
-    admission to the FIFO is specified separately below.
-    It cannot live in the state predicate, because it constrains
-    \emph{steps}, not \emph{states}; recording it as prose here would be
-    exactly the mistake the brief warns against, so it is recorded instead as
-    the precondition line of every operation schema.
-  \item[\texttt{T5} --- cursor bounds.] The active-mode conjunct fixes
-    $1 \leq index \leq of$. The no-op boundary cases --- \texttt{prev} at part~1,
-    \texttt{next} at part~$of$ --- are properties of those two operations
-    (Sections~\ref{sec:prev}--\ref{sec:next}), stated there as total
-    definitions.
-  \item[\texttt{T6} --- glyph reflects state.] The three glyph biconditionals.
-    The two the brief names --- $pauseGlyph \iff playing$, $playGlyph \iff
-    paused$ --- plus the idle case that makes \texttt{glyph} total.
-  \item[\texttt{T7} --- catalogued.] $album \subseteq catalogued$: the active
-    album, playing or paused, is one the catalog holds. This is \texttt{I3}
-    unchanged.
-\end{description}
-
-Because \texttt{PlayerMode} partitions into three disjoint inhabitants, the two
-membership biconditionals are consistent: $mode = idle \iff album = \emptyset
-\iff \# album = 0$, and $mode \neq idle \iff \# album = 1$. The derived
-\texttt{advancing} and \texttt{glyph} are total functions of \texttt{mode}, so
-every state fixes them uniquely; they add no freedom, only a name for what the
-scene reads off the mode.
-
-\section{Initialisation}
-
-The daemon starts with some catalog and nothing playing: the idle shape, an
-inert transport, a cursor at zero. The boot catalog is left unconstrained --- any
-subset of \texttt{ALBUM} --- so that the animator explores every catalog shape,
-from empty to full; an initialisation establishes a state, it does not consume an
-input, which is why the phase-2 \texttt{cat0?} input is dropped here in favour of
-a nondeterministic \texttt{catalogued'}.
-
-\begin{schema}{PlayerInit}
-  PlayerView'
-  \where
-  mode' = idle \\
-  album' = \emptyset \\
-  index' = 0 \\
-  of' = 0 \\
-  advancing' = zfalse \\
-  glyph' = inertGlyph
+\begin{schema}{SceneRules}
+  PlayerView \\
+  Scene
+\where
+  bar = transportBar \land stopButton \notin \ran bar \\
+  enabled \subseteq \ran bar \\
+  prevButton \in enabled \iff mode \neq idle \\
+  playPauseButton \in enabled \iff mode \neq idle \\
+  nextButton \in enabled \iff mode \neq idle \land index < of \\
+  face = pauseFace \iff mode = playing \\
+  playingTab \in \ran tabs \iff mode \neq idle \\
+  playingTab \in \ran tabs \implies tabs~(\# tabs) = playingTab \\
+  \ran libraryTabs \subseteq \ran tabs
 \end{schema}
 
-The \texttt{advancing'} and \texttt{glyph'} lines are forced by the state
-invariant from $mode' = idle$; they are written out so the idle projection is
-manifestly unique for the animator. Only \texttt{catalogued'} is free.
+\begin{schema}{WindowRules}
+  Window
+\where
+  selected \in \ran screenTabs \\
+  chosen \in \ran screenTabs \\
+  \# unreported \leq 1 \land \# ownerTab \leq 1 \\
+  reports = ztrue \land unreported = \emptyset \implies selected = chosen \\
+  reports = zfalse \implies unreported = \emptyset \land ownerTab = \emptyset \\
+  reports = zfalse \implies selected = chosen \lor selected = homeTab
+\end{schema}
 
-\section{Transport Transitions}
+\begin{schema}{Invariant}
+  Parts \\
+  PlayerView \\
+  SceneRules \\
+  WindowRules
+\end{schema}
 
-Each operation names, on its first predicate line, the mode it is enabled from
---- that line is \texttt{T4}. The framing lines then say what is held. The
-derived \texttt{advancing'} and \texttt{glyph'} are left to the state invariant
-of \texttt{PlayerView'}: each is a total function of \texttt{mode'}, so the
-after-state fixes them, and writing them out in every schema would only repeat
-the invariant.
+$Invariant$ is the name under which ProB's Z front end checks the
+invariant in every reachable state. Its conjuncts discharge the rules as
+follows.
 
-\subsection{PlayAlbum --- start or switch to a saved album}
-\label{sec:play}
+\begin{description}
+  \item[\texttt{T1}, one source.] $\# album \leq 1$, and there is an
+    active album in exactly the two modes other than $idle$.
+  \item[\texttt{T2}, a position exactly while active.] $1 \leq index \leq
+    of$ when an album is active, and $index = of = 0$ when none is.
+  \item[\texttt{T3}, a paused album does not advance.] This constrains
+    steps, not states. The two operations that happen by themselves,
+    $Elapse$ and $AutoAdvance$, require $mode = playing$.
+  \item[\texttt{T4}, guards.] Each operation states the modes it is
+    enabled in on its first predicate line. $PlayAlbum$ has no such
+    guard, which is rule~7.
+  \item[\texttt{T5}, bounds.] $index$ stays in $1 \upto of$. Next is
+    enabled exactly below the last part (rule~4), and Previous exactly
+    while an album is active (rule~3).
+  \item[\texttt{T6}, controls reflect the mode.] The face of the
+    play/pause button is $pauseFace$ exactly while $playing$. The bar is
+    the same sequence in every state (rule~5) and has no Stop button
+    (rule~6).
+  \item[\texttt{T7}, a played album is catalogued.]
+    $album \subseteq catalogued$.
+  \item[\texttt{W1}, the Playing tab.] It is in $tabs$ exactly while an
+    album is active, and is then the last (rule~1).
+  \item[\texttt{W2}, the selected tab exists.] $selected \in \ran
+    screenTabs$ (rule~2). This holds whether or not Lux reports.
+  \item[\texttt{W3}, the user's choice stays in force.] If Lux reports,
+    and no report is on its way, then $selected = chosen$.
+  \item[\texttt{W4}, without reports.] The only wrong tab the user can be
+    shown is $homeTab$. \texttt{W3} is not claimed in this case, and
+    Section~\ref{sec:untold} shows how it fails.
+\end{description}
 
-A client plays the album \texttt{target?}, whose ready-part count is
-\texttt{count?}. It fires from \emph{any} mode: from \texttt{idle} it
-\emph{starts} a source; from \texttt{playing} or \texttt{paused} it
-\emph{switches}, the newly chosen album displacing the active one and starting
-at part~1. The only guard is that the album be catalogued and non-empty
-($count? \geq 1$); there is no mode precondition, which is why the album-list
-Play buttons stay enabled in every mode. The after-state is one album playing,
-cursor at part~1, regardless of the before-mode.
+\begin{schema}{Init}
+  Parts~'
+\where
+  mode' = idle \\
+  album' = \emptyset \\
+  index' = 0 \land of' = 0 \land place' = atStart \\
+  bar' = transportBar \land enabled' = \emptyset \land face' = playFace \\
+  tabs' = libraryTabs \land screenTabs' = libraryTabs \\
+  selected' = homeTab \land chosen' = homeTab \\
+  unreported' = \emptyset \land ownerTab' = \emptyset
+\end{schema}
 
-This is the phase-2 \texttt{PlayerPlay} start-or-switch verb, carried into
-phase~3 unchanged --- there is no mode guard, and no regression from phase~2.
-The resolution of the fork this once raised is recorded in
-Section~\ref{sec:forks}.
+Two things are left open: the catalog, and $reports$.
+
+% ===================================================================
+\section{Framing}
+% ===================================================================
+
+The operations are framed over $\Delta Parts$, not over the invariant.
+Were the invariant included in the after-state, an operation that broke
+a rule would not fail: its precondition would silently exclude the bad
+case. Over $\Delta Parts$, preservation is an obligation, and ProB
+reports any reachable state in which it is not met.
+
+Every player operation re-projects the scene from the player's new
+state.
+
+\begin{schema}{Project}
+  \Delta Parts
+\where
+  bar' = transportBar \\
+  (mode' = idle \land enabled' = \emptyset) \lor \\
+  ~~(mode' \neq idle \land index' < of' \land
+    enabled' = \{ prevButton, playPauseButton, nextButton \}) \lor \\
+  ~~(mode' \neq idle \land index' \geq of' \land
+    enabled' = \{ prevButton, playPauseButton \}) \\
+  (mode' = playing \land face' = pauseFace) \lor
+    (mode' \neq playing \land face' = playFace) \\
+  (mode' = idle \land tabs' = libraryTabs) \lor
+    (mode' \neq idle \land tabs' = libraryTabs \cat \langle playingTab \rangle)
+\end{schema}
+
+\begin{schema}{PlayerStep}
+  Project \\
+  \Xi Window
+\end{schema}
+
+A player operation leaves the window alone. In particular it does not
+move the selection: when playback starts, the user stays on the tab they
+chose.
+
+\begin{schema}{WindowStep}
+  \Delta Parts \\
+  \Xi Player \\
+  \Xi Scene
+\where
+  reports' = reports
+\end{schema}
+
+% ===================================================================
+\section{Player Operations}
+% ===================================================================
+
+\subsection{PlayAlbum}
+
+The user clicks an album, or a client names one. $count?$ is its number
+of finished parts.
 
 \begin{schema}{PlayAlbum}
-  \Delta PlayerView \\
+  PlayerStep \\
   target? : ALBUM \\
   count? : 1 \upto maxPart
-  \where
+\where
   target? \in catalogued \\
   catalogued' = catalogued \\
   mode' = playing \\
   album' = \{ target? \} \\
-  index' = 1 \\
-  of' = count?
+  index' = 1 \land of' = count? \land place' = atStart
 \end{schema}
 
-Because $count? \geq 1$, the after-state satisfies the cursor-validity invariant
-($1 \leq 1 \leq of'$, $of' \geq 1$); because $target? \in catalogued$,
-\texttt{T7} holds. The after-mode is \texttt{playing}, so $advancing' = ztrue$
-and $glyph' = pauseGlyph$ by the invariant.
+There is no condition on $mode$ or on $album$. From $idle$ the album
+starts. From the other modes it displaces the active one. When $target?$
+is the active album, playing or paused, it starts again at its first
+part. This is rule~7.
 
-\subsection{Pause --- suspend in place}
-\label{sec:pause}
-
-From \texttt{playing}, \texttt{pause} holds the source where it is: the mode
-becomes \texttt{paused}, and the album and cursor are untouched. \texttt{T4}:
-enabled only from \texttt{playing}.
+\subsection{Pause and Resume}
 
 \begin{schema}{Pause}
-  \Delta PlayerView
-  \where
+  PlayerStep
+\where
   mode = playing \\
-  catalogued' = catalogued \\
   mode' = paused \\
-  album' = album \\
-  index' = index \\
-  of' = of
+  catalogued' = catalogued \land album' = album \\
+  index' = index \land of' = of \land place' = place
 \end{schema}
-
-The cursor is held exactly, so \texttt{T2} and \texttt{T5} carry over. The
-after-mode is \texttt{paused}, so $advancing' = zfalse$ (\texttt{T3}: no further
-auto-advance) and $glyph' = playGlyph$ (\texttt{T6}: the button now offers
-resume).
-
-\subsection{Resume --- continue a suspended album}
-\label{sec:resume}
-
-From \texttt{paused}, \texttt{resume} continues from where playback stopped: the
-mode returns to \texttt{playing}, the cursor unchanged. \texttt{T4}: enabled only
-from \texttt{paused}. \texttt{Resume} is the exact inverse of \texttt{Pause} on
-the mode, the identity on everything else.
 
 \begin{schema}{Resume}
-  \Delta PlayerView
-  \where
+  PlayerStep
+\where
   mode = paused \\
-  catalogued' = catalogued \\
   mode' = playing \\
-  album' = album \\
-  index' = index \\
-  of' = of
+  catalogued' = catalogued \land album' = album \\
+  index' = index \land of' = of \land place' = place
 \end{schema}
 
-The after-mode is \texttt{playing}, so $advancing' = ztrue$ and $glyph' =
-pauseGlyph$ again.
+Neither changes $tabs$: a paused album keeps its Playing tab.
 
-\subsection{Stop --- tear down, return to idle}
-\label{sec:stop}
+\subsection{Stop}
 
-From either active mode --- \texttt{playing} or \texttt{paused} ---
-\texttt{stop} tears the source down and returns the view to \texttt{idle}: no
-album, no cursor, an inert transport. \texttt{T4}: enabled from
-$\{ playing, paused \}$. The brief settles stop-while-paused explicitly: a
-paused album, stopped, goes to \texttt{idle} exactly as a playing one does; there
-is no ``paused-then-stopped'' residue.
+The stop command comes from the command line or an agent, never from the
+window.
 
 \begin{schema}{Stop}
-  \Delta PlayerView
-  \where
-  mode \in \{ playing, paused \} \\
-  catalogued' = catalogued \\
+  PlayerStep
+\where
+  mode \neq idle \\
   mode' = idle \\
-  album' = \emptyset \\
-  index' = 0 \\
-  of' = 0
+  catalogued' = catalogued \land album' = \emptyset \\
+  index' = 0 \land of' = 0 \land place' = atStart
 \end{schema}
 
-Emptying the album empties the cursor, so \texttt{T2} is restored to its idle
-shape; $advancing' = zfalse$ and $glyph' = inertGlyph$ follow from $mode' =
-idle$.
+\subsection{SourceLost}
+
+Playback can also end with no command: the album's files are deleted
+underneath the player, and nothing is left to play.
+
+\begin{schema}{SourceLost}
+  PlayerStep
+\where
+  mode \neq idle \\
+  mode' = idle \\
+  catalogued' = catalogued \setminus album \land album' = \emptyset \\
+  index' = 0 \land of' = 0 \land place' = atStart
+\end{schema}
+
+The Playing tab goes here exactly as it does after $Stop$.
+
+\subsection{Prev}
+
+\begin{schema}{Prev}
+  PlayerStep
+\where
+  mode \neq idle \\
+  mode' = mode \\
+  catalogued' = catalogued \land album' = album \land of' = of \\
+  (index > 1 \land index' = index - 1) \lor
+    (index = 1 \land index' = 1) \\
+  place' = atStart
+\end{schema}
+
+On the first part, $index' = 1$ and $place' = atStart$: the part starts
+again. This is rule~3. The mode is held, so on a paused album Previous
+moves to the start of a part and stays paused there.
+
+\subsection{Next}
+
+\begin{schema}{Next}
+  PlayerStep
+\where
+  mode \neq idle \\
+  mode' = mode \\
+  catalogued' = catalogued \land album' = album \land of' = of \\
+  (index < of \land index' = index + 1 \land place' = atStart) \lor \\
+  ~~(index = of \land index' = index \land place' = place)
+\end{schema}
+
+On the last part $Next$ changes nothing, not even $place$. The button is
+disabled there, but the operation is still defined: the \texttt{next}
+command can be given at any time, and a press can arrive after the last
+part has begun.
+
+\subsection{Elapse and AutoAdvance}
+
+Time passes, and the current part is under way.
+
+\begin{schema}{Elapse}
+  PlayerStep
+\where
+  mode = playing \land place = atStart \\
+  mode' = mode \\
+  catalogued' = catalogued \land album' = album \\
+  index' = index \land of' = of \land place' = underway
+\end{schema}
+
+A part ends, and another part of the album begins. The choice is
+arbitrary, but it is a different part when there is one. A sole part is
+played again. The end of the last part is not special, and playback does
+not stop there.
+
+\begin{schema}{AutoAdvance}
+  PlayerStep
+\where
+  mode = playing \land place = underway \\
+  mode' = mode \\
+  catalogued' = catalogued \land album' = album \land of' = of \\
+  1 \leq index' \land index' \leq of \\
+  (of \geq 2 \land index' \neq index) \lor (of = 1 \land index' = index) \\
+  place' = atStart
+\end{schema}
+
+\subsection{TrackLands}
+
+A part of the active album finishes being made while the album plays. It
+may come before or after the current part in the album's order, so the
+current part may be renumbered. The part itself, and the place in it, do
+not change.
+
+\begin{schema}{TrackLands}
+  PlayerStep
+\where
+  mode \neq idle \land of < maxPart \\
+  mode' = mode \\
+  catalogued' = catalogued \land album' = album \\
+  of' = of + 1 \\
+  index' = index \lor index' = index + 1 \\
+  place' = place
+\end{schema}
+
+If the current part was the last, $Next$ may become enabled with no
+action by the user.
 
 \subsection{Admission of queued steps}
 \label{sec:stepadmission}
 
-Before enqueuing a \texttt{Prev} or \texttt{Next} request, inspect pending
-source changes in FIFO order, ignoring commands that do not start or stop a
-source. A start or switch projects an active source; a stop projects
-\texttt{idle}. The last such change wins, or the current mode decides when
-none is queued.
+Commands wait in a queue, and a step is admitted or refused when it is
+given, before the commands ahead of it have run. What matters is the last
+queued command that starts or stops a source; if there is none, the
+current mode decides. Commands of other kinds are ignored, so the queue
+is modelled as the sequence of those that count. Its length is bounded
+for ProB.
 
 \begin{zed}
   SourceChange ::= startSource | stopSource
 \end{zed}
 
+\begin{axdef}
+  maxPending : \nat
+\where
+  maxPending = 2
+\end{axdef}
+
 \begin{schema}{StepAdmission}
-  \Xi PlayerView \\
-  pending? : \seq SourceChange \\
+  \Xi Parts \\
+  pending? : \bigcup \{~ n : 0 \upto maxPending @
+    (1 \upto n) \fun SourceChange ~\} \\
   admitted! : ZBOOL
-  \where
+\where
   admitted! = ztrue \iff \\
-  \t1 (pending? = \langle \rangle \land mode \neq idle) \lor \\
-  \t1 (\exists prior : \seq SourceChange @
-  pending? = prior \cat \langle startSource \rangle)
+  ~~((pending? = \emptyset \land mode \neq idle) \lor \\
+  ~~(pending? \neq \emptyset \land
+      (\# pending? \mapsto startSource) \in pending?))
 \end{schema}
 
-An admitted step receives an enqueue acknowledgement, not a guarantee that
-the cursor moves. The writer applies the execution guard and boundary rules
-when it drains the step. A refused step is not enqueued and returns
-\texttt{applied: false} with \texttt{Nothing playing.}
+An admitted step is acknowledged when it is queued. The acknowledgement
+does not promise that the part changes: $Prev$ or $Next$ applies when the
+step is taken from the queue. A refused step is not queued and is answered
+\texttt{Nothing playing.}
 
-\subsection{Prev --- previous part, floored at 1}
-\label{sec:prev}
+% ===================================================================
+\section{Window Operations}
+% ===================================================================
 
-From either active mode, \texttt{prev} steps the cursor back one part. At part~1
-it is a no-op --- the total definition the brief asks for: \texttt{prev} is
-enabled in every active state, and its effect at the floor is the identity.
-\texttt{T4}: enabled from $\{ playing, paused \}$. The mode is held: a paused
-player stays paused, a playing player stays playing; \texttt{prev} moves the
-cursor, it does not resume.
+\subsection{SelectTab}
 
-\begin{schema}{Prev}
-  \Delta PlayerView
-  \where
-  mode \in \{ playing, paused \} \\
-  catalogued' = catalogued \\
-  mode' = mode \\
-  album' = album \\
-  of' = of \\
-  (index > 1 \implies index' = index - 1) \\
-  (index = 1 \implies index' = index)
+The user clicks a tab on the screen. If Lux reports, a report is on its
+way; a later click supersedes an earlier one.
+
+\begin{schema}{SelectTab}
+  WindowStep \\
+  tab? : TabId
+\where
+  tab? \in \ran screenTabs \land tab? \neq selected \\
+  selected' = tab? \land chosen' = tab? \\
+  (reports = ztrue \land unreported' = \{ tab? \}) \lor
+    (reports = zfalse \land unreported' = \emptyset) \\
+  screenTabs' = screenTabs \land ownerTab' = ownerTab
 \end{schema}
 
-Since $index \geq 1$ in every active state, the two cases are exhaustive. When
-$index > 1$, $index' = index - 1 \geq 1$; when $index = 1$, $index' = 1$; either
-way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part~1 is
-exactly the $index = 1$ case.
+\subsection{Sending a whole scene}
 
-\subsection{Next --- next part, capped at M}
-\label{sec:next}
+Lux can patch the fields of a scene it holds, but not add or remove a tab.
+A change to $tabs$ therefore sends the scene whole. A whole scene replaces
+the tab bar and with it the selection: Lux selects the tab the scene names,
+or the leftmost if it names none or one that is not there.
 
-From either active mode, \texttt{next} steps the cursor forward one part. At the
-last part ($index = of$) it is a no-op. \texttt{T4}: enabled from
-$\{ playing, paused \}$. The mode is held, as for \texttt{prev}. This is the
-\emph{user-driven} skip; the automatic end-of-part advance is
-\texttt{AutoAdvance} below, and unlike it, \texttt{next} at $M$ does not wrap ---
-it stalls at the last part.
-
-\begin{schema}{Next}
-  \Delta PlayerView
-  \where
-  mode \in \{ playing, paused \} \\
-  catalogued' = catalogued \\
-  mode' = mode \\
-  album' = album \\
-  of' = of \\
-  (index < of \implies index' = index + 1) \\
-  (index = of \implies index' = index)
+\begin{schema}{SendScene}
+  WindowStep
+\where
+  screenTabs' = tabs \\
+  ownerTab' = ownerTab \cap \ran tabs \\
+  (ownerTab' \neq \emptyset \land selected' \in ownerTab') \lor
+    (ownerTab' = \emptyset \land selected' = homeTab) \\
+  (chosen \in \ran tabs \land chosen' = chosen) \lor
+    (chosen \notin \ran tabs \land chosen' = selected') \\
+  unreported' = unreported
 \end{schema}
 
-Since $index \leq of$ in every active state, the two cases are exhaustive. When
-$index < of$, $index' = index + 1 \leq of$; when $index = of$, $index' = of$;
-either way $1 \leq index' \leq of$, so \texttt{T5} holds and the no-op at part
-$M$ is the $index = of$ case.
+The third predicate is the fallback of rule~2, and the second is what
+makes it last. A tab that has gone is struck from $ownerTab$. If it were
+not, the next album to start would bring back the Playing tab, and the
+scene that did so would name it: the window would jump to Playing with no
+action by the user.
 
-\subsection{AutoAdvance --- the end-of-part advance}
-\label{sec:autoadvance}
+There are two occasions. The tabs have changed; or the user has clicked the
+window's menu entry, which sends the scene whether or not anything has
+changed.
 
-When the current part ends, the playback loop advances the cursor to another
-part of the same album, avoiding an immediate repeat when the album holds more
-than one part and replaying when it holds exactly one. This is the phase-2
-\texttt{PlayerTrackEnd}, and it is guarded by $advancing = ztrue$ --- equivalently
-$mode = playing$ --- so it \emph{cannot} fire while paused. That guard is
-\texttt{T3}: a suspended album does not auto-advance.
-
-\begin{schema}{AutoAdvance}
-  \Delta PlayerView
-  \where
-  advancing = ztrue \\
-  catalogued' = catalogued \\
-  mode' = playing \\
-  album' = album \\
-  of' = of \\
-  1 \leq index' \land index' \leq of \\
-  (of \geq 2 \implies index' \neq index) \\
-  (of = 1 \implies index' = index)
+\begin{schema}{TabsChanged}
+  SendScene
+\where
+  screenTabs \neq tabs
 \end{schema}
 
-The precondition is written $advancing = ztrue$ rather than $mode = playing$ to
-make the \texttt{T3} reading literal: the auto-advance fires exactly when the
-cursor is progressing, and the state invariant equates that with the playing
-mode. The album and its part count are held, so \texttt{T1}, \texttt{T2}, and
-\texttt{T7} are preserved; only the cursor moves, and it stays in $1 \upto of$.
-Unlike \texttt{Next}, \texttt{AutoAdvance} at the last part does not stall --- it
-rotates to another part (or replays the sole part), the existing radio-style
-end-of-album behaviour, which is why the two are separate operations and not one.
+\begin{schema}{MenuClick}
+  SendScene
+\end{schema}
 
-\section{Design forks surfaced by the formalisation}
-\label{sec:forks}
+The fallback is decided when the scene is sent, not when playback stops. If
+one album stops and another starts before a scene is sent, the tabs on the
+screen never change, and a user on the Playing tab stays there.
 
-Formalising the transport exposes three points where the brief either departs
-from phase~2 or leaves a reading open. They are recorded here for the leader; the
-model takes the brief's stated position in each case and flags the tension rather
-than papering over it.
+Every other update is a patch. It changes no component of $Window$, provided
+that it does not name a tab.
 
-\begin{description}
-  \item[Fork~A --- play only from idle (\texttt{T4}) versus phase-2's
-    start-or-switch. \emph{Resolved: SWITCH.}] The phase-2 \texttt{PlayerPlay}
-    (\texttt{docs/vox-music-player.tex}, \S5) had \emph{no} mode precondition: from
-    \texttt{idle} it started, while \texttt{playing} it \emph{switched},
-    displacing the current album --- the model image of
-    \texttt{SwitchSelection}. The phase-3 brief's \texttt{T4} would have
-    restricted \texttt{play} to the \texttt{idle} mode. The two cannot both
-    hold. The concrete question was: \emph{what happens when a user clicks an
-    album-list Play button while another album is playing or paused?} Three
-    coherent answers presented themselves: (i) it \emph{switches} --- keep
-    phase-2's semantics and drop the $mode = idle$ guard; (ii) it is
-    \emph{refused} --- the album-list Play buttons render \texttt{disabled}
-    whenever the transport is active, so a switch requires an explicit
-    \texttt{stop} first; (iii) it is an implicit \texttt{stop}-then-\texttt{play}.
-    \textbf{The leader resolved this to (i), SWITCH.} A normal media player
-    switches to a newly clicked album while one is playing, with no stop-first
-    required; taking (i) preserves the phase-2 start-or-switch behaviour with no
-    regression, and is the simpler design, since the album-list Play buttons
-    stay enabled in every mode rather than needing a disabled state. The brief's
-    \texttt{T4} ``play only from idle'' clause was too strict and is dropped.
-    Accordingly \texttt{PlayAlbum} (Section~\ref{sec:play}) carries \emph{no}
-    mode guard: from \texttt{idle} it starts, from \texttt{playing} or
-    \texttt{paused} it switches, and in every case the after-state is
-    \texttt{target?} playing from part~1.
-  \item[Fork~B --- prev/next while paused hold the mode.] The brief says
-    prev/next ``move the part cursor within the now-playing album'' and does not
-    say they resume. This model holds the mode ($mode' = mode$), so \texttt{prev}
-    or \texttt{next} while paused moves the cursor and leaves the player paused.
-    The alternative --- prev/next implicitly resume --- would be surprising and is
-    not what the brief describes. \textbf{Recommendation:} hold the mode, as
-    modelled. Flagged only because ``move the cursor while suspended'' is a state
-    the phase-2 player could not reach, and the daemon's \texttt{prev} against a
-    \texttt{SIGSTOP}ed subprocess must be well-defined (it must reposition the
-    held playback without un-suspending it).
-  \item[Fork~C --- next at $M$ stalls; auto-advance at $M$ wraps.] \texttt{Next}
-    at the last part is a no-op (it stalls), whereas \texttt{AutoAdvance} at the
-    last part rotates to another part or replays the sole part. The brief is
-    explicit that these differ (``next at part $M$ is a no-op; auto-advance past
-    $M$ is the existing end-of-album behavior''), so this is not a genuine fork,
-    only a place the two operations must not be conflated in code: the user's
-    \texttt{next} and the loop's end-of-part advance are distinct transitions.
-    Recorded so the implementation keeps them apart.
-\end{description}
+\subsection{ReportArrives}
 
-\section{Type-checking and model-checking}
+\begin{schema}{ReportArrives}
+  WindowStep
+\where
+  unreported \neq \emptyset \\
+  unreported' = \emptyset \land screenTabs' = screenTabs \\
+  (unreported \subseteq \ran screenTabs \land ownerTab' = unreported \land \\
+  ~~~~selected' \in unreported \land chosen' = selected') \lor \\
+  ~~(\lnot (unreported \subseteq \ran screenTabs) \land \\
+  ~~~~ownerTab' = ownerTab \land selected' = selected \land chosen' = chosen)
+\end{schema}
+
+In the ordinary case the reported tab is already selected, and
+\texttt{voxd} only learns of it. The case that needs $selected' \in
+unreported$ is a race: the user clicks a tab, and a whole scene that names
+the previous one reaches Lux before the report reaches \texttt{voxd}. The
+report then tells \texttt{voxd} that its scene undid a click, and
+\texttt{voxd} selects the tab again.
+
+A report for a tab that is no longer there is discarded.
+
+% ===================================================================
+\section{If Lux Does Not Report}
+\label{sec:untold}
+% ===================================================================
+
+Suppose $reports = zfalse$. Then \texttt{voxd} never names a tab, and every
+whole scene selects $homeTab$. \texttt{T1}--\texttt{T7}, \texttt{W1} and
+\texttt{W2} hold as before. \texttt{W3} is lost, to an extent that depends
+on the library tabs.
+
+With Music as the only one, $TabsChanged$ is harmless. When playback starts,
+the only tab the user can be on is Music. When it ends, the only tab left is
+Music. The failure is confined to $MenuClick$: a user on the Playing tab who
+clicks the menu entry is moved to Music.
+
+With a second library tab, $TabsChanged$ fails too. A user reading Books is
+moved to Music each time playback starts or ends. Reporting, or some other
+way of asking Lux which tab is selected, is therefore needed before Books is
+added.
+
+% ===================================================================
+\section{Checking}
 \label{sec:results}
+% ===================================================================
 
-The specification is \texttt{fuzz}-clean: \texttt{fuzz -t} exits~0. The
-playback transitions, excluding the FIFO admission schema
-(Section~\ref{sec:stepadmission}), were model-checked with ProB
-(\texttt{probcli}, $maxPart = 3$, the given set
-\texttt{ALBUM} at cardinality~2, integers bounded to $0 \upto 3$).
+\texttt{fuzz -t} accepts the specification. ProB checks it with:
+\begin{verbatim}
+probcli docs/vox-music-player-transport.tex -model_check \
+  -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
+  -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
+\end{verbatim}
+With two albums and three parts it visits all 2401 reachable states and
+49069 transitions, covers every operation, and finds no invariant violation
+and no deadlock. With $libraryTabs = \langle musicTab, booksTab, podcastsTab
+\rangle$ it visits 8401 states and 189501 transitions, with the same result.
 
-Over the faithful state space --- the boot catalog ranging over every subset of
-\texttt{ALBUM}, empty included --- ProB visits every reachable state (53 states,
-461 transitions) and finds \emph{no invariant violation}: the \texttt{PlayerView}
-predicate, and with it \texttt{T1}, \texttt{T2}, \texttt{T3} (through
-\texttt{advancing}), \texttt{T5} (the cursor bounds), \texttt{T6}, and
-\texttt{T7}, holds on every reachable state. All seven transitions are covered,
-so each is reachable and exercised. \texttt{T4} is enforced by construction: the
-five mode-guarded transitions --- \texttt{pause}, \texttt{resume}, \texttt{stop},
-\texttt{prev}, \texttt{next} --- each name their enabling mode on the first
-predicate line, and no reachable state fires one from a mode the guard forbids;
-\texttt{PlayAlbum}, by the Fork~A resolution (Section~\ref{sec:forks}), carries
-\emph{no} mode guard and is deliberately enabled from all three modes. ProB
-exercises \texttt{PlayAlbum} as a switch from both non-idle modes with no
-invariant violation: from a \texttt{playing} state (e.g. \texttt{album} $=
-\{$ALBUM2$\}$, replaying or resizing the same source) and from a \texttt{paused}
-state (\texttt{glyph} $= playGlyph$), and across albums --- a \texttt{playing}
-\texttt{album} $= \{$ALBUM1$\}$ under a two-album catalog steps to
-\texttt{album} $= \{$ALBUM2$\}$, \texttt{index} $= 1$, \texttt{mode} $=
-playing$, the newly chosen album displacing the active one and restarting at
-part~1. The switch adds edges, not states: the after-state of a switch is one a
-\texttt{stop}-then-\texttt{play} could already reach, so the state count is
-unchanged and only the transition count grows. In particular \texttt{AutoAdvance}
-is guarded by $advancing = ztrue$, which the invariant equates with $mode =
-playing$, so no reachable \texttt{paused} state enables it --- this is
-\texttt{T3}, confirmed by exhaustion.
+The postconditions and guards are not invariants, and are checked as temporal
+formulas, given to \texttt{probcli} with \texttt{-ltlformula} and the same
+bounds. Each holds.
+\begin{verbatim}
+G({mode /= idle} => e(Prev))
+G([Prev] => X({place = atStart}))
+G({catalogued /= {}} => e(PlayAlbum))
+G([PlayAlbum] => X({mode = playing & index = 1 & place = atStart}))
+G({mode = paused} => not(e(AutoAdvance)) & not(e(Elapse)))
+G({screenTabs /= tabs} => e(TabsChanged))
+\end{verbatim}
 
-ProB reports exactly one deadlock, and it is not a defect: the empty-catalog
-idle state (\texttt{catalogued} $= \emptyset$, \texttt{mode} $=$ \texttt{idle})
-has no enabled transition, because \texttt{PlayAlbum} requires a catalogued
-album and this model does not re-state the catalog-mutation operations
-(\texttt{music new} / \texttt{CatalogAdd}), which live in phase~2
-(\texttt{docs/vox-music-player.tex}) and are unchanged. It is the deliberate
-scope boundary of a transport model, not a wedged transport. Restricting the
-boot catalog to be non-empty --- so \texttt{PlayAlbum} is always available from
-\texttt{idle} --- the machine is \emph{deadlock-free}: ProB visits all~52 states,
-fires all~460 transitions, covers all seven operations, and finds no
-counterexample of any kind. The transport transitions themselves never wedge;
-the only dead end is ``no album has ever been catalogued'', which the phase-2
-catalog operations resolve.
+Six mutants show that the check is not vacuous. Each fails.
+\begin{enumerate}
+  \item $SendScene$ does not strike a vanished tab from $ownerTab$. The
+    user is on Playing, the album is lost, another starts, and the
+    window jumps to Playing: \texttt{W3}.
+  \item $SendScene$ leaves $selected$ alone when \texttt{voxd} names no
+    tab. The user is on Playing, the album stops, and the selected tab
+    does not exist: \texttt{W2}.
+  \item $ReportArrives$ records the tab and does not select it. A click on
+    Playing races a menu click, and is lost for good: \texttt{W3}.
+  \item Previous is disabled on the first part: \texttt{T5}.
+  \item Next is enabled on the last part: \texttt{T5}.
+  \item A paused album has no Playing tab: \texttt{W1}.
+\end{enumerate}
+
+Three further variants support Section~\ref{sec:untold}. Each claims
+\texttt{W3} also when Lux does not report.
+\begin{enumerate}
+  \item With Music as the only library tab it fails: \emph{PlayAlbum,
+    MenuClick, SelectTab(playingTab), MenuClick}.
+  \item With Music only, and $MenuClick$ removed, it holds in all 2001
+    states.
+  \item With Music and Books, and $MenuClick$ removed, it fails:
+    \emph{SelectTab(booksTab), PlayAlbum, TabsChanged}.
+\end{enumerate}
+
+% ===================================================================
+\section{Findings}
+\label{sec:findings}
+% ===================================================================
+
+Each finding is something the implementation must provide, named as the
+test that should carry it. Statements about Lux come from reading the source
+of \texttt{punt-lux}~0.38, not from running it.
+
+\begin{enumerate}
+  \item \textbf{previous on the first part starts it again, playing or
+    paused.} The step at the first part is not a step that did nothing: the
+    part must be loaded again from its beginning, and a paused album must
+    stay paused. The \texttt{prev} command behaves the same, because it is
+    the same operation. In \texttt{SelectionPlayback.\_step} both boundaries
+    return ``did not move'', and only the last part may keep that.
+  \item \textbf{a click on the playing or paused album starts it again.}
+    The album table shows the active album as its selected row, and Lux sends
+    a row click only when the selection changes. A click on that row sends
+    nothing. The window needs a click that is not a change of selection, or a
+    table that does not select the active row.
+  \item \textbf{when playback stops on the Playing tab, the window shows
+    Music.} The scene without the Playing tab must be sent whole, and Lux
+    then selects the leftmost tab. Music must therefore be leftmost, or be
+    named.
+  \item \textbf{a vanished tab is forgotten.} When a scene is sent without
+    the tab \texttt{voxd} believes selected, \texttt{voxd} must drop that
+    belief. Otherwise the next album to start moves the user to Playing.
+  \item \textbf{starting playback does not move the selection.} The scene
+    that adds the Playing tab must name the tab the user is on, if
+    \texttt{voxd} knows it. It never names Playing because playback started.
+  \item \textbf{the fallback is decided when the scene is sent.} An album
+    that stops and another that starts before a scene is sent leave the user
+    on Playing.
+  \item \textbf{playback that ends by itself removes the tab too.}
+    $SourceLost$ has the same effect on the window as $Stop$. The tab must
+    follow the player's state, not the stop command.
+  \item \textbf{a menu click keeps the selected tab.} It sends the scene
+    whole. Without reports this cannot be done, and the user is moved to
+    Music.
+  \item \textbf{tab reports are needed before a second library tab.}
+    Without them, a user on Books is moved to Music whenever playback starts
+    or ends.
+  \item \textbf{a part change is a patch, and does not name a tab.}
+    \texttt{SceneTree} treats an element with no \texttt{id} as impossible to
+    patch, so every tab needs an explicit one; without it every change is a
+    whole scene. The selected-tab field must be present in every render, and
+    must change only when \texttt{voxd} learns of a new tab.
+  \item \textbf{a report that crosses a whole scene wins.} \texttt{voxd}
+    must select the reported tab if it sent a whole scene since the previous
+    report. It should not do so otherwise: with two quick clicks, answering
+    the first report would undo the second click. The model holds only the
+    latest click and does not show this case.
+  \item \textbf{a report for a tab that is gone is discarded.} It must not
+    be remembered for the next time that tab appears.
+  \item \textbf{next is enabled again when a part lands.} While an album is
+    being made, the last part may cease to be the last. The window must be
+    updated then, not only when the part changes.
+  \item \textbf{a next that arrives on the last part does nothing.} The
+    button may have been pressed before the window showed it disabled.
+  \item \textbf{adding or removing the tab never opens, raises or undocks
+    the window.} A whole scene is sent each time playback starts or ends, not
+    only after a menu click. A closed window must be sent nothing.
+  \item \textbf{a whole scene whose outcome is unknown is sent whole again.}
+    After a timeout, \texttt{voxd} assumes the earlier scene is on the screen.
+    If the new one did arrive, patches computed against the earlier one are
+    wrong, and the Playing tab can stay after playback has ended.
+  \item \textbf{a source that is not one album needs a decision.}
+    \texttt{PlayerView.from\_status} reads playback across several albums as
+    $idle$, so music would play with no Playing tab and with Previous
+    disabled. The model covers a single album. The recommendation is that any
+    source that is playing has the Playing tab.
+\end{enumerate}
 
 \end{document}
