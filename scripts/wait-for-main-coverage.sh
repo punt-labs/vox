@@ -68,6 +68,13 @@ report() {
   fi
 }
 
+# release_watchdog: tell gh_bounded's watchdog, if one is running, that the
+# child has ended. A subshell writes: if the watchdog is already gone, SIGPIPE
+# ends the subshell and not this script.
+release_watchdog() {
+  (echo ended >&9) 2>/dev/null || true
+}
+
 work_out=""
 work_err=""
 child_pid=""
@@ -76,6 +83,7 @@ child_pid=""
 cleanup() {
   if [ -n "$child_pid" ]; then
     kill -KILL "$child_pid" 2>/dev/null || true
+    release_watchdog
   fi
   if [ -n "$work_out$work_err" ]; then
     rm -f "$work_out" "$work_err"
@@ -116,21 +124,25 @@ fi
 
 deadline=$((SECONDS + max_wait))
 
-# gh_bounded ARGS...: run gh with a watchdog that kills it one second after the
-# wait deadline (taken as at least 1 s out). Runs in this shell, not a command
-# substitution, so a signal interrupts the wait at once. Output goes through
-# files so a killed command's orphaned children cannot hold this script's pipes
-# open. On return gh_out holds stdout; stderr is printed only on failure.
+# gh_bounded ARGS...: run gh with a watchdog that kills it at the wait deadline
+# (at least 1 s out). Runs in this shell, not a command substitution, so a
+# signal interrupts the wait at once. Output goes through files so a killed
+# command's orphaned children cannot hold this script's pipes open. On return
+# gh_out holds stdout, and gh_cut is 1 if the watchdog cut the call; stderr is
+# printed only when gh failed by itself.
 #
-# The watchdog blocks reading a pipe only this shell can write (fd 9), with the
-# time left plus one second as the read's timeout. Closing fd 9 ends it, and so
-# does this shell exiting for any reason: no signal is sent to it and nothing
-# waits for it, so it can neither delay the script nor outlive it. The read
-# returns early on close, so the clock says whether time ran out: bash 3.2
-# gives both the same status. SECONDS counts whole seconds and can lag the
-# read's timer; the extra second puts it past the deadline whenever the timeout
-# fires. gh starts before fd 9 opens, so it holds no copy.
+# The watchdog reads one line from a pipe only this shell can write (fd 9),
+# with the time left as the read's timeout. A line means gh has ended. No line
+# means time ran out, or this shell died and closed the pipe: gh is killed
+# either way. The clock is not consulted, since it can lag the timer or step
+# back. No signal is sent to the watchdog and nothing waits for it, so it can
+# neither delay the script nor outlive it. gh starts before fd 9 opens, so it
+# holds no copy.
+#
+# The watchdog removes gh's stderr file before it kills: that is how this shell
+# knows. Exit status 137 alone could be a kill from elsewhere, a real failure.
 gh_out=""
+gh_cut=0
 gh_bounded() {
   local secs=$((deadline - SECONDS)) rc=0
   if [ "$secs" -lt 1 ]; then
@@ -140,25 +152,28 @@ gh_bounded() {
   child_pid=$!
   exec 9> >(
     exec >/dev/null 2>&1
-    read -r -t $((secs + 1)) || true
-    if [ "$SECONDS" -ge "$deadline" ]; then
+    if ! read -r -t "$secs"; then
+      rm -f "$work_err"
       kill -KILL "$child_pid"
     fi
   )
   wait "$child_pid" 2>/dev/null || rc=$?
+  release_watchdog
   exec 9>&-
   child_pid=""
   gh_out=$(cat "$work_out")
-  if [ "$rc" -ne 0 ]; then
+  if [ ! -e "$work_err" ]; then
+    gh_cut=1
+  elif [ "$rc" -ne 0 ]; then
     cat "$work_err" >&2
   fi
   return "$rc"
 }
 
-# A failed query is an error, unless the watchdog fired at the wait deadline:
+# A failed query is an error, unless the watchdog cut it at the wait deadline:
 # running out of time is the normal end of a wait.
 query_failed() {
-  if [ "$SECONDS" -ge "$deadline" ]; then
+  if [ "$gh_cut" -eq 1 ]; then
     report gave-up:deadline "${sha}'s coverage baseline still absent after ${max_wait}s; not waiting longer"
     exit 0
   fi

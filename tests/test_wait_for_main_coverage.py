@@ -18,11 +18,14 @@ import stat
 import subprocess
 import time
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
 from _host_tools import BASH, PS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/wait-for-main-coverage.sh"
@@ -545,30 +548,82 @@ def test_a_lost_signal_never_delays_a_finished_call(tmp_path: Path) -> None:
     assert len(gh.calls("cache")) == 2
 
 
+def _until(condition: Callable[[], bool], within_s: float = 20) -> bool:
+    """Poll `condition`; whether it came true in time."""
+    give_up = time.monotonic() + within_s
+    while not condition():
+        if time.monotonic() > give_up:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 @pytest.mark.subprocess
-def test_a_hung_gh_is_cut_when_the_clock_lags_the_timer(tmp_path: Path) -> None:
-    # SECONDS counts whole seconds and can still be one short when a read's
-    # timeout fires. This read times out for real, then sets SECONDS that way.
+def test_a_hung_gh_is_cut_and_reported_whatever_the_clock_says(
+    tmp_path: Path,
+) -> None:
+    # Unsetting SECONDS makes it a plain variable, so the script's clock never
+    # reaches the deadline, as when the wall clock steps back during the wait.
     # A gh that is never cut wakes up and answers that the baseline is cached.
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"], hang_s=40)
-    lagging = tmp_path / "lagging-clock.sh"
-    lagging.write_text(
+    stopped = tmp_path / "stopped-clock.sh"
+    stopped.write_text("unset SECONDS\nSECONDS=0\n")
+
+    result = _run(tmp_path, max_wait=2, extra_env={"BASH_ENV": str(stopped)})
+
+    assert result.returncode == 0, result.stdout
+    assert "gave-up:deadline" in _summary(tmp_path), result.stdout
+    assert "could not query" not in result.stdout
+
+
+@pytest.mark.subprocess
+def test_killing_the_script_leaves_no_gh_running(tmp_path: Path) -> None:
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
+    proc = subprocess.Popen(
+        [BASH, str(SCRIPT), SHA, "3571", "1"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=_script_env(tmp_path),
+        start_new_session=True,
+    )
+
+    def running(name: str) -> int:
+        return sum(name in args for args in _leftovers(proc.pid))
+
+    try:
+        # gh has started, and beside the script its forked watchdog.
+        assert _until(lambda: bool(gh.calls()) and running(SCRIPT.name) == 2)
+        proc.kill()
+        proc.wait(timeout=30)
+        assert _until(lambda: running(f"{tmp_path}/gh") == 0)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+
+@pytest.mark.subprocess
+def test_a_gh_that_ended_by_itself_is_never_killed(tmp_path: Path) -> None:
+    # Its process id is already reaped and may belong to another process. The
+    # watchdog's clock is put past the deadline, where a late answer leaves it.
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
+    log = tmp_path / "watchdog.log"
+    late = tmp_path / "late-clock.sh"
+    late.write_text(
+        f"kill() {{ echo \"kill $*\" >>'{log}'; }}\n"
         "read() {\n"
-        "  local at=$SECONDS limit=0 previous='' arg\n"
-        '  for arg in "$@"; do\n'
-        '    if [ "$previous" = -t ]; then limit=$arg; fi\n'
-        "    previous=$arg\n"
-        "  done\n"
-        '  if builtin read "$@"; then return 0; fi\n'
-        "  SECONDS=$((at + limit - 1))\n"
-        "  return 1\n"
+        f"  trap \"echo ended >>'{log}'\" EXIT\n"
+        "  local rc=0\n"
+        '  builtin read "$@" || rc=$?\n'
+        "  SECONDS=$((SECONDS + 1000))\n"
+        "  return $rc\n"
         "}\n"
     )
 
-    result = _run(tmp_path, max_wait=2, extra_env={"BASH_ENV": str(lagging)})
+    result = _run(tmp_path, extra_env={"BASH_ENV": str(late)})
 
-    assert result.returncode == 0, result.stderr
-    assert "gave-up:deadline" in _summary(tmp_path), result.stdout
+    assert "baseline is cached" in result.stdout, result.stderr
+    assert _until(lambda: log.exists() and "ended" in log.read_text())
+    assert log.read_text() == "ended\n"
 
 
 @pytest.mark.subprocess
