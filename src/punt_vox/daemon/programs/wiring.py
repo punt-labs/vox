@@ -10,7 +10,9 @@ Keeping the wiring here gives the daemon a single import into the subsystem
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+import asyncio
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.daemon_settings import DaemonSettings
 from punt_vox.daemon.output_health import OutputHealth
@@ -27,18 +29,46 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from starlette.websockets import WebSocket
+
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
     from punt_vox.daemon.programs.producer import Producer
     from punt_vox.daemon.types import MessageHandler
 
 __all__ = ["ProgramSubsystem"]
 
+# The commands that name or list saved albums. The transport and status commands
+# are not here: they act on what already plays, and must not wait for a disk.
+_ON_ALBUMS: Final = (
+    "program_list",
+    "program_on",
+    "program_select",
+    "music_manifest",
+    "music_new",
+    "music_remove",
+)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class LookFirst:
+    """A handler that sees the folders of MP3s as they are when it is asked."""
+
+    store: FilesystemProgramStore
+    handler: MessageHandler
+
+    async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
+        """Look at the folders on a worker thread, then handle the message."""
+        await asyncio.to_thread(self.store.look)
+        await self.handler(msg, websocket)
+
 
 @final
 class ProgramSubsystem:
     """Own the one ProgramService and expose its wire handlers to the daemon."""
 
-    __slots__ = ("_library", "_output_health", "_service")
+    __slots__ = ("_library", "_output_health", "_service", "_store")
+    _store: FilesystemProgramStore
     _output_health: OutputHealth
     _service: ProgramService
     _library: MusicLibrary
@@ -53,6 +83,7 @@ class ProgramSubsystem:
         """Create a program subsystem; ``settings`` is read as each creation starts."""
         self = super().__new__(cls)
         store = FilesystemProgramStore(root)
+        self._store = store
         self._output_health = OutputHealth(root)
         sleeper = RealSleeper()
         creations = Creations(
@@ -62,6 +93,9 @@ class ProgramSubsystem:
         # The programs root may be synced across machines while the daemon
         # runs; the catalog finds a renamed, added or removed folder itself.
         self._service.catalog.follow(store)
+        # Reading the tags of a large library takes seconds, so the daemon does
+        # not wait for it to start; a command on albums waits, in LookFirst.
+        store.look_soon()
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
         self._library = MusicLibrary(self._service.catalog, store, root, producer)
@@ -98,4 +132,5 @@ class ProgramSubsystem:
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Return the playback ``program_*`` and catalog ``music_*`` wire handlers."""
-        return ProgramHandlerSet(self._service, self._library).routes()
+        routes = ProgramHandlerSet(self._service, self._library).routes()
+        return routes | {n: LookFirst(self._store, routes[n]) for n in _ON_ALBUMS}

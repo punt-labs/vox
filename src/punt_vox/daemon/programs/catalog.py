@@ -326,15 +326,14 @@ class Catalog:
         return self._by_id.get(album_id)
 
     def by_name(self, name: str) -> Album | None:
-        """Return the album named ``name`` (0 or 1 -- names are unique).
+        """Return the album named ``name``: vox's own before a plain one.
 
+        The names vox gives are unique; the tags of plain albums may repeat one.
         ``None`` is the documented absence contract.
         """
         self._refresh()
-        for album in self._by_id.values():
-            if album.manifest.tags.name == name:
-                return album
-        return None
+        named = [a for a in self._by_id.values() if a.manifest.tags.name == name]
+        return min(named, key=lambda album: album.is_plain, default=None)
 
     def by_tags(self, query: TagQuery) -> tuple[Album, ...]:
         """Return every album matching ``query``, newest ``created`` first."""

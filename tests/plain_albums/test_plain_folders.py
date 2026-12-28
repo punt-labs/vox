@@ -5,17 +5,18 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from mutagen.mp3 import MP3
 
-from punt_vox.daemon.programs.plain_album import PlainTrack
 from punt_vox.daemon.programs.plain_folders import PlainFolders
 
 from .conftest import later, write_mp3
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from io import BufferedReader
 
 
 @pytest.fixture
@@ -152,13 +153,12 @@ class TestBadFiles:
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Record the name of each file whose tags are read from here on."""
     reads: list[str] = []
-    real = PlainFolders._track  # pyright: ignore[reportPrivateUsage]
 
-    def track(path: Path, stamp: tuple[int, int, int, int]) -> PlainTrack:
-        reads.append(path.name)
-        return real(path, stamp)
+    def read(handle: BufferedReader) -> MP3:
+        reads.append(Path(handle.name).name)
+        return MP3(handle)
 
-    monkeypatch.setattr(PlainFolders, "_track", staticmethod(track))
+    monkeypatch.setattr("punt_vox.daemon.programs.plain_folders.MP3", read)
     return reads
 
 

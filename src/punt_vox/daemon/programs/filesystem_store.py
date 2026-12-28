@@ -205,16 +205,14 @@ class FilesystemProgramStore:
         an empty music library. Each album id is returned once, however many
         folders hold it.
 
-        The plain albums are those of the last :meth:`look`. The first scan looks
-        for itself: it runs before the daemon serves, and no later one may block.
+        The plain albums are those of the last :meth:`look`; before the first one
+        there are none.
 
         Raises:
             OSError: If the store exists but cannot be enumerated.
         """
         if not PathStatus.of(self._root).is_directory:
             return ()
-        if self._plain.is_unseen:
-            self.look()
         scanned = map(self._scan_one, sorted(self._root.glob(f"*/{_MANIFEST_NAME}")))
         saved = [album for album in scanned if album is not None]
         return self._copies.distinct([*saved, *self._plain_albums()])
@@ -225,6 +223,10 @@ class FilesystemProgramStore:
         It reads tags, so it blocks on the disk; never call it on the event loop.
         """
         self._plain.look()
+
+    def look_soon(self) -> None:
+        """Start a :meth:`look` on its own thread, unless one runs or ran just now."""
+        self._plain.look_soon()
 
     def _plain_albums(self) -> list[Album]:
         """Return the plain albums whose folder is there and still has no manifest."""
@@ -260,7 +262,7 @@ class FilesystemProgramStore:
         }
         bare = [folder for folder, stamp in stamps.items() if stamp is None]
         if any(not folder.startswith(".") for folder in bare):
-            self._plain.look_soon()
+            self.look_soon()
         plain = self._plain.albums
         return stamps | {f: plain[f].stamp for f in bare if f in plain}
 

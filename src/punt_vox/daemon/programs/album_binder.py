@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.plain_album import PLAIN_REFUSAL
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_tags import PromptFingerprint
@@ -41,9 +42,15 @@ class AlbumBinder:
         return self
 
     def bind(self, tags: AlbumTags, fingerprint: PromptFingerprint) -> Album:
-        """Resolve the album to bind: named resume, tag+fingerprint resume, or mint."""
+        """Resolve the album to bind: named resume, tag+fingerprint resume, or mint.
+
+        Raises:
+            ValueError: If the name is a plain album's, which vox never adds to.
+        """
         if tags.name is not None:
             existing = self._catalog.by_name(tags.name)
+            if existing is not None and existing.is_plain:
+                raise ValueError(f"cannot add tracks to {tags.name!r}: {PLAIN_REFUSAL}")
             if existing is not None and self._safe_to_resume(existing, fingerprint):
                 return existing
             return self._mint(tags, fingerprint)

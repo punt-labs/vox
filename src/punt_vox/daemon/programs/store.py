@@ -67,7 +67,8 @@ class ProgramStore(Protocol):
     def manifest_stamps(self) -> FolderStamps:
         """Return each album folder under the root with its manifest's stamp.
 
-        A folder with no manifest maps to ``None``. Reads no manifest, so a
+        A folder with no manifest maps to the stamp of the plain album found in
+        it, or to ``None``. Reads no manifest and no tags, so a
         renamed album is found by its folder name without opening it.
 
         Raises:
@@ -83,7 +84,7 @@ class ProgramStore(Protocol):
         can hand this a directory that resolves outside the root.
 
         Raises:
-            AlbumNotFoundError: If the album no longer has a manifest.
+            AlbumNotFoundError: If the folder has no manifest and is no plain album.
         """
         ...
 

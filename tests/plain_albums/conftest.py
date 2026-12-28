@@ -16,7 +16,9 @@ from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["later", "write_mp3"]
+    from punt_vox.daemon.programs.catalog import Album
+
+__all__ = ["later", "looked", "write_mp3"]
 
 _FRAMES = {"album": TALB, "genre": TCON, "track": TRCK, "disc": TPOS}
 
@@ -40,6 +42,12 @@ def write_mp3(path: Path, **tags: str) -> Path:
             frames.add(_FRAMES[field](encoding=3, text=[value]))
         frames.save(path)
     return path
+
+
+def looked(store: FilesystemProgramStore) -> tuple[Album, ...]:
+    """Look at the folders, then return every album in them."""
+    store.look()
+    return store.scan()
 
 
 def later() -> float:

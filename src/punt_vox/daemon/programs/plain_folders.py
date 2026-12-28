@@ -128,11 +128,6 @@ class PlainFolders:
         """Return the albums the last look found, by folder."""
         return self._albums
 
-    @property
-    def is_unseen(self) -> bool:
-        """Return whether no look has finished yet."""
-        return self._looked is None
-
     def open(self, folder: str) -> PlainPartStore:
         """Open a plain album as last described, less the files gone since.
 
