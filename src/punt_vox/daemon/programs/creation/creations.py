@@ -120,8 +120,8 @@ class Creations:
             return indices
         # Build every spec before holding an index: a read that fails here
         # must leave nothing held with no task to release it.
-        specs = request.specs_for(indices)
-        ledger.hold(indices)
+        specs = request.specs_for(indices, ledger.held())
+        ledger.hold({spec.index: spec.tags.title for spec in specs})
         self._ledgers[locator] = ledger
         attempts = PartAttempts(
             self._producer, self._sleeper, request.store, self._scrub

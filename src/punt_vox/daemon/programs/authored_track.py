@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
@@ -40,7 +41,8 @@ class AuthoredTrack:
         """
         target = store.write_target(1)
         await producer.produce(PartSpec(self.prompt, 1, self._tags(store)), target)
-        store.record(MadeTrack(1, target, self.prompt).entry())
+        made = MadeTrack(1, target, self.prompt)
+        store.record(await asyncio.to_thread(made.entry))
 
     def _tags(self, store: PartStore) -> PartTags:
         """Return the ID3 tags of the only track of the album in ``store``."""

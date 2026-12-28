@@ -42,6 +42,12 @@ class _Reading:
     cover: Path | None
     stamp: _Stamp | None
 
+    def holds_for(self, stamp: _Stamp | None) -> bool:
+        """Return whether the file is unchanged and its cover is still in the cache."""
+        if self.stamp is None or self.stamp != stamp:
+            return False
+        return self.cover is None or self.cover.is_file()
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -99,7 +105,7 @@ class TrackReader:
         faults = _Faults()
         stamp = faults.attempt(partial(self._stamp, path), None)
         known = self._known.get((directory, part))
-        if known is not None and stamp is not None and known.stamp == stamp:
+        if known is not None and known.holds_for(stamp):
             return known
         reading = self._read_file(path, part, faults, stamp)
         self._report(path, "; ".join(faults.seen))
