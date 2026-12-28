@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.containment import ContainmentRoot
-from punt_vox.daemon.fetch_digest import open_regular_file
+from punt_vox.daemon.regular_file import open_regular_file
 from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:

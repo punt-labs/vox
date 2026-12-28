@@ -11,7 +11,6 @@ from typing import IO, Self, final
 import pytest
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.daemon.fetch_digest import open_regular_file
 from punt_vox.daemon.programs import Part, album_manifest_file
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
@@ -25,6 +24,7 @@ from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.store import PartStore, ProgramStore
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.regular_file import open_regular_file
 
 from .conftest import InMemoryProgramStore, make_manifest
 

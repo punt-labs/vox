@@ -5,8 +5,8 @@ from __future__ import annotations
 import stat
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon.fetch_digest import open_regular_file
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.regular_file import open_regular_file
 
 if TYPE_CHECKING:
     from pathlib import Path

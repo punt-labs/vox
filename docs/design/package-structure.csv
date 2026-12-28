@@ -476,6 +476,7 @@ src/punt_vox/daemon/record_handler.py,daemon,adapters,src/punt_vox/daemon/record
 src/punt_vox/daemon/record_store.py,daemon,adapters,src/punt_vox/daemon/record_store.py
 src/punt_vox/daemon/record_target.py,daemon,adapters,src/punt_vox/daemon/record_target.py
 src/punt_vox/daemon/recording_handlers.py,daemon,adapters,src/punt_vox/daemon/recording_handlers.py
+src/punt_vox/daemon/regular_file.py,daemon,application,src/punt_vox/daemon/regular_file.py
 src/punt_vox/daemon/rejection_reason.py,daemon,domain,src/punt_vox/daemon/rejection_reason.py
 src/punt_vox/daemon/reply_channel.py,daemon,domain,src/punt_vox/daemon/reply_channel.py
 src/punt_vox/daemon/repo_spellings.py,daemon,adapters,src/punt_vox/daemon/repo_spellings.py
