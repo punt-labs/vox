@@ -428,7 +428,9 @@ async def test_a_step_from_outside_the_album_starts_its_first_track(
 
         assert engine.speaker.parts[1].identity.endswith("002.mp3")
         assert engine.speaker.paused_flags == [False, True]
-        await _until(lambda: window.heading == _track(1, 2))
+        # The file has no title, so it is named by the number in its file name.
+        line = _track(1, 2)[1]
+        await _until(lambda: window.heading == ("### Track 2", line))
         assert window.controls == ["prev", "resume", "next"]
 
 

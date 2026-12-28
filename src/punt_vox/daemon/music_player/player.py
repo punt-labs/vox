@@ -34,7 +34,7 @@ from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.progress_bar import ProgressClock
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.programs.track_details import TrackDetails
+from punt_vox.daemon.programs.album_details import AlbumDetails
 
 if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
@@ -211,26 +211,19 @@ class MusicPlayer:
         """
         status = self._service.status(user_pause_only=True)
         self._view = view = self._view.following(status, albums)
+        playing = view.album
+        details = AlbumDetails() if playing is None else self._parts.details(playing)
         self._albums = albums
         self._clock.follow(view.position)
         return AlbumListScene(
             albums,
-            view,
-            self._tracks(),
-            PartsState.UNREAD if view.album is None else self._parts.state(view.album),
+            view.covered(details),
+            details.tracks,
+            PartsState.UNREAD if playing is None else self._parts.state(playing),
             notice,
             self._row_clicks,
             time.monotonic(),
         ).render_request()
-
-    def _tracks(self) -> tuple[TrackDetails, ...]:
-        """Return what is known of the playing album's tracks: a number and a length."""
-        album = self._view.album
-        parts = () if album is None else self._parts.get(album)
-        return tuple(
-            TrackDetails(f"Track {number}", duration_ms=part.duration_ms)
-            for number, part in enumerate(parts, 1)
-        )
 
     def _playing(self) -> tuple[Album, ...]:
         """Return the one album that plays, or none if there is no single one."""

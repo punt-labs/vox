@@ -2222,8 +2222,8 @@
     "efferent_coupling": 7.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.075,
-    "avg_lcom": 0.075
+    "max_lcom": 0.067,
+    "avg_lcom": 0.067
   },
   "src/punt_vox/daemon/music_player/player_event_codec.py": {
     "efferent_coupling": 3.0,
