@@ -157,6 +157,7 @@ domain = [
     "punt_vox.daemon.programs.store",
     "punt_vox.daemon.programs.store_errors",
     "punt_vox.daemon.programs.suspension",
+    "punt_vox.daemon.programs.track_details",
     "punt_vox.daemon.programs.track_end",
     "punt_vox.daemon.rejection_reason",
     "punt_vox.daemon.reply_channel",
