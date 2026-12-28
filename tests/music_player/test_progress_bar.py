@@ -12,8 +12,11 @@ from punt_vox.daemon.music_player.progress_bar import ProgressBar
 from . import design
 
 _PLACES = {
-    "wide": (ControlsPlace.wide(), design.WIDE),
-    "beside a cover": (ControlsPlace.beside_cover(), design.BESIDE_COVER),
+    "wide": (ControlsPlace.wide(design.ENLARGED), design.WIDE),
+    "beside a cover": (
+        ControlsPlace.beside_cover(design.ENLARGED),
+        design.BESIDE_COVER,
+    ),
 }
 
 
@@ -32,14 +35,14 @@ def test_with_nothing_playing_the_bar_is_empty_between_two_dim_zeros(name: str) 
 
 
 def test_the_bar_cannot_be_clicked() -> None:
-    drawing = ProgressBar(ControlsPlace.wide()).to_dict()
+    drawing = ProgressBar(ControlsPlace.wide(design.ENLARGED)).to_dict()
     assert "regions" not in drawing
     assert "handlers" not in drawing
 
 
 def _bar(elapsed_ms: int, duration_ms: int | None, now: float = 0) -> ProgressBar:
     position = PlaybackPosition(elapsed_ms, duration_ms, advancing=True, measured_at=0)
-    return ProgressBar(ControlsPlace.wide(), position, now)
+    return ProgressBar(ControlsPlace.wide(design.ENLARGED), position, now)
 
 
 def _times(bar: ProgressBar) -> list[object]:
@@ -75,7 +78,7 @@ def test_the_bar_is_full_at_the_end_and_never_longer() -> None:
 @pytest.mark.parametrize("length", [None, 0])
 def test_without_a_length_the_bar_stays_empty(length: int | None) -> None:
     bar = ProgressBar(
-        ControlsPlace.wide(),
+        ControlsPlace.wide(design.ENLARGED),
         PlaybackPosition(5_000, length, advancing=False, measured_at=0),
     )
     assert all(c["color"] != "#FFFFFF" for c in design.commands(bar.to_dict()))

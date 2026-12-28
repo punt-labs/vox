@@ -7,7 +7,6 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
-from punt_vox.daemon.music_player.design_canvas import DesignCanvas
 from punt_vox.daemon.music_player.track_time import clock_time
 
 if TYPE_CHECKING:
@@ -41,7 +40,6 @@ class ProgressBar:
     _DIM: ClassVar[str] = "#4A4A4A"
     _THICKNESS: ClassVar[float] = 4
     _TIMES_BELOW: ClassVar[float] = 12  # from the top of the bar to the times
-    _CANVAS: ClassVar[DesignCanvas] = DesignCanvas()
 
     place: ControlsPlace
     position: PlaybackPosition | None = None  # None when it is not known
@@ -77,15 +75,18 @@ class ProgressBar:
     def _line(self, width: float, color: str) -> DrawCommand:
         """Return the bar as far as ``width``."""
         top = self.place.bar
-        return self._CANVAS.rect((0, top), (width, top + self._THICKNESS), color)
+        return self.place.bar_canvas.rect(
+            (0, top), (width, top + self._THICKNESS), color
+        )
 
     def _times(self, color: str, played: int, *length: int) -> list[DrawCommand]:
         """Return the time played at the left and any length at the right."""
+        canvas = self.place.bar_canvas
         top = self.place.bar + self._TIMES_BELOW
-        drawn = [self._CANVAS.text((0, top), clock_time(played), color)]
+        drawn = [canvas.text((0, top), clock_time(played), color)]
         for words in map(clock_time, length):
-            left = self.place.times_end - self._CANVAS.width_of(words)
-            drawn.append(self._CANVAS.text((left, top), words, color))
+            left = self.place.times_end - canvas.width_of(words)
+            drawn.append(canvas.text((left, top), words, color))
         return drawn
 
 

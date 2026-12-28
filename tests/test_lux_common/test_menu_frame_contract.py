@@ -126,7 +126,7 @@ async def test_the_music_entry_reopens_its_scenes_scoped_frame() -> None:
 
     (registered,) = await _registered_music_entry()
 
-    assert frames.of_entry(registered) == frames.of_scene(scene.render_request())
+    assert frames.of_entry(registered) == frames.of_scene(scene.render_request(1))
 
 
 async def test_the_panel_entry_reopens_its_scenes_scoped_frame() -> None:

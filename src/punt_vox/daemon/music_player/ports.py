@@ -9,6 +9,7 @@ and a fake publisher, and the daemon injects the real ``ProgramService`` and
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
@@ -18,7 +19,11 @@ if TYPE_CHECKING:
     from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["PlayerService", "ScenePublisher"]
+__all__ = ["PlayerService", "SceneAtSize", "ScenePublisher"]
+
+# A scene that is drawn once the user's text size is known, as a multiple of lux's
+# default one: only the publisher talks to lux, and so only it can know the size.
+type SceneAtSize = Callable[[float], RenderRequest]
 
 
 @runtime_checkable
@@ -49,11 +54,11 @@ class ScenePublisher(Protocol):
         """Return whether the window is open and lux takes what is sent to it."""
         ...
 
-    def submit(self, request: RenderRequest) -> None:
+    def submit(self, scene: SceneAtSize) -> None:
         """Accept the newest scene as a refresh, without blocking the caller."""
         ...
 
-    def reinstall(self, request: RenderRequest) -> None:
+    def reinstall(self, scene: SceneAtSize) -> None:
         """Accept the newest scene as an install -- shown in full, not patched."""
         ...
 

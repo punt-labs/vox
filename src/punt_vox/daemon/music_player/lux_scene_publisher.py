@@ -52,15 +52,16 @@ from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
 from punt_vox.daemon.music_player.tab_bar import TabSelection
+from punt_vox.daemon.music_player.text_size import TextSize
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_lux.client import LuxClient
     from punt_lux.wire.model.frame_generation import FrameGeneration
-    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import ScenePush
+    from punt_vox.daemon.music_player.ports import SceneAtSize
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
     from punt_vox.daemon.music_player.wire import MusicTab
 
@@ -122,6 +123,7 @@ class LuxScenePublisher:
         "_mailbox",
         "_retry",
         "_tabs",
+        "_text_size",
         "_unsure",
     )
     _connect: Callable[[], LuxClient]
@@ -133,6 +135,7 @@ class LuxScenePublisher:
     # interleave on the wire.
     _lock: asyncio.Lock
     _tabs: TabSelection
+    _text_size: TextSize
     # Whether the next scene must go out whole: luxd refused the last one, or a whole
     # one may or may not have reached it.
     _unsure: bool
@@ -147,6 +150,7 @@ class LuxScenePublisher:
         self._live = LiveScene()
         self._lock = asyncio.Lock()
         self._tabs = TabSelection()
+        self._text_size = TextSize()
         self._unsure = False
         return self
 
@@ -159,13 +163,13 @@ class LuxScenePublisher:
         """
         return self._live.is_open and not (self._unsure or self._retry.is_failing)
 
-    def submit(self, request: RenderRequest) -> None:
+    def submit(self, scene: SceneAtSize) -> None:
         """Hand the newest scene to the mailbox -- non-blocking, writer-safe."""
-        self._mailbox.submit(request)
+        self._mailbox.submit(scene)
 
-    def reinstall(self, request: RenderRequest) -> None:
+    def reinstall(self, scene: SceneAtSize) -> None:
         """Hand over a scene that opens the window and installs in full."""
-        self._mailbox.reinstall(request)
+        self._mailbox.reinstall(scene)
 
     def select_tab(self, tab: MusicTab) -> None:
         """Take the user's tab and send the held scene again, now naming it.
@@ -228,9 +232,10 @@ class LuxScenePublisher:
 
     async def _publish(self, delivery: SceneDelivery) -> None:
         """Connect if needed and complete the planned push, or arrange to retry it."""
-        request = delivery.request
         try:
             async with self._lock:
+                if delivery.install or self._live.is_open:
+                    await self._text_size.ask(self._ensure_client)
                 client = self._ensure_client()
                 push = self._plan(delivery)
                 # Stays set if the push raises: whether it landed is then unknown.
@@ -242,8 +247,7 @@ class LuxScenePublisher:
             self._live.retract()  # re-send next time what may not have landed
             _trace.log(
                 logging.DEBUG if self._retry.is_failing else logging.WARNING,
-                "luxd unavailable; %s scene push lost, sending it again later",
-                request.scene_id,
+                "luxd unavailable; scene push lost, sending it again later",
             )
             self._retry.failed()
             return
@@ -285,7 +289,7 @@ class LuxScenePublisher:
 
     def _plan(self, delivery: SceneDelivery) -> ScenePush:
         """Return the push this delivery asked for: a demanded install, or the plan."""
-        request = self._tabs.name_in(delivery.request)
+        request = self._tabs.name_in(delivery.scene(self._text_size.scale))
         if delivery.install:
             return self._live.install(request)
         planned = self._live.reassert if self._unsure else self._live.plan

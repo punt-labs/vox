@@ -37,9 +37,11 @@ from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.programs.album_details import AlbumDetails
 
 if TYPE_CHECKING:
-    from punt_lux.wire.operations import RenderRequest
-
-    from punt_vox.daemon.music_player.ports import PlayerService, ScenePublisher
+    from punt_vox.daemon.music_player.ports import (
+        PlayerService,
+        SceneAtSize,
+        ScenePublisher,
+    )
     from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
@@ -200,9 +202,7 @@ class MusicPlayer:
         self._publisher.submit(self._render(albums, notice))
         self._parts.schedule()
 
-    def _render(
-        self, albums: tuple[Album, ...], notice: PlaybackNotice
-    ) -> RenderRequest:
+    def _render(self, albums: tuple[Album, ...], notice: PlaybackNotice) -> SceneAtSize:
         """Return the scene projected from fresh status, ``albums`` and ``notice``.
 
         The parts come from :attr:`_parts` -- a dict lookup, never a disk read --
@@ -223,7 +223,7 @@ class MusicPlayer:
             notice,
             self._row_clicks,
             time.monotonic(),
-        ).render_request()
+        ).render_request
 
     def _playing(self) -> tuple[Album, ...]:
         """Return the one album that plays, or none if there is no single one."""
