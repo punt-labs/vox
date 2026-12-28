@@ -2,12 +2,13 @@
 
 Manifest reads run on a thread the cache owns (a ReadWorker), serialized behind
 a lock with a bounded wait. A timeout releases the lock but cannot stop that
-thread, so while a read is stuck no further read is scheduled: a hung disk costs
-that one thread, never a slot of the loop's shared executor. The newest refresh
-requested meanwhile is remembered and runs as soon as the thread is free, so
-albums added during the stall are counted. Reads therefore finish in the order
-they started and each simply replaces the counts. A landing notifies the
-originating loop so committed counts become visible without another event.
+thread, so while a read is stuck, whether begun or still waiting for the thread,
+no further read is scheduled: a hung disk costs that one thread, never a slot of
+the loop's shared executor. The newest refresh requested meanwhile is remembered
+and runs as soon as the thread is free, so albums added during the stall are
+counted. Reads therefore finish in the order they started and each simply
+replaces the counts. A landing notifies the originating loop so committed counts
+become visible without another event.
 """
 
 from __future__ import annotations
@@ -66,16 +67,16 @@ _NOBODY: _NoObserver = _NoObserver()
 # it indefinitely.
 _REFRESH_TIMEOUT_SECONDS: float = 5.0
 
-# A read is called stuck once it has run this fraction of the deadline. Below
-# the whole deadline on purpose: the caller that times out began waiting before
-# the thread began reading, so at its timeout the read has run a hair less than
-# the deadline. Nothing is lost by calling a merely slow read stuck, because the
-# skipped refresh is remembered and runs when the thread frees.
+# A read is called stuck once it has been unfinished for this fraction of the
+# deadline. Below the whole deadline on purpose: the caller that times out began
+# waiting before the worker was handed the read, so at its timeout the read is a
+# hair younger than the deadline. Nothing is lost by calling a merely slow read
+# stuck, because the skipped refresh is remembered and runs when the thread frees.
 _STUCK_FRACTION: float = 0.5
 
 
 def _stuck_after() -> float:
-    """Return how long a read must have run to be called stuck, read at call time."""
+    """Return how long a read may be unfinished before it is stuck, at call time."""
     return _REFRESH_TIMEOUT_SECONDS * _STUCK_FRACTION
 
 
@@ -140,17 +141,17 @@ class TrackCountCache:
 
     @property
     def stuck_since(self) -> float | None:
-        """Return the monotonic time the stuck read began, or ``None`` if none is.
+        """Return the monotonic time the stuck read was asked for, ``None`` if none is.
 
-        ``None`` is the healthy state, not a missing value: no read has run
-        longer than the stuck threshold.
+        ``None`` is the healthy state, not a missing value: no read has been
+        unfinished longer than the stuck threshold.
         """
         return self._worker.stuck_since(_stuck_after())
 
     @property
     def is_degraded(self) -> bool:
         """Return whether counts are stale because a read is stuck."""
-        return self._worker.stuck_since(_stuck_after()) is not None
+        return self.stuck_since is not None
 
     def close(self) -> None:
         """Stop the worker at daemon shutdown and silence everything it feeds.

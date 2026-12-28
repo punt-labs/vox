@@ -29,6 +29,7 @@ from punt_vox.daemon.music_player import (
     deferred_refresh as deferred_refresh_module,
     track_count_cache as track_count_cache_module,
 )
+from punt_vox.daemon.music_player.read_worker import ReadWorker
 from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -43,9 +44,9 @@ if TYPE_CHECKING:
 async def _await_stuck(cache: TrackCountCache) -> None:
     """Wait until ``cache`` calls its in-flight read stuck.
 
-    A caller's deadline starts before the worker thread picks the read up, so on
-    a loaded host the caller gives up on a read that has not yet run long enough
-    to count as stuck. Anything asserted about the stuck state waits for it
+    A caller's deadline starts before the worker is handed the read, so on a
+    loaded host the caller can give up on a read that is still too young to
+    count as stuck. Anything asserted about the stuck state waits for it
     rather than assuming the deadline implies it.
     """
     async with asyncio.timeout(5):
@@ -369,11 +370,13 @@ class TestSerializedRefreshTimeout:
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        began = threading.Event()
         release = threading.Event()
         reads: list[int] = []
 
         def _blocking_refresh(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
             reads.append(len(albums))
+            began.set()
             release.wait(timeout=2.0)
 
         monkeypatch.setattr(TrackCountCache, "_refresh", _blocking_refresh)
@@ -382,11 +385,51 @@ class TestSerializedRefreshTimeout:
 
         try:
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+            await _await_stuck(cache)
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+            assert await asyncio.to_thread(began.wait, 5.0)
+            assert reads == [1]  # the second call never reached the disk
         finally:
             release.set()
 
-        assert reads == [1]  # the second call never reached the disk
+    async def test_no_read_queues_behind_one_the_thread_has_not_begun(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A caller can give up before the thread, starved of CPU, begins its read.
+
+        That read still holds the thread's next turn, so later refreshes are
+        remembered, newest only, not queued to run after their callers gave up.
+        """
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(track_count_cache_module, "_stuck_after", lambda: 0.0)
+        thread_may_run = threading.Event()
+        real_serve = ReadWorker._serve
+
+        def _late_serve(self: ReadWorker) -> None:
+            thread_may_run.wait(timeout=5.0)
+            real_serve(self)
+
+        reads: list[int] = []
+        newest_ran = threading.Event()
+
+        def _record(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            reads.append(len(albums))
+            if len(albums) == 3:
+                newest_ran.set()
+
+        monkeypatch.setattr(ReadWorker, "_serve", _late_serve)
+        monkeypatch.setattr(TrackCountCache, "_refresh", _record)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+
+        try:
+            for count in (1, 2, 3):
+                await cache.serialized_refresh((album,) * count)
+        finally:
+            thread_may_run.set()
+        assert await asyncio.to_thread(newest_ran.wait, 5.0)
+
+        assert reads == [1, 3]
 
     async def test_the_skipped_refresh_runs_when_the_read_returns(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
