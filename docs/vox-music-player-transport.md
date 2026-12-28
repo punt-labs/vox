@@ -99,8 +99,8 @@ play.)
 
 **Idle state:** when nothing is playing the transport is inert — the four buttons
 render `disabled` (greyed). Playback starts from the album list's per-album Play
-buttons (phase 2). At part 1, `prev` renders `disabled`; at part M, `next` renders
-`disabled`.
+buttons (phase 2). While an album plays or is paused, `prev` is always enabled; at
+part M, `next` renders `disabled`.
 
 The projection stays a pure, I/O-free function of `(albums, view, notice)` extended
 with the transport state — `AlbumListScene` gains the transport row; the button

@@ -399,22 +399,22 @@ class TestSuccessiveRendersArePatchable:
 
         assert patched == {"music.now.position": {"content": "3 of 12"}}
 
-    def test_reaching_the_first_track_also_enables_the_prev_button(
+    def test_reaching_the_last_track_also_disables_the_next_button(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
     ) -> None:
-        # The boundary case of the above: leaving track 1 un-greys prev, so that
-        # change rides the same patch rather than forcing a re-install.
+        # The boundary case of the above: reaching the last track greys out next, so
+        # that change rides the same patch rather than forcing a re-install.
         album = album_of("aa11bb", name="Techno Mix", tracks=12)
-        first = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 1, 12), (album,))
+        eleventh = _scene(
+            (album,), PlayerView.from_status(playing_of(album, 11, 12), (album,))
         )
-        second = _scene(
-            (album,), PlayerView.from_status(playing_of(album, 2, 12), (album,))
+        last = _scene(
+            (album,), PlayerView.from_status(playing_of(album, 12, 12), (album,))
         )
 
-        patched = self._patched(first.render_request(), second.render_request())
+        patched = self._patched(eleventh.render_request(), last.render_request())
 
-        assert patched["music.transport.prev"] == {"disabled": False}
+        assert patched["music.transport.next"] == {"disabled": True}
 
     def test_idle_to_playing_patches_rather_than_installing(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
