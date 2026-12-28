@@ -27,7 +27,6 @@ from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.daemon.programs.part_location import PartLocation
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.selection_shelf import AlbumShelf
@@ -159,7 +158,7 @@ class TestRenamedWhilePlaying:
         old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
         (album,) = FilesystemProgramStore(root).scan()
         selection = Selection.live([album])
-        playback = SelectionPlayback(selection, RotatePolicy())
+        playback = SelectionPlayback(selection)
         active = ActiveSelection(root, selection, "radio")
         (root / old).rename(root / "night-drive-a3f1c9")
 

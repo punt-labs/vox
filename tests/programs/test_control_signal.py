@@ -11,7 +11,6 @@ from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
 from punt_vox.daemon.programs.playback_source import Cue
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -26,7 +25,7 @@ def _selection() -> Selection:
 
 
 def _playing() -> SelectionPlayback:
-    return SelectionPlayback(_selection(), RotatePolicy())
+    return SelectionPlayback(_selection())
 
 
 def _suspension() -> PlaybackSuspension:

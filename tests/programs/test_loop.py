@@ -36,7 +36,7 @@ from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 from ._mpv_fakes import FakePlayer, FakePlayHandle
-from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
+from .conftest import FakeSleeper, GrowingShelf
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -53,9 +53,7 @@ def _turn_off(channel: ControlChannel) -> TurnOff:
 
 def _playback(shelf: list[Part]) -> SelectionPlayback:
     """Return playback over one album whose finished parts are ``shelf``, live."""
-    return SelectionPlayback(
-        Selection((GrowingShelf("album", shelf),)), AvoidRepeatPolicy()
-    )
+    return SelectionPlayback(Selection((GrowingShelf("album", shelf),)))
 
 
 async def _settle() -> None:
@@ -377,7 +375,7 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         run = asyncio.create_task(loop.run())
         await player.wait_for(1)
         if switch:
-            again = SelectionPlayback(source.selection, AvoidRepeatPolicy())
+            again = SelectionPlayback(source.selection)
             active = ActiveSelection(Path("/music"), source.selection, "radio")
             channel.post(SwitchSelection(channel, ActiveContext(), again, active))
         else:

@@ -419,14 +419,12 @@ src/punt_vox/daemon/programs/part_sizes.py,daemon,domain,src/punt_vox/daemon/pro
 src/punt_vox/daemon/programs/part_tags.py,daemon,domain,src/punt_vox/daemon/programs/part_tags.py
 src/punt_vox/daemon/programs/playback_engine.py,daemon,domain,src/punt_vox/daemon/programs/playback_engine.py
 src/punt_vox/daemon/programs/playback_health.py,daemon,domain,src/punt_vox/daemon/programs/playback_health.py
-src/punt_vox/daemon/programs/playback_policy.py,daemon,domain,src/punt_vox/daemon/programs/playback_policy.py
 src/punt_vox/daemon/programs/playback_signal.py,daemon,domain,src/punt_vox/daemon/programs/playback_signal.py
 src/punt_vox/daemon/programs/playback_source.py,daemon,domain,src/punt_vox/daemon/programs/playback_source.py
 src/punt_vox/daemon/programs/player.py,daemon,domain,src/punt_vox/daemon/programs/player.py
 src/punt_vox/daemon/programs/player_directory.py,daemon,domain,src/punt_vox/daemon/programs/player_directory.py
 src/punt_vox/daemon/programs/producer.py,daemon,domain,src/punt_vox/daemon/programs/producer.py
 src/punt_vox/daemon/programs/producer_errors.py,daemon,domain,src/punt_vox/daemon/programs/producer_errors.py
-src/punt_vox/daemon/programs/rotate_policy.py,daemon,domain,src/punt_vox/daemon/programs/rotate_policy.py
 src/punt_vox/daemon/programs/select_handler.py,daemon,adapters,src/punt_vox/daemon/programs/select_handler.py
 src/punt_vox/daemon/programs/select_signal.py,daemon,domain,src/punt_vox/daemon/programs/select_signal.py
 src/punt_vox/daemon/programs/selection.py,daemon,domain,src/punt_vox/daemon/programs/selection.py

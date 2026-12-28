@@ -2527,8 +2527,8 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/__init__.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 7.0,
+    "efferent_coupling": 1.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -3051,13 +3051,6 @@
     "max_lcom": 0.133,
     "avg_lcom": 0.067
   },
-  "src/punt_vox/daemon/programs/playback_policy.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 5.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/punt_vox/daemon/programs/playback_signal.py": {
     "efferent_coupling": 0.0,
     "public_names": 3.0,
@@ -3100,13 +3093,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/punt_vox/daemon/programs/rotate_policy.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/punt_vox/daemon/programs/select_handler.py": {
     "efferent_coupling": 5.0,
     "public_names": 1.0,
@@ -3129,11 +3115,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/selection_playback.py": {
-    "efferent_coupling": 4.0,
+    "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.066,
-    "avg_lcom": 0.066
+    "max_lcom": 0.067,
+    "avg_lcom": 0.067
   },
   "src/punt_vox/daemon/programs/selection_shelf.py": {
     "efferent_coupling": 1.0,
@@ -3143,7 +3129,7 @@
     "avg_lcom": 0.111
   },
   "src/punt_vox/daemon/programs/service.py": {
-    "efferent_coupling": 20.0,
+    "efferent_coupling": 19.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.486,

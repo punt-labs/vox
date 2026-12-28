@@ -1,9 +1,8 @@
-"""The playing source -- a rotation cursor over a live Selection of finished parts.
+"""The playing source -- a cursor that walks a live Selection of finished parts.
 
-``SelectionPlayback`` is the one playing :class:`PlaybackSource`: a
-shuffle-rotation over a :class:`Selection` that may span albums. Anti-repeat is
-delegated to the injected :class:`PlaybackPolicy`, so "no immediate repeat" is
-defined once. It plays only finished parts and generates nothing.
+``SelectionPlayback`` is the one playing :class:`PlaybackSource`. It plays the
+parts of a :class:`Selection` in order, album by album, and starts over after the
+last one. It plays only finished parts and generates nothing.
 """
 
 from __future__ import annotations
@@ -11,7 +10,6 @@ from __future__ import annotations
 from typing import Final, Self, final
 
 from punt_vox.daemon.programs.part import Part
-from punt_vox.daemon.programs.playback_policy import Advance, PlaybackPolicy
 from punt_vox.daemon.programs.playback_source import Cue
 from punt_vox.daemon.programs.selection import Selection
 
@@ -22,25 +20,23 @@ _NOTHING_LEFT: Final = "no finished tracks are left to play"
 
 @final
 class SelectionPlayback:
-    """A cursor over a Selection: begins at the first track, rotates on advance.
+    """A cursor over a Selection: begins at the first track and goes round in order.
 
     The pool is read from the selection at every pick, never cached: a track
-    a creation finishes while this plays is there at the next advance. The
+    a creation finishes while this plays takes its place in the order. The
     cursor is the cue of the playing part, and its position is found in the pool
     as it is now, so a track that lands earlier in index order shifts the
     position rather than the part. Every move, and every restart, makes a new cue.
     """
 
-    __slots__ = ("_cue", "_policy", "_selection")
+    __slots__ = ("_cue", "_selection")
     _selection: Selection
-    _policy: PlaybackPolicy
     _cue: Cue | None  # None means nothing plays -- the documented contract
 
-    def __new__(cls, selection: Selection, policy: PlaybackPolicy) -> Self:
+    def __new__(cls, selection: Selection) -> Self:
         """Create a selection playback at the selection's first finished part."""
         self = super().__new__(cls)
         self._selection = selection
-        self._policy = policy
         pool = selection.playable_pool()
         self._cue = Cue(pool[0]) if pool else None
         return self
@@ -95,26 +91,16 @@ class SelectionPlayback:
         return None if self._cue is not None else _NOTHING_LEFT
 
     def rotate(self) -> None:
-        """Advance to another finished part (the end-of-part advance).
+        """Advance to the next finished part (the end-of-part advance).
 
-        The policy's anti-repeat rule picks from the pool as it is now; a
-        singleton pool replays its sole member. A pool that is empty now --
+        It is the part :meth:`step_forward` goes to, except that the first part
+        follows the last. A pool that is empty now --
         its albums deleted underneath -- stops the cursor, so the loop idles
         instead of replaying a part whose file is gone. A manifest that cannot
         be read is not an empty pool: its shelf serves the parts it last read.
-
-        Raises:
-            AssertionError: If the rotation policy returns an invalid result.
         """
         pool = self._selection.playable_pool()
-        if not pool:
-            self._cue = None
-            return
-        result = self._policy.next_part(pool, self.playing)
-        if not isinstance(result, Advance):
-            msg = "selection policy signalled COMPLETE, which a radio has no end for"
-            raise AssertionError(msg)
-        self._cue = Cue(result.part)
+        self._cue = Cue(pool[self._following(pool) % len(pool)]) if pool else None
 
     def step_forward(self) -> bool:
         """Move the cursor to the next part, stalling at the last.
@@ -125,8 +111,7 @@ class SelectionPlayback:
         plays on.
         """
         pool = self._selection.playable_pool()
-        index = self._index(pool)
-        return self._start(pool, 0 if index is None else index + 1)
+        return self._start(pool, self._following(pool))
 
     def step_back(self) -> bool:
         """Move the cursor to the previous part, or start the first one again.
@@ -145,6 +130,14 @@ class SelectionPlayback:
         self._cue = Cue(pool[index])
         return True
 
+    def _following(self, pool: tuple[Part, ...]) -> int:
+        """Return the 0-based place after the playing part's; past the end for the last.
+
+        A playing part that has left the pool is followed by the first part.
+        """
+        index = self._index(pool)
+        return 0 if index is None else index + 1
+
     # None is the documented "not in the pool" contract: nothing plays.
     def _index(self, pool: tuple[Part, ...]) -> int | None:
         """Return the playing part's 0-based place in ``pool``, or ``None``."""
@@ -154,7 +147,7 @@ class SelectionPlayback:
 
     @property
     def is_off(self) -> bool:
-        """Return whether nothing plays: a cursor emptied by rotation is off.
+        """Return whether nothing plays: a cursor that ran out of parts is off.
 
         Once its albums are gone the cursor holds no part, so it refuses pause
         and resume, as a stopped one does.

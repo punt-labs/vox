@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Tracks play in the album's order. After the last one the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Before, the next track was picked at random (PL-2540).
 - `vox music remove` and `mic:music remove` work on any listed album. An album that is being made has its creation cancelled, and one that is playing or paused is stopped; then it is deleted. Before, both were refused (PL-2751).
 - A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.

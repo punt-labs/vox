@@ -19,7 +19,6 @@ from punt_vox.daemon.programs.guard import GuardViolationError
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
@@ -127,7 +126,7 @@ class TestBoundaryStepDoesNotInterrupt:
         selection = Selection.from_albums(
             [("album-a", (Part("001.mp3", 1), Part("002.mp3", 2)))]
         )
-        return SelectionPlayback(selection, RotatePolicy())
+        return SelectionPlayback(selection)
 
     async def test_next_at_last_slot_does_not_interrupt(self) -> None:
         source = self._two_track_replay()

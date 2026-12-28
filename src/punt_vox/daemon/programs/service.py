@@ -35,7 +35,6 @@ from punt_vox.daemon.programs.nothing_to_play import (
 )
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import SelectedPart, Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
@@ -350,7 +349,7 @@ class ProgramService:
         album from inheriting the displaced one's pause; a call hold still applies.
         Both callers have already refused an empty ``selection``.
         """
-        playback = SelectionPlayback(selection, RotatePolicy())
+        playback = SelectionPlayback(selection)
         active = ActiveSelection(self._root, selection, label, title)
         self._suspension.reset()
         self._channel.post(

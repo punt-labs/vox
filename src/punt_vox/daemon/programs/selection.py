@@ -43,7 +43,7 @@ class SelectedPart:
 
     @property
     def playable(self) -> Part:
-        """Return a selection-unique Part (``<album>/<file>``) for rotation."""
+        """Return a selection-unique Part (``<album>/<file>``) for playback."""
         return Part(f"{self.album}/{self.part.identity}", self.part.index)
 
     @staticmethod
@@ -93,7 +93,7 @@ class Selection:
         )
 
     def playable_pool(self) -> tuple[Part, ...]:
-        """Return the selection-unique playable Parts (the rotation pool), now."""
+        """Return the selection-unique playable Parts , in order, as they are now."""
         return tuple(
             SelectedPart(part, shelf.locator, shelf.album).playable
             for shelf in self._shelves

@@ -18,7 +18,6 @@ from punt_vox.daemon.programs.status_projection import StatusProjection
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 from .conftest import (
-    AvoidRepeatPolicy,
     FakeSleeper,
     FlakyProgramStore,
     GrowingShelf,
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
 
 def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatus:
     selection = Selection((shelf,))
-    source = SelectionPlayback(selection, AvoidRepeatPolicy())
+    source = SelectionPlayback(selection)
     if empty:
         shelf.parts.clear()
         source.rotate()
@@ -60,7 +59,7 @@ def _unreadable_album_status(tmp_path: Path) -> tuple[SelectionPlayback, Program
     """Play an album, make its manifest unreadable, rotate, and read status."""
     store = FlakyProgramStore(make_manifest(1, 2))
     selection = Selection.live(store.scan())
-    source = SelectionPlayback(selection, AvoidRepeatPolicy())
+    source = SelectionPlayback(selection)
     store.failure = OSError(5, "Input/output error")
     source.rotate()
     projection = StatusProjection(
@@ -96,7 +95,7 @@ class TestStoppedSelection:
     ) -> None:
         store = FlakyProgramStore(make_manifest(1, 2))
         selection = Selection.live(store.scan())
-        source = SelectionPlayback(selection, AvoidRepeatPolicy())
+        source = SelectionPlayback(selection)
         store.failure = OSError(5, "Input/output error")
         source.rotate()  # still playing the parts last read
         store.failure = AlbumNotFoundError("no saved album")
@@ -114,7 +113,7 @@ class TestStoppedSelection:
 
     def test_a_stopped_selection_reports_no_read_fault(self) -> None:
         store = FlakyProgramStore(make_manifest(1))
-        source = SelectionPlayback(Selection.live(store.scan()), AvoidRepeatPolicy())
+        source = SelectionPlayback(Selection.live(store.scan()))
         store.failure = AlbumNotFoundError("no saved album")
         source.rotate()
         store.failure = OSError(5, "Input/output error")
@@ -150,7 +149,7 @@ class TestStaleTrackError:
     def test_an_emptied_selection_reports_nothing_to_play(self, tmp_path: Path) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
         selection = Selection((shelf,))
-        source = SelectionPlayback(selection, AvoidRepeatPolicy())
+        source = SelectionPlayback(selection)
         health = PlaybackHealth()
         health.record(
             Part("001.mp3", 1), "decode failed", PlaybackFaultKind.TRACK_ERROR

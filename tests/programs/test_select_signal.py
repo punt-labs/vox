@@ -8,7 +8,6 @@ from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
@@ -25,7 +24,7 @@ def _idle_channel() -> ControlChannel:
 
 
 def _replay() -> SelectionPlayback:
-    return SelectionPlayback(_selection(), RotatePolicy())
+    return SelectionPlayback(_selection())
 
 
 class TestSwitchSelection:
