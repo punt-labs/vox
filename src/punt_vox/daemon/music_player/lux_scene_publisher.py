@@ -124,6 +124,7 @@ class LuxScenePublisher:
         "_live",
         "_lock",
         "_mailbox",
+        "_reason",
         "_retry",
         "_size",
         "_tabs",
@@ -142,6 +143,7 @@ class LuxScenePublisher:
     # Whether the next scene must go out whole: luxd refused the last one, or a whole
     # one may or may not have reached it.
     _unsure: bool
+    _reason: str  # why the last push failed, empty once one has succeeded
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
         """Create a lux scene publisher; the Music window starts closed."""
@@ -155,6 +157,7 @@ class LuxScenePublisher:
         self._tabs = TabSelection()
         self._size = SizeReader(self._ensure_client, self._mailbox.resend)
         self._unsure = False
+        self._reason = ""
         return self
 
     @property
@@ -241,9 +244,7 @@ class LuxScenePublisher:
             ) as fault:
                 await self._publish(delivery)
             if fault.failed():
-                # An unexpected fault leaves no guarantee about what landed on
-                # luxd: step back to what it last confirmed, as an outage does.
-                self._live.retract()
+                self._reason = ""  # the fault was logged, and ends what went before
                 self._send_again()
 
     async def _publish(self, delivery: SceneDelivery) -> None:
@@ -252,15 +253,11 @@ class LuxScenePublisher:
             async with self._lock:
                 client = self._ensure_client()
                 push = self._plan(delivery)
-                # Stays set if the push raises: whether it landed is then unknown.
-                self._unsure = isinstance(push, InstallScene | RefreshWhole)
-                refusal = await push.apply(client)
-                self._unsure = False
+                refusal = await self._apply(push, client)
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
-            self._live.retract()  # re-send next time what may not have landed
-            _trace.log(
-                logging.DEBUG if self._retry.is_failing else logging.WARNING,
+            self._log_failure(
+                logging.WARNING,
                 "luxd unavailable; scene push lost, sending it again later",
             )
             self._retry.failed()
@@ -269,6 +266,7 @@ class LuxScenePublisher:
             self._refused(refusal)
             return
         self._retry.succeeded()
+        self._reason = ""
         if self._live.is_open:
             self._size.refresh()
         _trace.log(
@@ -276,6 +274,28 @@ class LuxScenePublisher:
             "%s",
             push.summary,
         )
+
+    async def _apply(self, push: ScenePush, client: LuxClient) -> OpError | None:
+        """Complete ``push``; if it raises, step back to what luxd last confirmed.
+
+        Whether it landed is then unknown, so it has to go out again. Nothing steps
+        back for a scene that never became a push: that would take an open window
+        for a closed one.
+        """
+        # Stays set if the push raises.
+        self._unsure = isinstance(push, InstallScene | RefreshWhole)
+        try:
+            refusal = await push.apply(client)
+        except Exception:
+            self._live.retract()
+            raise
+        self._unsure = False
+        return refusal
+
+    def _log_failure(self, level: int, reason: str) -> None:
+        """Log why the window is out of date, once for as long as that is why."""
+        _trace.log(logging.DEBUG if reason == self._reason else level, "%s", reason)
+        self._reason = reason
 
     @staticmethod
     def _is_routine(push: ScenePush) -> bool:
@@ -289,6 +309,7 @@ class LuxScenePublisher:
         if refusal.code == _WINDOW_GONE:
             self._live.close()
             self._retry.succeeded()
+            self._reason = ""
             _trace.warning(
                 "%s: %s; window closed until the user opens it",
                 refusal.code,
@@ -298,11 +319,9 @@ class LuxScenePublisher:
         # Lux says no to the scene, not to the window.
         self._live.retract()
         self._unsure = True
-        _trace.log(
-            logging.DEBUG if self._retry.is_failing else logging.ERROR,
-            "scene refused (%s: %s); sending it whole later",
-            refusal.code,
-            refusal.reason,
+        self._log_failure(
+            logging.ERROR,
+            f"scene refused ({refusal.code}: {refusal.reason}); sending it whole later",
         )
         self._send_again()
 
