@@ -91,9 +91,11 @@ class PanelPush:
     async def install(self, client: LuxClient, request: RenderRequest) -> bool:
         """Open the panel and show ``request`` in full -- the user's menu click.
 
-        Like the other pushes, it returns whether luxd answered one.
+        Like the other pushes, it returns whether luxd answered one. A refusal is a
+        warning even when an earlier scene met the same one: the user is waiting.
         """
-        return await self._answered(self._window.install(client, request))
+        push = self._window.install(client, request)
+        return await self._answered(push, is_click=True)
 
     async def reassert(self, client: LuxClient, request: RenderRequest) -> bool:
         """Show ``request`` in full over an open panel; nothing while it is closed."""
@@ -131,15 +133,17 @@ class PanelPush:
             removed.reason,
         )
 
-    async def _answered(self, push: Awaitable[AnsweredPush]) -> bool:
+    async def _answered(
+        self, push: Awaitable[AnsweredPush], *, is_click: bool = False
+    ) -> bool:
         """Await ``push``, logging a refusal; return whether luxd was asked at all.
 
         An exception propagates: its caller decides what the fault means.
         """
         answered = await push
-        if answered.refusal is None:
+        if is_click or answered.refusal is None:
             self._reason = ""
-        else:
+        if answered.refusal is not None:
             self._log_refusal(answered)
         return answered.was_sent
 

@@ -81,7 +81,7 @@ class PanelGuard:
         self._service.hurry_scene()
 
     def answered(self) -> None:
-        """Note that luxd answered a push: what fails after it is a new failure."""
+        """Note that luxd answered a push or a close: a later failure is a new one."""
         self._outage.clear()
         self._fault = ""
 
@@ -126,22 +126,6 @@ class PanelGuard:
         except VoxdProtocolError as exc:
             self._note(exc, what)
             await self.correct()
-
-    @contextmanager
-    def offscreen_rejection(self, what: str) -> Generator[None]:
-        """Swallow voxd refusing *what* with no scene up yet: note it, push nothing.
-
-        The same real failure :meth:`rejection` catches, one connection-time
-        difference: nothing is on screen to correct. A push here would open
-        the panel nobody clicked for and fill it with the defaults held before
-        the first read, as if those were the session's settings -- so the
-        notice waits for the first click's own push, which is when someone is
-        looking at it anyway.
-        """
-        try:
-            yield
-        except VoxdProtocolError as exc:
-            self._note(exc, what)
 
     async def repush(self) -> None:
         """Refresh the held scene in place; one an absent luxd misses goes out later.

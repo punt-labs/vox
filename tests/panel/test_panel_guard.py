@@ -89,19 +89,6 @@ class TestRejection:
         assert service.rejections == []
 
 
-class TestOffscreenRejection:
-    def test_a_refusal_is_noted_without_opening_a_panel_nobody_asked_for(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        caplog.set_level(logging.DEBUG, logger=PANEL_LOGGER.name)
-        service = FakeService()
-        with _guard_for(service).offscreen_rejection("the read on connect"):
-            _raise(VoxdProtocolError(FAILURE_TEXT))
-        assert service.rejections == [FAILURE_TEXT]
-        assert service.pushed == 0
-        assert [r.levelno for r in caplog.records] == [logging.ERROR]
-
-
 class TestRepush:
     async def test_a_push_reaches_the_service_as_a_refresh(self) -> None:
         # repush is the control-change path: it patches the panel where it sits

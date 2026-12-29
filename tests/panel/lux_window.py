@@ -144,8 +144,12 @@ class Voxd:
         self._store = store
         self.held = VoiceTriple("elevenlabs", "", "benno")
         self.refuses = False
+        # Whether it refuses to say what voice is selected.
+        self.refuses_reads = False
 
     def select_voice(self, request: SelectionRequest) -> VoiceSelection:
+        if self.refuses_reads:
+            raise VoxdProtocolError("not now")
         return VoiceSelection(self.held, SelectionResult.ok, False, "")
 
     def session_settings(self, request: SettingsRequest) -> SettingsReply:

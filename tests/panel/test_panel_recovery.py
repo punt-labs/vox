@@ -12,10 +12,13 @@ from test_lux_common.manual_clock import ManualClock, settle
 
 from panel.lux_window import PROVIDER, REFUSED, Panel
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
+from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from punt_lux.wire.operations import RenderRequest
 
 
 @pytest.fixture
@@ -280,9 +283,91 @@ class TestLuxWasAway:
         assert panel.value(NOTIFY_SPEC) == 2
         assert clock.is_idle
 
+    async def test_a_click_whose_second_half_cannot_be_drawn_catches_up(
+        self, panel: Panel, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        panel.store.write_fields({"notify": "c"})
+        drawn = PanelScene.render_request
+        faults = [RuntimeError("no drawing"), None]
+
+        def draw(scene: PanelScene) -> RenderRequest:
+            if faults and (fault := faults.pop()) is not None:
+                raise fault
+            return drawn(scene)
+
+        monkeypatch.setattr(PanelScene, "render_request", draw)
+        await panel.click_menu()
+        assert panel.value(NOTIFY_SPEC) == 1
+
+        await clock.advance(60)
+
+        assert panel.value(NOTIFY_SPEC) == 2
+        assert clock.is_idle
+
+
+class TestTheConnectionReturns:
+    """The settings read on connect is shown on an open panel, and opens none."""
+
+    @staticmethod
+    async def _reconnect(panel: Panel) -> None:
+        """Do what the leg does on a handshake, ahead of the next settings check."""
+        panel.guard.connected()
+        await panel.runner.warmed()
+
+    async def test_a_change_the_read_finds_first_reaches_an_open_panel(
+        self, panel: Panel
+    ) -> None:
+        panel.store.write_fields({"notify": "c"})
+        await self._reconnect(panel)
+        await panel.runner.reconciled()
+        assert panel.value(NOTIFY_SPEC) == 2
+
+    async def test_a_refused_read_is_said_on_an_open_panel(self, panel: Panel) -> None:
+        panel.voxd.refuses_reads = True
+        await self._reconnect(panel)
+        assert "not now" in str(panel.lux.window)
+
+    @pytest.mark.parametrize("refuses", [False, True], ids=["read", "refused"])
+    async def test_a_closed_panel_is_sent_nothing(
+        self, tmp_path: Path, clock: ManualClock, refuses: bool
+    ) -> None:
+        panel = Panel(tmp_path)
+        panel.voxd.refuses_reads = refuses
+        await self._reconnect(panel)
+        await clock.advance(60)
+        assert (panel.lux.window, panel.lux.calls) == ({}, [])
+
 
 class TestTheLog:
     """What the log says of a panel that is out of date."""
+
+    async def test_a_refused_click_is_a_warning_after_the_same_refusal(
+        self, panel: Panel, clock: ManualClock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        panel.lux.refusal = REFUSED
+        await panel.pick(NOTIFY_SPEC, 2)
+        await panel.click_close()
+        caplog.clear()
+        await panel.click_menu()
+        said = [r.levelno for r in caplog.records if "bad field" in r.message]
+        assert said == [logging.WARNING]
+        assert clock.is_idle
+
+    async def test_an_outage_after_a_close_lux_answered_is_a_new_one(
+        self, panel: Panel, clock: ManualClock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        panel.lux.is_down = True
+        await panel.pick(NOTIFY_SPEC, 2)
+        panel.lux.is_down = False
+        await panel.click_close()
+        assert clock.is_idle
+        caplog.clear()
+
+        panel.lux.is_down = True
+        await panel.click_menu()
+
+        said = [r.levelno for r in caplog.records if "luxd unavailable" in r.message]
+        assert said == [logging.WARNING]
 
     async def test_a_refused_first_click_is_said_to_leave_the_panel_closed(
         self, tmp_path: Path, clock: ManualClock, caplog: pytest.LogCaptureFixture

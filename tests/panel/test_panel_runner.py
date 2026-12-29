@@ -40,15 +40,14 @@ class TestWarmed:
         self, build_runner: Callable[..., PanelRunner]
     ) -> None:
         # The third read voxd can refuse, after the click's and the preview's:
-        # it must reach the user like those two, but as a held notice only --
-        # a push here would open a panel nobody clicked for, showing the
-        # pre-read defaults as if they were the session's real settings.
+        # it must reach the user like those two, by a refresh, which an open
+        # panel shows and a closed one never sees. An install would open a panel
+        # nobody clicked for.
         rest = FakeRest()
         service = FakeService(raise_on="prefetch")
         await build_runner(service, lambda: rest).warmed()  # must not raise
         assert service.rejections == [service.refusal]
-        assert service.pushed == 0
-        assert rest.rendered_count == 0
+        assert (service.pushed, service.installed) == (1, 0)
 
     async def test_a_refusal_is_logged_at_error_with_a_traceback(
         self,

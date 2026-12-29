@@ -136,12 +136,14 @@ class TestEnded:
         self, build_leg: Callable[..., VoxPanelLeg]
     ) -> None:
         # Only the Vox menu click opens the panel: a connect or reconnect
-        # registers the entry and warms up, and shows nothing.
+        # registers the entry, reads the settings and refreshes, which reaches
+        # an open panel only.
         service = FakeService()
         leg = build_leg(service, FakeRest)
         await leg._register()
-        await wait_until(lambda: service.prefetch_called)
-        assert (service.installed, service.pushed) == (0, 0)
+        await wait_until(lambda: service.pushed == 1)
+        assert service.prefetch_called
+        assert service.installed == 0
 
 
 class TestListenOnce:

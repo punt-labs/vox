@@ -129,7 +129,7 @@ class VoxPanelService:
         self._push.hurry()
 
     async def lost_scene(self) -> None:
-        """Send the held scene again later: luxd was not there to push it to."""
+        """Send the held scene again later: no push of it could begin."""
         await self._push.lost()
 
     async def push_scene(self, client: LuxClient) -> bool:
