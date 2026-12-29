@@ -18,6 +18,7 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
+from punt_vox.daemon.music_player import lux_scene_publisher
 from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
 from punt_vox.daemon.music_player.player import MusicPlayer
 
@@ -45,6 +46,7 @@ class _Lux(NothingPainted):
         self.is_away = False
         self.refuses = False
         self.attempts = 0
+        self.calls: list[tuple[str, float]] = []  # each verb, and when it came
         self.display = FakeDisplay()
 
     @property
@@ -56,7 +58,7 @@ class _Lux(NothingPainted):
         return self
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
-        self._reach()
+        self._reach("show")
         if self.refuses:
             return OpError(code="fault", reason="an unexpected error")
         self.shown += 1
@@ -64,7 +66,7 @@ class _Lux(NothingPainted):
         return SceneShown(scene_id=request.scene_id)
 
     async def update(self, scene_id: str, request: UpdateRequest) -> Ok | OpError:
-        self._reach()
+        self._reach("update")
         if self.refuses:
             return OpError(code="fault", reason="an unexpected error")
         wire = cast("list[dict[str, object]]", request.model_dump()["patches"])
@@ -75,8 +77,9 @@ class _Lux(NothingPainted):
     async def remove(self, frame_id: str) -> Ok | OpError:
         return Ok()
 
-    def _reach(self) -> None:
+    def _reach(self, verb: str) -> None:
         self.attempts += 1
+        self.calls.append((verb, time.monotonic()))
         if self.is_away:
             msg = "lux is away"
             raise HubUnavailableError(msg)
@@ -242,10 +245,15 @@ async def test_a_scene_lux_goes_on_refusing_is_sent_later_each_time(
     async with _open(playing) as window:
         window.lux.refuses = True
         await window.until(lambda: not window.publisher.is_watched)
-        window.forget()
+        calls, refused = window.lux.calls, len(window.lux.calls) - 1
         caplog.clear()
         with caplog.at_level("INFO"):
-            # After 1 and 3 seconds, with two calls for each: the check and the scene.
-            await asyncio.sleep(4)
-        assert window.lux.attempts == 4
+            await window.until(lambda: len(calls) >= refused + 5)
         assert caplog.messages == []
+    # Two calls for each retry: the check and the scene.
+    verbs, times = zip(*calls[refused : refused + 5], strict=True)
+    assert verbs[1:] == ("update", "show") * 2
+    # A busy machine makes a wait longer, never shorter. The bar, which moves each
+    # second, would make the second one shorter if it sent anything.
+    assert times[1] - times[0] >= lux_scene_publisher._RETRY_SECONDS == 1
+    assert times[3] - times[2] >= 2

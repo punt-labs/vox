@@ -42,11 +42,12 @@ installed. Every later diff is then computed against the wrong base, so a field
 that really changed is silently skipped -- and nothing heals it, because each
 subsequent push looks locally consistent. A lock held across plan-and-apply is
 what makes the claim honest: no push may observe ``_previous`` between another's
-plan and its confirmation.
+plan and its confirmation. Only :meth:`close` writes it without waiting for the
+lock: a closed panel stays closed however the push in flight ends.
 
-The music player needs no such lock: ``LuxScenePublisher`` drains its mailbox
-from a single task and awaits each push to completion before taking the next, so
-its pushes are serialized by construction rather than by a lock.
+The music player's pushes need no lock among themselves: ``LuxScenePublisher``
+drains its mailbox from a single task and awaits each push to completion before
+taking the next. Its lock is there for the user's close alone.
 """
 
 from __future__ import annotations
@@ -105,11 +106,17 @@ class PanelPush:
     async def close(self, client: LuxClient, frame_id: str) -> None:
         """Record the panel closed by the user and remove its content.
 
+        The panel counts as closed at once, so a refresh waiting for its turn
+        sends nothing. The removal follows a push already on its way to luxd,
+        which could otherwise land after it. A menu click waiting ahead of the
+        removal opens the panel again, so the close is recorded once more there.
+
         Idempotent: an end owed from while the panel was away finds the content
         already gone, and a removal refused as ``not_found`` is logged and
         accepted. Any other refusal is accepted too but warned about, because it
         means the content may still be on luxd.
         """
+        self._live.close()
         async with self._lock:
             self._live.close()
             removed = await client.frame.remove(frame_id)
