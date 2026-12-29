@@ -3,7 +3,7 @@
 The first line is the name of the track and the second is its album and its place in
 it. Until the album's tracks have been read, and for a track that has left its album,
 the first line is the album. With nothing playing they invite the user to pick an album
-and say how many there are.
+and say how many there are, or, when there is none, to ask Vox to create one.
 
 Both lines are always there and each keeps its height, so starting or stopping
 playback changes their words and moves nothing below them. It also keeps the
@@ -31,7 +31,8 @@ __all__ = ["HeadingText", "NowPlayingBlock"]
 _TITLE_ID: Final = "music.now.album"
 _DETAIL_ID: Final = "music.now.position"
 _IDLE_TITLE: Final = "Choose your vibe"
-_EMPTY_CATALOG: Final = "No albums yet. Ask for music."
+_EMPTY_TITLE: Final = "No albums yet"
+_EMPTY_DETAIL: Final = "Ask Vox to create one."
 _NO_POSITION: Final = "A track no longer in the album"
 # The room for the title in the column beside the cover, in hundredths of its letter
 # size, and the same for the smaller letters of the line under it.
@@ -130,19 +131,20 @@ class NowPlayingBlock:
         return int(room * min(1, units / _COLUMN))
 
     def _title(self) -> str:
-        """Return the name of what plays, or the idle invitation."""
+        """Return the name of what plays, or the words for when nothing does."""
         if self.track is not None:
             return self.track.title
-        source = self.view.source
-        return _IDLE_TITLE if source is None else source.name
+        if self.view.source is not None:
+            return self.view.source.name
+        return _IDLE_TITLE if self.albums else _EMPTY_TITLE
 
     def _detail(self) -> str:
-        """Return the position in the album, or how many albums there are."""
+        """Return the place in the album, the number of albums, or how to get one."""
         if (cursor := self.view.now_playing) is not None:
             return f"{cursor.index} of {cursor.of}"
         if self.view.unlisted:
             return _NO_POSITION
         if not self.albums:
-            return _EMPTY_CATALOG
+            return _EMPTY_DETAIL
         count = len(self.albums)
         return "1 album" if count == 1 else f"{count} albums"

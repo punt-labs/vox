@@ -116,6 +116,18 @@ def test_the_words_vox_writes_itself_fit_whole_at_the_default_width(
         assert "…" not in str(line["content"])
 
 
+@pytest.mark.parametrize("text_size", [10.5, 12.5])
+def test_an_empty_catalog_says_how_to_get_an_album_in_whole_lines(
+    text_size: float,
+) -> None:
+    size = WindowSize(text_size / 10.5, 688)
+    title, detail = NowPlayingBlock(PlayerView.idle(), (), None, size).elements()
+    assert (title["content"], detail["content"]) == (
+        "### No albums yet",
+        "Ask Vox to create one.",
+    )
+
+
 def test_a_line_break_in_an_album_name_opens_no_second_line() -> None:
     _, detail = _lines("Night\nDrive", TrackDetails("Dreamwave"))
     assert detail["content"] == "Night Drive  \N{MIDDLE DOT}  2 of 12"
