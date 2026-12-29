@@ -43,7 +43,7 @@ class _FakeSceneAccessor:
     def __init__(self, *, refuse: Refusal = "", down: bool = False) -> None:
         self.shown: list[RenderRequest] = []
         self.patched: list[list[dict[str, object]]] = []
-        self._refuse = refuse
+        self._refuse: Refusal = refuse
         self._down = down
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
