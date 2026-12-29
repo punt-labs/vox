@@ -12,7 +12,7 @@ class LuxFaultBoundary:
     """Suppress ordinary boundary faults with a fixed diagnostic and their type.
 
     A boundary kept for one operation after another logs a fault that comes again at
-    DEBUG, until another fault or a success comes in between.
+    DEBUG, until another fault, a success or :meth:`forget` comes in between.
     """
 
     __slots__ = ("_failed", "_last", "_level", "_logger", "_message")
@@ -56,6 +56,10 @@ class LuxFaultBoundary:
         name = type(exc).__name__  # the type alone: a message can hold private values
         self._logger.log(level, "[lux] %s (%s)", self._message, name)
         return True
+
+    def forget(self) -> None:
+        """Log the next fault in full, even when it is the last one again."""
+        self._last = ""
 
     def failed(self) -> bool:
         """Return whether this operation ended in a suppressed ordinary fault."""

@@ -192,13 +192,17 @@ class LuxScenePublisher:
         The per-scene guard is the last line of defence: any unexpected error
         rendering one scene is logged, at DEBUG when it only comes again, and the
         loop continues, so a display fault never kills the publisher task (and
-        playback is untouched regardless).
+        playback is untouched regardless). A menu click starts afresh: the user is
+        waiting for it, so its failure is logged in full whatever failed before.
         """
         while True:
             await self._mailbox.filled()
             if self._mailbox.holds_install:
                 await self._look.settle()
             delivery = await self._mailbox.get()
+            if delivery.install:
+                self._reason = ""
+                self._faults.forget()
             with self._faults:
                 await self._publish(delivery)
             if self._faults.failed():

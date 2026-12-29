@@ -1114,6 +1114,33 @@ class TestTheLogSaysWhyTheWindowIsStale:
         assert _logged(caplog, said)
         assert not _logged(caplog, "later")
 
+    @pytest.mark.parametrize("failure", ["refused", "lost", "not drawn"])
+    async def test_a_click_that_fails_like_the_scene_before_it_is_said_again(
+        self, caplog: pytest.LogCaptureFixture, failure: str
+    ) -> None:
+        def scene(look: WindowLook) -> RenderRequest:
+            if failure == "not drawn":
+                raise ValueError("private")
+            return _shown("vox.music", "again")(look)
+
+        def failures() -> list[int]:
+            words = ("rendering error", "scene refused", "scene push lost")
+            said = [r for r in caplog.records if any(w in r.message for w in words)]
+            return [r.levelno for r in said]
+
+        caplog.set_level(logging.DEBUG)
+        lux = _Outage()
+        async with lux.running():
+            generation = FrameGeneration(boot="b", serial=1)
+            await lux.publisher.end("vox.music", generation)
+            lux.down = failure == "lost"
+            lux.refusal = _BAD if failure == "refused" else None
+            lux.publisher.reinstall(scene)
+            await until(lambda: len(failures()) == 1)
+            lux.publisher.reinstall(scene)
+            await until(lambda: len(failures()) == 2)
+        assert logging.DEBUG not in failures()
+
     async def test_a_fault_that_stays_is_an_error_once(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
