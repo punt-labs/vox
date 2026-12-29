@@ -263,7 +263,7 @@ async def test_the_menu_reopens_the_panel_while_the_change_still_runs(
         if click is not None:
             await click
     # The reopened panel then gets the setting that was changed before the close.
-    assert len(panel.lux.calls) == 3
+    assert panel.lux.calls[:3] == ["remove", "show", "update"]
     await panel.runner.clicked()
     assert (
         _shown_value(panel.lux.shown[-1], f"vox.panel.{topic.field_name}")
