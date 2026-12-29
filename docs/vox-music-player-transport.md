@@ -17,27 +17,28 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 | State | First line | Second line | Controls |
 |-------|------------|-------------|----------|
 | Nothing playing | "Choose your vibe" | the number of albums, or how to make the first one | drawn dim, none works |
-| Playing | the album's name | "2 of 12" | previous, pause, next |
-| Paused | the album's name | "2 of 12" | previous, play, next |
-| mpv being started again | the album's name | "2 of 12" | as while playing or paused; mpv does what they say once it is back |
-| mpv gone for good | the album's name | "2 of 12" | drawn dim, none works |
+| Playing | the track's name | "Night Drive  ·  2 of 12" | previous, pause, next |
+| Paused | the track's name | "Night Drive  ·  2 of 12" | previous, play, next |
+| mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused; mpv does what they say once it is back |
+| mpv gone for good | the track's name | "Night Drive  ·  2 of 12" | drawn dim, none works |
 
-- The name is the one the album's row shows. It stays on one line; the whole of a
-  longer one is in the tooltip. Playback of several albums at once is called
-  "Several albums".
-- Without a cover, the three states have the same elements at the same places. So
-  starting, pausing and stopping move no control.
-- With a cover, the cover is on the left and the lines and controls are beside it. A
-  cover is an optional path on `PlayingSource`, and leaves with the album it belongs
-  to. No album supplies one yet. The Lux Hub reads the file, so it has to be on the
-  machine `voxd` runs on, not on the one that shows the window.
-- Lux enlarges a drawing with the user's text size, but not a cover or the size the
-  window opens at (688 by 680 pixels). So the controls keep their proportion to the
-  words at every text size, and a cover stays 300 pixels wide.
-- Lux cannot centre a drawing. The controls stand between two blank texts, and Lux
-  shares the width between the three by what each needs. That centres them at the
-  opening width when the text is about 1.46 times Lux's default size. At the default
-  size they are about 36 pixels left of the middle.
+- There is one layout. On the left is a square with the cover. On its right are the two
+  lines, the bar with its times, and the controls. Everything stands at the same place
+  with a cover, without one and with nothing playing, so a change of the music moves
+  nothing.
+- A track without a cover, and nothing playing, have a drawn music note in the square.
+- The square is at most 300 pixels wide. In a window made narrower it shrinks with its
+  column, and so do the bar and the controls.
+- Each line is cut to the width of its column, so it never takes a second line. On the
+  second line the album's name is cut and "2 of 12" stays whole. The full name is in the
+  tooltip. Playback of several albums at once is called "Several albums".
+- The cover comes from the MP3 of the current track. The Lux Hub reads the file, so it
+  has to be on the machine `voxd` runs on, not on the one that shows the window.
+- Lux enlarges a drawing with the user's text size, but not a picture or the size the
+  window opens at (688 by 932 pixels). So `voxd` reads the text size and the window's
+  width from Lux and works out the size of the square from them.
+- The colours are those of Lux's theme, light or dark. A change of the theme, the text
+  size or the window's width shows within about two seconds, also while paused.
 
 ## Controls
 

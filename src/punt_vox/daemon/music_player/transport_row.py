@@ -166,7 +166,7 @@ class TransportRow:
 
     @property
     def _place(self) -> ControlsPlace:
-        return ControlsPlace.of(self.view, self.look.size)
+        return ControlsPlace(self.look.size)
 
     @property
     def _icons(self) -> TransportIcons:
@@ -182,13 +182,8 @@ class TransportRow:
         return self._icons.play(self._place.play, enabled=self._active)
 
     def _speed(self) -> list[DrawCommand]:
-        """Return the speed, between the places of the controls that will change it.
-
-        A window too narrow for it beside the controls goes without.
-        """
+        """Return the speed, between the places of the controls that will change it."""
         place = self._place
-        if not place.has_speed:
-            return []
         canvas = place.controls_canvas
         return [canvas.text_around(place.speed, self._SPEED, self.look.palette.detail)]
 

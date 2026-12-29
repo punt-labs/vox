@@ -57,9 +57,7 @@ class _Window:
 
     async def show(self, request: RenderRequest) -> SceneShown:
         self.pushes += 1
-        self._draw(
-            next(e for e in request.elements if e["id"] == ProgressBar.ELEMENT_ID)
-        )
+        self._draw(design.find(request.elements, ProgressBar.ELEMENT_ID))
         return SceneShown(scene_id=request.scene_id)
 
     async def update(self, scene_id: str, request: UpdateRequest) -> SceneShown:
@@ -155,14 +153,14 @@ class TestTheWindowTakesTheUsersTextSize:
     async def test_the_first_scene_is_already_drawn_for_it(self) -> None:
         window = _Window(font_scale=2.0)
         await window.open()
-        assert window.widths == [318]
+        assert window.widths == [151]
 
     async def test_a_size_the_user_changes_reaches_the_open_window(self) -> None:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.font_scale = 2.0
         await window.change()
-        assert window.widths == [662, 318]
+        assert window.widths == [321, 151]
 
     async def test_a_closed_window_asks_for_nothing(self) -> None:
         window = _Window(font_scale=2.0)
@@ -180,7 +178,7 @@ class TestTheWindowTakesTheUsersTextSize:
         with caplog.at_level(logging.WARNING):
             await window.change()
             await window.change()
-        assert window.widths == [318]
+        assert window.widths == [151]
         # Said once, however often it is asked while the bar moves.
         assert [r.getMessage().count("text size") for r in caplog.records] == [1]
 
@@ -220,10 +218,10 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         task = asyncio.create_task(window.publisher.run())
         window.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
         await asyncio.sleep(0.6)
-        assert window.widths == [662]
+        assert window.widths == [321]
         window.display.answers.set()
         await asyncio.sleep(0.3)
-        assert window.widths == [662, 318]
+        assert window.widths == [321, 151]
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
@@ -251,14 +249,14 @@ class TestTheRoomTheWindowReallyHas:
         await window.open()
         window.display.frame_width = 400
         await window.change()
-        assert window.widths == [662, 374]
+        assert window.widths == [321, 177]
 
     async def test_the_scale_of_the_desktop_counts(self) -> None:
         window = _Window(font_scale=1.0)
         window.display.desktop_scale = 2.0
         await window.open()
         await window.change()
-        assert window.widths == [662, 318]
+        assert window.widths == [321, 151]
 
     async def test_a_picture_not_painted_yet_moves_nothing(self) -> None:
         window = _Window(font_scale=1.0)
@@ -267,7 +265,7 @@ class TestTheRoomTheWindowReallyHas:
         await window.change()
         window.is_behind = True
         await window.change()
-        assert window.widths == [662, 318]
+        assert window.widths == [321, 151]
 
 
 class TestAnOpenWindowThatStandsStill:
@@ -298,7 +296,7 @@ class TestAnOpenWindowThatStandsStill:
         await window.open()
         window.display.frame_width = 400
         await window.deliver(0.4)
-        assert window.widths == [662, 374]
+        assert window.widths == [321, 177]
 
     async def test_nothing_is_pushed_when_nothing_changed(self) -> None:
         window = _Window(font_scale=1.0)

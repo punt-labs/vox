@@ -41,6 +41,8 @@ from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.daemon.music_player.wire import MusicTab
 from punt_vox.daemon.programs.album_id import AlbumId
 
+from . import design
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
@@ -391,9 +393,7 @@ class TestTheClickRegionsReachTheWire:
     @staticmethod
     def _offered(scenes: list[RenderRequest]) -> list[object]:
         """Return the controls each whole scene made clickable, by region id."""
-        rows = [
-            next(e for e in s.elements if e["id"] == "music.transport") for s in scenes
-        ]
+        rows = [design.find(s.elements, "music.transport") for s in scenes]
         regions = [cast("list[dict[str, object]]", row["regions"]) for row in rows]
         return [[region["id"] for region in scene] for scene in regions]
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import replace
-from pathlib import Path
 from typing import cast
 
 import pytest
@@ -29,7 +28,6 @@ from punt_vox.daemon.programs.album_id import AlbumId
 from . import design
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
-_COVERED = replace(_SOURCE, cover=Path("/covers/night-drive.png"))
 _ICONS = TransportIcons(DesignCanvas(design.ENLARGED), PALETTES["dark"], middle=100)
 
 
@@ -109,7 +107,7 @@ def test_nothing_works_while_nothing_plays() -> None:
     ],
 )
 def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) -> None:
-    middles = {"prev": 188, "pause": 325, "resume": 325, "next": 462}
+    middles = {"prev": 19, "pause": 156, "resume": 156, "next": 293}
     white = [
         design.box([shape])
         for shape in design.commands(TransportRow(view, design.LOOK).to_dict())
@@ -152,13 +150,11 @@ def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
 
 @pytest.mark.parametrize("text_scale", [1.0, 2.0])
 @pytest.mark.parametrize("width", [0, 346, 400, 507, 688])
-@pytest.mark.parametrize("cover", [None, _COVERED.cover])
 def test_there_is_a_clear_gap_between_the_controls_at_every_width(
-    text_scale: float, width: int, cover: Path | None
+    text_scale: float, width: int
 ) -> None:
-    view = replace(_playing(2, 3), source=replace(_SOURCE, cover=cover))
     size = WindowSize(text_scale, width)
-    commands = design.commands(TransportRow(view, WindowLook(size)).to_dict())
+    commands = design.commands(TransportRow(_playing(2, 3), WindowLook(size)).to_dict())
     shapes = [c for c in commands if c["cmd"] != "text"]
 
     previous, play, following = (
@@ -169,7 +165,7 @@ def test_there_is_a_clear_gap_between_the_controls_at_every_width(
     assert previous[0] >= 0
     assert play[0] - previous[2] >= 8
     assert following[0] - play[2] >= 8
-    assert following[2] <= ControlsPlace.of(view, size).width
+    assert following[2] <= ControlsPlace(size).width
 
 
 @pytest.mark.parametrize("text_scale", [1.0, 2.0])
@@ -177,9 +173,9 @@ def test_there_is_a_clear_gap_between_the_controls_at_every_width(
 def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     text_scale: float, index: int, count: int
 ) -> None:
-    view = replace(_playing(index, 3), source=_COVERED)
+    view = _playing(index, 3)
     size = WindowSize(text_scale, width=0)
-    place = ControlsPlace.of(view, size)
+    place = ControlsPlace(size)
     icons = TransportIcons(
         place.controls_canvas, PALETTES["dark"], place.middle, place.icons
     )
@@ -239,19 +235,16 @@ def test_play_and_pause_share_one_square_that_is_bold_only_when_it_works() -> No
 
 
 _VIEWS = {
-    "idle": (PlayerView.idle(), design.WIDE),
-    "playing": (_playing(2, 3), design.WIDE),
-    "covered": (replace(_playing(2, 3), source=_COVERED), design.BESIDE_COVER),
+    "idle": PlayerView.idle(),
+    "playing": _playing(2, 3),
 }
 
 
 @pytest.mark.parametrize("state", _VIEWS)
 def test_every_control_stands_where_the_design_has_it(state: str) -> None:
-    view, place = _VIEWS[state]
+    view, place = _VIEWS[state], design.PLACE
     row = TransportRow(view, design.LOOK).to_dict()
-    above = cast(
-        "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
-    )
+    above = cast("int", ProgressBar(ControlsPlace(design.SIZE)).to_dict()["height"])
     top = above + design.GAP
     shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
 
@@ -266,11 +259,9 @@ def test_every_control_stands_where_the_design_has_it(state: str) -> None:
 def test_the_speed_stands_where_the_design_has_it_and_cannot_be_clicked(
     state: str,
 ) -> None:
-    view, place = _VIEWS[state]
+    view, place = _VIEWS[state], design.PLACE
     row = TransportRow(view, design.LOOK).to_dict()
-    above = cast(
-        "int", ProgressBar(ControlsPlace.of(view, design.SIZE)).to_dict()["height"]
-    )
+    above = cast("int", ProgressBar(ControlsPlace(design.SIZE)).to_dict()["height"])
     (speed,) = [c for c in design.commands(row) if c["cmd"] == "text"]
     left, top = design.corner(speed, above + design.GAP)
 
@@ -285,7 +276,7 @@ def test_a_control_that_does_not_exist_yet_draws_nothing_and_takes_no_click(
     state: str,
 ) -> None:
     # Its place is kept: back and ahead ten seconds are beside the play button.
-    view, place = _VIEWS[state]
+    view, place = _VIEWS[state], design.PLACE
     row = TransportRow(view, design.LOOK).to_dict()
     kept = [
         (place.previous[2] + 20, place.play[0] - 10),

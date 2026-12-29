@@ -26,6 +26,8 @@ from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.playback_health import FaultSlot
 from punt_vox.daemon.programs.service import ProgramService
 
+from . import design
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
@@ -103,17 +105,11 @@ class Window:
         return [r["id"] for r in cast("list[dict[str, object]]", drawing["regions"])]
 
     def element(self, *ids: str) -> dict[str, object]:
-        """Return the first element with one of ids, in a tab or not.
-
-        It is empty when there is none.
-        """
+        """Return the first element with one of ids, or an empty one."""
         if self._scene is None:
             return {}
-        elements = list(self._scene.elements)
-        for element in elements:
-            for tab in cast("list[dict[str, object]]", element.get("tabs", [])):
-                elements += cast("list[dict[str, object]]", tab["children"])
-        return next((e for e in elements if e["id"] in ids), {})
+        elements = design.inside(self._scene.elements)
+        return next((e for e in elements if e.get("id") in ids), {})
 
 
 @final

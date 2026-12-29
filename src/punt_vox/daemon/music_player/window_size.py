@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import ClassVar, Final, final
 
@@ -34,3 +35,7 @@ class WindowSize:
     def column(self) -> float:
         """Return the pixels in each of the two equal columns that share the room."""
         return self.room / 2 - round(self._BESIDE * self.text_scale)
+
+    def units(self, pixels: float) -> int:
+        """Return the whole lux units that hold ``pixels``; lux takes no others."""
+        return math.ceil(pixels / self.text_scale)

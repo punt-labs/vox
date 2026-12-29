@@ -30,65 +30,80 @@ _TRACK = TrackDetails("Dreamwave", duration_ms=195_000)
 _ROWS = ["music.now.album", "music.now.position", "music.progress", "music.transport"]
 
 
-def _elements(
-    view: PlayerView, track: TrackDetails | None = None
-) -> list[dict[str, object]]:
-    return PlayerHeader(view, (), track, now=100.0, look=design.LOOK).elements()
+def _header(
+    view: PlayerView,
+    track: TrackDetails | None = None,
+    look: WindowLook = design.LOOK,
+) -> dict[str, object]:
+    [header] = PlayerHeader(view, (), track, now=100.0, look=look).elements()
+    return header
+
+
+def _halves(header: dict[str, object]) -> list[dict[str, object]]:
+    """Return the square and the group beside it."""
+    return cast("list[dict[str, object]]", header["children"])
 
 
 def _times(view: PlayerView) -> list[tuple[object, object]]:
     """Return the two times under the bar, each with its color."""
-    bar = next(e for e in _elements(view, _TRACK) if e["id"] == "music.progress")
+    bar = design.find([_header(view, _TRACK)], "music.progress")
     return [(c["text"], c["color"]) for c in design.commands(bar) if c["cmd"] == "text"]
-
-
-@pytest.mark.parametrize("view", [_PLAYING, PlayerView.idle()])
-def test_without_a_cover_there_is_no_empty_square(view: PlayerView) -> None:
-    assert [e["id"] for e in _elements(view)] == _ROWS
 
 
 def test_a_cover_stands_left_of_the_title_and_the_controls() -> None:
     covered = replace(_PLAYING, source=replace(_SOURCE, cover=_COVER))
 
-    [header] = _elements(covered)
-    cover, beside = cast("list[dict[str, object]]", header["children"])
+    header = _header(covered)
+    cover, beside = _halves(header)
     rows = cast("list[dict[str, object]]", beside["children"])
 
     assert (header["layout"], beside["layout"]) == ("columns", "rows")
     assert (cover["kind"], cover["path"]) == ("image", str(_COVER))
-    assert (cover["width"], cover["height"]) == (300, 300)
+    # 204 units of lux, the most that fit in 300 pixels at the design's text size.
+    assert (cover["width"], cover["height"]) == (299, 299)
     assert [e["id"] for e in rows] == _ROWS
 
 
-@pytest.mark.parametrize(
-    ("text_scale", "width", "side"),
-    [
-        (1.0, 688, 300),
-        (12.5 / 10.5, 688, 300),
-        (2.0, 688, 300),
-        (1.0, 507, 234),
-        (2.0, 507, 215),
-        (1.0, 400, 181),
-        (2.0, 400, 162),
-        (1.0, 346, 154),
-        (2.0, 346, 135),
-        (1.0, 0, 104),
-        (2.0, 0, 98),
-    ],
-)
-def test_a_cover_is_a_square_no_wider_than_its_column(
-    text_scale: float, width: int, side: int
+def _places(header: dict[str, object], text_scale: float) -> list[object]:
+    """Return what decides where everything stands: each element's kind and size."""
+    square, beside = _halves(header)
+    rows = cast("list[dict[str, object]]", beside["children"])
+    # The size of an image is in pixels, and that of a drawing in units of lux.
+    enlarged = text_scale if square["kind"] == "draw" else 1
+    side = round(cast("int", square["width"]) * enlarged)
+    assert square["width"] == square["height"]
+    return [
+        side,
+        header["layout"],
+        *((e["id"], e["kind"], e.get("width"), e.get("height")) for e in rows),
+        _shape_boxes(rows[-1]),
+    ]
+
+
+def _shape_boxes(controls: dict[str, object]) -> tuple[object, ...]:
+    """Return the places of Previous, the play button and Next."""
+    shapes = [c for c in design.commands(controls) if c["cmd"] != "text"]
+    return tuple(design.box(part) for part in (shapes[:2], shapes[2:3], shapes[-2:]))
+
+
+@pytest.mark.parametrize("width", [0, 346, 507, 688, 1000])
+@pytest.mark.parametrize("text_scale", [1.0, 12.5 / 10.5, design.ENLARGED, 2.0])
+def test_everything_stands_at_the_same_place_in_the_three_states(
+    text_scale: float, width: int
 ) -> None:
-    # Two columns share the room, less 6 units of lux for each.
+    look = WindowLook(WindowSize(text_scale, width))
     covered = replace(_PLAYING, source=replace(_SOURCE, cover=_COVER))
-    size = WindowSize(text_scale, width)
 
-    [header] = PlayerHeader(
-        covered, (), None, now=100.0, look=WindowLook(size)
-    ).elements()
-    cover, _ = cast("list[dict[str, object]]", header["children"])
+    cover, no_cover, idle = (
+        _places(_header(view, track, look), text_scale)
+        for view, track in (
+            (covered, _TRACK),
+            (_PLAYING, _TRACK),
+            (PlayerView.idle(), None),
+        )
+    )
 
-    assert (cover["width"], cover["height"]) == (side, side)
+    assert cover == no_cover == idle
 
 
 def test_a_track_whose_position_is_not_read_yet_shows_its_length() -> None:
