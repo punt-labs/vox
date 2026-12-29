@@ -798,7 +798,7 @@ vox say "Build finished."
   \textbf{Shipped:} Stop hook notification with spoken summaries.
   Per-repo \texttt{/vox enable} / \texttt{/vox disable} (the \texttt{mic:enablement}
   tool; a committed \texttt{.punt-labs/vox/enabled} marker) with the
-  notification level set by \texttt{vox notify normal|continuous} (v4.16.0).
+  notification level set by \texttt{vox notify off|on|continuous} (v4.16.0).
   A CLI-only \texttt{install.sh --no-plugin} install for scripts, CI, and
   non-Claude harnesses (v4.16.0). \texttt{/unmute}/\texttt{/mute} for voice
   vs.\ chime. Permission-blocked notification via \texttt{Notification}
@@ -1018,7 +1018,7 @@ available on PyPI.
 \begin{enumerate}[nosep,leftmargin=2.5em]
   \featureitem{Stop hook notification}{When Claude Code finishes a task, synthesize and play a spoken summary of what happened. Shipped v0.2.0.}\label{feat:stop-hook}
   \featureitem{Permission-blocked notification}{When the agent waits for user approval, announce it. Uses the \texttt{Notification} hook with \texttt{permission\_prompt} subtype. Shipped v0.2.0.}\label{feat:permission}
-  \featureitem{Per-repo enable / disable}{Turn vox on or off for a repository via \texttt{/vox enable} / \texttt{/vox disable} (the \texttt{mic:enablement} tool, or \texttt{vox enable} / \texttt{vox disable} from a shell). Enablement deposits an agent guide, writes a committed \texttt{.punt-labs/vox/enabled} marker, and adds the \texttt{@}-import to \texttt{CLAUDE.md}; the audio hooks fire only in an enabled repo. The notification level (task-completion vs.\ continuous) is set separately with \texttt{vox notify normal|continuous}. Shipped v4.16.0.}\label{feat:notify}
+  \featureitem{Per-repo enable / disable}{Turn vox on or off for a repository via \texttt{/vox enable} / \texttt{/vox disable} (the \texttt{mic:enablement} tool, or \texttt{vox enable} / \texttt{vox disable} from a shell). Enablement deposits an agent guide, writes a committed \texttt{.punt-labs/vox/enabled} marker, and adds the \texttt{@}-import to \texttt{CLAUDE.md}; the audio hooks fire only in an enabled repo. The notification level (task-completion vs.\ continuous) is set separately with \texttt{vox notify off|on|continuous}. Shipped v4.16.0.}\label{feat:notify}
   \featureitem{\texttt{/unmute} and \texttt{/mute} commands}{Toggle voice vs.\ chime. \texttt{/unmute} enables spoken notifications with optional voice selection. \texttt{/mute} switches to chime-only. Shipped v0.11.0.}\label{feat:speak}
   \featureitem{Chime audio}{Mood-aware audio tones for chime mode (\texttt{/mute}). Eight distinct signals pitch-shift to match session vibe (bright/neutral/dark). 24 total assets. Shipped v0.11.0.}\label{feat:chime}
   \featureitem{Provider auto-detection}{Detect best available TTS provider on first use. ElevenLabs > OpenAI > Polly > macOS \texttt{say} > Linux \texttt{espeak-ng}. Shipped v0.7.0.}\label{feat:autodetect}
