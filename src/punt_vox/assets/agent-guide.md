@@ -123,8 +123,10 @@ saying so.
   plan stops a creation at its first answer and leaves every track unmade.
 - `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
   disk; no generation, no credits. Once `list` shows a finished track in the
-  album `on` named, call `play <album_id>`; tracks finished later join the
-  rotation by themselves. With no argument, replays the last-played album, or
+  album `on` named, call `play <album_id>`. Tracks play in the album's order, then
+  from the first again; one finished later takes its place by itself. `part` starts
+  at that track, counted from 1 among the finished ones (CLI: `--part`).
+  With no argument, replays the last-played album, or
   errors and lists the catalog when nothing has played yet.
 - `mic:music subcommand="stop"` — stop playback; a creation carries on.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
@@ -167,7 +169,7 @@ Catalog verbs (address a saved album by the id `list` prints):
   prompt into a fresh single-track catalog album. It does not touch playback.
 - `mic:music subcommand="get"` — export a saved album by id into a destination
   directory you name (`dest`); returns the written path/locator.
-- `mic:music subcommand="remove"` — delete a saved album by id (refused while it is playing).
+- `mic:music subcommand="remove"` — delete an album by id. If it is being made or playing, that stops first.
 
 ## Slash commands
 

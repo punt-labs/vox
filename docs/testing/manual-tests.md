@@ -155,18 +155,16 @@ vox music play "$album"       # plays the album on the daemon host
 
 ### Step 11 — catalog guardrails (no audio to judge — assert the outcomes)
 
-Confirm the daemon refuses hostile input and protects a playing album:
+Confirm the daemon refuses hostile input and removes a playing album:
 
 ```bash
 vox rec get "../escape.mp3"; echo "exit=$?"     # hostile ref → clean error, non-zero exit, nothing written
-vox music remove "$album"; echo "exit=$?"       # album from step 10 is playing → refused ("is playing")
-vox music stop                                 # stop playback
-vox music remove "$album"; echo "exit=$?"       # now stopped → removes cleanly (exit 0)
+vox music remove "$album"; echo "exit=$?"       # album from step 10 is playing → stops, removed (exit 0)
+vox music status                               # nothing is playing
 ```
 
-No audio — assert each: the traversal ref is refused and writes nothing, `remove`
-of the playing album is refused with an "is playing" message, and after stopping
-the remove succeeds.
+No audio — assert each: the traversal ref is refused and writes nothing, and
+`remove` stops the playing album and deletes it.
 
 ### Step 12 — command namespace: `/model` does not collide (no audio to judge — assert the outcomes)
 

@@ -44,7 +44,7 @@ def _hanging_ffmpeg(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 async def _pid(pid_file: Path) -> int:
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(30):
         while not pid_file.exists() or not pid_file.read_text():
             await asyncio.sleep(0.01)
     return int(pid_file.read_text())
@@ -109,8 +109,18 @@ class TestTrackLoudness:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         pid_file = _hanging_ffmpeg(tmp_path / "bin", monkeypatch)
+        start = asyncio.create_subprocess_exec
+
+        async def started(
+            *args: str, stdin: int, stdout: int, stderr: int
+        ) -> asyncio.subprocess.Process:
+            process = await start(*args, stdin=stdin, stdout=stdout, stderr=stderr)
+            await _pid(pid_file)  # the limit starts only once ffmpeg has given its id
+            return process
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", started)
         monkeypatch.setattr(
-            "punt_vox.daemon.programs.loudness_level._MEASURE_TIMEOUT_S", 1.0
+            "punt_vox.daemon.programs.loudness_level._MEASURE_TIMEOUT_S", 0.1
         )
 
         with pytest.raises(TimeoutError):

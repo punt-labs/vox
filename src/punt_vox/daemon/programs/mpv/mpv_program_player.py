@@ -15,6 +15,9 @@ supervisor currently holds:
 * :meth:`pause`/:meth:`resume`/:meth:`stop` are fire-and-forget control commands.
   When mpv is not ready they are dropped -- the suspension flag still flips and
   the post-recovery reload honours it, so a crash mid-pause never wedges a caller.
+
+Every load, pause and stop is also told to the :class:`PositionReader`, which then
+knows which part an answer about the position belongs to.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvResponse
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+    from punt_vox.daemon.programs.mpv.position_reader import PositionReader
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -61,15 +65,22 @@ class MpvPlayHandle:
 class MpvProgramPlayer:
     """Drive the mpv connection for the playback loop (single-loadfile-owner)."""
 
-    __slots__ = ("_directory", "_supervisor")
+    __slots__ = ("_directory", "_position", "_supervisor")
     _supervisor: MpvSupervisor
     _directory: PlayerDirectory
+    _position: PositionReader
 
-    def __new__(cls, supervisor: MpvSupervisor, directory: PlayerDirectory) -> Self:
-        """Create a mpv program player."""
+    def __new__(
+        cls,
+        supervisor: MpvSupervisor,
+        directory: PlayerDirectory,
+        position: PositionReader,
+    ) -> Self:
+        """Create a player that tells *position* what mpv is given."""
         self = super().__new__(cls)
         self._supervisor = supervisor
         self._directory = directory
+        self._position = position
         return self
 
     async def await_ready(self) -> None:
@@ -105,12 +116,13 @@ class MpvProgramPlayer:
                 connection fails. Its message has every host path stripped, so the
                 loop may put it on the wire as given; the raw detail is its
                 ``__cause__``.
-            ValueError: If the part file is absent, a symlink, outside its album or
+            ValueError: If the part file is absent, not a regular file, or
                 cannot be opened. The loop takes any of these as a fault of the
                 part and skips it, even one that might pass, such as a shortage of
                 file descriptors.
                 Its message is stripped of host paths in the same way.
         """
+        self._position.forget()
         client = self._require_client()
         path = self._part_path(part)
         response = await self._load(client, path, paused=paused)
@@ -118,28 +130,33 @@ class MpvProgramPlayer:
             # The raw reply rides the cause, which only the host-local log shows.
             raw = ConnectionError(f"mpv rejected loadfile: {response.error}")
             raise ConnectionError(SafeText.scrub(str(raw))) from raw
-        return MpvPlayHandle(client.arm_ended())
+        handle = MpvPlayHandle(client.arm_ended())
+        self._position.follow(part, client)
+        return handle
 
     def pause(self) -> None:
         """Suspend playback in place (click-free); dropped when mpv is not ready."""
         self._send_control(MpvCommand.set_pause(paused=True))
+        self._position.hold()
 
     def resume(self) -> None:
         """Continue playback from the exact position; dropped when not ready."""
         self._send_control(MpvCommand.set_pause(paused=False))
+        self._position.release()
 
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
+        self._position.forget()
         self._send_control(MpvCommand.stop())
 
     def _part_path(self, part: Part) -> str:
         """Return the path of *part*'s file once it is safe and can be opened.
 
-        The manifest file name is untrusted: one that is a symlink, absent, or
-        escapes the album directory is refused before ``loadfile``, so no crafted
-        path loads. The file is opened here because mpv would report one it may
-        not read only as a bad file, without saying why. The open never waits, so
-        a pipe swapped in after the check cannot stop the event loop.
+        A file the user linked into the album is played from where it is. One that
+        is absent, or whose name is a path, is refused before ``loadfile``. The
+        file is opened here because mpv would report one it may not read only as
+        a bad file, without saying why. The open never waits, so a pipe swapped in
+        after the check cannot stop the event loop.
 
         Raises:
             ValueError: If the file is refused or the host cannot open it. Its

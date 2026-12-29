@@ -29,7 +29,7 @@ _FINGERPRINT_CHARS: Final = 16  # 64-bit truncation of the sha256 hex digest
 _NAME_SEGMENT_CHARS: Final = 32  # per-segment cap keeping an auto-name a short handle
 _SEGMENT_FLOOR: Final = "album"  # leading token when a slug segment is otherwise empty
 # The trailing ``-YYYYMMDD-HHMM`` (plus any mint collision digits) an auto-name
-# carries; ``display_title`` strips it so the human label drops the timestamp.
+# carries; ``display_title`` tells an auto-name from a curated one by it.
 _AUTO_STAMP: Final = re.compile(r"-\d{8}-\d{4}\d*$")
 
 
@@ -117,22 +117,25 @@ class AlbumTags:
         return f"{self._slugify(self.style)}--{self._slugify(self.vibe)}"
 
     def display_title(self) -> str:
-        """Return the human display title: the name with its auto-stamp dropped.
+        """Return the name people read: a curated one as stored, on one line.
 
-        An auto-named pool carries a ``{vibe}-{style}-{YYYYMMDD-HHMM}`` handle; the
-        display drops that trailing timestamp and title-cases the remaining slug,
-        so ``synthwave-20260726-0326`` reads as "Synthwave" and
-        ``cool-modal-jazz-20260726-0330`` as "Cool Modal Jazz". A curated name
-        carries no stamp, so it survives verbatim (only re-cased). An unnamed pool
-        has no handle to shorten -- it titles as "Album", and the catalogue-wide
-        name map disambiguates any collision by id. Dropping the stamp is why two
-        same-``(style, vibe)`` pools collide here and must be re-made unique
-        downstream, never why the wrong one plays.
+        voxd names an album that was given no name ``{vibe}-{style}-{YYYYMMDD-HHMM}``.
+        That is a handle, not a title, so the stamp is dropped and the rest is
+        title-cased: ``cool-modal-jazz-20260726-0330`` reads "Cool Modal Jazz". The
+        stamp is what tells the two apart, so a curated name that ends in one is
+        treated the same way.
+
+        Titles are not unique. Two albums made from the same tags share one once the
+        stamp is gone, and an album without a name is "Album". :class:`AlbumNames`
+        adds the id where two albums share a title.
         """
         if self.name is None:
             return _SEGMENT_FLOOR.capitalize()
         stem = _AUTO_STAMP.sub("", self.name)
-        return " ".join(word.capitalize() for word in stem.replace("-", " ").split())
+        if stem == self.name:
+            return " ".join(self.name.splitlines())
+        words = stem.replace("-", " ").split() or [_SEGMENT_FLOOR]
+        return " ".join(word.capitalize() for word in words)
 
     def to_dict(self) -> dict[str, object]:
         """Return the wire object ``{style, vibe, name}`` (``name`` may be null)."""
@@ -176,6 +179,11 @@ class AlbumTags:
         while f"{desired}{suffix}" in taken:
             suffix += 1
         return f"{desired}{suffix}"
+
+    def is_numbered_after(self, title: str) -> bool:
+        """Return whether the name is one :meth:`mint_unique_name` made of ``title``."""
+        name = self.name or ""
+        return name.startswith(title) and name.removeprefix(title).isdecimal()
 
     @staticmethod
     def _slugify(text: str) -> str:

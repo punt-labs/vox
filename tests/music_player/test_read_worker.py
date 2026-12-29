@@ -35,11 +35,32 @@ class TestRun:
             await _worker().run(_boom)
 
 
-class TestBusySince:
-    async def test_a_fresh_worker_is_idle(self) -> None:
-        assert _worker().busy_since is None
+class TestThreadStart:
+    async def test_a_failed_start_is_tried_again_and_leaves_no_read_behind(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _refuse(self: threading.Thread) -> None:
+            raise RuntimeError("can't start new thread")
 
-    async def test_it_is_the_start_time_of_the_read_in_flight(self) -> None:
+        worker = _worker()
+        ran: list[str] = []
+        with monkeypatch.context() as no_threads:
+            no_threads.setattr(threading.Thread, "start", _refuse)
+            with pytest.raises(RuntimeError, match="can't start new thread"):
+                await worker.run(lambda: ran.append("first"))
+        assert worker.stuck_since(0.0) is None
+
+        await asyncio.wait_for(worker.run(lambda: ran.append("second")), timeout=5.0)
+
+        assert ran == ["second"]
+        assert worker.stuck_since(0.0) is None
+
+
+class TestStuckSince:
+    async def test_a_fresh_worker_is_idle(self) -> None:
+        assert _worker().stuck_since(0.0) is None
+
+    async def test_it_is_the_time_the_read_in_flight_was_asked_for(self) -> None:
         worker = _worker()
         started = threading.Event()
         release = threading.Event()
@@ -52,11 +73,72 @@ class TestBusySince:
         task = asyncio.ensure_future(worker.run(_block))
         await asyncio.to_thread(started.wait, 2.0)
         try:
-            assert worker.busy_since is not None
-            assert before <= worker.busy_since <= time.monotonic()
+            since = worker.stuck_since(0.0)
+            assert since is not None
+            assert before <= since <= time.monotonic()
+            assert worker.stuck_since(60.0) is None  # not unfinished for that long
         finally:
             release.set()
             await task
+
+    async def test_it_counts_from_the_request_not_from_when_the_thread_begins(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        thread_may_run = threading.Event()
+        started = threading.Event()
+        release = threading.Event()
+        real_serve = ReadWorker._serve
+
+        def _late_serve(self: ReadWorker) -> None:
+            thread_may_run.wait(timeout=5.0)
+            real_serve(self)
+
+        def _block() -> None:
+            started.set()
+            release.wait(timeout=5.0)
+
+        monkeypatch.setattr(ReadWorker, "_serve", _late_serve)
+        worker = _worker()
+        task = asyncio.ensure_future(worker.run(_block))
+        await asyncio.sleep(0)  # let the task hand its read over
+        waiting = worker.stuck_since(0.0)
+        thread_may_run.set()
+        try:
+            assert await asyncio.to_thread(started.wait, 5.0)
+            begun = worker.stuck_since(0.0)
+        finally:
+            release.set()
+            await task
+
+        assert waiting is not None
+        assert (begun, worker.stuck_since(0.0)) == (waiting, None)
+
+    async def test_it_moves_to_the_next_read_when_the_oldest_finishes(self) -> None:
+        worker = _worker()
+        release_first = threading.Event()
+        release_second = threading.Event()
+
+        def _first() -> None:
+            release_first.wait(timeout=5.0)
+
+        def _second() -> None:
+            release_second.wait(timeout=5.0)
+
+        first = asyncio.ensure_future(worker.run(_first))
+        second = asyncio.ensure_future(worker.run(_second))
+        await asyncio.sleep(0)  # let both tasks hand their reads over
+        oldest = worker.stuck_since(0.0)
+
+        release_first.set()
+        await first
+        next_oldest = worker.stuck_since(0.0)
+        release_second.set()
+        await second
+
+        assert oldest is not None
+        assert next_oldest is not None
+        assert oldest < next_oldest
+        assert worker.stuck_since(0.0) is None
 
     async def test_it_clears_when_the_read_fails(self) -> None:
         worker = _worker()
@@ -67,7 +149,7 @@ class TestBusySince:
         with pytest.raises(OSError, match="disk gone"):
             await worker.run(_boom)
 
-        assert worker.busy_since is None
+        assert worker.stuck_since(0.0) is None
 
 
 class TestOnIdle:

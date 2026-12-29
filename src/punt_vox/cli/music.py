@@ -212,6 +212,10 @@ class MusicCli:
         name: Annotated[
             str | None, typer.Option("--name", help="Curated album name to replay.")
         ] = None,
+        part: Annotated[
+            int | None,
+            typer.Option("--part", help="Number of the finished track to start at."),
+        ] = None,
     ) -> None:
         """Replay an album by its bare id or name, or a tag radio by style/vibe.
 
@@ -219,8 +223,13 @@ class MusicCli:
         radio); the ``--style``/``--vibe``/``--name`` selectors keep the shipped
         per-vibe, cross-genre union radio -- both resolve. With no argument at all
         it repeats the last-played album (:meth:`ProgramControl.replay_last`).
+
+        ``--part`` starts at that track, numbered as the window's Playing tab
+        lists the finished ones, and goes on in order from there.
         """
-        request = SelectionRequest(style=style, vibe=vibe, name=name, id=album_id)
+        request = SelectionRequest(
+            style=style, vibe=vibe, name=name, id=album_id, part=part
+        )
         if request.is_empty:
             self._control.replay_last(PLAY, request)
             return

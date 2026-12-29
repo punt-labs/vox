@@ -360,7 +360,7 @@ class VoxClientSync:
         return self._driver.drive(lambda c: c.music_get(album_id, dest_dir))
 
     def music_remove(self, album_id: str) -> None:
-        """Delete a catalog album by id (a playing album is refused).
+        """Delete an album by id; if it is being made or playing, that stops first.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.

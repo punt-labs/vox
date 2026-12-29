@@ -54,8 +54,9 @@ class MusicArgs:
     Making and playing are separate. ``on`` starts a creation of an
     album's tracks and returns at once; it plays nothing, so tell the user
     the album is being made. Once ``list`` shows a finished track in that
-    album, call ``play`` with its ``album_id``; tracks finished later join
-    playback by themselves. ``status`` reports playback only; failed
+    album, call ``play`` with its ``album_id``. Tracks play in the album's
+    order, then from the first again; one finished later takes its place in
+    that order by itself. ``status`` reports playback only; failed
     tracks, which are never made again, show in ``list``.
 
     vox never interprets a genre -- YOU, the calling agent, author the
@@ -89,6 +90,10 @@ class MusicArgs:
             and the verbatim single prompt for ``new``.
         variations: The 12 ``on`` track variations; requires ``base_prompt``.
         dest: Destination directory ``get`` exports the album into.
+        part: The track ``play`` starts at, from its beginning; tracks go on
+            in order from there. It is the track's number among the album's
+            finished tracks, from 1, as the window's Playing tab lists them.
+            Omit it to start at the first.
 
     Returns:
         JSON string: ``{"message", "applied", "started"}`` for ``on`` --
@@ -121,6 +126,7 @@ class MusicArgs:
     # (PY-TS-14 -- the tool schema needs the list shape FastMCP builds).
     variations: list[str] | None = None
     dest: str | None = None
+    part: int | None = None  # None: ``play`` starts at the first track
 
     @property
     def canonical_style(self) -> str | None:
@@ -141,7 +147,11 @@ class MusicArgs:
     def selection(self) -> SelectionRequest:
         """Return the replay selection these arguments name: tags, name or id."""
         return SelectionRequest(
-            style=self.style, vibe=self.vibe, name=self.name, id=self.album_id
+            style=self.style,
+            vibe=self.vibe,
+            name=self.name,
+            id=self.album_id,
+            part=self.part,
         )
 
     def start_request(self) -> StartRequest:

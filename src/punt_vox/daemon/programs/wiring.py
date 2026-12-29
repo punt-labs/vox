@@ -14,17 +14,16 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.daemon_settings import DaemonSettings
 from punt_vox.daemon.output_health import OutputHealth
-from punt_vox.daemon.programs.creation import Creations
+from punt_vox.daemon.programs.album_indexer import AlbumIndexer
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.handler_set import ProgramHandlerSet
 from punt_vox.daemon.programs.library import MusicLibrary
-from punt_vox.daemon.programs.music_wiring import PlaylistMusic
+from punt_vox.daemon.programs.music_wiring import PlaylistMusic, creations_of
 from punt_vox.daemon.programs.service import ProgramService
 from punt_vox.daemon.programs.sleeper import RealSleeper
-from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Coroutine
     from pathlib import Path
 
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
@@ -38,7 +37,8 @@ __all__ = ["ProgramSubsystem"]
 class ProgramSubsystem:
     """Own the one ProgramService and expose its wire handlers to the daemon."""
 
-    __slots__ = ("_library", "_output_health", "_service")
+    __slots__ = ("_indexer", "_library", "_output_health", "_service")
+    _indexer: AlbumIndexer
     _output_health: OutputHealth
     _service: ProgramService
     _library: MusicLibrary
@@ -55,13 +55,17 @@ class ProgramSubsystem:
         store = FilesystemProgramStore(root)
         self._output_health = OutputHealth(root)
         sleeper = RealSleeper()
-        creations = Creations(
-            producer, sleeper, lambda: settings().parts_at_once, SafeText.scrub
-        )
+        creations = creations_of(producer, sleeper, settings)
         self._service = ProgramService(creations, store, root, sleeper, engine)
         # The programs root may be synced across machines while the daemon
         # runs; the catalog finds a renamed, added or removed folder itself.
         self._service.catalog.follow(store)
+        self._indexer = AlbumIndexer(
+            self._service.catalog,
+            store,
+            self._service.changes,
+            self._service.creator,
+        )
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
         self._library = MusicLibrary(self._service.catalog, store, root, producer)
@@ -85,6 +89,12 @@ class ProgramSubsystem:
     def service(self) -> ProgramService:
         """Return the service the daemon runs and the handlers drive."""
         return self._service
+
+    def lifetime_jobs(
+        self,
+    ) -> tuple[Callable[[], Coroutine[object, object, None]], ...]:
+        """Return what the daemon runs for its whole life: playback, then the index."""
+        return (*self._service.lifetime_jobs(), self._indexer.run)
 
     @property
     def output_health(self) -> OutputHealth:

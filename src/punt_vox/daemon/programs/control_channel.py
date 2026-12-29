@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.control_queue import ControlQueue
 from punt_vox.daemon.programs.guard import GuardViolationError
-from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.step_admission import StepAdmission
 
 if TYPE_CHECKING:
@@ -68,8 +67,8 @@ class ControlChannel:
         """Create a control channel."""
         self = super().__new__(cls)
         self._source = source
-        # The channel keeps the admission it hands the queue, so it can say which
-        # albums posted-but-unapplied switches will play.
+        # The channel keeps the admission it hands the queue, so it can say what
+        # posted-but-unapplied starts and stops will leave playing.
         self._admission = StepAdmission()
         self._queue = ControlQueue(self._admission)
         self._changed = asyncio.Event()
@@ -86,20 +85,10 @@ class ControlChannel:
         """Return the active source this channel is the sole writer to."""
         return self._source
 
-    def backing_locators(self) -> frozenset[str]:
-        """Return the albums the playing selection spans or a posted switch will play.
-
-        A switch is posted before the writer applies it, so until then the
-        source is still the old one; a remove landing in that window would
-        delete what the switch is about to play.
-        """
-        source = self._source
-        spanned: frozenset[str] = (
-            source.selection.locators
-            if isinstance(source, SelectionPlayback) and not source.is_off
-            else frozenset()
-        )
-        return spanned | self._admission.pending_locators
+    @property
+    def upcoming(self) -> PlaybackSource:
+        """Return the source once every posted start and stop has been applied."""
+        return self._admission.upcoming(self._source)
 
     def apply_transport(self, action: Callable[[], None]) -> bool:
         """Apply and publish an in-place transport action on an active source.

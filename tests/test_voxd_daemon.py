@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Self, final
 
 import httpx
 import uvicorn
+from _waiting import until
+from plain_albums.conftest import write_mp3
 from programs.conftest import seed_album
 
 from punt_vox.client.vox_client import VoxClient
@@ -232,6 +234,16 @@ async def test_lifespan_starts_tasks_and_applies_a_command(
     assert applied  # the control writer listened and applied the switch
 
 
+async def test_lifespan_indexes_a_folder_copied_into_the_music_root(
+    tmp_path: Path,
+) -> None:
+    rig = _daemon(tmp_path)
+    folder = tmp_path / "programs" / "Copied"
+    write_mp3(folder / "a song.mp3")
+    async with rig.lifetime.lifespan(rig.app()):
+        await until((folder / "manifest.json").exists)
+
+
 async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
     """``music on`` in a running daemon starts a creation and plays nothing."""
     rig = _daemon(tmp_path)
@@ -243,7 +255,7 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
             StartRequest(style="techno", vibe="calm", name="mix", prompts=_ONE)
         )
         started_playing = await _wait_for_mode(service, Mode.PLAYING)
-        creating = service.active_backing_locators()
+        creating = service.creator.making()
 
     assert (len(made.indices), started_playing, len(creating)) == (12, False, 1)
 
@@ -290,9 +302,8 @@ async def test_lifespan_asks_the_injected_factory_for_its_lux_legs(
     against whatever luxd is running -- so this suite connected to the
     operator's live hub and published a ``vox.music`` scene built from its own
     scratch store. The row they saw was this module's own
-    ``turn_on(style="techno", ..., name="mix")``: ``display_title`` title-cases
-    ``mix`` to "Mix", the Genre cell is the style, and the blocking producer
-    leaves Tracks at 0.
+    ``turn_on(style="techno", ..., name="mix")``: the Album cell is the name, the
+    Genre cell is the style, and the blocking producer leaves Tracks at 0.
 
     The assertion is the call *count*, not an exception. Both legs run inside
     tasks the lifespan cancels on exit, and a task's exception is discarded

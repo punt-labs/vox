@@ -114,3 +114,32 @@ class TestMpvEvent:
         obj = JsonObject.coerce({"event": "end-file"}, "e")
         with pytest.raises(ValueError, match="reason"):
             MpvEvent.from_object(obj)
+
+
+class TestPropertyAnswers:
+    def test_the_property_commands(self) -> None:
+        asked = MpvCommand.get_property("time-pos")
+        assert asked.args == ("get_property", "time-pos")
+        observed = MpvCommand.observe_property(1, "core-idle")
+        assert observed.args == ("observe_property", 1, "core-idle")
+
+    def test_a_reply_carries_its_value(self) -> None:
+        raw: dict[str, object] = {
+            "request_id": 4,
+            "error": "success",
+            "data": 72.0004,
+        }
+        reply = MpvResponse.from_object(JsonObject(raw, "mpv"))
+        assert reply.number() == 72.0004
+        assert reply.milliseconds() == 72_000
+        assert MpvResponse(1, "success", data=True).flag() is True
+
+    @pytest.mark.parametrize("data", [None, True, "72", {"a": 1}])
+    def test_what_is_not_a_number_raises(self, data: object) -> None:
+        with pytest.raises(ValueError, match="not a number"):
+            MpvResponse(1, "property unavailable", data).number()
+
+    @pytest.mark.parametrize("data", [None, 0, "yes"])
+    def test_what_is_not_a_boolean_raises(self, data: object) -> None:
+        with pytest.raises(ValueError, match="not a boolean"):
+            MpvResponse(1, "success", data).flag()

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.change_signal import ChangeSignal
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.selection import Selection
-    from punt_vox.daemon.programs.store import ProgramStore
+    from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 __all__ = ["Album", "Catalog"]
 
@@ -49,9 +49,10 @@ class Album:
     snapshot's own ``parts`` are never consulted for playback state.
     """
 
-    __slots__ = ("_home", "_manifest")
+    __slots__ = ("_home", "_is_deleted", "_manifest")
     _manifest: AlbumManifest
     _home: AlbumHome
+    _is_deleted: bool
 
     def __new__(
         cls, manifest: AlbumManifest, locator: str, store: ProgramStore
@@ -60,6 +61,7 @@ class Album:
         self = super().__new__(cls)
         self._manifest = manifest
         self._home = AlbumHome(store, locator, manifest.id)
+        self._is_deleted = False
         return self
 
     @property
@@ -81,13 +83,22 @@ class Album:
         """Return the album's unique id."""
         return self._home.album_id
 
+    def open(self) -> PartStore:
+        """Return the album's folder as it is on disk now, wherever a sync moved it.
+
+        Raises:
+            AlbumNotFoundError: If no folder under the root holds this album.
+            OSError: If a folder cannot be listed or its manifest read.
+        """
+        return self._home.open()
+
     def read(self) -> AlbumManifest:
         """Return the manifest read live from disk -- Parts are never snapshotted."""
-        return self._home.open().manifest()
+        return self.open().manifest()
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's ready Parts, read live from the store."""
-        return self._home.open().ready_parts()
+        return self.open().ready_parts()
 
     def delete(self) -> None:
         """Delete the album's folder wherever a sync has moved it.
@@ -97,6 +108,12 @@ class Album:
             OSError: If the root cannot be listed or the folder deleted.
         """
         self._home.delete()
+        self._is_deleted = True
+
+    @property
+    def is_deleted(self) -> bool:
+        """Return whether :meth:`delete` took the folder, so its absence is no fault."""
+        return self._is_deleted
 
     def settle(self, folders: Collection[str]) -> bool:
         """Stay in, or move to, one of ``folders``; ``False`` if none can be home.
@@ -325,6 +342,11 @@ class Catalog:
             if album.manifest.tags.name == name:
                 return album
         return None
+
+    def albums(self) -> tuple[Album, ...]:
+        """Return every album, newest ``created`` first."""
+        self._refresh()
+        return AlbumTagMatches(self._by_id.values()).albums
 
     def by_tags(self, query: TagQuery) -> tuple[Album, ...]:
         """Return every album matching ``query``, newest ``created`` first."""

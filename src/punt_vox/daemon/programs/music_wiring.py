@@ -1,4 +1,4 @@
-"""PlaylistMusic -- the production playlist producer, composed in one place.
+"""The production playlist producer and the creations that use one.
 
 This is part of the Programs composition root, beside ``ProgramSubsystem``
 in ``wiring``: it is where the ElevenLabs provider, the loudness level, the
@@ -14,15 +14,34 @@ import os
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.provider_credentials import PROVIDER_KEY_VARS
+from punt_vox.daemon.programs.creation import Creations
 from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
+from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:
-    from punt_vox.core.types.provider_protocols import MusicProvider
+    from collections.abc import Callable
 
-__all__ = ["PlaylistMusic"]
+    from punt_vox.core.types.provider_protocols import MusicProvider
+    from punt_vox.daemon.daemon_settings import DaemonSettings
+    from punt_vox.daemon.programs.producer import Producer
+    from punt_vox.daemon.programs.sleeper import Sleeper
+
+__all__ = ["PlaylistMusic", "creations_of"]
+
+
+def creations_of(
+    producer: Producer, sleeper: Sleeper, settings: Callable[[], DaemonSettings]
+) -> Creations:
+    """Return the creations that make tracks with ``producer``.
+
+    ``settings`` is read as each creation starts.
+    """
+    return Creations(
+        producer, sleeper, lambda: settings().parts_at_once, SafeText.scrub
+    )
 
 
 @final

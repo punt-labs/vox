@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
-from punt_vox.daemon.programs.source_projection import SourceProjection
 
 
 def _selection() -> Selection:
@@ -26,7 +22,7 @@ def _idle_channel() -> ControlChannel:
 
 
 def _replay() -> SelectionPlayback:
-    return SelectionPlayback(_selection(), RotatePolicy())
+    return SelectionPlayback(_selection())
 
 
 class TestSwitchSelection:
@@ -35,7 +31,7 @@ class TestSwitchSelection:
             _idle_channel(),
             ActiveContext(),
             _replay(),
-            ActiveSelection(Path("/music"), _selection(), "radio"),
+            ActiveSelection(_selection(), "radio"),
         )
         assert signal.interrupts is True
 
@@ -43,7 +39,7 @@ class TestSwitchSelection:
         channel = _idle_channel()
         context = ActiveContext()
         playback = _replay()
-        active = ActiveSelection(Path("/music"), _selection(), "radio")
+        active = ActiveSelection(_selection(), "radio")
         signal = SwitchSelection(channel, context, playback, active)
 
         signal.apply(channel.source)
@@ -52,17 +48,6 @@ class TestSwitchSelection:
         assert context.current is active
         assert channel.source.playing is not None  # begins at the first track
 
-    def test_projection_spans_the_selected_albums(self) -> None:
-        projection = SwitchSelection(
-            _idle_channel(),
-            ActiveContext(),
-            _replay(),
-            ActiveSelection(Path("/music"), _selection(), "radio"),
-        ).projection
-        assert projection == SourceProjection(
-            is_active=True, locators=frozenset({"album-a"})
-        )
-
     def test_switch_leaves_the_idle_source(self) -> None:
         channel = _idle_channel()
         playback = _replay()
@@ -70,6 +55,6 @@ class TestSwitchSelection:
             channel,
             ActiveContext(),
             playback,
-            ActiveSelection(Path("/music"), _selection(), "radio"),
+            ActiveSelection(_selection(), "radio"),
         ).apply(channel.source)
         assert channel.source.is_off is False

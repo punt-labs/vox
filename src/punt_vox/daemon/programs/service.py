@@ -8,7 +8,7 @@ the :class:`AlbumCreator` that starts creations. Creation and playback meet only
 in the catalog:
 ``create`` starts a creation and touches no playback state, and every playback
 command plays the catalog's finished tracks and never starts, waits for, or
-stops a creation.
+stops a creation. Only ``release``, which readies an album for removal, ends both.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.album_creator import AlbumCreator
-from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.catalog import Album, Catalog
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -28,12 +27,16 @@ from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.last_played import LastPlayed
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
-from punt_vox.daemon.programs.nothing_to_play import NothingToPlay
+from punt_vox.daemon.programs.nothing_to_play import (
+    AlbumNotPlayableError,
+    NothingToPlay,
+    PlayRefusal,
+)
+from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.select_signal import SwitchSelection
-from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection import SelectedPart, Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.status_projection import StatusProjection
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -44,16 +47,19 @@ if TYPE_CHECKING:
 
     from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.album_tags import TagQuery
     from punt_vox.daemon.programs.creation import Creations, CreationStart
     from punt_vox.daemon.programs.part import Part
-    from punt_vox.daemon.programs.part_location import PartLocation
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
+    from punt_vox.daemon.programs.playback_source import PlaybackSource
+    from punt_vox.daemon.programs.selection import TrackChoice
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.store import ProgramStore
 
 __all__ = ["ProgramService"]
 
 _RADIO_LABEL: Final = "radio"
+_RADIO_TITLE: Final = "Several albums"
 
 
 @final
@@ -115,13 +121,11 @@ class ProgramService:
             self._channel, player, sleeper, self._health, self._suspension
         )
         # One change signal drives the scene re-push: the single-writer fires it
-        # after each applied command, the catalog after each new/remove.
+        # after each applied command, the catalog after each new/remove, and the
+        # engine and the loop's health when a playback fault comes or goes.
         self._changes = ChangeSignal()
-        self._channel.attach_change_signal(self._changes)
-        self._catalog.attach_change_signal(self._changes)
-        creations.attach_change_signal(self._changes)
-        # A removed album takes its creation bookkeeping with it.
-        self._changes.subscribe(self._creator)
+        for source in (self._channel, self._catalog, creations, engine, self._health):
+            source.attach_change_signal(self._changes)
         self._last_played = LastPlayed()
         self._projection = StatusProjection(self._channel, self._engine, self._health)
         return self
@@ -134,8 +138,13 @@ class ProgramService:
     # -- injected seam (PlayerDirectory) -------------------------------------
 
     def locate(self, part: Part) -> PartLocation:
-        """Return where the active source keeps ``part`` (the player's seam)."""
-        return self._context.locate(part)
+        """Return the album folder and the file name of ``part``.
+
+        The file name comes from the manifest and is not trusted: the player
+        checks that it is a regular file inside the folder before it loads it.
+        """
+        selected = self._context.find(part)
+        return PartLocation(self._root / selected.locator, selected.part.identity)
 
     # -- daemon lifecycle --------------------------------------------------
 
@@ -185,21 +194,12 @@ class ProgramService:
 
     def catalog_albums(self) -> tuple[Album, ...]:
         """Return every catalog album, newest first (the ``list`` view)."""
-        return self._catalog.by_tags(TagQuery())
+        return self._catalog.albums()
 
     @property
     def catalog(self) -> Catalog:
         """Return the one catalog creation writes and playback reads."""
         return self._catalog
-
-    def active_backing_locators(self) -> frozenset[str]:
-        """Return the album locators ``remove`` must refuse.
-
-        An album a creation is writing into is protected, so removing it cannot
-        pull the directory out from under a track being made; so is every album
-        the playing selection spans or a posted switch is about to play.
-        """
-        return self._channel.backing_locators() | self._creator.locators()
 
     @property
     def creator(self) -> AlbumCreator:
@@ -226,12 +226,14 @@ class ProgramService:
 
     # -- playback (never touches creation) ---------------------------------
 
-    def replay(self, query: TagQuery) -> None:
+    # A track of None starts at the first one, here and in ``replay_album``.
+    def replay(self, query: TagQuery, track: TrackChoice | None = None) -> None:
         """Play the union Selection of every album matching ``query``.
 
         Raises:
             ValueError: If no album matches, or albums match but none has a
-                finished track -- the two are told apart.
+                finished track -- the two are told apart -- or ``track`` cannot
+                be played.
         """
         selection = self._catalog.select(query)
         if not selection:
@@ -239,11 +241,17 @@ class ProgramService:
                 selection.read_fault()
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
-        self._start_replay(selection, _RADIO_LABEL)
+        active = ActiveSelection(selection, _RADIO_LABEL, _RADIO_TITLE)
+        self._switch_to(active, selection, track)
 
-    # None is the bare ``play``: replay the album played last.
-    def replay_album(self, album_id: AlbumId | None) -> Album:
+    # An album_id of None is the bare ``play``: replay the album played last.
+    def replay_album(
+        self, album_id: AlbumId | None, track: TrackChoice | None = None
+    ) -> Album:
         """Replay a single album resolved by its id, or the last one played.
+
+        It starts at ``track``, from the beginning of it, whatever plays or is
+        paused, and goes on in order from there.
 
         With no id this is the no-argument ``play`` path: it repeats the album
         last recorded here, so a bare ``play`` never silently falls back to an
@@ -256,24 +264,28 @@ class ProgramService:
         which one that is.
 
         Raises:
-            ValueError: If there is no last-played album, or the album is
-                missing or contains no playable parts.
+            AlbumNotPlayableError: If the album is missing or contains no
+                playable parts, or ``track`` cannot be played; its reason tells
+                the cases apart. What plays is left alone.
+            ValueError: If there is no last-played album.
         """
         if album_id is None:
             album_id = self._last_played.require()
         album = self._catalog.by_id(album_id)
         if album is None:
-            msg = f"no album with id {album_id.value!r}"
-            raise ValueError(msg)
+            raise AlbumNotPlayableError(album_id, PlayRefusal.MISSING)
         selection = Selection.live([album])
         if not selection:
-            being_made = album.locator in self._creator.locators()
-            raise ValueError(
-                selection.read_fault()
-                or NothingToPlay.for_album(album_id, being_made=being_made)
-            )
+            being_made = album.id in self._creator.making()
+            raise NothingToPlay.for_album(album, selection, being_made=being_made)
+        title = album.manifest.tags.display_title()
+        active = ActiveSelection(selection, album.locator, title)
+        try:
+            self._switch_to(active, selection, track)
+        except ValueError as exc:
+            reason = PlayRefusal.NO_TRACK
+            raise AlbumNotPlayableError(album_id, reason, str(exc)) from exc
         self._last_played.remember(album_id)
-        self._start_replay(selection, album.locator)
         return album
 
     def advance(self) -> bool:
@@ -318,19 +330,59 @@ class ProgramService:
         self._suspension.reset()
         self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
 
+    # -- removal -----------------------------------------------------------
+
+    async def release(self, album: Album) -> None:
+        """Stop making and playing ``album``, so its folder can be deleted.
+
+        Playback stops when a track of this album is the one playing or paused,
+        or is what a ``play`` still waiting to be applied will start. When a
+        waiting ``play`` of another album ends this one, it is only waited for.
+        Nothing is awaited after the last look at playback and creation, so a
+        caller that deletes the album at once leaves no moment for it to be
+        played or made again.
+        """
+        await self._creator.cancel(album.id)
+        while self._plays(album, self._channel.source) or self._plays(
+            album, self._channel.upcoming
+        ):
+            if self._plays(album, self._channel.upcoming):
+                self.stop()
+            await self._channel.join()
+            await self._creator.cancel(album.id)
+        self._last_played.forget(album.id)
+
     # -- internals ---------------------------------------------------------
 
-    def _start_replay(self, selection: Selection, label: str) -> None:
-        """Seed a replay over ``selection`` and post the switch, rejecting empty.
+    @staticmethod
+    def _plays(album: Album, source: PlaybackSource) -> bool:
+        """Return whether ``source`` is on a track of ``album``."""
+        cue = source.cue
+        return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
+
+    def _switch_to(
+        self, active: ActiveSelection, selection: Selection, track: TrackChoice | None
+    ) -> None:
+        """Post the switch to ``selection``, whose parts ``active`` finds.
 
         A switch is start-or-switch (Z Fork A, SWITCH): from idle it starts, and
         from a playing *or* paused source it displaces the active album and begins
-        the new one at part 1. Resetting the user pause prevents the newly chosen
+        the new one. Resetting the user pause prevents the newly chosen
         album from inheriting the displaced one's pause; a call hold still applies.
-        Both callers have already refused an empty ``selection``.
+        Both callers have already refused an empty selection.
+
+        Raises:
+            ValueError: If the selection has no such ``track``, or its audio file
+                is missing. What plays is left alone.
         """
-        playback = SelectionPlayback(selection, RotatePolicy())
-        active = ActiveSelection(self._root, selection, label)
+        start = None
+        if track is not None:
+            chosen = track.pick(selection.parts)
+            if not (self._root / chosen.locator / chosen.part.identity).is_file():
+                msg = f"cannot play {track}: its audio file is missing"
+                raise ValueError(msg)
+            start = chosen.playable
+        playback = SelectionPlayback(selection, start)
         self._suspension.reset()
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)

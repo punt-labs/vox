@@ -15,7 +15,6 @@ from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.status_sources import (
@@ -32,7 +31,7 @@ if TYPE_CHECKING:
 
 def _playing() -> SelectionPlayback:
     selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
-    return SelectionPlayback(selection, RotatePolicy())
+    return SelectionPlayback(selection)
 
 
 def test_a_selection_cursor_is_a_selection_status() -> None:

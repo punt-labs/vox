@@ -144,6 +144,15 @@ handoff-runtime = ["uv_build==0.14.0"]
 requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
+# REMOVE BEFORE VOX IS RELEASED, once the Lux release that carries this commit is
+# the published range in `dependencies`. The new player window is built against an
+# unreleased Lux. uv reads these sources only in this checkout: a wheel keeps the
+# published range, so an installed vox resolves the released Lux, not this commit.
+# punt-lux-client and punt-service are workspace members of the same repository, and
+# uv takes them from the commit that punt-lux is pinned to.
+[tool.uv.sources]
+punt-lux = { git = "https://github.com/punt-labs/lux", rev = "1c576cacc00f3007c3e7b0b8a425d178c74b6bec" }
+
 # The parser distributions share an import namespace; install only the fork.
 [[tool.uv.dependency-metadata]]
 name = "cyclopts"
@@ -532,6 +541,7 @@ prefixes = [
     "daemon.port_file",
     "daemon.private_state",
     "daemon.programs.album_export_reader",
+    "daemon.programs.album_indexer",
     "daemon.programs.album_list_reader",
     "daemon.programs.album_manifest_file",
     "daemon.programs.command_handler",
@@ -539,6 +549,7 @@ prefixes = [
     "daemon.programs.creation_overlay",
     "daemon.programs.edge_trim",
     "daemon.programs.filesystem_store",
+    "daemon.programs.folder_tracks",
     "daemon.programs.handler_set",
     "daemon.programs.library_handlers",
     "daemon.programs.list_handler",
@@ -1058,11 +1069,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 87
+allow = 81
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 5
+allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
@@ -1073,4 +1084,4 @@ mode = "enforce"
 allow = 48
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 235
+allow = 234

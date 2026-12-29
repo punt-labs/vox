@@ -15,6 +15,7 @@ from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
 from punt_vox.daemon.programs.nothing_to_play import NothingToPlay
+from punt_vox.daemon.programs.selection import TrackNumber
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
@@ -34,7 +35,7 @@ class SelectHandler(ProgramCommandHandler):
         """Dispatch by request shape: a specific album, the bare play, or a radio.
 
         The three shapes map to three service methods: an ``album_id`` positional
-        replays one album (:meth:`_replay_positional`); a request with no album
+        replays one album (:meth:`_positional`); a request with no album
         and no ``style``/``vibe``/``name`` selector is the bare ``play`` that
         repeats the last-played album (:meth:`ProgramService.replay_album` with
         no id, which raises when none has played yet). Both play exactly one
@@ -42,35 +43,35 @@ class SelectHandler(ProgramCommandHandler):
         which plays many and acks without a line. Tags are canonicalized as the
         on-path mints them, so a replay of " trance " matches an album minted as
         "trance".
+
+        ``part`` is the track to start at, counted through what the request
+        selects; every shape takes it.
         """
+        part = self._opt_int(msg, "part")
+        track = None if part is None else TrackNumber(part)
         album_id = self._opt_str(msg, "album_id")
         if album_id is not None:
-            return self._replay_positional(album_id)
+            album = self._positional(album_id)
+            return self._playing(self._service.replay_album(album.id, track))
         query = TagQuery.normalized(
             style=self._opt_str(msg, "style"),
             vibe=self._opt_str(msg, "vibe"),
             name=self._opt_str(msg, "name"),
         )
         if query.is_empty:
-            return self._playing(self._service.replay_album(None))
-        self._service.replay(query)
+            return self._playing(self._service.replay_album(None, track))
+        self._service.replay(query, track)
         return None
 
-    def _replay_positional(self, ref: str) -> CommandOutcome:
-        """Replay what the bare positional names and say which album plays.
-
-        The ref resolves to one album (:meth:`_album`) and replays it through
-        ``replay_album``, whether it was given by id or by saved name, so a
-        known-but-empty album reports "no finished tracks" and the album is
-        remembered for the next bare ``play``. The reply names it.
+    def _positional(self, ref: str) -> Album:
+        """Return the album the bare positional names, by id or by saved name.
 
         The ref is trimmed as tags are, so a padded ref names the stored album.
 
         Raises:
             ValueError: If the ref is blank after trimming ("", "   ") -- that is
                 malformed input, never a query that matches the whole catalog --
-                or names no album ("no albums match the selection"), or the album
-                has nothing to play.
+                or names no album ("no albums match the selection").
         """
         ref = AlbumTags.canonical(ref)
         if not ref:
@@ -79,7 +80,7 @@ class SelectHandler(ProgramCommandHandler):
         album = self._album(ref)
         if album is None:
             raise ValueError(NothingToPlay.for_query(()))
-        return self._playing(self._service.replay_album(album.id))
+        return album
 
     @staticmethod
     def _playing(album: Album) -> CommandOutcome:

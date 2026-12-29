@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, cast, final
 from unittest.mock import MagicMock
 
 import pytest
+from _lux_display_fake import FakeDisplay, NothingPainted
+from _waiting import until
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.core.types.programs.status import ProgramStatus
@@ -53,7 +55,6 @@ class _FakeService:
         self._status = status
         self._albums = albums
         self.played: list[AlbumId] = []
-        self.stops = 0
 
     def status(self, *, user_pause_only: bool) -> ProgramStatus:
         return self._status
@@ -65,11 +66,8 @@ class _FakeService:
     def catalog_albums(self) -> tuple[Album, ...]:
         return self._albums
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         self.played.append(album_id)
-
-    def stop(self) -> None:
-        self.stops += 1
 
     def advance(self) -> bool:  # pragma: no cover - unused here
         raise NotImplementedError
@@ -103,10 +101,9 @@ class _FlakyService:
             raise RuntimeError(msg)
         return self._albums
 
-    def replay_album(self, album_id: AlbumId) -> None:  # pragma: no cover - unused here
-        raise NotImplementedError
-
-    def stop(self) -> None:  # pragma: no cover - unused here
+    def replay_album(
+        self, album_id: AlbumId, track: object = None
+    ) -> None:  # pragma: no cover - unused here
         raise NotImplementedError
 
     def advance(self) -> bool:  # pragma: no cover - unused here
@@ -123,7 +120,7 @@ class _FlakyService:
 
 
 @final
-class _FakeSceneAccessor:
+class _FakeSceneAccessor(NothingPainted):
     def __init__(self, outer: _FakeClient) -> None:
         self._outer = outer
 
@@ -160,13 +157,20 @@ class _FakeClient:
         self.patched: list[list[dict[str, object]]] = []
         self.menus: list[tuple[str, str, str | None]] = []
         self.scene = _FakeSceneAccessor(self)
+        self.display = FakeDisplay()
         self.callback = _FakeCallbackAccessor(self)
 
 
 @final
-class _BlockingSceneAccessor:
+class _BlockingSceneAccessor(NothingPainted):
+    """Take a scene and never answer."""
+
+    def __init__(self) -> None:
+        self.shows = 0
+
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
-        await asyncio.sleep(5.0)
+        self.shows += 1
+        await asyncio.Event().wait()
         return SceneShown(scene_id=request.scene_id)
 
 
@@ -184,6 +188,7 @@ class _BlockingClient:
 
     def __init__(self) -> None:
         self.scene = _BlockingSceneAccessor()
+        self.display = FakeDisplay()
         self.callback = _BlockingCallbackAccessor()
 
 
@@ -296,10 +301,23 @@ def _inject_legs(
     sub._subscription = cast("LuxSubscription", subscription)
 
 
-async def _run(sub: MusicPlayerSubsystem, *, settle: float) -> asyncio.Task[None]:
+# Long enough, on a machine that keeps up, for something unwanted to show itself.
+_SETTLE_SECONDS = 0.1
+
+
+async def _run(
+    sub: MusicPlayerSubsystem, started: Callable[[], bool]
+) -> asyncio.Task[None]:
+    """Run the subsystem in the background, and return once ``started()`` holds."""
     task = asyncio.create_task(sub.run())
-    await asyncio.sleep(settle)
+    await until(started)
     return task
+
+
+async def _settled(done: Callable[[], bool]) -> None:
+    """Wait until ``done()`` holds, then a little for anything beyond it."""
+    await until(done)
+    await asyncio.sleep(_SETTLE_SECONDS)
 
 
 async def _stop(task: asyncio.Task[None]) -> None:
@@ -316,7 +334,8 @@ async def test_run_registers_the_menu_and_shows_nothing(
     client = _FakeClient()
     sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(client))
 
-    task = await _run(sub, settle=0.1)
+    task = await _run(sub, lambda: bool(client.menus))
+    await asyncio.sleep(_SETTLE_SECONDS)
     await _stop(task)
 
     assert (client.menus, client.rendered) == ([("music", "Music", "vox.music")], [])
@@ -330,9 +349,6 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
     # End to end through the real subsystem: the menu click installs the scene,
     # and a subsequent state change writes onto the installed tree instead of
     # re-installing it -- which is what keeps the frame where the user left it.
-    # on_disk=0 matches the track-count cache's own pre-refresh default (also
-    # zero), so install()'s own background correction refresh is a no-op patch
-    # here -- this test is about the STATE-CHANGE patch below, not that one.
     album = album_of("aa11bb", name="Mix", on_disk=0)
     service = _FakeService(ProgramStatus.idle(), (album,))
     changes = ChangeSignal()
@@ -341,16 +357,22 @@ async def test_a_click_installs_the_scene_then_a_change_patches_it(
     sub = MusicPlayerSubsystem(service, changes, clients)
 
     with caplog.at_level(logging.INFO):
-        task = await _run(sub, settle=0.1)
+        task = await _run(sub, lambda: bool(client.menus))
         await clients.click_music()
-        await asyncio.sleep(0.1)
+        await _settled(lambda: len(client.rendered) >= 1)
         assert len(client.rendered) == 1  # the clicked vox.music scene
 
         service.set_status(playing_of(album, 1, 3))
         changes.emit()  # a state change, as the control channel / catalog fires it
-        await asyncio.sleep(0.1)
-        assert len(client.rendered) == 1  # NOT re-installed
-        assert len(client.patched) == 1  # patched in place instead
+        await _settled(lambda: len(client.rendered) >= 2 and len(client.patched) >= 2)
+        assert len(client.rendered) == 2  # playback adds the Playing tab
+        # The patch that asks for the window, and the tab once the parts are read.
+        assert len(client.patched) == 2
+
+        service.set_status(playing_of(album, 2, 3))
+        changes.emit()
+        await _settled(lambda: len(client.patched) >= 3)
+        assert len(client.rendered) == 2  # NOT re-installed
 
         await _stop(task)
     assert all(r.scene_id == "vox.music" for r in client.rendered)
@@ -374,11 +396,11 @@ async def test_a_change_that_alters_nothing_costs_nothing_on_the_wire(
     clients = _FakeClients(client)
     sub = MusicPlayerSubsystem(service, changes, clients)
 
-    task = await _run(sub, settle=0.1)
+    task = await _run(sub, lambda: bool(client.menus))
     await clients.click_music()
-    await asyncio.sleep(0.1)
+    await _settled(lambda: bool(client.rendered))
     changes.emit()
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(_SETTLE_SECONDS)
     await _stop(task)
 
     assert len(client.rendered) == 1
@@ -390,17 +412,18 @@ async def test_emit_returns_at_once_even_when_lux_is_slow(
 ) -> None:
     service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
     changes = ChangeSignal()
-    clients = _FakeClients(_BlockingClient())
+    client = _BlockingClient()
+    clients = _FakeClients(client)
     sub = MusicPlayerSubsystem(service, changes, clients)
 
-    task = await _run(sub, settle=0.05)
+    task = await _run(sub, lambda: clients.hub_calls == 1)
     await clients.click_music()
-    await asyncio.sleep(0.05)  # the clicked install is now blocking in lux
+    await until(lambda: client.scene.shows == 1)  # the install now blocks in lux
     start = time.monotonic()
     changes.emit()  # the single-writer path: project + submit, never the PUT
     elapsed = time.monotonic() - start
 
-    assert elapsed < 0.1  # did not wait on the 5s render
+    assert elapsed < 2.0  # did not wait on the render, which never ends
     await _stop(task)
 
 
@@ -416,13 +439,13 @@ async def test_a_failing_click_projection_does_not_kill_the_publisher(
     sub = MusicPlayerSubsystem(service, ChangeSignal(), clients)
 
     with caplog.at_level(logging.ERROR):
-        task = await _run(sub, settle=0.1)
+        task = await _run(sub, lambda: bool(client.menus))
         await clients.click_music()  # the projection raises -> no push
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(_SETTLE_SECONDS)
         assert client.rendered == []
 
         await clients.click_music()
-        await asyncio.sleep(0.1)
+        await _settled(lambda: bool(client.rendered))
         assert len(client.rendered) == 1  # the publisher survived and drained it
 
     await _stop(task)
@@ -463,7 +486,7 @@ async def test_a_fatal_leg_fault_restarts_both_legs(
     _inject_legs(sub, publisher, subscription)
 
     with caplog.at_level(logging.ERROR):
-        task = await _run(sub, settle=0.1)
+        task = await _run(sub, lambda: publisher.runs >= 2 and subscription.runs >= 2)
         # The fatal fault did not permanently stop the subsystem: both legs were
         # re-created, so a fresh subscription reconnects and re-registers.
         assert publisher.runs >= 2
@@ -484,7 +507,7 @@ async def test_shutdown_cancellation_exits_the_loop_without_restart(
     subscription = _BlockingLeg()
     _inject_legs(sub, publisher, subscription)
 
-    task = await _run(sub, settle=0.05)
+    task = await _run(sub, lambda: publisher.runs >= 1 and subscription.runs >= 1)
     task.cancel()  # the daemon cancels the fire-and-forget scene task on shutdown
     await asyncio.gather(task, return_exceptions=True)
 
@@ -530,11 +553,12 @@ async def test_shutdown_cancellation_releases_the_track_count_worker(
     """The daemon cancels the subsystem to stop it; that frees the cache's thread."""
     service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
     sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(_FakeClient()))
-    _inject_legs(sub, _BlockingLeg(), _BlockingLeg())
+    publisher, subscription = _BlockingLeg(), _BlockingLeg()
+    _inject_legs(sub, publisher, subscription)
     close = MagicMock()
     monkeypatch.setattr(MusicPlayer, "close", close)
 
-    task = await _run(sub, settle=0.05)
+    task = await _run(sub, lambda: publisher.runs == 1 and subscription.runs == 1)
     close.assert_not_called()
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)

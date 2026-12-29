@@ -44,7 +44,8 @@ eager spawn gives one place to detect "mpv missing" before any music command
 runs.
 
 A spawn failure does not crash the daemon. It stands a `PLAYER_UNAVAILABLE`
-fault that `ProgramStatus.playback_error` reports.
+fault that `ProgramStatus.playback_error` reports, and `PLAYER_FAILED` once the
+supervisor gives up.
 
 ### Reaping an orphan by socket, never by pid
 
@@ -101,7 +102,8 @@ The reader sees socket EOF, or the process exits. Then:
    stands `PLAYER_FAILED` and stops restarting.
 3. **The loop replays the current part.** `crashed` does not advance the
    cursor. The loop waits for mpv to be ready again and reloads the **current**
-   part from offset 0, paused if playback is paused.
+   part from offset 0, paused if playback is paused. A step, a switch or a stop given
+   while mpv is away counts: the loop loads what is current when mpv is back.
 
 Offset 0, not the pre-crash position: recovering the position would mean
 polling `time-pos` continuously, and a crash is rare.
@@ -151,9 +153,16 @@ newline-delimited JSON.
 | resume | `{"command": ["set_property", "pause", false], "request_id": N}` | Click-free continue. |
 | stop | `{"command": ["stop"], "request_id": N}` | Unload the file and return mpv to idle. Emits `end-file` reason `stop`. |
 | quit | `{"command": ["quit"], "request_id": N}` | Graceful shutdown. |
+| read a property | `{"command": ["get_property", <name>], "request_id": N}` | `time-pos`, `duration`, `core-idle` and `playlist-playing-pos`, for the position within the part. |
+| watch a property | `{"command": ["observe_property", 1, "core-idle"], "request_id": N}` | An event each time mpv begins or stops sounding. |
 
-`time-pos` and `duration` are not read: the cursor is per part, and mpv owns
-the position within a part.
+mpv owns the position within a part. `PositionReader` asks for it every 10
+seconds, and at once on a load, a pause, a resume, a step or an empty buffer, and
+once more a second later, as sound that has just begun may stall. In between, `PlaybackPosition.at` carries the last answer forward. An answer counts
+only for the load, pause or resume it was asked after. While mpv holds no file, as
+between a part that failed part way and the next load, there is no position. The rules are `P1`-`P6` of
+`docs/vox-music-player-transport.tex`. The position is only shown: after a crash the
+part starts again from its beginning.
 
 ### Request/response correlation
 
@@ -230,7 +239,7 @@ switches to a source with a part.
 | Operation | Signal | Player effect |
 |-----------|--------|---------------|
 | **play** (`SwitchSelection`) | the channel retargets to a new `SelectionPlayback` and interrupts the loop | `loadfile` the selection's first track; the suspension is reset, so the new album does not inherit a pause |
-| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part the rotation policy picked; an emptied selection stops the cursor instead, and the loop idles |
+| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the next part in order, or the first after the last; an emptied selection stops the cursor instead, and the loop idles |
 | **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next holds at the last track, and prev at the first starts that track again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
@@ -268,7 +277,7 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 
 | Situation | Detection | Surfaced as |
 |-----------|-----------|-------------|
-| mpv missing or too old | spawn, version check or connect fails | restarts up to the cap, then `PLAYER_UNAVAILABLE`; the daemon and notifications stay up |
+| mpv missing or too old | spawn, version check or connect fails | `PLAYER_UNAVAILABLE` while it is tried again, then `PLAYER_FAILED`; the daemon and notifications stay up |
 | mpv crash mid-playback | socket EOF or process exit | `PLAYER_CRASH` while restarting; `PLAYER_FAILED` past the cap; the loop replays the current part |
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |

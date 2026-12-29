@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.daemon.music_player import deferred_refresh as deferred_refresh_module
-from punt_vox.daemon.music_player.deferred_refresh import DeferredRefresh
+from punt_vox.daemon.music_player import parts_cache as deferred_refresh_module
+from punt_vox.daemon.music_player.parts_cache import DeferredRefresh
 
 if TYPE_CHECKING:
     from collections.abc import Callable

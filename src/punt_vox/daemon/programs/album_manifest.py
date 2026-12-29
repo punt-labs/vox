@@ -12,7 +12,7 @@ pre-``created`` record the store stamps and persists.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.format import Format
@@ -20,6 +20,7 @@ from punt_vox.core.types.programs.identifiers import PartRef
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
@@ -69,6 +70,14 @@ class AlbumManifest:
         """Return the album's queryable tags."""
         return self._record.tags
 
+    def is_made_in(self, folder: str) -> bool:
+        """Return whether ``folder`` is the name vox gave this album's folder.
+
+        An album that vox named got its name after its folder.
+        """
+        unnamed = replace(self._record, tags=replace(self.tags, name=None))
+        return folder in (self._record.locator, unnamed.locator)
+
     @property
     def created(self) -> datetime:
         """Return the tz-aware UTC creation timestamp."""
@@ -87,6 +96,10 @@ class AlbumManifest:
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the domain Parts for the ready entries, ordered by index."""
         return tuple(entry.as_part() for entry in self._record.parts if entry.is_ready)
+
+    def failed_parts(self) -> tuple[PartEntry, ...]:
+        """Return the entries of the tracks that failed, ordered by index."""
+        return tuple(e for e in self._record.parts if e.status is PartStatus.FAILED)
 
     def resolve_part(self, ref: PartRef) -> Part:
         """Return the ready Part whose intrinsic index matches ``ref``, else raise.
@@ -107,14 +120,40 @@ class AlbumManifest:
         msg = f"album {album!r} has no part {ref.index}; ready: {available}"
         raise ValueError(msg)
 
+    @property
+    def mp3_count(self) -> int:
+        """Return how many MP3s the folder held when it was last indexed."""
+        return len(self.ready_parts()) + self._record.skipped
+
     def next_index(self) -> int:
         """Return the 1-based index the next recorded Part will take."""
         return 1 + max((entry.index for entry in self._record.parts), default=0)
 
     def with_part(self, entry: PartEntry) -> AlbumManifest:
-        """Return a successor manifest with ``entry`` appended (re-sorted)."""
-        record = replace(self._record, parts=(*self._record.parts, entry))
+        """Return a successor with ``entry``, in place of any with its index or file."""
+        others = (
+            e
+            for e in self._record.parts
+            if e.index != entry.index and e.file != entry.file
+        )
+        record = replace(self._record, parts=(*others, entry))
         return AlbumManifest(record, self._created)
+
+    def reindexed(
+        self, tags: AlbumTags, parts: tuple[PartEntry, ...], skipped: int
+    ) -> AlbumManifest:
+        """Return a successor holding what the folder was found to hold."""
+        record = replace(self._record, tags=tags, parts=parts, skipped=skipped)
+        return AlbumManifest(record, self._created)
+
+    def copied(self, album_id: AlbumId, tags: AlbumTags) -> AlbumManifest:
+        """Return the manifest of a copy of this album, with an id and tags of its own.
+
+        It is dated just before the original: ``music on`` goes on with the newest
+        album made from its prompts, and must not pay for the copy's missing tracks.
+        """
+        record = replace(self._record, album_id=album_id, tags=tags)
+        return AlbumManifest(record, self._created - timedelta(microseconds=1))
 
     def to_json(self) -> str:
         """Return the pretty-printed JSON serialization."""
@@ -127,6 +166,8 @@ class AlbumManifest:
             "prompt_fingerprint": record.fingerprint.value,
             "parts": [entry.to_dict() for entry in record.parts],
         }
+        if record.skipped:
+            wire["skipped"] = record.skipped
         return JsonObject(wire, "manifest").pretty()
 
     @classmethod
@@ -158,6 +199,7 @@ class AlbumManifest:
                 PartEntry.from_wire(JsonObject.coerce(item, "manifest.parts"))
                 for item in obj.require_list("parts")
             ),
+            skipped=obj.opt_int("skipped") or 0,
         )
         return cls(record, datetime.fromisoformat(obj.require_str("created")))
 
@@ -193,6 +235,7 @@ class ManifestDraft:
     fingerprint: PromptFingerprint
     fmt: Format = Format.PLAYLIST
     parts: tuple[PartEntry, ...] = field(default_factory=tuple)
+    skipped: int = 0  # MP3s in the folder that could not be read
     # Names already in use when this draft is minted -- the auto-name is
     # disambiguated against them so two same-tag pools never collide by name.
     taken_names: frozenset[str] = frozenset()

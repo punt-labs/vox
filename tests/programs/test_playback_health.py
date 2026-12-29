@@ -9,9 +9,13 @@ process-level mpv faults (``PLAYER_UNAVAILABLE``/``PLAYER_CRASH``/``PLAYER_FAILE
 
 from __future__ import annotations
 
+from typing import Self, final
+
 from punt_vox.core.types.programs.wire import JsonObject
+from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.playback_health import (
+    FaultSlot,
     PlaybackFault,
     PlaybackFaultKind,
     PlaybackHealth,
@@ -99,6 +103,50 @@ def test_fault_round_trips_through_wire() -> None:
 
     assert restored == original
     assert restored.kind is PlaybackFaultKind.PLAYER_FAILED
+
+
+@final
+class _Counter:
+    """Count the notifications a change signal sends."""
+
+    __slots__ = ("count",)
+    count: int
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.count = 0
+        return self
+
+    def notify_changed(self) -> None:
+        self.count += 1
+
+
+def test_only_a_change_of_fault_is_announced() -> None:
+    """A retry that fails the same way, or a healthy load, is no news."""
+    heard, signal, slot = _Counter(), ChangeSignal(), FaultSlot()
+    signal.subscribe(heard)
+    slot.attach_change_signal(signal)
+    fault = PlaybackFault.process_level("gone", PlaybackFaultKind.PLAYER_CRASH)
+
+    counts: list[int] = []
+    for step in (None, fault, fault, None, None):
+        slot.stand(step)
+        counts.append(heard.count)
+
+    assert counts == [0, 1, 1, 2, 2]
+    assert slot.fault is None
+
+
+def test_a_recorded_track_fault_is_announced_and_so_is_its_end() -> None:
+    heard, signal, health = _Counter(), ChangeSignal(), PlaybackHealth()
+    signal.subscribe(heard)
+    health.attach_change_signal(signal)
+
+    health.record(Part("003.mp3", 3), "bad", PlaybackFaultKind.TRACK_ERROR)
+    recorded = heard.count
+    health.clear()
+
+    assert (recorded, heard.count) == (1, 2)
 
 
 def test_a_track_error_is_told_only_for_its_own_part() -> None:

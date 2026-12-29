@@ -7,9 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A click on a track in the Playing tab plays it from its beginning, and the tracks after it follow. It also works while the music is paused and on the track that is playing. If the track has left the album, the window says so and the music goes on (PL-2699).
+- `vox music play <album> --part N`, and `part` on `mic:music play`, start at the Nth finished track of the album, from its beginning, and go on in order. It also plays when the music was paused, and starts the track again when it is the one playing. A track that is not there is refused, and what plays is left alone (PL-2699).
+- A folder of ordinary MP3s is an album. Copy one into the music folder and vox lists and plays it within seconds, without a restart; an MP3 added to an album's folder later joins it. The names, order, genre, tempo, key and cover come from the ID3 tags. Vox writes a `manifest.json` into the folder as its index and reads the tags again only when the number of MP3s changes, so a file that is renamed or retagged is not noticed. A file that is still being copied, or an album whose manifest has not synced yet, waits until it is complete (PL-2749).
+- `vox music status`, its `--json` form and `mic:music status` say how far the track is: "playing 2 of 12, 1:12 of 3:15" (PL-1738).
+- The Music window shows the cover stored in the playing track (PL-2536).
+
 ### Changed
 
+- Tracks play in the album's order. After the last one the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Before, the next track was picked at random (PL-2540).
+- `vox music remove` and `mic:music remove` work on any listed album. An album that is being made has its creation cancelled, and one that is playing or paused is stopped; then it is deleted. Before, both were refused (PL-2751).
+- A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.
+- The Music window has a new layout (PL-2694). At the top left is the cover, or a drawn music note when the track has none or nothing plays. Beside it are the track's name, the album with the place in it ("Night Drive  ·  2 of 12"), a bar that shows how far the track is and moves each second, and Previous, Play or Pause, and Next. Nothing moves when the music changes, starts or stops. In a window made narrower, or on a desktop with a scale of 2, the cover, the bar and the controls shrink to the room there is, and long names are cut to one line. Below are two tabs: **Music** lists the albums, and **Playing** lists the tracks of the album that plays, with tempo and key, and length, where they are known. The Playing tab is there only while an album plays or is paused. When it has no tracks to list it says why, and a read that failed is tried again by itself. The columns can be resized, and the playing album's row is highlighted. The colours follow the theme of Lux, light or dark. A change of the theme, of the text size or of the window's width shows within about two seconds, also while the music is paused. The window opens at 688 by 932.
+- The Music window has no Stop button. Pause holds the music; `vox music stop` and the `music` tool stop it.
+- A click on the album that is playing or paused starts it again from its first track.
+- When an album cannot be played, the Music window says why: its files cannot be read, it has no finished tracks, its first track is still being made, or it was deleted. A control that fails is named too, as in "couldn't pause".
 - Vox now requires `punt-lux` 0.41 (at least 0.41.0, below 0.42) (PL-2705).
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.15.0`. Since 0.12 it finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 24.
 - Update dependencies: elevenlabs 2.86.0, openai 3.75.0, markdown-it-py 4.4.0, mypy 2.5.0, types-markdown 3.11.4.20261217 and the AWS credentials action 6.3.3.
@@ -17,12 +32,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Music window shows a playback fault and its reason for as long as it lasts, as in "stopped: mpv could not be kept running" (PL-2726). Before, it showed the track as playing while mpv was missing or had failed, and gave no reason when an album ran out of tracks.
+- A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.
+- A step, another album or a stop while mpv is being restarted takes effect at once when mpv is back. Before, the old track was loaded first for a moment.
+- When mpv never starts, the fault says "mpv could not be started", not "could not be kept running", and its kind is `player_failed`.
+- The Music window stays in use after Lux refuses one update. Before, Vox took any refusal for a closed window and stopped updating it. The refused update is sent again by itself, later each time, so the progress bar goes on. A slow Lux no longer holds up a click on the menu, a close or the bar (PL-2694).
+- The Vox Player window shows an album's name as it was given: "Hard-Won Calm", not "Hard Won Calm", and "Detroit to Berlin", not "Detroit To Berlin". A name vox made itself still loses its time stamp and hyphens (PL-2694).
 - Starting a coding worker just as the last running one ends no longer fails. tmux refuses a new session while its server shuts down, and vox blamed systemd for it; the start is now tried again.
 - Stopping or restarting voxd no longer logs "mpv crashed". The service manager ends mpv together with voxd, and vox took that for a crash. An mpv that dies while voxd keeps running is still logged and restarted; the log line now comes 2 seconds later, with the restart.
 - voxd no longer starts mpv again and resumes the music while it is stopping. That happened when a spoken reply held the stop open for more than 2 seconds.
 - A paused album no longer moves on by itself when a track's file cannot be played. It stays on that track, with the fault shown in the status, until you resume, step, switch album or stop (PL-2694).
 - Playing the album that is already playing, just as its first track ends, starts that track again. Before, the album could jump to another track instead (PL-2694).
 - Stepping to a track that voxd cannot load stops the track before it. Before, the old track could play on under the new track's name.
+- `vox music status` and the message of `mic:music status` give the album's name, as the Music window does: "Hard-Won Calm", not `hard-won-calm-3bc817`. The JSON form has both, as `title` and `name`; `play` takes the id as before (PL-2694).
+- While mpv is missing, failed or restarting, the status says "stopped:" and the reason. Before, it said "playing 1 of 3: mpv could not be kept running" (PL-2694).
 - `vox music status` and the message of `mic:music status` say when the player has a fault while an album is playing or paused. For a paused album held on a track that cannot be played, they say why and how to move on. Before, only the JSON form showed it, and it could show the fault of the track just left (PL-2694).
 - A track whose file is missing, refused or not readable is skipped and reported with that reason. Before, the status and the log blamed mpv, and a file in a folder voxd may not read was tried again for ever.
 - Next, Previous, a switch or a stop acts at once after a track that could not be loaded. Before, it waited up to 2 seconds.

@@ -17,17 +17,17 @@ class PartEntry:
     """One Part's on-disk record: intrinsic index, file, status, and outcome.
 
     A ``ready`` entry carries a ``duration_ms`` and no reason; a ``failed``
-    entry carries a ``reason`` and no duration. Both optionals are the
-    documented shape of the two mutually-exclusive outcomes -- ``duration_ms``
-    is absent precisely when the Part never produced audio, and ``reason`` is
-    absent precisely when it succeeded. ``prompt`` is the request the Part was
-    made from, kept with the Part so it can be read back or made again.
+    entry carries a ``reason`` and no duration. A ready entry lacks its
+    ``duration_ms`` only when the length could not be read from the audio. A
+    ``pending`` entry keeps the track's place and prompt while its file is away.
+    ``prompt`` is the request the Part was made from, kept with the Part so it can be
+    read back or made again.
     """
 
     index: int
     file: str
     status: PartStatus
-    duration_ms: int | None = None  # present iff status is READY
+    duration_ms: int | None = None  # READY only: the measured length
     reason: str | None = None  # present iff status is FAILED
     prompt: str | None = None  # the request text; absent where none was recorded
 

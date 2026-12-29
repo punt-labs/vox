@@ -113,36 +113,46 @@ class FilesystemPartStore:
 class AlbumCopies:
     """Choose one folder per album id when a sync leaves a conflict copy.
 
-    The first folder named for the id wins -- the choice :class:`AlbumHome`
-    makes when it follows a renamed album -- so the catalog and playback
-    agree. Each conflict is logged once, though every scan finds it again.
+    The folder the last scan chose wins, so a copy never takes the place of the
+    album already listed. After a start none is chosen yet: the folder vox named
+    wins, then the one that has the album's name, then the first named for the id
+    -- the choice :class:`AlbumHome` makes when it follows a renamed album -- then
+    the first. Each conflict is logged once, though every scan finds it again.
     """
 
-    __slots__ = ("_logged",)
-    _logged: set[frozenset[str]]  # the sets of folders already reported
+    __slots__ = ("_chosen", "_logged")
+    _chosen: dict[AlbumId, str]  # the folder the last scan gave each album
+    _logged: set[frozenset[str]]  # the sets of folders the last scan reported
 
     def __new__(cls) -> Self:
         """Create a chooser that has reported no conflict."""
         self = super().__new__(cls)
+        self._chosen = {}
         self._logged = set()
         return self
 
     def distinct(self, albums: Iterable[Album]) -> tuple[Album, ...]:
         """Return one copy of each album, in the order the albums came.
 
-        Each set of folders holding one album is logged at ERROR the first
-        time a scan finds it.
+        Each set of folders holding one album is logged the first time a scan finds
+        it. Copying a folder is no fault: the copy is made an album of its own.
         """
         groups = self._grouped(albums)
-        news = {f for f in map(self._folders, groups) if len(f) > 1} - self._logged
-        self._logged |= news
-        for folders in news:
-            logger.error(
-                "one album is in more than one folder (%s); using the first"
-                " named for its id",
+        chosen = tuple(map(self._preferred, groups))
+        shared = {
+            folders: album.locator
+            for folders, album in zip(map(self._folders, groups), chosen, strict=True)
+            if len(folders) > 1
+        }
+        for folders in shared.keys() - self._logged:
+            logger.info(
+                "one album is in more than one folder (%s); listing %r",
                 ", ".join(sorted(folders)),
+                shared[folders],
             )
-        return tuple(map(self._preferred, groups))
+        self._logged = set(shared)
+        self._chosen = {album.id: album.locator for album in chosen}
+        return chosen
 
     @staticmethod
     def _grouped(albums: Iterable[Album]) -> list[list[Album]]:
@@ -157,12 +167,19 @@ class AlbumCopies:
         """Return the folders the copies of one album live in."""
         return frozenset(album.locator for album in copies)
 
-    @staticmethod
-    def _preferred(copies: list[Album]) -> Album:
-        """Return the copy in the first folder named for the id, else the first."""
-        by_folder = {album.locator: album for album in copies}
-        named = AlbumHome.named_for(by_folder, copies[0].id)
-        return by_folder[(named or sorted(by_folder))[0]]
+    def _preferred(self, copies: list[Album]) -> Album:
+        """Return the copy most likely to be the original, as the class says."""
+        return max(sorted(copies, key=lambda copy: copy.locator), key=self._claim)
+
+    def _claim(self, copy: Album) -> tuple[bool, bool, bool, bool]:
+        """Return how good ``copy``'s claim to be the original is; higher is better."""
+        folder = copy.locator
+        return (
+            folder == self._chosen.get(copy.id),
+            copy.manifest.is_made_in(folder),
+            folder == copy.manifest.tags.name,
+            bool(AlbumHome.named_for((folder,), copy.id)),
+        )
 
 
 @final
@@ -260,6 +277,15 @@ class FilesystemProgramStore:
         store = FilesystemPartStore(directory, draft.stamped(datetime.now(UTC)))
         store.save_manifest()
         return store
+
+    def save(self, directory: str, manifest: AlbumManifest) -> None:
+        """Write ``manifest`` into an album folder that is there.
+
+        Raises:
+            OSError: If the folder has gone or cannot be written.
+        """
+        path = self._contained_dir(directory)
+        AtomicFile(path / _MANIFEST_NAME).replace(manifest.to_json())
 
     def delete(self, directory: str) -> None:
         """Remove a scan/create-validated album directory and every Part within it.

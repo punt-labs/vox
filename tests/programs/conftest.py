@@ -1,9 +1,6 @@
 """Shared fixtures and in-memory doubles for the audio-programs domain tests.
 
-Three ``PlaybackPolicy`` fakes cover the branches a rotation cares about: one
-that avoids an immediate repeat (stands in for the real ``RotatePolicy``), one
-that always returns a named Part, and one that signals ``COMPLETE``. The
-persistence doubles model the catalog-era store: ``scan``/``open(directory)``/
+The persistence doubles model the catalog-era store: ``scan``/``open(directory)``/
 ``create(draft)`` over an in-memory dict keyed by the album's ``<slug>-<id>``.
 """
 
@@ -23,12 +20,7 @@ import pytest
 
 from punt_vox.core.types.programs import Format, Reason
 from punt_vox.daemon.daemon_settings import DaemonSettings
-from punt_vox.daemon.programs import (
-    COMPLETE,
-    Advance,
-    AdvanceResult,
-    Part,
-)
+from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
@@ -47,36 +39,6 @@ from punt_vox.daemon.wire_text import SafeText
 
 _EPOCH = datetime(2026, 7, 8, 2, 0, 0, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("deadbeef")
-
-
-@final
-class AvoidRepeatPolicy:
-    """Return the first pool Part that is not currently playing (anti-repeat)."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class FixedPolicy:
-    """Always return the same Part -- lets a test pin ``rotate``'s successor."""
-
-    target: Part
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        return Advance(self.target)
-
-
-@final
-class CompletePolicy:
-    """Signal end-of-list -- unreachable for a playlist, so ``rotate`` asserts."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        return COMPLETE
 
 
 @final
@@ -106,6 +68,10 @@ class GrowingShelf:
     locator: str
     parts: list[Part]
 
+    @property
+    def album(self) -> str:
+        return self.locator
+
     def ready_parts(self) -> tuple[Part, ...]:
         return tuple(self.parts)
 
@@ -118,7 +84,7 @@ class GrowingShelf:
 def rotating() -> SelectionPlayback:
     """Return playback over a full twelve-part album, at its first part."""
     shelf = GrowingShelf("album", [make_part(i) for i in range(1, 13)])
-    return SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+    return SelectionPlayback(Selection((shelf,)))
 
 
 def make_part(index: int) -> Part:
@@ -141,12 +107,6 @@ def mk() -> Callable[[int], Part]:
 def pool_of() -> Callable[..., frozenset[Part]]:
     """Return the pool factory."""
     return make_pool
-
-
-@pytest.fixture
-def policy() -> AvoidRepeatPolicy:
-    """Return the default anti-repeat playback policy."""
-    return AvoidRepeatPolicy()
 
 
 @pytest.fixture

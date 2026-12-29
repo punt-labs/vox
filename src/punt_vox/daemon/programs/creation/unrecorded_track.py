@@ -3,36 +3,68 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.programs.part_entry import PartEntry
+    from pathlib import Path
 
-__all__ = ["UnrecordedTrack", "UnrecordedTrackError"]
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.store import PartStore
+
+__all__ = ["KeptAudio", "UnrecordedTrack", "UnrecordedTrackError"]
+
+
+class KeptAudio(Protocol):
+    """A made track's audio, kept outside the album's folder."""
+
+    def save_as(self, target: Path) -> None:
+        """Copy the audio to ``target``.
+
+        Raises:
+            OSError: If the audio cannot be read or ``target`` written.
+        """
+        ...
+
+    def keep(self) -> Path:
+        """Leave the audio on disk for good; return where it is."""
+        ...
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class UnrecordedTrack:
-    """A track a creation finished or failed, whose manifest write failed twice.
+    """A track a creation finished or failed, that could not be written twice.
 
-    A made track's audio is on disk but no manifest entry names it, so it
-    cannot play; a failed track's reason is lost. The creation remembers it,
+    A made track is paid for but no manifest entry names it, so it cannot play;
+    its audio is kept here. A failed track's reason is lost. The creation remembers it,
     so ``music list`` can say so and a later ``music on`` does not spend the
     credits to make it again.
     """
 
     entry: PartEntry  # what the manifest should hold, kept to write it again
-    error: str  # why the manifest write failed
+    error: str  # why the write failed
+    audio: KeptAudio | None = None  # None: failed, or its file is in the album
 
     @classmethod
-    def of(cls, entry: PartEntry, error: str) -> Self:
+    def of(cls, entry: PartEntry, error: str, audio: KeptAudio | None = None) -> Self:
         """Return the unrecorded track ``entry`` describes, with the write error.
 
         ``error`` is shown to clients by ``music list``, so the caller passes it
         with host paths already removed.
         """
-        return cls(entry, error)
+        return cls(entry, error, audio)
+
+    def write_to(self, store: PartStore) -> None:
+        """Save the audio in the album's folder as it is now, then record the track.
+
+        Raises:
+            AlbumNotFoundError: If the album has gone.
+            OSError: If the audio or the manifest cannot be written.
+            ValueError: If the manifest is damaged.
+        """
+        if self.audio is not None:
+            self.audio.save_as(store.write_target(self.index))
+        store.record(self.entry)
 
     @property
     def index(self) -> int:

@@ -1,4 +1,4 @@
-"""Tell the event loop that counts were committed on a worker thread."""
+"""Tell the event loop that parts were committed on a worker thread."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, Self, final
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-__all__ = ["LandingAnnouncer"]
+__all__ = ["LandingAnnouncer", "nobody"]
 
 logger = logging.getLogger(__name__)
 
 
-def _nobody() -> None:
-    """Absorb a repaint request once the announcer is closed."""
+def nobody() -> None:
+    """Absorb a repaint request that has no one to go to."""
 
 
 @final
@@ -24,7 +24,7 @@ class LandingAnnouncer:
 
     The write may have happened on a worker thread whose caller gave up
     waiting for it seconds ago. The caller already repainted from the stale
-    counts, so without a signal the live counts would sit in memory, correct
+    parts, so without a signal the live ones would sit in memory, correct
     and invisible, until some unrelated change scheduled another refresh. On
     an idle catalog that is never.
 
@@ -52,7 +52,7 @@ class LandingAnnouncer:
 
         Dropping the loop as well means a later write posts nothing at all.
         """
-        self._observer = _nobody
+        self._observer = nobody
         self._loop = None
 
     def bind_running_loop(self) -> None:

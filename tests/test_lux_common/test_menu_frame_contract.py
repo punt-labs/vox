@@ -2,9 +2,9 @@
 
 A menu click reopens a frame the user closed only if the entry was registered
 with that frame's id; a content push never does it. These tests run vox's two
-registration paths through lux's real ``CallbackAccessor`` and its real request
-validation, standing in only for the HTTP call, so a lux that stopped accepting
-a ``frame_id`` -- or a vox that stopped sending one -- fails here.
+registration paths through lux's real client, standing in only for the HTTP call,
+so a lux that stopped accepting a ``frame_id`` -- or a vox that stopped sending
+one -- fails here.
 """
 
 from __future__ import annotations
@@ -12,64 +12,52 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final
 
 from panel.doubles import PANEL_LOGGER
+from punt_lux.client._rest_transport import _RestTransport
 from punt_lux.client.callback import CallbackAccessor
+from punt_lux.client.rest_transport import HttpResponse
 from punt_lux.hub.menu_frames import MenuFrames
 from punt_lux.kernel.connection_id import ConnectionId
-from punt_lux.wire.operations import Ok, OpError
-from punt_lux.wire.operations.callback_fields import CallbackFields
+from punt_lux.wire.model.client_identity import ClientIdentity
+from punt_lux.wire.operations import Ok
 from punt_lux.wire.operations.callbacks import RegisterCallbackRequest
 
 from punt_vox.core.lux_common import MenuEntry
-from punt_vox.daemon.music_player.album_roster import AlbumRoster
 from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.daemon.music_player.player import MusicPlayer
 from punt_vox.daemon.music_player.player_view import PlayerView
 from punt_vox.daemon.music_player.scene import AlbumListScene
-from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
+from punt_vox.daemon.music_player.window_look import WindowLook
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.service import VoxPanelService
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient
-    from punt_lux.client._rest_transport import _RestTransport
-    from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.client.rest_http_call import HttpCall
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.panel.ports import PanelDaemonClient, SettingsSource
 
 
 @final
-class _ValidatingRest:
-    """Runs lux's own request validation, records what would be posted."""
+class _RecordingHttp:
+    """Stands in for the round trip to luxd; keeps the registrations it was sent."""
 
     def __init__(self) -> None:
         self.posted: list[RegisterCallbackRequest] = []
 
-    def register_callback(
-        self,
-        callback_id: str,
-        label: str,
-        frame_id: str | None = None,
-        shortcut: str = "",
-        *,
-        leading: bool = False,
-    ) -> Ok | OpError:
-        request = RegisterCallbackRequest.parse(
-            CallbackFields(callback_id, label, frame_id, shortcut, leading=leading)
-        )
-        if isinstance(request, OpError):
-            return request
-        self.posted.append(request)
-        return Ok()
+    def request(self, call: HttpCall) -> HttpResponse:
+        assert (call.method, call.path) == ("POST", "/menus/callbacks")
+        assert call.body is not None
+        self.posted.append(RegisterCallbackRequest.model_validate_json(call.body))
+        return HttpResponse(status=200, body=Ok().model_dump_json().encode())
 
 
 @final
-class _LuxClientOverRest:
-    def __init__(self, rest: _ValidatingRest) -> None:
-        self.callback = CallbackAccessor(
-            cast("_RestTransport", rest), cast("ClientIdentity", None)
-        )
+class _LuxClientOverHttp:
+    def __init__(self, http: _RecordingHttp) -> None:
+        identity = ClientIdentity(kind="app", name="vox-test")
+        self.callback = CallbackAccessor(_RestTransport(http, identity), identity)
 
 
 @final
@@ -88,12 +76,12 @@ class _ScopedFrames:
 
 
 async def _registered_music_entry() -> list[RegisterCallbackRequest]:
-    rest = _ValidatingRest()
-    client = cast("LuxClient", _LuxClientOverRest(rest))
+    http = _RecordingHttp()
+    client = cast("LuxClient", _LuxClientOverHttp(http))
     entry = MenuEntry("music", "Music", MusicPlayer.frame_id())
 
     await LuxMenuRegistrar(lambda: client).register(entry)
-    return rest.posted
+    return http.posted
 
 
 def _panel_service() -> VoxPanelService:
@@ -106,13 +94,13 @@ def _panel_service() -> VoxPanelService:
 async def _registered_panel_entry(
     service: VoxPanelService,
 ) -> list[RegisterCallbackRequest]:
-    rest = _ValidatingRest()
-    client = cast("LuxClient", _LuxClientOverRest(rest))
+    http = _RecordingHttp()
+    client = cast("LuxClient", _LuxClientOverHttp(http))
     guard = PanelGuard(service, lambda: client, PANEL_LOGGER)
     entry = PanelMenuEntry(service, lambda: client, guard, PANEL_LOGGER)
 
     assert await entry.registered() is True
-    return rest.posted
+    return http.posted
 
 
 async def test_the_music_entry_reaches_lux_with_the_music_frame() -> None:
@@ -135,13 +123,13 @@ async def test_the_music_entry_reopens_its_scenes_scoped_frame() -> None:
     are compared through lux's own code rather than as raw strings.
     """
     frames = _ScopedFrames("conn-music")
-    scene = AlbumListScene(
-        AlbumRoster.from_cache((), TrackCountCache()), PlayerView.idle()
-    )
+    scene = AlbumListScene((), PlayerView.idle())
 
     (registered,) = await _registered_music_entry()
 
-    assert frames.of_entry(registered) == frames.of_scene(scene.render_request())
+    assert frames.of_entry(registered) == frames.of_scene(
+        scene.render_request(WindowLook())
+    )
 
 
 async def test_the_panel_entry_reopens_its_scenes_scoped_frame() -> None:

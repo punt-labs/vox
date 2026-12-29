@@ -323,6 +323,20 @@ def test_a_blank_play_tag_is_absent_on_both_surfaces(blank: str) -> None:
     assert cli_gateway.calls[0].selection == tool_gateway.calls[0].selection
 
 
+def test_both_surfaces_ask_for_the_same_track() -> None:
+    cli_gateway = FakeProgramGateway()
+    cli, _ = _cli(cli_gateway)
+    cli.play("a3f1c9", part=3)
+
+    tool_gateway = FakeProgramGateway()
+    _tool(tool_gateway).dispatch(MusicArgs("play", album_id="a3f1c9", part=3))
+
+    for gateway in (cli_gateway, tool_gateway):
+        selection = gateway.calls[0].selection
+        assert selection is not None
+        assert selection.wire_fields() == {"album_id": "a3f1c9", "part": 3}
+
+
 def test_a_blank_play_id_replays_the_last_played_on_both_surfaces() -> None:
     """``play "  "`` carries no axis, so it is the bare replay-last request."""
     cli_gateway = FakeProgramGateway()

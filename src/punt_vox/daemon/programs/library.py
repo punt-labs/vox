@@ -9,28 +9,28 @@ from both.
 
 :meth:`new` grows the catalog by one single-track album and leaves playback
 untouched; a generation rejection leaves the catalog unchanged; :meth:`remove`
-refuses an album a creation is writing into or the playing selection spans.
+deletes an album that nothing uses any more.
 """
 
 from __future__ import annotations
 
 import contextlib
+import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.authored_track import AuthoredTrack
 from punt_vox.daemon.programs.catalog import Album
-from punt_vox.daemon.programs.part import PartStatus
-from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.creation.staged_track import StagedTrack
 from punt_vox.daemon.programs.part_location import PartLocation
-from punt_vox.daemon.programs.part_tags import PartTags
-from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
 )
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,6 +41,8 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 __all__ = ["MusicLibrary"]
+
+logger = logging.getLogger(__name__)
 
 # A hand-authored ``music new`` track has no vibe/style classification; it lands
 # under one neutral tag so the whole authored-track set groups together in
@@ -99,8 +101,8 @@ class MusicLibrary:
         (``MusicNewBadPrompt``) frees the name and leaves the Catalog unchanged.
 
         Raises:
-            ValueError: If generation is rejected or the album destination collides.
-            OSError: If the album or its audio cannot be written.
+            ValueError: If the track cannot be made or saved, or its folder exists.
+            OSError: If the album's folder or manifest cannot be written.
         """
         # The folder exists before its track does: the id is held from its
         # minting so no listing shows, and no remove deletes, an album still
@@ -112,8 +114,7 @@ class MusicLibrary:
                 fingerprint=PromptFingerprint.from_prompts(reservation.prompt, ()),
                 taken_names=self._catalog.taken_names(),
             )
-            store = await self._materialise(draft, reservation.prompt)
-            self._catalog.add(Album(store.manifest(), draft.locator, self._store))
+            self._catalog.add(await self._materialise(draft, reservation))
         return album_id
 
     async def new(self, prompt: str, name: str | None) -> AlbumId:
@@ -127,7 +128,7 @@ class MusicLibrary:
 
         Raises:
             ValueError: If the prompt, reserved name, or generation request is rejected.
-            OSError: If the album or its audio cannot be written.
+            OSError: If the album's folder or manifest cannot be written.
         """
         with self.reserve(prompt, name) as reservation:
             return await self.produce(reservation)
@@ -148,89 +149,139 @@ class MusicLibrary:
         """
         return PartLocation(self._root / self.album(album_id).locator, part_name)
 
-    def remove(self, album_id: AlbumId, *, blocked: frozenset[str]) -> None:
-        """Delete a catalog album, refusing one that plays or is being made.
+    def remove(self, album_id: AlbumId) -> None:
+        """Delete a catalog album: its folder, every part, and its catalog entry.
 
-        ``MusicRemove``: refused (``ValueError``) when ``music new`` is still
-        making the album, or when ``blocked`` -- the folders the active
-        pool/selection and the creations hold (D-2) -- names it. A creation
-        names the folder it began in, which a sync may have renamed since, so
-        a blocked folder protects the album its ``-<id>`` suffix names.
-        Otherwise the album's folder and every part are removed and the
-        catalog forgets it.
+        The caller first stops whatever still uses the album
+        (:meth:`ProgramService.release`).
 
         Raises:
-            ValueError: If the album is protected from deletion, or a sync kept
+            ValueError: If the catalog holds no such album, or a sync kept
                 moving its folder while it was being removed.
             OSError: If the root cannot be listed or the folder deleted.
         """
-        album = self.album(album_id)
-        if album.locator in blocked or album_id in self._blocked_ids(blocked):
-            msg = (
-                f"album {album_id.value} is playing, about to play, or being made;"
-                " stop playback or wait for its tracks to finish, then remove it"
-            )
-            raise ValueError(msg)
-        album.delete()
+        self.album(album_id).delete()
         self._catalog.remove(album_id)
 
-    @staticmethod
-    def _blocked_ids(blocked: frozenset[str]) -> frozenset[AlbumId]:
-        """Return the album ids the ``-<id>`` suffixes of ``blocked`` folders name."""
-        return frozenset(
-            album_id
-            for locator in blocked
-            if (album_id := AlbumId.try_from(locator.rpartition("-")[2])) is not None
-        )
-
-    async def _materialise(self, draft: ManifestDraft, prompt: str) -> PartStore:
-        """Create the album directory and generate its Part, returning the store.
+    async def _materialise(
+        self, draft: ManifestDraft, reservation: AlbumReservation
+    ) -> Album:
+        """Create the album directory and generate its Part, returning the album.
 
         A failure *after* this call created the directory discards it so no orphan
-        is left. A locator collision (``FileExistsError`` from
-        ``mkdir(exist_ok=False)``) means the directory already existed -- this
-        call did NOT create it, so the pre-existing album is left intact and the
-        collision is surfaced as a ``ValueError``. A provider rejection becomes a
-        ``ValueError``; any other post-create ``OSError`` re-raises after discard.
+        is left.
+
+        Raises:
+            ValueError: If the track cannot be made or saved; the message says why.
+            OSError: If the folder or its manifest cannot be written.
         """
+        album = self._created(draft)
+        track = AuthoredTrack(reservation.prompt, reservation.tags.name or "")
         try:
-            store = self._store.create(draft)
-            await self._generate(self._producer, store, prompt)
-        except FileExistsError as exc:
-            msg = f"album directory {draft.locator!r} already exists"
-            raise ValueError(msg) from exc
+            return await self._made(track, album)
         except (
             ProducerBadInputError,
             ProducerTransientError,
             ProducerUnavailableError,
+            RuntimeError,  # the provider answered without any audio
         ) as exc:
-            self._discard(draft.locator)
+            self._discard(album)
             raise ValueError(str(exc)) from exc
+        except OSError as exc:
+            self._discard(album)
+            msg = f"cannot write a track's audio: {exc.strerror or 'disk error'}"
+            raise ValueError(msg) from exc
+
+    def _created(self, draft: ManifestDraft) -> Album:
+        """Create the album's folder with its first manifest, or leave no folder.
+
+        A locator collision (``FileExistsError`` from ``mkdir(exist_ok=False)``)
+        means the directory already existed -- this call did NOT create it, so the
+        pre-existing album is left intact.
+
+        Raises:
+            ValueError: If the folder already exists.
+            OSError: If the folder or its manifest cannot be written.
+        """
+        try:
+            store = self._store.create(draft)
+        except FileExistsError as exc:
+            msg = f"album directory {draft.locator!r} already exists"
+            raise ValueError(msg) from exc
         except OSError:
-            self._discard(draft.locator)
+            with contextlib.suppress(OSError):
+                self._store.delete(draft.locator)
             raise
-        return store
+        return Album(store.manifest(), draft.locator, self._store)
+
+    async def _made(self, track: AuthoredTrack, album: Album) -> Album:
+        """Make ``track`` outside the album's folder, then save it where that is now.
+
+        The request takes minutes, and the folder can be renamed meanwhile.
+
+        Raises:
+            ValueError: If the finished track cannot be tagged or saved. The message
+                names the audio file, which is left for the user: it is paid for.
+            OSError: If the audio cannot be written.
+        """
+        staged = StagedTrack(album.open().write_target(1).name)
+        try:
+            entry = await track.make(self._producer, album.manifest.tags, staged.path)
+        except OSError as exc:
+            if not staged.path.exists():
+                raise
+            self._discard(album)
+            raise self._left(staged, "tagged", exc, "disk error") from exc
+        try:
+            store = self._opened(album)
+            staged.save_as(store.write_target(entry.index))
+            store.record(entry)
+        except (OSError, ValueError, AlbumNotFoundError) as exc:
+            self._discard(album)
+            why = "its folder cannot be used"
+            raise self._left(staged, "saved", exc, why) from exc
+        return Album(store.manifest(), album.locator, self._store)
 
     @staticmethod
-    async def _generate(producer: Producer, store: PartStore, prompt: str) -> None:
-        """Have ``producer`` make the one Part into the album, and record it ready."""
-        tags = store.manifest().tags
-        handle = tags.name or _AUTHORED_TAG
-        target = store.write_target(1)
-        spec = PartSpec(
-            prompt=prompt,
-            index=1,
-            tags=PartTags(
-                title=handle, album=handle, genre=tags.style, index=1, total=1
-            ),
-        )
-        await producer.produce(spec, target)
-        store.record(PartEntry(1, target.name, PartStatus.READY, prompt=prompt))
+    def _left(
+        staged: StagedTrack, undone: str, exc: Exception, otherwise: str
+    ) -> ValueError:
+        """Leave the paid audio on disk; return the error that says where it is.
 
-    def _discard(self, locator: str) -> None:
-        """Best-effort remove a half-authored album directory after a failed gen."""
-        with contextlib.suppress(OSError, LookupError):
-            self._store.delete(locator)
+        ``undone`` is what could not be done to it. ``otherwise`` is the reason
+        given when the system names none.
+        """
+        audio = staged.keep()
+        logger.error("music: %s could not be %s: %s", audio, undone, exc)
+        # The system's words alone: an error's full text names host paths.
+        reason = exc.strerror if isinstance(exc, OSError) else None
+        msg = f"the track was made but could not be {undone} ({reason or otherwise})"
+        return ValueError(f"{msg}; its audio is in {audio}")
+
+    def _opened(self, album: Album) -> PartStore:
+        """Open ``album``, whatever its folder has been renamed to.
+
+        The catalog does not list an album still being made, so a folder whose name
+        no longer ends in the id is looked for on disk.
+
+        Raises:
+            AlbumNotFoundError: If no folder holds the album.
+            OSError: If the folders or the manifest cannot be read.
+        """
+        try:
+            return album.open()
+        except AlbumNotFoundError:
+            for found in self._store.scan():
+                if found.id == album.id:
+                    album.follow(found)
+                    return album.open()
+            raise
+
+    @staticmethod
+    def _discard(album: Album) -> None:
+        """Best-effort remove a half-authored album's folder after a failed gen."""
+        with contextlib.suppress(OSError, LookupError, ValueError):
+            album.delete()
 
     def album(self, album_id: AlbumId) -> Album:
         """Return the catalog album for ``album_id`` or raise the clean not-found.

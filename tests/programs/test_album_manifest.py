@@ -258,3 +258,9 @@ class TestAutoName:
         ).stamped(_STAMP)
         assert second.tags.name != first.tags.name
         assert second.tags.name == "calm-trance-20260715-03561"
+
+
+def test_with_part_replaces_an_entry_with_the_same_file() -> None:
+    made = PartEntry(3, "003.mp3", PartStatus.READY, 1, prompt="p3")
+    indexed = _manifest(PartEntry(13, "003.mp3", PartStatus.READY, 1))
+    assert indexed.with_part(made).parts == (made,)

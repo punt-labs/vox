@@ -58,7 +58,7 @@ def make_album(
     """Build a real catalog Album with a locator, a snapshot, and live Parts.
 
     ``tracks`` sizes the creation-time manifest snapshot; ``on_disk`` sizes what a
-    live ``ready_parts()`` read returns, defaulting to ``tracks``. They differ in
+    live read returns, defaulting to ``tracks``. They differ in
     life -- the background fill grows the on-disk set long after the snapshot is
     frozen -- so a test that cares about the *live* count sets them apart.
 
@@ -71,16 +71,21 @@ def make_album(
             fmt=Format.PLAYLIST,
             tags=AlbumTags(style="techno", vibe="ambient", name=name),
             fingerprint=_FINGERPRINT,
-            parts=tuple(
-                PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
-                for i in range(1, tracks + 1)
-            ),
+            parts=_entries(tracks),
         ),
         _EPOCH,
     )
     locator = f"{manifest.tags.slug()}-{manifest.id.value}"
     ready = tracks if on_disk is None else on_disk
     return Album(manifest, locator, _CountingStore(manifest, ready, fails_with))
+
+
+def _entries(count: int) -> tuple[PartEntry, ...]:
+    """Return ``count`` finished parts with no recorded length, as most have none."""
+    return tuple(
+        PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
+        for i in range(1, count + 1)
+    )
 
 
 def playing_status(album: Album, index: int, of: int) -> ProgramStatus:
@@ -142,13 +147,27 @@ class _CountingPartStore(PartStore):
         return self._ready + 1
 
     def write_target(self, index: int) -> Path:
-        raise NotImplementedError
+        return Path("/nonexistent/album") / f"{index:03d}.mp3"
 
     def record(self, entry: PartEntry) -> None:
         raise NotImplementedError
 
     def manifest(self) -> AlbumManifest:
-        return self._manifest
+        snapshot = self._manifest
+        return AlbumManifest(
+            ManifestDraft(
+                album_id=snapshot.id,
+                fmt=Format.PLAYLIST,
+                tags=snapshot.tags,
+                fingerprint=_FINGERPRINT,
+                parts=(
+                    snapshot.parts
+                    if len(snapshot.parts) == self._ready
+                    else _entries(self._ready)
+                ),
+            ),
+            _EPOCH,
+        )
 
     def prepare(self) -> None:
         return None

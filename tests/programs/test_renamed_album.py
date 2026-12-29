@@ -26,8 +26,8 @@ from punt_vox.daemon.programs.catalog_rescan import CatalogRescan
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.part_location import PartLocation
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.selection_shelf import AlbumShelf
@@ -114,7 +114,7 @@ class TestRenamedFolder:
         service.replay_album(AlbumId("a3f1c9"))
         await service.run_once()
 
-        assert service.active_backing_locators() == {"night-drive-a3f1c9"}
+        assert str(service.status().name) == "night-drive-a3f1c9"
 
 
 class TestRenamedOnAnotherMachine:
@@ -159,45 +159,27 @@ class TestRenamedWhilePlaying:
         old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
         (album,) = FilesystemProgramStore(root).scan()
         selection = Selection.live([album])
-        playback = SelectionPlayback(selection, RotatePolicy())
-        active = ActiveSelection(root, selection, "radio")
+        playback = SelectionPlayback(selection)
+        active = ActiveSelection(selection, "radio")
         (root / old).rename(root / "night-drive-a3f1c9")
 
         playback.rotate()  # the playing track ended
         playing = playback.playing
 
         assert playing is not None
-        assert active.locate(playing).album_dir == root / "night-drive-a3f1c9"
+        assert active.find(playing).locator == "night-drive-a3f1c9"
 
-    async def test_removing_the_playing_album_is_refused(self, tmp_path: Path) -> None:
+    async def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
-        subsystem = _subsystem(root)
-        subsystem.service.replay_album(AlbumId("a3f1c9"))
-        await subsystem.service.run_once()
-        (root / old).rename(root / "night-drive-a3f1c9")
-        ws = MagicMock()
-        ws.send_json = AsyncMock()
-
-        await subsystem.handlers()["music_remove"]({"id": "r1", "album": "a3f1c9"}, ws)
-
-        reply: dict[str, object] = ws.send_json.await_args.args[0]
-        assert (reply["type"], (root / "night-drive-a3f1c9").is_dir()) == (
-            "error",
-            True,
-        )
-
-    def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
-        root = tmp_path / "programs"
-        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
-        (album,) = FilesystemProgramStore(root).scan()
-        selection = Selection.live([album])
-        active = ActiveSelection(root, selection, "radio")
+        service = _subsystem(root).service
+        service.replay_album(AlbumId("a3f1c9"))
+        await service.run_once()
         (root / old).rename(root / "night-drive-a3f1c9")
 
-        located = [active.locate(part) for part in selection.playable_pool()]
+        located = service.locate(Part("a3f1c9/002.mp3", 2))
 
-        assert located[-1:] == [PartLocation(root / "night-drive-a3f1c9", "002.mp3")]
+        assert located == PartLocation(root / "night-drive-a3f1c9", "002.mp3")
 
     def test_an_album_whose_folder_is_gone_reads_as_missing(
         self, tmp_path: Path
@@ -240,9 +222,9 @@ class TestAddedFolder:
         service.replay_album(AlbumId("7b2e04"))
         await service.run_once()
 
-        assert (listed, service.active_backing_locators()) == (
+        assert (listed, str(service.status().name)) == (
             {"a3f1c9": 1, "7b2e04": 3},
-            frozenset({added}),
+            added,
         )
 
 
@@ -635,26 +617,7 @@ class TestMusicNewInFlight:
 
 
 class TestRemoveAfterRename:
-    """``music remove`` deletes or refuses by album id, wherever its folder is."""
-
-    async def test_an_album_a_creation_is_making_is_refused_after_a_rename(
-        self, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "programs"
-        producer = GatedProducer()
-        subsystem = _subsystem(root, producer)
-        await _send(
-            subsystem, "program_on", {"style": "trance", "vibe": "calm", **_PROMPTS}
-        )
-        (folder,) = _folders(root)
-        renamed = f"renamed-{folder[-6:]}"
-        (root / folder).rename(root / renamed)
-
-        reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
-        subsystem.service.creator.shutdown()
-        producer.release_all()
-
-        assert (reply["type"], _folders(root)) == ("error", [renamed])
+    """``music remove`` deletes by album id, wherever its folder is."""
 
     async def test_a_folder_renamed_as_it_is_removed_is_removed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -705,7 +668,7 @@ class TestUnlistableRoot:
 
 
 class TestConflictLog:
-    """Two folders holding one album id log one error naming both."""
+    """Two folders holding one album id log one line naming both."""
 
     async def test_the_conflict_is_logged_once(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -716,7 +679,7 @@ class TestConflictLog:
         shutil.copytree(root / old, root / "a-a3f1c9")
         (root / old).rename(root / "b-a3f1c9")
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.INFO):
             await _list(subsystem)
             seed_album(root, 1, style="dub", album_id="7b2e04")  # another rescan
             await _list(subsystem)
@@ -769,8 +732,8 @@ class TestRenamedWithAnUnreadableManifest:
         )
 
 
-class TestDeleteFindsEveryFolder:
-    """Deleting an album removes each folder named for its id, read or not."""
+class TestDeleteTakesOneFolder:
+    """Deleting an album removes the folder it lives in, and no copy of it."""
 
     def test_a_renamed_folder_with_a_torn_manifest_is_deleted(
         self, tmp_path: Path
@@ -785,7 +748,9 @@ class TestDeleteFindsEveryFolder:
 
         assert _folders(root) == []
 
-    def test_three_conflict_copies_are_all_deleted(self, tmp_path: Path) -> None:
+    def test_of_three_copies_with_its_own_folder_gone_one_is_deleted(
+        self, tmp_path: Path
+    ) -> None:
         root = tmp_path / "programs"
         old = seed_album(root, 1, album_id="a3f1c9")
         (album,) = FilesystemProgramStore(root).scan()
@@ -795,12 +760,12 @@ class TestDeleteFindsEveryFolder:
 
         album.delete()
 
-        assert _folders(root) == []
+        assert _folders(root) == ["b-a3f1c9", "c-a3f1c9"]
 
     @pytest.mark.parametrize(
         "copy", ["trance--calm-a3f1c9 (conflicted copy)", "night-a3f1c9.sync-conflict"]
     )
-    def test_a_conflict_copy_not_named_for_the_id_is_deleted(
+    def test_a_conflict_copy_not_named_for_the_id_stays(
         self, tmp_path: Path, copy: str
     ) -> None:
         root = tmp_path / "programs"
@@ -810,7 +775,7 @@ class TestDeleteFindsEveryFolder:
 
         album.delete()
 
-        assert _folders(root) == []
+        assert _folders(root) == [copy]
 
     def test_a_folder_named_for_the_id_holding_another_album_survives(
         self, tmp_path: Path
@@ -826,17 +791,16 @@ class TestDeleteFindsEveryFolder:
 
         assert _folders(root) == ["mine-a3f1c9"]
 
-    def test_a_copy_that_survives_the_sweep_is_named(self) -> None:
-        copy = make_manifest(1, style="jazz", album_id="a3f1c9")
-        store = _StickyProgramStore(locator_of(copy))
-        store.preload(make_manifest(1, album_id="a3f1c9"))
-        store.preload(copy)
-        album = next(a for a in store.scan() if a.locator != locator_of(copy))
+    def test_a_folder_that_cannot_be_deleted_is_named(self) -> None:
+        manifest = make_manifest(1, album_id="a3f1c9")
+        stuck = locator_of(manifest)
+        store = _StickyProgramStore(stuck)
+        store.preload(manifest)
+        (album,) = store.scan()
 
         with pytest.raises(
             ValueError,
-            match=rf"^album a3f1c9 is still in folder {locator_of(copy)};"
-            r" remove it again$",
+            match=rf"^album a3f1c9 is still in folder {stuck}; remove it again$",
         ):
             album.delete()
 

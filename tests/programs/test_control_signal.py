@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -11,7 +9,6 @@ from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
 from punt_vox.daemon.programs.playback_source import Cue
-from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
@@ -26,7 +23,7 @@ def _selection() -> Selection:
 
 
 def _playing() -> SelectionPlayback:
-    return SelectionPlayback(_selection(), RotatePolicy())
+    return SelectionPlayback(_selection())
 
 
 def _suspension() -> PlaybackSuspension:
@@ -38,7 +35,7 @@ class TestTurnOff:
         playback = _playing()
         channel = ControlChannel(playback)
         context = ActiveContext()
-        context.switch(ActiveSelection(Path("/music"), _selection(), "radio"))
+        context.switch(ActiveSelection(_selection(), "radio"))
         idle = IdlePlayback()
 
         TurnOff(channel, context, idle).apply(playback)

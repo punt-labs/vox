@@ -43,7 +43,7 @@ def vox_repo(parent: Path, name: str, env: Mapping[str, str]) -> Path:
 
 
 async def _call(
-    session: ClientSession, tool: str, arguments: Mapping[str, str] | None = None
+    session: ClientSession, tool: str, arguments: Mapping[str, object] | None = None
 ) -> dict[str, object]:
     """Call *tool* and return the JSON its reply carries."""
     reply = await session.call_tool(tool, dict(arguments or {}))

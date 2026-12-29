@@ -8,6 +8,7 @@ builds from the catalog.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Final, Self, final
 
@@ -15,6 +16,7 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.playback_position import PlaybackPosition
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -46,9 +48,15 @@ class ProgramStatus:
     # True while the loaded track is no longer in the album: it is still playing
     # or paused, but has no position, so ``now_playing`` is None.
     unlisted: bool = False
+    # What people call ``name``, which only finds the album: "Hard-Won Calm" for
+    # ``hard-won-calm-3bc817``. None when the daemon is idle or knows no better.
+    title: str | None = None
     # Creation news from the catalog: albums being made, tracks failed or not
     # recorded, albums that cannot be read. One line each; empty when all is well.
     creation: tuple[str, ...] = ()
+    # How far into the track playback is, and its length. None when nothing plays
+    # and while the player has not said: it is down, or is still opening the file.
+    position: PlaybackPosition | None = None
 
     @classmethod
     def idle(cls) -> Self:
@@ -64,7 +72,7 @@ class ProgramStatus:
     ) -> Self:
         """Assemble the status of a program playing from the catalog.
 
-        ``name`` is the playback's display handle; ``now_playing`` is the
+        ``name`` is the playback's handle, which finds the album; ``now_playing`` is the
         cursor's position. A track can still fault (a missing or corrupt file
         exits non-zero), so the daemon's live ``playback_error`` is surfaced
         here, never invisible to a client.
@@ -100,11 +108,10 @@ class ProgramStatus:
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
         caller who reads one is never told a different story by the other.
         """
-        headline = (
-            "Nothing playing."
-            if self.name is None
-            else f"{self.name.value} [{self.format.label}] — {self._transport}"
-        )
+        headline = "Nothing playing."
+        if self.name is not None:
+            title = self.title or self.name.value
+            headline = f"{title} [{self.format.label}] — {self._transport}"
         return "\n".join([headline, *(f"  {note}" for note in self.creation)])
 
     @property
@@ -113,6 +120,8 @@ class ProgramStatus:
         fault = self.playback_error
         if fault is None:
             return self._place
+        if fault.kind.is_silent:
+            return f"stopped: {fault.reason}"
         if not self.paused or fault.kind is not _TRACK_ERROR:
             return f"{self._place}: {fault.reason}"
         # A pause holds the cursor on the bad track, so nothing moves by itself.
@@ -122,13 +131,17 @@ class ProgramStatus:
 
     @property
     def _place(self) -> str:
-        """Return where playback is: a position, off the album, or ``stopped``."""
+        """Return where playback is: track and time, off the album, or ``stopped``."""
         if self.now_playing is not None:
-            return self.now_playing.position(paused=self.paused)
-        if self.unlisted:
+            track = self.now_playing.position(paused=self.paused)
+        elif self.unlisted:
             verb = "paused on" if self.paused else "playing"
-            return f"{verb} a track no longer in the album"
-        return "stopped"
+            track = f"{verb} a track no longer in the album"
+        else:
+            return "stopped"
+        if self.position is None:
+            return track
+        return f"{track}, {self.position.clock(time.monotonic())}"
 
     # None: nothing leaves the track, or what would is not known.
     def _way_out(self) -> str | None:
@@ -156,8 +169,8 @@ class ProgramStatus:
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
 
-        An absent ``name`` (the idle daemon) is omitted, matching the codebase's
-        omit-the-absent-optional convention; ``now_playing`` is an explicit
+        An absent ``name``, ``title`` or ``position`` is omitted, matching the
+        codebase's omit-the-absent-optional convention; ``now_playing`` is an explicit
         ``null`` because a client branches on "playing vs not" every call.
         """
         record: dict[str, object] = {
@@ -176,6 +189,10 @@ class ProgramStatus:
         }
         if self.name is not None:
             record["name"] = self.name.value
+        if self.title is not None:
+            record["title"] = self.title
+        if self.position is not None:
+            record["position"] = self.position.to_dict()
         return record
 
     @classmethod
@@ -186,18 +203,18 @@ class ProgramStatus:
             ValueError: If a supplied wire field is missing, malformed, or has the wrong
                 type.
         """
-        now = obj.opt_object("now_playing")
-        fault = obj.opt_object("playback_error")
         return cls(
             format=Format(obj.require_str("format")),
             mode=Mode(obj.require_str("mode")),
             name=cls._name_of(obj.opt_str("name")),
-            now_playing=None if now is None else NowPlaying.from_wire(now),
-            playback_error=None if fault is None else PlaybackFault.from_wire(fault),
+            now_playing=obj.opt_built("now_playing", NowPlaying.from_wire),
+            playback_error=obj.opt_built("playback_error", PlaybackFault.from_wire),
             paused=obj.opt_bool("paused") or False,
             call_held=obj.opt_bool("call_held") or False,
             unlisted=obj.opt_bool("unlisted") or False,
+            title=obj.opt_str("title"),
             creation=obj.opt_strings("creation"),
+            position=obj.opt_built("position", PlaybackPosition.from_wire),
         )
 
     @staticmethod

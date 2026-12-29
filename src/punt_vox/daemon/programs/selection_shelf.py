@@ -25,6 +25,11 @@ class Shelf(Protocol):
         """Return the album's opaque directory locator."""
         ...
 
+    @property
+    def album(self) -> str:
+        """Return the album's id, which no rename changes."""
+        ...
+
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's finished parts, ordered by index."""
         ...
@@ -69,6 +74,11 @@ class AlbumShelf:
         """Return the album's opaque directory locator."""
         return self._album.locator
 
+    @property
+    def album(self) -> str:
+        """Return the album's id, which no rename changes."""
+        return self._album.id.value
+
     # None is the documented "read cleanly" contract: there is no fault.
     @property
     def fault(self) -> str | None:
@@ -95,10 +105,14 @@ class AlbumShelf:
 
         An album that was playing, or was being reported, gets a fault, so
         ``music status`` says why its music stopped. One never read is only
-        skipped: it never played, and a selection names what it can play.
+        skipped: it never played, and a selection names what it can play. One
+        deleted on request leaves without a fault.
         """
         album_id = self._album.id.value
-        if self._last or self._fault is not None:
+        if self._album.is_deleted:
+            self._last = ()
+            self._fault = None
+        elif self._last or self._fault is not None:
             self._last = ()
             self._note(f"album {album_id} is gone: {exc}")
         else:
@@ -150,6 +164,11 @@ class FixedShelf:
 
     locator: str
     parts: tuple[Part, ...]
+
+    @property
+    def album(self) -> str:
+        """Return the locator: a fixed set has no other name."""
+        return self.locator
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the fixed parts."""

@@ -1,12 +1,10 @@
 """Inbound player events -- the receive leg's discriminated command union.
 
-A ``music.play`` (an album-table row selection) or ``music.stop`` frame decodes
-into one :class:`PlayAlbum` or :class:`StopMusic`. Each knows how to :meth:`apply`
-itself to the daemon -- ``PlayAlbum`` replays its album, ``StopMusic`` turns the
-source off -- so the subscription dispatches by sending the event a message, never
-an ``if``-ladder on the topic (oo.md *Polymorphism Over Conditionals*, PY-OO-6).
-This mirrors the Z model's total ``dispatch``: ``playEvent -> startRadio``,
-``stopEvent -> radioOff`` (``docs/vox-music-player.tex`` invariant V).
+A click on an album row decodes into :class:`PlayAlbum`, one on a track row into
+:class:`PlayTrack`, and one on a transport
+control into the event it names. Each knows how to :meth:`apply` itself to the
+daemon, so the subscription dispatches by sending the event a message, never an
+``if``-ladder on the topic (oo.md *Polymorphism Over Conditionals*, PY-OO-6).
 
 The ``(topic, payload)`` boundary parser that builds these events lives in
 :mod:`player_event_codec`.
@@ -17,19 +15,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from punt_vox.daemon.music_player.wire import TransportControl
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
+from punt_vox.daemon.programs.selection import TrackFile
+
 if TYPE_CHECKING:
     from punt_vox.daemon.music_player.command_ports import PlayerCommands
     from punt_vox.daemon.music_player.presenter_ports import FailurePresenter
+    from punt_vox.daemon.music_player.wire import TrackRow
     from punt_vox.daemon.programs.album_id import AlbumId
 
 __all__ = [
     "Next",
     "Pause",
     "PlayAlbum",
+    "PlayTrack",
     "PlayerEvent",
     "Prev",
     "Resume",
-    "StopMusic",
 ]
 
 
@@ -47,82 +50,86 @@ class PlayAlbum:
     def surface_failure(self, presenter: FailurePresenter) -> None:
         """Ask the scene to warn that this album could not play (double dispatch).
 
-        A play the user clicked can fail in :meth:`apply` -- the album vanished from
-        the crate, or has no ready tracks -- without changing daemon state, so nothing
-        else re-pushes the scene. The event names its own failure here rather than the
-        subscription branching on the topic (PY-OO-6).
+        Driven when :meth:`apply` failed for a reason that has nothing to do with the
+        album. An album the daemon refuses names its reason itself, in the
+        ``AlbumNotPlayableError`` it raises.
         """
-        presenter.present_play_failure(self.album)
+        presenter.present_play_failure(self.album, PlayRefusal.FAULT)
 
 
 @final
 @dataclass(frozen=True, slots=True)
-class StopMusic:
-    """Stop the active source -- the projection of ``music.stop`` onto ``off``."""
+class PlayTrack:
+    """Play one track of an album, and go on in order from there."""
+
+    track: TrackRow
 
     def apply(self, service: PlayerCommands) -> None:
-        """Halt the active source, returning to idle (Z model RadioOff)."""
-        service.stop()
+        """Start the track from its beginning, whatever plays or is paused."""
+        service.replay_album(self.track.album, TrackFile(self.track.file))
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Ask the scene to warn that the stop could not apply (double dispatch)."""
-        presenter.present_stop_failure()
+        """Ask the scene to warn that the track's album could not play.
+
+        As for :class:`PlayAlbum`, a track the daemon refuses gives its own reason.
+        """
+        presenter.present_play_failure(self.track.album, PlayRefusal.FAULT)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Prev:
-    """Transport prev -- ``music.prev`` projected onto the deterministic step-back."""
+    """A click on previous steps back one track."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Enqueue a step back one part (Z ``Prev``)."""
         return service.prev()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused prev (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that prev failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.PREV)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Next:
-    """Transport next -- ``music.next`` projected onto the deterministic step."""
+    """A click on next steps ahead one track."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Enqueue a step forward one part (Z ``Next``)."""
         return service.advance()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused next (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that next failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.NEXT)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Pause:
-    """Transport pause -- ``music.pause`` projected onto the suspend transition."""
+    """A click on pause suspends playback."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Suspend the active source in place (Z ``Pause``)."""
         return service.pause()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused pause (names no album; double dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that pause failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.PAUSE)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Resume:
-    """Transport resume -- ``music.resume`` projected onto the resume transition."""
+    """A click on play resumes playback."""
 
     def apply(self, service: PlayerCommands) -> bool:
         """Continue the suspended source (Z ``Resume``)."""
         return service.resume()
 
     def surface_failure(self, presenter: FailurePresenter) -> None:
-        """Re-push the scene after a refused resume (names no album; dispatch)."""
-        presenter.present_transport_failure()
+        """Ask the scene to warn that resume failed (double dispatch)."""
+        presenter.present_transport_failure(TransportControl.RESUME)
 
 
-type PlayerEvent = PlayAlbum | StopMusic | Prev | Next | Pause | Resume
+type PlayerEvent = PlayAlbum | PlayTrack | Prev | Next | Pause | Resume

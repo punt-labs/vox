@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import create_autospec
 
 from punt_vox.daemon.programs.control_queue import ControlQueue
@@ -15,13 +16,18 @@ from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 from ._mpv_fakes import FakePlayer
 
+if TYPE_CHECKING:
+    from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 
-async def test_only_pending_starts_admit_steps_while_off() -> None:
+
+async def test_only_pending_starts_admit_steps_while_off(
+    rotating: SelectionPlayback,
+) -> None:
     idle = IdlePlayback()
     queue = ControlQueue(StepAdmission())
     rotate = Rotate(Cue(Part("001.mp3", 1)), PlaybackSuspension(FakePlayer()))
-    first = create_autospec(SwitchSelection, instance=True)
-    second = create_autospec(SwitchSelection, instance=True)
+    first = create_autospec(SwitchSelection, instance=True, leaves=rotating)
+    second = create_autospec(SwitchSelection, instance=True, leaves=rotating)
     step = StepForward()
     assert queue.post(idle, rotate)
     assert not queue.post(idle, step)

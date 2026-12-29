@@ -19,11 +19,19 @@ from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
     PlayAlbum,
+    PlayTrack,
     Prev,
     Resume,
-    StopMusic,
 )
-from punt_vox.daemon.music_player.wire import ANCHOR_KEY, MusicTopic
+from punt_vox.daemon.music_player.wire import (
+    ANCHOR_KEY,
+    CONTROL_KEY,
+    TAB_KEY,
+    MusicTab,
+    MusicTopic,
+    TrackRow,
+    TransportControl,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -33,13 +41,12 @@ if TYPE_CHECKING:
 
 __all__ = ["AnchorUnresolvedError", "PlayerEventCodec"]
 
-# Each topic that carries nothing, with the event it names.
-_CONTROLS: Mapping[str, Callable[[], PlayerEvent]] = {
-    MusicTopic.STOP: StopMusic,
-    MusicTopic.PREV: Prev,
-    MusicTopic.NEXT: Next,
-    MusicTopic.PAUSE: Pause,
-    MusicTopic.RESUME: Resume,
+# Each transport control with the event a click on it means.
+_CONTROLS: Mapping[object, Callable[[], PlayerEvent]] = {
+    TransportControl.PREV: Prev,
+    TransportControl.NEXT: Next,
+    TransportControl.PAUSE: Pause,
+    TransportControl.RESUME: Resume,
 }
 
 
@@ -93,11 +100,12 @@ class PlayerEventCodec:
         """Return the event ``topic`` names, or raise on an unknown topic/payload.
 
         A ``music.play`` resolves its ``payload['anchor']`` name to an album id
-        against the held catalog; ``music.stop`` and the transport topics carry
-        nothing.
-        An unknown topic, a ``music.play`` payload with no ``anchor`` (a lux that
-        publishes the click without its payload, so the click is inert), or an
-        anchor naming no catalogued album raises (PY-EH-8), and the subscription
+        against the held catalog; a ``music.track`` anchor spells out its track; a
+        ``music.control`` names the clicked control in
+        ``payload['value']``.
+        An unknown topic or control, a row click with no ``anchor`` (a
+        lux that publishes the click without its payload, so the click is inert), or
+        an anchor naming no catalogued album raises (PY-EH-8), and the subscription
         boundary logs and drops it.
 
         A well-formed anchor that names no catalogued album is a different
@@ -108,8 +116,13 @@ class PlayerEventCodec:
         Raises:
             ValueError: If the event name or payload is unsupported.
         """
+        if topic == MusicTopic.CONTROL:
+            return self._control(payload)
+        if topic == MusicTopic.TRACK:
+            return PlayTrack(TrackRow.of_key(self._anchor(payload)))
         if topic != MusicTopic.PLAY:
-            return self._control(topic)
+            msg = f"unknown music topic: {topic!r}"
+            raise ValueError(msg)
         anchor = self._anchor(payload)
         try:
             return PlayAlbum(AlbumNames(self._albums).resolve(anchor).id)
@@ -117,8 +130,17 @@ class PlayerEventCodec:
             raise AnchorUnresolvedError(anchor) from exc
 
     @staticmethod
+    def tab(payload: Mapping[str, object]) -> MusicTab:
+        """Return the tab a ``music.tab`` report names, or raise on any other value.
+
+        Raises:
+            ValueError: If the payload names no tab of the window.
+        """
+        return MusicTab(str(payload.get(TAB_KEY)))
+
+    @staticmethod
     def _anchor(payload: Mapping[str, object]) -> str:
-        """Return the click's anchor: the selected row's name cell.
+        """Return the click's anchor: the selected row's key cell.
 
         Any other keys lux sends alongside the anchor (``row_ids`` and the
         like) are ignored. A missing, non-string or empty anchor -- an inert
@@ -127,15 +149,15 @@ class PlayerEventCodec:
         """
         anchor = payload.get(ANCHOR_KEY)
         if not isinstance(anchor, str) or not anchor:
-            msg = f"music.play payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
+            msg = f"payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
             raise ValueError(msg)
         return anchor
 
     @staticmethod
-    def _control(topic: str) -> PlayerEvent:
-        """Return the event a topic that carries nothing names, or raise."""
+    def _control(payload: Mapping[str, object]) -> PlayerEvent:
+        """Return the event the clicked transport control names, or raise."""
         try:
-            return _CONTROLS[topic]()
-        except KeyError:
-            msg = f"unknown music topic: {topic!r}"
+            return _CONTROLS[payload[CONTROL_KEY]]()
+        except (KeyError, TypeError):
+            msg = f"music.control payload names no control: {payload!r}"
             raise ValueError(msg) from None

@@ -68,6 +68,14 @@ def test_curated_name_titles_verbatim() -> None:
     assert AlbumNames((album,)).friendly(album) == "Techno Mix"
 
 
+def test_a_curated_name_keeps_its_case_and_hyphens_and_resolves() -> None:
+    album = _album("aa11bb", style="guitar", vibe="relief", name="Hard-Won Calm")
+    names = AlbumNames((album,))
+
+    assert names.friendly(album) == "Hard-Won Calm"
+    assert names.resolve("Hard-Won Calm") is album
+
+
 def test_auto_name_drops_the_timestamp_and_title_cases() -> None:
     album = _album(
         "aa11bb", style="synthwave", vibe="synthwave", name="synthwave-20260726-0326"

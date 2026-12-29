@@ -23,7 +23,9 @@ class AudioSegment:
         self,
         out_f: str | Path | BytesIO,
         format: str = "mp3",
+        codec: str | None = None,
         bitrate: str | None = None,
+        parameters: list[str] | None = None,
     ) -> object: ...
     def reverse(self) -> AudioSegment: ...
     def apply_gain(self, volume_change: float) -> AudioSegment: ...

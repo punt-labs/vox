@@ -21,6 +21,7 @@ from .creation_fakes import GatedProducer
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part import Part
@@ -52,16 +53,16 @@ def _creator_with_bad_settings(tmp_path: Path) -> tuple[AlbumCreator, Catalog]:
 class _ManifestFailsOnceHeld:
     """A part store whose ``manifest`` raises once its album is being made."""
 
-    __slots__ = ("_creations", "_inner", "_locator")
+    __slots__ = ("_album_id", "_creations", "_inner")
     _inner: PartStore
     _creations: Creations
-    _locator: str
+    _album_id: AlbumId
 
-    def __new__(cls, inner: PartStore, creations: Creations, locator: str) -> Self:
+    def __new__(cls, inner: PartStore, creations: Creations) -> Self:
         self = super().__new__(cls)
         self._inner = inner
         self._creations = creations
-        self._locator = locator
+        self._album_id = inner.manifest().id
         return self
 
     def ready_parts(self) -> tuple[Part, ...]:
@@ -77,7 +78,7 @@ class _ManifestFailsOnceHeld:
         self._inner.record(entry)
 
     def manifest(self) -> AlbumManifest:
-        if self._locator in self._creations.locators():
+        if self._album_id in self._creations.making():
             raise OSError(5, "Input/output error")
         return self._inner.manifest()
 
@@ -107,7 +108,7 @@ class _StoreFailingAfterStart:
 
     def open(self, directory: str) -> PartStore:
         inner = self._inner.open(directory)
-        return _ManifestFailsOnceHeld(inner, self._creations, directory)
+        return _ManifestFailsOnceHeld(inner, self._creations)
 
     def create(self, draft: ManifestDraft) -> PartStore:
         return self._inner.create(draft)
@@ -149,14 +150,14 @@ class TestCreate:
         (album,) = catalog.by_tags(TagQuery())
         assert len(album.ready_parts()) == 12
 
-    async def test_locators_name_the_album_being_made(self, tmp_path: Path) -> None:
+    async def test_making_names_the_album_being_made(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
         creator.create(
             StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
         )
-        held = creator.locators()
+        held = creator.making()
         await creations.join()
-        assert held == frozenset(album.locator for album in catalog.by_tags(TagQuery()))
+        assert held == frozenset(album.id for album in catalog.by_tags(TagQuery()))
 
     async def test_a_bad_settings_file_mints_no_album(self, tmp_path: Path) -> None:
         creator, catalog = _creator_with_bad_settings(tmp_path)
@@ -172,7 +173,7 @@ class TestCreate:
             creator.create(
                 StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
             )
-        assert creator.locators() == frozenset()
+        assert creator.making() == frozenset()
 
     async def test_shutdown_cancels_the_creation(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)

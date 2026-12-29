@@ -41,9 +41,9 @@ _PLAYLIST_MIN_MS: Final = 90_000
 _PLAYLIST_MAX_MS: Final = 210_000
 
 # The provider's transport faults -- worth a retry. Not every OSError: a local
-# PermissionError or a full disk is no network blip, and retrying it as one
-# would hide it; it escapes to the track attempts' unexpected path instead,
-# which records the track failed with its reason.
+# PermissionError or a full disk is no network blip, and each retry would be
+# paid for and lost too. It escapes to the track attempts instead, which stop
+# the creation and leave its tracks unmade with the reason.
 _TRANSIENT_ERRORS: Final = (ProviderTransportError, TimeoutError)
 
 # Every provider failure ``produce`` maps; anything else escapes unclassified.
@@ -124,7 +124,8 @@ class MusicProducer:
                 rejected prompt.
             ProducerTransientError: If generation fails transiently, for example on a
                 timeout.
-            OSError: If the audio metadata cannot be written.
+            OSError: If the audio or its tags cannot be written. ``target`` exists
+                when only the tags are missing.
         """
         try:
             await self._generate(self._provider, spec, target, self._length.sample())
@@ -138,20 +139,23 @@ class MusicProducer:
     ) -> None:
         """Make the track under a temporary name, tag it, then give it its own.
 
-        Tags are written before the file takes its final name, so an audio file
-        named NNN.mp3 is always whole: a daemon that dies mid-write leaves only
-        the temporary file, which nothing treats as a track.
+        Audio named NNN.mp3 is always whole: a daemon that dies mid-write leaves
+        only the temporary file, which nothing treats as a track. Audio that
+        cannot be tagged gets its name too, so the caller can keep it: it is
+        paid for.
         """
         partial = target.with_name(f".{target.name}.part")
         try:
             await provider.generate_track(
                 TrackRequest(spec.prompt, duration_ms), partial
             )
-            spec.tags.write_to(partial)
-            partial.replace(target)
         except BaseException:
             partial.unlink(missing_ok=True)
             raise
+        try:
+            spec.tags.write_to(partial)
+        finally:
+            partial.replace(target)
 
     @classmethod
     def _classify(

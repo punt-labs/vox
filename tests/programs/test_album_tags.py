@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -244,3 +244,43 @@ class TestPromptFingerprint:
         fingerprint = PromptFingerprint("deadbeef")
         assert repr(fingerprint) == "PromptFingerprint('deadbeef')"
         assert str(fingerprint) == "deadbeef"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Detroit to Berlin",
+        "Duende y Palmas",
+        "Hard-Won Calm",
+        "Oxford KGS - Knowledge Graphs",
+        "late-night-tape",
+    ],
+)
+def test_a_curated_name_is_displayed_as_stored(name: str) -> None:
+    assert AlbumTags("techno", "calm", name).display_title() == name
+
+
+@pytest.mark.parametrize(
+    ("name", "title"),
+    [
+        ("cool-modal-jazz-20260726-0330", "Cool Modal Jazz"),
+        ("k-pop-20260726-03261", "K Pop"),  # one made in the same minute as another
+        ("-20260726-0326", "Album"),
+    ],
+)
+def test_an_auto_made_name_is_displayed_as_a_title(name: str, title: str) -> None:
+    assert AlbumTags("techno", "calm", name).display_title() == title
+
+
+def test_the_name_voxd_makes_is_recognized_as_auto_made() -> None:
+    made = AlbumTags("Cool Modal Jazz", "calm").with_auto_name(
+        datetime(2026, 7, 26, 3, 30, tzinfo=UTC)
+    )
+
+    assert made.display_title() == "Calm Cool Modal Jazz"
+
+
+def test_a_name_with_a_line_break_is_displayed_on_one_line() -> None:
+    assert AlbumTags("techno", "calm", "Side A\nSide B").display_title() == (
+        "Side A Side B"
+    )

@@ -125,7 +125,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/music on` | Start generated background music in the current style |
 | `/music on style techno` | Start music with a style; the style persists across calls |
 | `/music on --title focus-beats` | Generate and save under a title, or replay it if it exists |
-| `/music next` | Jump to another track now |
+| `/music next` | Go to the next track now |
 | `/music prev` | Step back one track, or start this one again if it is the first |
 | `/music pause` | Pause playback |
 | `/music resume` | Resume playback |
@@ -204,10 +204,11 @@ failure cases and a script that reads partial results.
 | `vox music play --style techno` | Play a style radio |
 | `vox music play focus-beats` | Replay a saved album by name (zero credits) |
 | `vox music play 7f3a91` | Replay a saved album by id |
+| `vox music play 7f3a91 --part 3` | Start at the album's third finished track |
 | `vox music play` | Replay the last-played album |
 | `cat pool.json \| vox music on --style techno` | Start music from a 12-track pool you write (`{base_prompt, variations}`) |
 | `vox music new "warm analog pads, D minor" --title night-pads` | Generate one track from your exact prompt into a new album |
-| `vox music next` | Jump to another track |
+| `vox music next` | Go to the next track |
 | `vox music prev` | Step back one track, or start this one again if it is the first |
 | `vox music pause` | Pause playback |
 | `vox music resume` | Resume playback |
@@ -215,7 +216,7 @@ failure cases and a script that reads partial results.
 | `vox music list` | List saved albums |
 | `vox music get 7f3a91` | Copy an album into the current directory |
 | `vox music get 7f3a91 --dest ~/Music` | Copy an album into a directory you name |
-| `vox music remove 7f3a91` | Delete an album (a playing album is refused) |
+| `vox music remove 7f3a91` | Delete an album; stops making or playing it first |
 | `vox music stop` | Stop background music |
 
 #### Voice Calls
@@ -515,17 +516,17 @@ You can run Claude Code on a headless server or cloud VM and hear the audio on y
 
 ## Background Music
 
-`/music on` plays generated instrumental music. It plays the first track as soon as it is ready, then generates the rest of the pool (up to 12 distinct tracks) in the background and moves to a different track as each one ends. When the pool holds 12 tracks, generation stops and playback rotates through the pool in shuffled order, never repeating a track twice in a row, at **zero credits**.
+`/music on` makes an album of instrumental music, up to 12 tracks in one style, and plays nothing itself. `/music play` plays the album as soon as its first track is finished. Tracks play in the album's order, and after the last one the first plays again. A track that is finished while the album plays takes its place in that order. Playing costs **zero credits**.
 
 vox passes prompts to the ElevenLabs Music API; it does not decide what a genre sounds like. On `/music on` the agent writes a base prompt for the genre plus 12 variations, so the pool holds 12 different tracks in one style.
 
-Each album is saved under `~/Music/vox/<name>/`, named by `--title` or else by the style, with ID3 tags (artist, album, title, genre, track number) on every track, so the music shows up in macOS Music.app, Rhythmbox, and other players. Replaying a saved album or rotating a full pool costs nothing; generation runs only while a pool has fewer than 12 tracks.
+Each album is saved under `~/Music/vox/<name>/`, named by `--title` or else by the style, with ID3 tags (artist, album, title, genre, track number, and the tempo and key when the prompt gives them) on every track, so the music shows up in macOS Music.app, Rhythmbox, and other players. Only making a track costs credits.
 
 **Requires an ElevenLabs paid plan.** Each generated track costs about 2,000 credits (about 3 minutes of audio), so a full 12-track pool costs about **24,000 credits**.
 
 ## Music Player
 
-When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds **Vox Player ▸ Music** to the lux display's Services menu, under your computer's name. It opens a frame named **Vox Player :: Music**, with previous, play/pause, next, and stop controls above a table of your saved albums. Clicking an album plays it through your speakers, and the display shows what is playing and the track number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
+When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds **Vox Player ▸ Music** to the lux display's Services menu, under your computer's name. It opens a frame named **Vox Player :: Music**, with previous, play/pause and next controls above two tabs. **Music** lists your saved albums, and a click on one plays it through your speakers. **Playing** lists the tracks of the album that plays, and a click on one plays it and goes on in order from there. The top of the window shows the track and its number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
 
 ## Control Panel
 

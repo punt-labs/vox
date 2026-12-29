@@ -34,10 +34,9 @@ class PartFile:
     def measured(cls, sizes: PartSizes, part: Part) -> Self:
         """Return ``part`` sized from disk through ``sizes``.
 
-        The size is read without following a symlink, and only a regular file is
-        sized: an entry that is a symlink or directory is corrupt and raises
-        ``ValueError`` (the manifest handler turns it into a clean wire error)
-        rather than leaking the byte count of whatever the link targets.
+        A linked part has the size of the file it points at. An entry that is a
+        directory is corrupt and raises ``ValueError``, which the manifest handler
+        turns into a clean wire error.
 
         Raises:
             ValueError: If the part name is unsafe or not a regular file.

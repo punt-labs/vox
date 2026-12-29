@@ -11,14 +11,14 @@ Two families of fault share this surface, tagged by :class:`PlaybackFaultKind`:
 a *per-part* fault (``TRACK_ERROR`` -- the part file is missing, refused
 or unreadable, or mpv reported it bad),
 and the *process-level* mpv faults that describe the one persistent player's
-lifecycle -- ``PLAYER_UNAVAILABLE`` (mpv missing, too old, or never brought up),
-``PLAYER_CRASH`` (mpv died and is being restarted), and ``PLAYER_FAILED`` (the
-restart cap was exceeded). Two describe the selection rather than the player:
-``NOTHING_TO_PLAY`` records that playback stopped because the selection's
-albums hold no finished track -- deleted underneath -- and ``ALBUM_UNREADABLE``
-that an album's manifest could not be read: playback serves the parts it last
-read, and when none was ever read the reason says "no parts read yet". A
-fault that names no single part carries ``part_index == 0``.
+lifecycle -- ``PLAYER_UNAVAILABLE`` (mpv could not be started or did not take a
+load, and is tried again), ``PLAYER_CRASH`` (mpv died and is being restarted), and
+``PLAYER_FAILED`` (the restart cap was exceeded: mpv never came up, or not again).
+Two describe the selection rather than the player: ``NOTHING_TO_PLAY`` records that
+playback stopped because the selection's albums hold no finished track -- deleted
+underneath -- and ``ALBUM_UNREADABLE`` that an album's manifest could not be read:
+playback serves the parts it last read, and when none was ever read the reason says
+"no parts read yet". A fault that names no single part carries ``part_index == 0``.
 """
 
 from __future__ import annotations
@@ -41,11 +41,21 @@ class PlaybackFaultKind(StrEnum):
 
     # The part file is missing, refused or unreadable, or mpv reported it bad.
     TRACK_ERROR = "track_error"
-    PLAYER_UNAVAILABLE = "player_unavailable"  # mpv missing/too-old/never brought up
+    PLAYER_UNAVAILABLE = "player_unavailable"  # mpv not up yet; it is tried again
     PLAYER_CRASH = "player_crash"  # mpv died mid-playback; a restart is under way
-    PLAYER_FAILED = "player_failed"  # the restart cap was exceeded; tier is dead
+    PLAYER_FAILED = "player_failed"  # the restart cap was exceeded: mpv stays away
     NOTHING_TO_PLAY = "nothing_to_play"  # no album in the selection has a track
     ALBUM_UNREADABLE = "album_unreadable"  # an album's manifest could not be read
+
+    @property
+    def is_silent(self) -> bool:
+        """Return whether nothing sounds: mpv is not there, or no track is left."""
+        return self in (
+            PlaybackFaultKind.PLAYER_UNAVAILABLE,
+            PlaybackFaultKind.PLAYER_CRASH,
+            PlaybackFaultKind.PLAYER_FAILED,
+            PlaybackFaultKind.NOTHING_TO_PLAY,
+        )
 
 
 @final

@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_position import PlaybackPosition
+    from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -45,6 +48,13 @@ class _RecordingEngine:
     def fault(self) -> PlaybackFault | None:
         return None
 
+    # None is the documented "nothing is known" contract.
+    def position_for(self, part: Part | None) -> PlaybackPosition | None:
+        return self._inner.position_for(part)
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        self._inner.attach_change_signal(changes)
+
     async def run(self) -> None:
         self.runs += 1
 
@@ -65,6 +75,7 @@ def _service(root: Path, engine: PlaybackEngine) -> ProgramService:
 def test_the_production_engine_meets_the_contract(tmp_path: Path) -> None:
     engine: PlaybackEngine = MpvEngine.production(tmp_path / "mpv.sock")
     assert engine.fault is None
+    assert engine.position_for(None) is None
 
 
 def test_the_service_asks_the_engine_for_a_player_over_itself(tmp_path: Path) -> None:

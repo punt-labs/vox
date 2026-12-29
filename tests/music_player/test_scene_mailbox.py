@@ -10,22 +10,28 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
 import pytest
 from punt_lux.wire.operations import RenderRequest
 
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
+from punt_vox.daemon.music_player.window_look import WindowLook
+
+if TYPE_CHECKING:
+    from punt_vox.daemon.music_player.ports import SceneWithLook
 
 
-def _scene(scene_id: str) -> RenderRequest:
-    return RenderRequest(scene_id=scene_id, elements=[], title="Music")
+def _scene(scene_id: str) -> SceneWithLook:
+    request = RenderRequest(scene_id=scene_id, elements=[], title="Music")
+    return lambda _: request
 
 
 async def test_get_returns_the_submitted_scene() -> None:
     mailbox = SceneMailbox()
     scene = _scene("vox.music")
     mailbox.submit(scene)
-    assert (await mailbox.get()).request is scene
+    assert (await mailbox.get()).scene is scene
 
 
 async def test_get_coalesces_to_the_newest_scene() -> None:
@@ -33,7 +39,7 @@ async def test_get_coalesces_to_the_newest_scene() -> None:
     mailbox.submit(_scene("first"))
     newest = _scene("second")
     mailbox.submit(newest)  # a burst of changes collapses to the latest
-    assert (await mailbox.get()).request is newest
+    assert (await mailbox.get()).scene is newest
 
 
 async def test_get_blocks_until_a_scene_is_submitted() -> None:
@@ -48,7 +54,7 @@ async def test_submit_never_blocks_the_caller() -> None:
     # never back-pressure the single-writer).
     for i in range(1000):
         mailbox.submit(_scene(f"s{i}"))
-    assert (await mailbox.get()).request.scene_id == "s999"
+    assert (await mailbox.get()).scene(WindowLook()).scene_id == "s999"
 
 
 class TestInstallIntent:
@@ -70,8 +76,8 @@ class TestInstallIntent:
 
         delivery = await mailbox.get()
 
-        assert delivery.install is True  # the click's intent survived
-        assert delivery.request.scene_id == "newest"  # ... on the newest scene
+        assert delivery.install is True  # the click's intent survived, on the newest
+        assert delivery.scene(WindowLook()).scene_id == "newest"
 
     async def test_the_intent_is_cleared_once_taken(self) -> None:
         mailbox = SceneMailbox()
@@ -96,5 +102,24 @@ async def test_get_self_heals_from_a_wake_with_no_scene(
         delivery = await asyncio.wait_for(mailbox.get(), timeout=1.0)
     await submitter  # join the helper so it is cleaned up before assertions
 
-    assert delivery.request.scene_id == "real"  # recovered, never raised
+    assert delivery.scene(WindowLook()).scene_id == "real"  # recovered, never raised
     assert any("no scene" in r.getMessage() for r in caplog.records)
+
+
+async def test_resend_delivers_the_held_scene_once_more_as_a_refresh() -> None:
+    mailbox = SceneMailbox()
+    scene = _scene("held")
+    mailbox.reinstall(scene)
+    await mailbox.get()
+
+    mailbox.resend()
+
+    delivery = await asyncio.wait_for(mailbox.get(), timeout=1)
+    assert (delivery.scene, delivery.install) == (scene, False)
+
+
+async def test_resend_before_any_scene_wakes_nobody() -> None:
+    mailbox = SceneMailbox()
+    mailbox.resend()
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(mailbox.get(), timeout=0.01)

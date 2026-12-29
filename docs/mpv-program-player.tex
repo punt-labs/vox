@@ -104,8 +104,9 @@ The mpv process is in one of six modes over its lifecycle.
     up after \texttt{maxRestarts} consecutive attempts that never reached
     \texttt{ready} --- whether from a cold start that never connected or from a
     crash loop --- and a standing hard fault stands until the daemon is shut
-    down. This is the client-observable \texttt{PLAYER\_UNAVAILABLE} fault: the
-    program tier is dead. There is no distinct \texttt{unavailable} mode.
+    down. This is the client-observable \texttt{PLAYER\_FAILED} fault: the
+    program tier is dead. \texttt{PLAYER\_UNAVAILABLE} stands only while a failed
+    bring-up is tried again; there is no distinct \texttt{unavailable} mode.
 \end{description}
 
 The playback loop is in one of three phases with respect to the mpv connection.
@@ -820,7 +821,7 @@ position in each rather than papering over the tension.
     \texttt{failed}. So \texttt{failed} means ``mpv could not be brought up or
     kept up after \texttt{maxRestarts} attempts,'' reached identically from a
     cold start that never connects and from a crash loop. The client-observable
-    \texttt{PLAYER\_UNAVAILABLE} fault is exactly the \texttt{failed} state ---
+    \texttt{PLAYER\_FAILED} fault is exactly the \texttt{failed} state ---
     there is no distinct \texttt{unavailable} mode. The earlier bracketing of
     this case as ``outside the lifecycle'' is withdrawn: I2 forbids a failed
     spawn from carrying a live process, so the failure edges route through

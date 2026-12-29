@@ -1,10 +1,11 @@
 """``PlaybackNotice`` -- a transient user-facing status the scene projection carries.
 
-A Play or Stop the user clicked can fail to apply: the album vanished from the
-catalog, or it has no ready tracks yet. Such a failure changes no daemon state, so
-no change signal fires and the scene would otherwise show nothing at all -- the click
-would look ignored. The receive leg instead builds a warning notice and drives a
-re-push carrying it, and the scene renders it as a one-line status.
+An album the user clicked can fail to play: it vanished from the catalog, cannot be
+read, or has no finished tracks. A transport control can fail too. Such a failure
+changes no daemon state, so no change signal fires and the scene would otherwise show
+nothing at all -- the click would look ignored. The receive leg instead builds a
+warning notice and drives a re-push carrying it, and the scene renders it as a
+one-line status.
 
 The base :class:`LuxNotice` owns the Null-Object shape (PY-DP-9) -- silence, warning,
 equality, and the ``is_present`` predicate. This subclass adds the music-domain
@@ -15,9 +16,13 @@ on the :class:`PlayerView`, so the modelled view invariants stay untouched.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.lux_common import LuxNotice
+from punt_vox.daemon.music_player.album_names import AlbumNames
+from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
+from punt_vox.daemon.music_player.wire import TransportControl, seen
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
@@ -25,7 +30,24 @@ if TYPE_CHECKING:
 
 __all__ = ["PlaybackNotice"]
 
-_STOP_FAILED = "⚠ couldn't stop the music"
+_DELETED: Final = " — its files were deleted"
+# What follows "couldn't play <album>"; a fault has no reason a user could act on.
+_REASONS: Final = {
+    PlayRefusal.UNREADABLE: " — it can't be read",
+    PlayRefusal.EMPTY: " — it has no finished tracks",
+    PlayRefusal.BEING_MADE: " — its first track is still being made",
+    PlayRefusal.MISSING: _DELETED,
+    PlayRefusal.NO_TRACK: " — that track is gone",
+    PlayRefusal.FAULT: "",
+}
+
+# What follows "couldn't".
+_ACTIONS: Final = {
+    TransportControl.PREV: "go to the previous track",
+    TransportControl.PAUSE: "pause",
+    TransportControl.RESUME: "resume",
+    TransportControl.NEXT: "go to the next track",
+}
 
 
 @final
@@ -35,24 +57,22 @@ class PlaybackNotice(LuxNotice):
     __slots__ = ()
 
     @classmethod
-    def play_failed(cls, album: AlbumId, albums: tuple[Album, ...]) -> Self:
-        """Return the warning for a play that could not run, catalogued or vanished.
+    def play_failed(
+        cls, album: AlbumId, reason: PlayRefusal, albums: tuple[Album, ...]
+    ) -> Self:
+        """Return the warning for an album that did not play, and why.
 
-        Catalog presence -- not the exception text -- tells the two cases apart: a
-        still-catalogued album that refused to play had no ready tracks; an album no
-        lookup finds vanished from the crate.
+        The album goes by the name its row shows, and by its id when the catalog has
+        no row for it.
         """
         match = next((a for a in albums if a.id == album), None)
-        if match is None:
-            gone = f"⚠ couldn't play {album.value} — no longer in the crate"
-            return cls.warning(gone)
-        name = match.manifest.tags.name or f"album {album.value}"
-        return cls.warning(f"⚠ couldn't play {name} — it has no tracks yet")
+        name = album.value if match is None else AlbumNames(albums).friendly(match)
+        return cls._not_played(name, _REASONS[reason])
 
     @classmethod
-    def stop_failed(cls) -> Self:
-        """Return the warning for a stop that could not apply."""
-        return cls.warning(_STOP_FAILED)
+    def control_failed(cls, control: TransportControl) -> Self:
+        """Return the warning for a transport control that failed."""
+        return cls.warning(f"⚠ couldn't {_ACTIONS[control]}")
 
     @classmethod
     def resolve_failed(cls, anchor: str) -> Self:
@@ -63,6 +83,13 @@ class PlaybackNotice(LuxNotice):
         click resolved against). Different from :meth:`play_failed`, which
         names an already-resolved album that refused to play; here nothing
         resolved in the first place, so the message names the anchor text the
-        user clicked, not an album id.
+        user clicked, not an album id. What a row's key hides is left off.
         """
-        return cls.warning(f"⚠ couldn't play {anchor} — no longer in the crate")
+        return cls._not_played(seen(anchor), _DELETED)
+
+    @classmethod
+    def _not_played(cls, name: str, reason: str) -> Self:
+        """Return the warning on one line: a long name is cut, the reason never."""
+        start = "⚠ couldn't play "
+        room = STATUS_ROOM - OneLine(start + reason).width
+        return cls.warning(f"{start}{OneLine(name).within(room)}{reason}")

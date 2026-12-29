@@ -28,7 +28,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.types.programs.mpv_event import MpvCommand
+    from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+    from punt_vox.daemon.programs.mpv.position_reader import PositionReader
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -259,6 +261,31 @@ class _UnreadableDirectory:
         raise PermissionError(msg)
 
 
+@final
+class _PositionLog:
+    """Records what the player tells the position reader."""
+
+    __slots__ = ("told",)
+    told: list[str]
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.told = []
+        return self
+
+    def follow(self, part: Part, client: MpvClient) -> None:
+        self.told.append(f"follow {part.identity}")
+
+    def hold(self) -> None:
+        self.told.append("hold")
+
+    def release(self) -> None:
+        self.told.append("release")
+
+    def forget(self) -> None:
+        self.told.append("forget")
+
+
 type _PlayerFactory = Callable[..., MpvProgramPlayer]
 
 
@@ -278,10 +305,12 @@ def make_player(track: Path) -> _PlayerFactory:
     def build(
         client: _LiveClient | None,
         directory: object | None = None,  # PY-TS-14: None locates ``track``.
+        position: _PositionLog | None = None,  # None: a reader nobody asks.
     ) -> MpvProgramPlayer:
         supervisor = cast("MpvSupervisor", _FakeSupervisor(client))
         located = cast("PlayerDirectory", directory or _FakeDirectory(track))
-        return MpvProgramPlayer(supervisor, located)
+        reader = cast("PositionReader", position or _PositionLog())
+        return MpvProgramPlayer(supervisor, located, reader)
 
     return build
 
@@ -454,20 +483,18 @@ async def test_stale_eof_during_loadfile_does_not_finish_the_new_track(
     assert await asyncio.wait_for(handle.ended(), 1.0) is EndFileReason.ERROR
 
 
-async def test_a_symlinked_part_is_refused_before_loadfile(
+async def test_a_symlinked_part_plays_the_file_it_points_at(
     make_player: _PlayerFactory, tmp_path: Path
 ) -> None:
-    # The manifest file name is untrusted: a part whose file is a symlink out of
-    # the album is refused, so a crafted saved album cannot redirect loadfile.
+    # The user may link a track into an album folder; it is listed, so it plays.
     album = tmp_path / "linked"
     album.mkdir()
     (tmp_path / "outside.mp3").write_bytes(b"outside")
     (album / "1.mp3").symlink_to(tmp_path / "outside.mp3")
     client = _RecordingClient()
     player = make_player(client, _FakeDirectory(album / "1.mp3"))
-    with pytest.raises(ValueError, match="part name"):
-        await player.play(_part(), paused=False)
-    assert client.commands == []
+    await player.play(_part(), paused=False)
+    assert client.commands[-1][:2] == ("loadfile", str(tmp_path / "outside.mp3"))
 
 
 async def test_a_name_escaping_the_album_is_refused_before_loadfile(
@@ -531,3 +558,23 @@ async def test_a_symlink_swapped_in_after_the_check_is_refused(
         await make_player(client).play(_part(), paused=False)
     assert track.is_symlink()
     assert client.commands == []
+
+
+async def test_a_loaded_part_is_followed_and_a_stop_forgets_it(
+    make_player: _PlayerFactory,
+) -> None:
+    position = _PositionLog()
+    player = make_player(_RecordingClient(), position=position)
+    await player.play(_part(), paused=False)
+    player.pause()
+    player.resume()
+    player.stop()
+    assert position.told == ["forget", "follow id1", "hold", "release", "forget"]
+
+
+async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -> None:
+    position = _PositionLog()
+    player = make_player(_RecordingClient("invalid parameter"), position=position)
+    with pytest.raises(ConnectionError):
+        await player.play(_part(), paused=False)
+    assert position.told == ["forget"]

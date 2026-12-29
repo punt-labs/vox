@@ -24,7 +24,10 @@ from punt_vox.daemon.music_player.presenter_ports import (
     FailurePresenter,
     ScenePresenter,
 )
+from punt_vox.daemon.music_player.window_look import WindowLook
+from punt_vox.daemon.music_player.wire import TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,6 +36,8 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import MenuEntry
+    from punt_vox.daemon.music_player.ports import SceneWithLook
+    from punt_vox.daemon.music_player.wire import MusicTab
     from punt_vox.daemon.programs.catalog import Album
 
 type _Operation = Literal["submit", "reinstall"]
@@ -48,11 +53,8 @@ class _IdleProgram:
     def catalog_albums(self) -> tuple[Album, ...]:
         return ()
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
         _ = album_id
-
-    def stop(self) -> None:
-        pass
 
     def advance(self) -> bool:
         return True
@@ -73,12 +75,23 @@ class _CapturingPublisher:
 
     def __init__(self) -> None:
         self.published: list[tuple[_Operation, RenderRequest]] = []
+        self.tabs: list[MusicTab] = []
 
-    def submit(self, request: RenderRequest) -> None:
-        self.published.append(("submit", request))
+    def submit(self, scene: SceneWithLook) -> None:
+        self.published.append(("submit", scene(WindowLook())))
 
-    def reinstall(self, request: RenderRequest) -> None:
-        self.published.append(("reinstall", request))
+    def select_tab(self, tab: MusicTab) -> None:
+        self.tabs.append(tab)
+
+    @property
+    def is_watched(self) -> bool:
+        return True
+
+    def reconnected(self) -> None:
+        return None
+
+    def reinstall(self, scene: SceneWithLook) -> None:
+        self.published.append(("reinstall", scene(WindowLook())))
 
     def landed(self) -> list[tuple[_Operation, str]]:
         """Return each publish's operation and the frame lux derives for it."""
@@ -143,9 +156,12 @@ async def test_install_reinstalls_one_scene_in_the_presenters_frame() -> None:
 # Every presenter verb but install: each is a refresh, never a reinstall.
 _REFRESHES: dict[str, Callable[[ScenePresenter], None]] = {
     "notify_changed": lambda p: p.notify_changed(),
-    "present_play_failure": lambda p: p.present_play_failure(AlbumId("aa11bb")),
-    "present_stop_failure": lambda p: p.present_stop_failure(),
-    "present_transport_failure": lambda p: p.present_transport_failure(),
+    "present_play_failure": lambda p: p.present_play_failure(
+        AlbumId("aa11bb"), PlayRefusal.EMPTY
+    ),
+    "present_transport_failure": lambda p: p.present_transport_failure(
+        TransportControl.PAUSE
+    ),
     "present_resolve_failure": lambda p: p.present_resolve_failure("Gone Album"),
 }
 

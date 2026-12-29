@@ -20,7 +20,7 @@ def test_fault_omits_exception_values(caplog: pytest.LogCaptureFixture) -> None:
         raise ValueError("private-value")
     assert fault.failed()
     [record] = [r for r in caplog.records if r.name == __name__]
-    assert record.getMessage() == "[lux] operation failed"
+    assert record.getMessage() == "[lux] operation failed (ValueError)"
     assert record.exc_info is None
     assert "private-value" not in caplog.text
 

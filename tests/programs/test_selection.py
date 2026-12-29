@@ -9,13 +9,13 @@ from .conftest import GrowingShelf
 
 
 class TestSelectedPart:
-    def test_playable_is_namespaced_by_locator(self) -> None:
-        selected = SelectedPart(Part("001.mp3", 1), "trance--calm-a3f1c9")
-        assert selected.playable.identity == "trance--calm-a3f1c9/001.mp3"
+    def test_playable_is_namespaced_by_album(self) -> None:
+        selected = SelectedPart(Part("001.mp3", 1), "night-drive", "a3f1c9")
+        assert selected.playable.identity == "a3f1c9/001.mp3"
 
     def test_colliding_filenames_stay_distinct_across_albums(self) -> None:
-        left = SelectedPart(Part("001.mp3", 1), "album-a")
-        right = SelectedPart(Part("001.mp3", 1), "album-b")
+        left = SelectedPart(Part("001.mp3", 1), "folder", "album-a")
+        right = SelectedPart(Part("001.mp3", 1), "folder", "album-b")
         assert left.playable != right.playable
 
 
@@ -75,7 +75,7 @@ class TestSelectionReadsLive:
 class TestSelectionValueSemantics:
     def test_iter_yields_selected_parts(self) -> None:
         selection = Selection.from_albums([("a", (Part("001.mp3", 1),))])
-        assert list(selection) == [SelectedPart(Part("001.mp3", 1), "a")]
+        assert list(selection) == [SelectedPart(Part("001.mp3", 1), "a", "a")]
 
     def test_equality_and_hash(self) -> None:
         a = Selection.from_albums([("a", (Part("001.mp3", 1),))])
