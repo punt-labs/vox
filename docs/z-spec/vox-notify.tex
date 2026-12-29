@@ -37,7 +37,7 @@ feedback during a Claude Code session:
 
 \begin{itemize}
   \item \textbf{notify} --- which events trigger feedback:
-    off ($nOff$), on-demand ($nOn$, stop and prompts only),
+    off ($nOff$), on ($nOn$, stop and prompts only),
     or continuous ($nCont$, real-time signals too).
   \item \textbf{speak} --- what form feedback takes:
     chime ($sChime$) or voice ($sVoice$, synthesized speech).
@@ -182,9 +182,9 @@ These are the state transitions triggered by user commands.
 \begin{tabular}{l|l|l}
 \textbf{User command} & \textbf{Operation} & \textbf{Effect} \\
 \hline
-\texttt{/vox y}          & $VoxOn$   & $notify \to nOn$; $speak$ unchanged \\
-\texttt{/vox n}          & $VoxOff$  & $notify \to nOff$; $speak$ unchanged \\
-\texttt{/vox c}          & $VoxCont$ & $notify \to nCont$; $speak$ unchanged \\
+\texttt{vox notify on}          & $VoxOn$   & $notify \to nOn$; $speak$ unchanged \\
+\texttt{vox notify off}          & $VoxOff$  & $notify \to nOff$; $speak$ unchanged \\
+\texttt{vox notify continuous}          & $VoxCont$ & $notify \to nCont$; $speak$ unchanged \\
 \texttt{/unmute}         & $Unmute$  & $speak \to sVoice$; $notify$ unchanged; optional voice \\
 \texttt{/unmute @name}   & $Unmute$  & Same as \texttt{/unmute} with $v? = \{name\}$ \\
 \texttt{/mute}           & $Mute$    & $speak \to sChime$; $notify$ unchanged \\
@@ -192,7 +192,7 @@ These are the state transitions triggered by user commands.
 \end{center}
 
 The two axes are controlled by separate commands.
-\texttt{/vox y\textbar n\textbar c} controls the $notify$ axis
+\texttt{vox notify} controls the $notify$ axis
 and never writes $speak$.
 \texttt{/unmute} and \texttt{/mute} control the $speak$ axis
 independently. Chime-only states require an explicit
@@ -213,7 +213,7 @@ Real-time signal     & $WatcherChime$ / $WatcherVoice$ & $notify = nCont$ only \
 \end{tabular}
 \end{center}
 
-\subsection{VoxOn ($\mathord{/vox~y}$)}
+\subsection{VoxOn (\texttt{vox notify on})}
 
 Sets $notify = nOn$. Leaves $speak$ as it is.
 
@@ -225,7 +225,7 @@ Sets $notify = nOn$. Leaves $speak$ as it is.
   voice' = voice
 \end{schema}
 
-\subsection{VoxOff ($\mathord{/vox~n}$)}
+\subsection{VoxOff (\texttt{vox notify off})}
 
 Disables all notifications.
 
@@ -237,7 +237,7 @@ Disables all notifications.
   voice' = voice
 \end{schema}
 
-\subsection{VoxCont ($\mathord{/vox~c}$)}
+\subsection{VoxCont (\texttt{vox notify continuous})}
 
 Enables continuous mode. Leaves $speak$ as it is.
 
@@ -304,7 +304,7 @@ Every cell lists the target cell for each command.
 
 \begin{center}
   \begin{tabular}{l|c|c|c|c|c}
-    \textbf{From} & \texttt{/vox y} & \texttt{/vox n} & \texttt{/vox c} & \texttt{/unmute} & \texttt{/mute} \\
+    \textbf{From} & $VoxOn$ & $VoxOff$ & $VoxCont$ & $Unmute$ & $Mute$ \\
     \hline
     0 ($nOff/sUnset$)  & 7 & 0 & 8 & 2 & 1 \\
     1 ($nOff/sChime$)  & 3 & 1 & 5 & 2 & 1 \\
@@ -318,7 +318,7 @@ Every cell lists the target cell for each command.
   \end{tabular}
 \end{center}
 
-Note: from cells 1, 3, 5 (chime), \texttt{/vox y} and \texttt{/vox c}
+Note: from cells 1, 3, 5 (chime), \texttt{vox notify on} and \texttt{vox notify continuous}
 preserve $sChime$, and from cells 0, 7, 8 they preserve $sUnset$,
 because no notify command writes $speak$. This is the key
 design property: enabling notifications never re-unmutes the user

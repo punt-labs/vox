@@ -762,12 +762,12 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
 \tool{who}    & \texttt{(language?)} --- List available voices:
   6 random featured voices with personality blurbs, plus full
   roster.  Filters by language if provided. \\
-\tool{notify} & \texttt{(mode?, voice?)} --- Set notification
-  mode: \texttt{y} (on-demand), \texttt{n} (off), \texttt{c}
-  (continuous).  First enable auto-sets \field{speak} to
-  \texttt{"y"}. \\
-\tool{speak}  & \texttt{(mode?, voice?)} --- Set speech mode:
-  \texttt{y} (voiced) or \texttt{n} (chimes only). \\
+\tool{notify} & \texttt{(mode)} --- Set Notify:
+  \texttt{y} (On), \texttt{n} (Off) or \texttt{c}
+  (Continuous).  Off leaves Vox enabled and never changes
+  \field{speak}. \\
+\tool{speak}  & \texttt{(mode)} --- Set Voice:
+  \texttt{y} (On) or \texttt{n} (Off: chimes still play). \\
 \tool{status} & \texttt{()} --- Returns full session state:
   provider, voice, notify, speak, vibe\_mode, vibe, vibe\_tags,
   music\_mode.  Settings read as unknown when \texttt{voxd} is
@@ -1028,11 +1028,10 @@ ffmpeg is available.
 \texttt{vox music [on|off]} & Start/stop background music.
   \texttt{-{}-style} (e.g.\ \texttt{techno}), \texttt{-{}-name} to save
   or replay a track. \\
-\texttt{vox notify [y|n|c]} & Set notification mode.
-  \texttt{y} = on-demand, \texttt{n} = off, \texttt{c} = continuous.
-  Optional \texttt{-{}-voice}. \\
-\texttt{vox speak [y|n]}   & \texttt{y} = voiced, \texttt{n} = chimes
-  only. \\
+\texttt{vox notify MODE} & Set Notify: \texttt{off}, \texttt{on} or
+  \texttt{continuous}.  Off leaves Vox enabled. \\
+\texttt{vox speak [y|n]}   & Turn Voice on or off.  Off still plays
+  chimes. \\
 \texttt{vox voice NAME}    & Set session voice. \\
 \texttt{vox status}        & Show session state (provider, voice,
   mood, signals). \\

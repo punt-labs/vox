@@ -61,12 +61,12 @@ than `mic:enablement` and `mic:status`) stay dormant until enabled.
   five-provider set: `elevenlabs`, `openai`, `polly`, `say`, `espeak`).
 - `mic:voice [name]` — set the session voice (no arg lists the roster,
   current marked).
-- `mic:speak` — toggle spoken notifications: `mode="y"` (voice) or
-  `mode="n"` (chimes only).
-- `mic:notify` — set the notification level: `"y"` (on task completion +
-  permission prompts) or `"c"` (continuous — also announces real-time
-  signals). Off is routed through `mic:enablement action="disable"`, not
-  a `mic:notify` level (tool-enable-disable.md §2.3).
+- `mic:speak` — set Voice, whether notifications are spoken: `mode="y"` (On) or
+  `mode="n"` (Off: chimes still play).
+- `mic:notify` — set Notify: `"n"` (Off), `"y"` (On: task completion +
+  permission prompts) or `"c"` (Continuous: also announces real-time
+  signals). Off silences notifications only;
+  `mic:enablement action="disable"` turns all of vox off.
 - `mic:status` — current provider, voice, notify/vibe state, and the
   authoritative music Program (read fresh from the daemon).
 
@@ -177,8 +177,8 @@ Catalog verbs (address a saved album by the id `list` prints):
 - `/vox:model [<name>]` — switch TTS model (no arg picker).
 - `/vox:provider [<name>]` — switch TTS provider (no arg picker).
 - `/vox:voice [<name>]` — set session voice (no arg picker).
-- `/unmute` — enable voice mode (spoken notifications).
-- `/mute` — chimes only (spoken notifications off).
+- `/unmute` — turn Voice on (spoken notifications).
+- `/mute` — turn Voice off (chimes still play).
 - `/vibe <mood>|auto|off` — set session mood.
 - `/music on|stop|next|prev|pause|resume|play [<name>]|list|status` — background music.
 - `/vox:recap` — speak a 2–3 point summary of your last response.
@@ -193,14 +193,16 @@ a plugin-less agent can drive vox with no MCP surface at all.
 - `vox say "text"` — synthesize and play (the CLI counterpart to `mic:unmute`;
   a discrete invocation, not a session mic). `--voice`, `--provider`, and
   `--rate` refine it; text can also arrive on stdin.
-- `vox notify normal|continuous` — set the per-repo notification level (normal is
-  task-completion + permission prompts; continuous also announces signals).
+- `vox notify off|on|continuous` — set Notify for this repo (on is
+  task completion + permission prompts; continuous also announces signals;
+  off silences notifications and leaves vox enabled).
+- `vox speak y|n` — turn Voice on or off (off still plays chimes).
 - `vox model [<name>]`, `vox provider [<name>]`, `vox voice [<name>]` — switch
   TTS model/provider/voice; no arg lists (`--json` for machine consumers).
 - `vox vibe <mood>|auto|off` — set the session mood (same director role as
   `mic:vibe`).
 - `vox music on|stop|next|prev|pause|resume|play [<name>]|list|status` — background music.
-- `vox status` — current provider, voice, notify/vibe state.
+- `vox status` — current provider, Speaker (the voice), Notify, Voice and vibe.
 - `vox enable` / `vox disable` — per-repo enablement, the CLI door to the marker.
 
 Voice supplements text — it never replaces it. Whichever surface you use, show

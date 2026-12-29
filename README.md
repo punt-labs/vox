@@ -42,7 +42,7 @@ Ask for a spoken summary of what just happened:
 - **Audio daemon** --- `voxd` plays one sound at a time, drops identical requests from several sessions, and caches results
 - **Background music** --- `/music on` generates up to 12 instrumental tracks with the ElevenLabs Music API; see [Background Music](#background-music)
 - **Music Player (lux)** --- a clickable album list and play controls in the [lux](https://github.com/punt-labs/lux) display; see [Music Player](#music-player)
-- **Control Panel (lux)** --- a lux menu entry for notification and voice settings; see [Control Panel](#control-panel)
+- **Control Panel (lux)** --- a lux menu entry for the Notify, Voice and Speaker settings; see [Control Panel](#control-panel)
 - **Voice calls** --- talk to Vox and delegate coding to persistent workers; see [Vox Call](#vox-call)
 
 ## What It Looks Like
@@ -95,12 +95,12 @@ A vibe set in a Claude Code session belongs to that session; other sessions keep
 
 In auto mode (the default) the agent sets the mood from the conversation, prompted by a periodic reminder. A run of failures moves the voice toward `[frustrated]` and then `[weary]`; once work goes well again it returns to `[happy]`, through a `[relieved]` step. Expressive tags work only with ElevenLabs.
 
-### Switch to Chime-Only
+### Turn Voice Off
 
 ```text
 > /mute
 
-Muted — chimes only.
+♪ Voice: Off (chimes still play)
 ```
 
 There are two chimes: one for task completion and one for a permission prompt. The vibe changes the spoken voice, not the chimes.
@@ -117,8 +117,8 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/vox:voice [<name>]` | Set the session voice (no argument opens a picker) |
 | `/vox:provider [<name>]` | Switch TTS provider (no argument opens a picker) |
 | `/vox:model [<name>]` | Switch TTS model (no argument opens a picker) |
-| `/unmute` | Speak notifications |
-| `/mute` | Chimes only, no voice |
+| `/unmute` | Turn Voice on: notifications are spoken |
+| `/mute` | Turn Voice off: chimes still play |
 | `/vibe <mood>` | Set the session mood |
 | `/vibe auto` | Let the agent set the mood from the session (default) |
 | `/vibe off` | Turn the vibe off; the voice is neutral |
@@ -150,9 +150,10 @@ vox also works as a standalone TTS tool, without Claude Code.
 | `vox say "Hello world"` | Synthesize and play text; reads stdin when piped |
 | `vox say "Wall broadcast" --once 600` | Skip the play if the same text played in the last 600 seconds |
 | `vox vibe excited` | Set the session mood and use it as a speech cue on ElevenLabs v3 |
-| `vox notify normal` | Notify on task completion and permission prompts |
+| `vox notify on` | Notify on task completion and permission prompts |
 | `vox notify continuous` | Also announce real-time signals |
-| `vox speak n` | Chimes only (`vox speak y` turns speech back on) |
+| `vox notify off` | Silence notifications; vox stays enabled |
+| `vox speak n` | Turn Voice off: chimes still play (`vox speak y` turns it back on) |
 | `vox voice` | List the voices for the active provider |
 | `vox voice --provider openai` | List OpenAI voices without switching providers |
 | `vox voice matilda` | Set the session voice |
@@ -530,7 +531,7 @@ When [lux](https://github.com/punt-labs/lux) is running on the same machine, `vo
 
 ## Control Panel
 
-When vox is enabled in a repository and lux is running, each Claude Code session adds a `Vox` entry to the lux menu. It opens a settings panel for chimes versus voice, the notification level (off, normal, continuous), and the voice, with a preview button. The panel changes the same settings as the CLI and slash commands, so they always agree. If a change cannot be saved or `voxd` is unreachable, the panel says so in a status line.
+When vox is enabled in a repository and lux is running, each Claude Code session adds a `Vox` entry to the lux menu. It opens a settings panel: **Notify** is Off, On or Continuous; **Voice** is Off or On, and Off still plays chimes; **Speaker** picks the voice, with a preview button. The panel changes the same settings as the CLI and slash commands, so they always agree. If a change cannot be saved or `voxd` is unreachable, the panel says so in a status line.
 
 ## Vox Call
 
@@ -669,7 +670,7 @@ Shell        ──► vox say "hi"  ── WebSocket ──►    │
                                                    speakers
 ```
 
-**`voxd`** is the audio daemon. It synthesizes text through the TTS providers and plays audio through the speakers. It plays one sound at a time, drops a request identical to one received in the last 5 seconds, and caches synthesis results. It also holds the settings: the notification level, speech and voice selection of each repository, and the vibe of each Claude Code session. They survive a daemon restart. It has no knowledge of MCP or hooks.
+**`voxd`** is the audio daemon. It synthesizes text through the TTS providers and plays audio through the speakers. It plays one sound at a time, drops a request identical to one received in the last 5 seconds, and caches synthesis results. It also holds the settings: Notify, Voice and Speaker for each repository, and the vibe of each Claude Code session. They survive a daemon restart. It has no knowledge of MCP or hooks.
 
 **`vox mcp`** is the MCP server. It keeps no settings: it reads them from `voxd` on each tool call and sends changes and synthesis requests there. A Claude Code hook adds the calling session's id to each `mic` tool call, so a vibe belongs to the session that set it. It finds the repository's `.punt-labs/vox/` directory by searching upward from Claude Code's working directory.
 

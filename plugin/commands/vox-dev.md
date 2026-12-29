@@ -9,9 +9,10 @@ allowed-tools: ["mcp__plugin_vox-dev_mic__enablement"]
 Turn vox on or off for the current repository. The three mid-session switches
 — model, provider, and voice — each live on their own top-level slash
 command now (`/vox:model`, `/vox:provider`, `/vox:voice`), so `/vox` is
-reserved for enablement. The notification level (task-completion vs
+reserved for enablement. Notify (when vox notifies: off, on or
 continuous) is a personal preference stored in gitignored `vox.local.md`, set
-with `vox notify normal|continuous` or `mic:notify`.
+with `vox notify off|on|continuous` or `mic:notify`. Turning Notify off leaves
+vox enabled.
 
 ## Usage
 
