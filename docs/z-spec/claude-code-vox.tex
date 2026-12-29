@@ -46,14 +46,15 @@ The key properties verified by this model:
   \item \textbf{No infinite Stop loop}: the decision-block pattern
     fires exactly once per turn. The \texttt{stopHookActive} flag
     prevents re-entry.
-  \item \textbf{Speech requires notification}: \texttt{speakMode = ztrue}
-    implies \texttt{notifyMode $\neq$ nmOff}. You cannot have voice
-    without notifications.
+  \item \textbf{Notify and Voice are independent}: no operation on
+    \texttt{notifyMode} changes \texttt{speakMode}, and none on
+    \texttt{speakMode} changes \texttt{notifyMode}. Any pair of values
+    can be held.
   \item \textbf{Vibe signals accumulate monotonically}: signals from
     Bash tool output accumulate during a turn and are consumed at Stop.
   \item \textbf{Notification hooks are no-ops when disabled}: when
     \texttt{notifyMode = nmOff}, the Stop hook allows immediately
-    (no block, no speech).
+    (no block, no speech, no chime).
 \end{enumerate}
 
 % ============================================================
@@ -192,10 +193,6 @@ A vibe signal token (e.g., \texttt{tests-pass}, \texttt{lint-fail},
   %
   % === Vox invariants ===
   %
-  % Speech requires notification to be enabled
-  %
-  speakMode = ztrue \implies notifyMode \neq nmOff \\
-  %
   % Vibe signals bounded for animation
   %
   \# vibeSignals \leq maxSignals \\
@@ -284,10 +281,6 @@ the gitignored \texttt{.punt-labs/vox/vox.local.md} (DES-036). The
   initSpeak? : ZBOOL
   \where
   sessionPhase = spInactive \\
-  %
-  % Speech requires notification
-  %
-  initSpeak? = ztrue \implies initNotify? \neq nmOff \\
   %
   sessionPhase' = spIdle \\
   sessionId' = \{ sid? \} \\
@@ -537,8 +530,9 @@ signal token and appends it to the vibe signal history.
 
 \subsection{EnableNotify}
 
-Claude calls \texttt{/vox y} or \texttt{/vox c}. If enabling with
-speak never explicitly set, auto-enable speak.
+Claude calls the \texttt{notify} tool with \texttt{y} or \texttt{c}, or
+the user runs \texttt{vox notify on} or \texttt{vox notify continuous}.
+Voice keeps its value.
 
 \begin{schema}{EnableNotify}
   \Delta State \\
@@ -549,8 +543,7 @@ speak never explicitly set, auto-enable speak.
   newMode? \neq nmOff \\
   %
   notifyMode' = newMode? \\
-  % Auto-enable speak when notification turns on
-  speakMode' = ztrue \\
+  speakMode' = speakMode \\
   %
   sessionPhase' = sessionPhase \\
   sessionId' = sessionId \\
@@ -570,8 +563,8 @@ speak never explicitly set, auto-enable speak.
 
 \subsection{DisableNotify}
 
-Claude calls \texttt{/vox n}. Disabling notification also disables
-speak (invariant: speak requires notify).
+Claude calls the \texttt{notify} tool with \texttt{n}, or the user runs
+\texttt{vox notify off}. Voice keeps its value, and Vox stays enabled.
 
 \begin{schema}{DisableNotify}
   \Delta State
@@ -580,7 +573,7 @@ speak (invariant: speak requires notify).
   toolPhase = tpNone \\
   %
   notifyMode' = nmOff \\
-  speakMode' = zfalse \\
+  speakMode' = speakMode \\
   %
   sessionPhase' = sessionPhase \\
   sessionId' = sessionId \\
@@ -601,18 +594,15 @@ speak (invariant: speak requires notify).
 \subsection{Mute}
 
 Claude calls \texttt{/mute}. Turns Voice off (chimes still play)
-but keeps notification enabled.
+and leaves Notify as it is, on or off.
 
 \begin{schema}{Mute}
   \Delta State
   \where
   sessionPhase = spProcessing \\
   toolPhase = tpNone \\
-  notifyMode \neq nmOff \\
   %
   speakMode' = zfalse \\
-  %
-  % Notification stays on --- mute only affects voice vs chime
   notifyMode' = notifyMode \\
   %
   sessionPhase' = sessionPhase \\
@@ -633,14 +623,13 @@ but keeps notification enabled.
 
 \subsection{Unmute}
 
-Claude calls \texttt{/unmute}. Enables voice (TTS).
+Claude calls \texttt{/unmute}. Turns Voice on and leaves Notify as it is.
 
 \begin{schema}{Unmute}
   \Delta State
   \where
   sessionPhase = spProcessing \\
   toolPhase = tpNone \\
-  notifyMode \neq nmOff \\
   %
   speakMode' = ztrue \\
   notifyMode' = notifyMode \\
@@ -671,7 +660,7 @@ pattern. The sequence is:
 \begin{enumerate}
   \item Claude finishes reasoning $\to$ \texttt{BeginResponse}
   \item Claude streams response $\to$ attempts to stop
-  \item \textbf{First Stop}: if notify enabled, hook blocks
+  \item \textbf{First Stop}: if Notify and Voice are on, hook blocks
     (\texttt{StopHookBlock}). Sets \texttt{stopHookActive = ztrue}.
     Claude re-enters processing to speak.
   \item Claude calls \texttt{unmute} to speak summary
@@ -702,9 +691,9 @@ pattern. The sequence is:
   context' = context
 \end{schema}
 
-\subsection{StopHookBlock --- First Stop (notify enabled)}
+\subsection{StopHookBlock --- First Stop (Notify and Voice on)}
 
-The Stop hook fires. Notification is enabled and this is the first
+The Stop hook fires. Notify and Voice are on and this is the first
 stop attempt (\texttt{stopHookActive = zfalse}). The hook blocks
 and injects guidance to speak a summary.
 
@@ -713,6 +702,7 @@ and injects guidance to speak a summary.
   \where
   sessionPhase = spResponding \\
   notifyMode \neq nmOff \\
+  speakMode = ztrue \\
   stopHookActive = zfalse \\
   %
   % Block: return to processing to speak
@@ -804,17 +794,18 @@ flags are cleared.
   vibeSignals' = vibeSignals
 \end{schema}
 
-\subsection{StopHookSkip --- Notification disabled}
+\subsection{StopHookSkip --- Notify or Voice off}
 
-When \texttt{notifyMode = nmOff}, the Stop hook allows immediately.
-No speech, no block.
+When \texttt{notifyMode = nmOff} or \texttt{speakMode = zfalse}, the
+Stop hook allows immediately: no speech, no block. With Notify on and
+Voice off it plays a chime, which changes no state.
 
 \begin{schema}{StopHookSkip}
   \Delta State \\
   responseContext? : CONTEXTCHUNK
   \where
   sessionPhase = spResponding \\
-  notifyMode = nmOff \\
+  notifyMode = nmOff \lor speakMode = zfalse \\
   %
   sessionPhase' = spIdle \\
   pendingResponse' = \emptyset \\
@@ -919,8 +910,8 @@ No speech, no block.
   pendingPrompt' = \emptyset \\
   pendingResponse' = \emptyset \\
   permMode' = permMode \\
-  notifyMode' = nmOff \\
-  speakMode' = zfalse \\
+  notifyMode' = notifyMode \\
+  speakMode' = speakMode \\
   vibeMode' = vibeMode \\
   vibeSignals' = \emptyset \\
   stopHookActive' = zfalse \\
@@ -937,11 +928,11 @@ No speech, no block.
     \texttt{stopHookActive = ztrue}. There is exactly one block and
     one allow per turn. No path enables a second block.
 
-  \item \textbf{Speech requires notification}: the state invariant
-    \texttt{speakMode = ztrue $\implies$ notifyMode $\neq$ nmOff}
-    holds across all reachable states. \texttt{DisableNotify} clears
-    both. \texttt{EnableNotify} sets both. \texttt{Mute} clears speak
-    but not notify.
+  \item \textbf{Notify and Voice are independent}:
+    \texttt{EnableNotify} and \texttt{DisableNotify} leave
+    \texttt{speakMode} unchanged; \texttt{Mute} and \texttt{Unmute}
+    leave \texttt{notifyMode} unchanged. \texttt{EndSession} keeps
+    both.
 
   \item \textbf{Signal accumulation}: \texttt{AccumulateSignal} only
     fires when \texttt{vibeMode = vmAuto}. Signals are consumed by
@@ -982,7 +973,7 @@ Notification & idle & (chime/speak) & Alert user & No \\
 PreCompact & * & (speak ``be right back'') & Continuous only & No \\
 SubagentStart & * & AnnounceSubagentStart & Announce spawn (continuous) & No \\
 SubagentStop & * & AnnounceSubagentStop & Announce done (continuous) & No \\
-SessionEnd & * & EndSession, FarewellSession & Clear state, farewell & No \\
+SessionEnd & * & EndSession, FarewellSession & Keep settings, farewell & No \\
 \hline
 \end{tabular}
 
@@ -1114,9 +1105,9 @@ spec abstracts this as \texttt{SpeakSummary} clearing
 \hline
 \textbf{Operation} & \textbf{Issue} & \textbf{Impact} & \textbf{Fix} \\
 \hline
-EnableNotify & \multicolumn{3}{l}{Implementation does auto-enable speak --- matches spec. Correct.} \\
-DisableNotify & \multicolumn{3}{l}{Implementation clears both --- matches spec. Correct.} \\
-Mute/Unmute & \multicolumn{3}{l}{Spec requires notifyMode $\neq$ nmOff. Verify CLI enforces this.} \\
+EnableNotify & \multicolumn{3}{l}{Writes Notify only --- matches spec. Correct.} \\
+DisableNotify & \multicolumn{3}{l}{Writes Notify only --- matches spec. Correct.} \\
+Mute/Unmute & \multicolumn{3}{l}{Writes Voice only, whatever Notify is --- matches spec. Correct.} \\
 \hline
 \end{tabular}
 
