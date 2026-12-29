@@ -355,7 +355,7 @@ def test_a_muted_session_counts_no_prompt(tmp_path: Path) -> None:
     with running_voxd(session.env):
         assert session.prompt() is False
         assert session.turns == 1
-        assert session.vox("speak", "n").returncode == 0
+        assert session.vox("speak", "off").returncode == 0
         assert [session.prompt() for _ in range(DEFAULT_THRESHOLD)].count(True) == 0
         assert session.turns == 1
 
@@ -421,7 +421,7 @@ def test_voice_off_keeps_notify_as_it_was(tmp_path: Path) -> None:
     assert session.vox("enable").returncode == 0
     with running_voxd(session.env):
         assert session.vox("notify", "continuous").returncode == 0
-        assert session.vox("speak", "n").returncode == 0
+        assert session.vox("speak", "off").returncode == 0
     with running_voxd(session.env):
         shown = json.loads(session.vox("status", "--json").stdout)
         assert (shown["enabled"], shown["notify"], shown["speak"]) == (True, "c", "n")

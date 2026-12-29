@@ -196,7 +196,7 @@ a plugin-less agent can drive vox with no MCP surface at all.
 - `vox notify off|on|continuous` — set Notify for this repo (on is
   task completion + permission prompts; continuous also announces signals;
   off silences notifications and leaves vox enabled).
-- `vox speak y|n` — turn Voice on or off (off still plays chimes).
+- `vox speak off|on` — turn Voice on or off (off still plays chimes).
 - `vox model [<name>]`, `vox provider [<name>]`, `vox voice [<name>]` — switch
   TTS model/provider/voice; no arg lists (`--json` for machine consumers).
 - `vox vibe <mood>|auto|off` — set the session mood (same director role as

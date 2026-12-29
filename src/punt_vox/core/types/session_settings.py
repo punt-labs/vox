@@ -40,6 +40,19 @@ class _Choice(StrEnum):
         """Return the word for a stored *code*, or *code* when it names no choice."""
         return cls(code).label if code in cls else code
 
+    @classmethod
+    def from_word(cls, word: str) -> Self:
+        """Return the choice a user names in lower case.
+
+        Raises:
+            ValueError: If *word* names no choice; the message lists the words.
+        """
+        words = {choice.name.lower(): choice for choice in cls}
+        if word not in words:
+            *others, last = words
+            raise ValueError(f"mode must be {', '.join(others)} or {last}")
+        return words[word]
+
 
 @final
 class NotifyLevel(_Choice):
@@ -48,18 +61,6 @@ class NotifyLevel(_Choice):
     OFF = "n"
     ON = "y"
     CONTINUOUS = "c"
-
-    @classmethod
-    def from_word(cls, word: str) -> Self:
-        """Return the level a user names in lower case.
-
-        Raises:
-            ValueError: If *word* names no level.
-        """
-        for level in cls:
-            if word == level.name.lower():
-                return level
-        raise ValueError("mode must be off, on or continuous")
 
     @property
     def reply(self) -> str:

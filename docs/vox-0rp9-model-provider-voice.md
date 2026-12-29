@@ -117,7 +117,7 @@ semantics.
 | **Voice** | `/vox:voice [<name>]` | `vox voice [<name>]` | `mic:voice(name?: str)` |
 | **Enable/disable** (unchanged) | `/vox enable`, `/vox disable` | `vox enable`, `vox disable` | `mic:enablement(action)` |
 | **Say text** (unchanged shape, stripped overloads) | (uses `mic:unmute`) | `vox say` | `mic:unmute(text\|segments)` |
-| **Toggle spoken notifications** (unchanged) | `/unmute` (bare), `/mute` | `vox speak y\|n` | `mic:speak(mode)` |
+| **Toggle spoken notifications** (unchanged) | `/unmute` (bare), `/mute` | `vox speak off\|on` | `mic:speak(mode)` |
 
 Two structural choices this table encodes:
 

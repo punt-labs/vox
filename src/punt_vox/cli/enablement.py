@@ -19,11 +19,7 @@ from punt_vox.cli.output_command import OutputCommand
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.core.seed_notices import collected_notices
-from punt_vox.core.types.session_settings import (
-    NotifyLevel,
-    SettingsReply,
-    SpeakMode,
-)
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
@@ -230,21 +226,24 @@ class EnablementCli:
 
         See also: vox speak (whether notifications are spoken).
         """
+        self._set("notify", NotifyLevel, mode)
+
+    def _set(
+        self, setting: str, choices: type[NotifyLevel | SpeakMode], word: str
+    ) -> None:
+        """Ask voxd to write the choice *word* names as *setting*, and show it.
+
+        A word that names no choice exits 2; a refusal or no daemon exits 1.
+        """
         try:
-            level = NotifyLevel.from_word(mode)
+            choice = choices.from_word(word)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
-
-        reply = self._apply("notify", level.value)
-        self._formatter.emit(reply.written(), f"{level.reply}.", warning=reply.warning)
-
-    def _apply(self, setting: str, value: str) -> SettingsReply:
-        """Ask voxd to write *value* as *setting*; a refusal or no daemon exits 1."""
-        reply = SettingsExchange.local().send(setting, value)
+        reply = SettingsExchange.local().send(setting, choice.value)
         if reply.error is not None:
             self._formatter.error(reply.error, f"Error: {reply.error}")
             raise typer.Exit(code=1)
-        return reply
+        self._formatter.emit(reply.written(), f"{choice.reply}.", warning=reply.warning)
 
     def speak(
         self,
@@ -252,8 +251,8 @@ class EnablementCli:
             str,
             typer.Argument(
                 help=(
-                    "'y' turns Voice on: notifications are spoken; "
-                    "'n' turns it off: chimes still play."
+                    "'on' speaks each notification; "
+                    "'off' does not, and chimes still play."
                 )
             ),
         ],
@@ -264,21 +263,12 @@ class EnablementCli:
         synthesize speech -- useful when the room is shared or the speech
         budget is tight.
 
-        Example: vox speak y
-        Example: vox speak n
+        Example: vox speak on
+        Example: vox speak off
 
         See also: vox notify (when notifications happen), vox voice (who speaks).
-
-        Raises:
-            typer.Exit: If mode is not y or n.
         """
-        if not SpeakMode.accepts(mode):
-            typer.echo("Error: mode must be y or n.", err=True)
-            raise typer.Exit(code=1)
-
-        reply = self._apply("speak", mode)
-        label = f"{SpeakMode(mode).reply}."
-        self._formatter.emit(reply.written(), label, warning=reply.warning)
+        self._set("speak", SpeakMode, mode)
 
     @staticmethod
     def _transition(

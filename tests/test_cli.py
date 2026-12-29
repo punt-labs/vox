@@ -1412,7 +1412,7 @@ class TestVibeCommand:
     ("args", "filename"),
     [
         (["notify", "on", "--json"], "vox.local.md"),
-        (["--json", "speak", "n"], "vox.local.md"),
+        (["--json", "speak", "off"], "vox.local.md"),
         (["--json", "vibe", "whispering"], "vox.local.md"),
     ],
 )
@@ -1438,7 +1438,7 @@ class TestUnreadableSettingsFile:
 
     _ARGV = (
         ["notify", "continuous"],
-        ["speak", "y"],
+        ["speak", "on"],
         ["vibe", "excited"],
     )
 
@@ -1504,7 +1504,7 @@ class TestUnreadableSettingsFile:
             "punt_vox.core.config.ConfigStore.refuse_unreadable", denied
         )
 
-        result = CliRunner().invoke(app, ["speak", "y"])
+        result = CliRunner().invoke(app, ["speak", "on"])
 
         assert result.exit_code == 1
         assert "Permission denied" in result.stderr
@@ -1645,7 +1645,7 @@ class TestUnreadableSettingsFile:
         tracked = self._config_in(tmp_path, monkeypatch)
         tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
 
-        result = CliRunner().invoke(app, ["--json", "speak", "y"])
+        result = CliRunner().invoke(app, ["--json", "speak", "on"])
 
         assert result.exit_code == 1
         assert json.loads(result.output) == {"error": f"{tracked}: no closing ---"}
@@ -1803,33 +1803,43 @@ class TestNotifyCommand:
 
 
 class TestSpeakCommand:
-    def test_speak_y(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
+    """`vox speak` turns Voice off or on; the hooks read the stored n or y."""
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+    @pytest.mark.parametrize(
+        ("word", "code", "shown"),
+        [("off", "n", "Off (chimes still play)"), ("on", "y", "On")],
+    )
+    def test_each_word_stores_its_code(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        word: str,
+        code: str,
+        shown: str,
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["speak", "y"])
-        assert result.exit_code == 0
-        assert result.output == "Voice: On.\n"
+        result = CliRunner().invoke(app, ["speak", word])
 
-    def test_speak_n(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
+        assert result.exit_code == 0, result.output
+        assert result.output == f"Voice: {shown}.\n"
+        assert ConfigStore(tmp_path).read_field("speak") == code
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+    @pytest.mark.parametrize("word", ["y", "n", "continuous", ""])
+    def test_any_other_word_is_refused_by_naming_the_two(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["speak", "n"])
-        assert result.exit_code == 0
-        assert result.output == "Voice: Off (chimes still play).\n"
+        result = CliRunner().invoke(app, ["speak", word])
+
+        assert result.exit_code == 2
+        assert "mode must be off or on" in result.output
+        assert not (tmp_path / "vox.local.md").exists()
 
 
 class TestLogCommand:

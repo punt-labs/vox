@@ -112,8 +112,9 @@ async def test_a_parameter_takes_its_description_from_the_args_section() -> None
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "notify").parameters
     mode = cast("dict[str, Any]", schema["properties"])["mode"]
-    assert (
-        mode["description"] == '"y" (on) or "c" (continuous, adds real-time signals).'
+    assert mode["description"] == (
+        '"n" (Off), "y" (On: task completion and permission prompts) or\n'
+        '"c" (Continuous: also announces real-time signals).'
     )
 
 

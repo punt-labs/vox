@@ -199,7 +199,7 @@ async def test_a_result_fastmcp_refuses_is_still_an_error_result(
     ("name", "arguments"),
     [
         ("speak", {"mode": "y", "voice": "benno"}),
-        ("notify", {"mode": "n"}),
+        ("notify", {"mode": "x"}),
         ("nope", {}),
     ],
     ids=["undeclared-argument", "invalid-value", "unknown-tool"],

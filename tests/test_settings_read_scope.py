@@ -53,7 +53,7 @@ def global_file(request: pytest.FixtureRequest, hermetic_home: Path) -> Iterator
 class TestAGlobalFileTheCommandNeitherReadsNorCopies:
     @pytest.mark.parametrize(
         "argv",
-        [["speak", "y"], ["vibe", "excited"], ["notify", "continuous"]],
+        [["speak", "on"], ["vibe", "excited"], ["notify", "continuous"]],
         ids=" ".join,
     )
     def test_the_toggle_still_lands_in_the_repo(
@@ -93,7 +93,7 @@ class TestARepoWhoseOnlyFileIsAnUnenterableSymlink:
     def test_a_command_that_derives_from_settings_refuses_by_name(
         self, repo: Path, link: Path
     ) -> None:
-        result = CliRunner().invoke(app, ["speak", "y"])
+        result = CliRunner().invoke(app, ["speak", "on"])
 
         assert result.exit_code == 1
         assert f"Error: {link}" in result.stderr

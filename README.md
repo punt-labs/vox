@@ -153,7 +153,7 @@ vox also works as a standalone TTS tool, without Claude Code.
 | `vox notify on` | Notify on task completion and permission prompts |
 | `vox notify continuous` | Also announce real-time signals |
 | `vox notify off` | Silence notifications; vox stays enabled |
-| `vox speak n` | Turn Voice off: chimes still play (`vox speak y` turns it back on) |
+| `vox speak off` | Turn Voice off: chimes still play (`vox speak on` turns it back on) |
 | `vox voice` | List the voices for the active provider |
 | `vox voice --provider openai` | List OpenAI voices without switching providers |
 | `vox voice matilda` | Set the session voice |
