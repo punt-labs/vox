@@ -107,14 +107,16 @@ class PanelRunner:
             self._logger.exception("an external settings refresh failed")
 
     async def ended(self, frame_id: str) -> None:
-        """Close the panel the user closed, in turn with every other push.
+        """Close the panel the user closed, without waiting for work that asks voxd.
+
+        That work goes on, so a change made just before the close is still saved;
+        the push at its end finds the panel closed and sends nothing.
 
         An absent luxd propagates, so the hub keeps the end owed and delivers it
         on the next handshake.
         """
         self._logger.info("vox-panel: the user closed frame %s", frame_id)
-        async with self._routing:
-            await self._service.end_scene(self._rest_factory(), frame_id)
+        await self._service.end_scene(self._rest_factory(), frame_id)
 
     async def changed(self, topic: str, payload: Mapping[str, object]) -> None:
         """Apply one subscribed control change, re-pushing if it took."""

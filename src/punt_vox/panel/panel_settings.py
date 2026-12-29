@@ -23,7 +23,11 @@ __all__ = ["PanelSettings"]
 
 @final
 class PanelSettings:
-    """Hold a panel's settings and notice with one lock for atomic commits."""
+    """Hold a panel's settings and notice with one lock for atomic commits.
+
+    The lock is never held while the daemon answers: the event loop takes it to
+    draw the panel, so a slow daemon would hold up every click and the close.
+    """
 
     _exchange: SettingsExchange
     _lock: threading.Lock
@@ -114,18 +118,18 @@ class PanelSettings:
 
     def commit_speak(self, code: str) -> ControlPush:
         """Have the daemon persist the mic mode; update the held state with it."""
+        # A refusal raises ConfigValueError, which the runner answers by reverting
+        # the control and re-reading.
+        reply = self._exchange.send("speak", code).checked()
         with self._lock:
-            # A refusal or an unreachable daemon raises ConfigValueError, which the
-            # runner answers by reverting the control and re-reading.
-            reply = self._exchange.send("speak", code).checked()
             self._state = self._state.with_speak(code)
             self._notice = self._notice_for(reply)
             return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
         """Have the daemon persist only the level, leaving Mic Mode to its control."""
+        reply = self._exchange.send("notify", code).checked()
         with self._lock:
-            reply = self._exchange.send("notify", code).checked()
             self._state = self._state.with_notify(code)
             self._notice = self._notice_for(reply)
             return ControlPush.REFRESH

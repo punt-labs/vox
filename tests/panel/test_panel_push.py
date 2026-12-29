@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, cast, final
 import pytest
 from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
+from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.panel.panel_push import PanelPush
 
@@ -196,6 +196,118 @@ class TestConcurrentPushes:
         assert client.scene.patched == [
             [{"id": "vox.panel.status", "set": {"content": "second"}}]
         ]
+
+
+@final
+class _HeldClient:
+    """A client that holds the first ``update`` back, then ends it as told."""
+
+    def __init__(self, ending: str) -> None:
+        self.calls: list[str] = []
+        self.started = asyncio.Event()
+        self.released = asyncio.Event()
+        self._ending = ending
+
+    @property
+    def scene(self) -> _HeldClient:
+        return self
+
+    @property
+    def frame(self) -> _HeldClient:
+        return self
+
+    async def show(self, request: RenderRequest) -> SceneShown:
+        self.calls.append("show")
+        return SceneShown(scene_id=request.scene_id)
+
+    async def update(
+        self, scene_id: str, request: UpdateRequest
+    ) -> SceneShown | OpError:
+        self.calls.append("update")
+        self.started.set()
+        await self.released.wait()
+        if self._ending == "lost":
+            raise HubUnavailableError("luxd went away")
+        if self._ending == "refused":
+            return OpError(code="rejected", reason="no display")
+        return SceneShown(scene_id=scene_id)
+
+    async def remove(self, frame_id: str) -> Ok:
+        self.calls.append("remove")
+        return Ok()
+
+
+class TestCloseDuringAPush:
+    """The user closes the panel while a push is on its way to Lux."""
+
+    @staticmethod
+    async def _pushing(
+        ending: str,
+    ) -> tuple[PanelPush, _HeldClient, asyncio.Task[None]]:
+        """Return an open panel with an update on the wire."""
+        push, client = PanelPush(), _HeldClient(ending)
+        await push.install(_as_client(client), _scene("first"))
+        update = asyncio.create_task(push.refresh(_as_client(client), _scene("second")))
+        await asyncio.wait_for(client.started.wait(), timeout=1.0)
+        return push, client, update
+
+    @pytest.mark.parametrize("ending", ["landed", "refused", "lost"])
+    async def test_the_panel_stays_closed_however_the_push_ends(
+        self, ending: str
+    ) -> None:
+        push, client, update = await self._pushing(ending)
+        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        await asyncio.sleep(0)
+        assert client.calls == ["show", "update"]  # the removal waits its turn
+
+        client.released.set()
+        await asyncio.gather(update, close, return_exceptions=True)
+        await push.refresh(_as_client(client), _scene("third"))
+        await push.reassert(_as_client(client), _scene("third"))
+
+        assert client.calls == ["show", "update", "remove"]
+        assert not push.has_confirmed_scene
+
+    async def test_a_push_queued_before_the_close_is_not_sent(self) -> None:
+        push, client, update = await self._pushing("landed")
+        queued = asyncio.create_task(push.refresh(_as_client(client), _scene("third")))
+        await asyncio.sleep(0)
+        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        await asyncio.sleep(0)
+
+        client.released.set()
+        await asyncio.gather(update, queued, close)
+
+        assert client.calls == ["show", "update", "remove"]
+
+    async def test_a_menu_click_queued_before_the_close_leaves_the_panel_closed(
+        self,
+    ) -> None:
+        push, client, update = await self._pushing("landed")
+        click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
+        await asyncio.sleep(0)
+        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        await asyncio.sleep(0)
+
+        client.released.set()
+        await asyncio.gather(update, click, close)
+        await push.refresh(_as_client(client), _scene("fourth"))
+
+        assert client.calls == ["show", "update", "show", "remove"]
+        assert not push.has_confirmed_scene
+
+    async def test_a_menu_click_after_the_close_opens_the_panel(self) -> None:
+        push, client, update = await self._pushing("landed")
+        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        await asyncio.sleep(0)
+        click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
+        await asyncio.sleep(0)
+
+        client.released.set()
+        await asyncio.gather(update, close, click)
+
+        assert client.calls == ["show", "update", "remove", "show"]
+        assert push.has_confirmed_scene
 
 
 class TestReassert:
