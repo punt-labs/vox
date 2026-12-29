@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
+from punt_vox.panel.radio_control import NOTIFY_SPEC, SPEAK_SPEC
 from punt_vox.panel.topics import PanelTopic
 
 
@@ -20,15 +20,16 @@ class TestRadioControlToDict:
     def test_wire_shape_is_a_radio_with_publish_handler(self) -> None:
         wire = NOTIFY_SPEC.control_for("n").to_dict()
         assert wire["kind"] == "radio"
+        assert wire["label"] == "Notify"
         assert wire["id"] == "vox.panel.notify"
-        assert wire["items"] == ["Off", "Normal", "Continuous"]
+        assert wire["items"] == ["Off", "On", "Continuous"]
         assert wire["handlers"] == [
             {"event": "changed", "publish": [PanelTopic.NOTIFY.value]}
         ]
 
-    def test_mic_mode_has_two_items(self) -> None:
-        wire = MIC_MODE_SPEC.control_for("n").to_dict()
-        assert wire["items"] == ["Chimes only", "Voice"]
+    def test_voice_is_off_or_on(self) -> None:
+        wire = SPEAK_SPEC.control_for("n").to_dict()
+        assert (wire["label"], wire["items"]) == ("Voice", ["Off", "On"])
 
 
 class TestCodeForIndex:

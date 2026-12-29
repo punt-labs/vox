@@ -44,19 +44,27 @@ def test_notify_sends_the_level_with_its_directory() -> None:
     daemon = _Daemon(SettingsReply(notify="c", speak="y"))
     reply = json.loads(_tools(daemon).notify("c"))
     assert daemon.requests == [SettingsRequest(repo=str(Path.cwd()), notify="c")]
-    assert reply == {"notify": {"notify": "c", "speak": "y"}}
+    assert reply == {
+        "notify": {"notify": "c", "speak": "y"},
+        "message": "♪ Notify: Continuous",
+    }
 
 
 def test_notify_that_leaves_speech_alone_reports_only_the_level() -> None:
     reply = json.loads(_tools(_Daemon(SettingsReply(notify="y"))).notify("y"))
-    assert reply == {"notify": {"notify": "y"}}
+    assert reply == {"notify": {"notify": "y"}, "message": "♪ Notify: On"}
 
 
 def test_speak_sends_the_mode_with_its_directory() -> None:
     daemon = _Daemon(SettingsReply(speak="y"))
     reply = json.loads(_tools(daemon).speak("y"))
     assert daemon.requests == [SettingsRequest(repo=str(Path.cwd()), speak="y")]
-    assert reply == {"speak": "y"}
+    assert reply == {"speak": "y", "message": "♪ Voice: On"}
+
+
+def test_speak_off_says_chimes_still_play() -> None:
+    reply = json.loads(_tools(_Daemon(SettingsReply(speak="n"))).speak("n"))
+    assert reply["message"] == "♪ Voice: Off (chimes still play)"
 
 
 def test_speak_rejects_an_unknown_mode_without_asking_the_daemon() -> None:

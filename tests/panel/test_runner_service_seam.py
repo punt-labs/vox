@@ -433,7 +433,10 @@ class TestRunnerServiceSeam:
         assert len(rest.patched) == 1
         assert not isinstance(rest.patched[0], OpError)
         assert rest.patched[0].to_wire() == [
-            {"id": _engine_combo(rest.rendered[0], "Voice")[0], "set": {"selected": 2}}
+            {
+                "id": _engine_combo(rest.rendered[0], "Speaker")[0],
+                "set": {"selected": 2},
+            }
         ]
 
     async def test_a_reverted_external_edit_clears_only_the_poll_warning(

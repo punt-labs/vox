@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+import uuid
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.hook_session_id import require_session_id
@@ -13,10 +16,79 @@ from punt_vox.core.vibe import VibeChange
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.wire import JsonObject
 
-__all__ = ["InvalidSettingsRequestError", "SettingsReply", "SettingsRequest"]
+logger = logging.getLogger(__name__)
 
-_NOTIFY_LEVELS = frozenset({"n", "y", "c"})
-_SPEAK_MODES = frozenset({"y", "n"})
+__all__ = [
+    "InvalidSettingsRequestError",
+    "NotifyLevel",
+    "SettingsReply",
+    "SettingsRequest",
+    "SpeakMode",
+]
+
+
+class _Choice(StrEnum):
+    """A setting's stored codes, each named by the word the user reads."""
+
+    @property
+    def label(self) -> str:
+        """Return the word for this choice, as every client shows it."""
+        return self.name.capitalize()
+
+    @classmethod
+    def label_of(cls, code: str) -> str:
+        """Return the word for a stored *code*, or *code* when it names no choice."""
+        return cls(code).label if code in cls else code
+
+
+@final
+class NotifyLevel(_Choice):
+    """When Vox notifies: never, at key moments, or for real-time signals too."""
+
+    OFF = "n"
+    ON = "y"
+    CONTINUOUS = "c"
+
+    @classmethod
+    def from_word(cls, word: str) -> Self:
+        """Return the level a user names in lower case.
+
+        Raises:
+            ValueError: If *word* names no level.
+        """
+        for level in cls:
+            if word == level.name.lower():
+                return level
+        raise ValueError("mode must be off, on or continuous")
+
+    @property
+    def reply(self) -> str:
+        """Return the setting and its value, as a reply to a change says it."""
+        return f"Notify: {self.label}"
+
+
+@final
+class SpeakMode(_Choice):
+    """Whether a notification is spoken; when it is not, its chime still plays."""
+
+    OFF = "n"
+    ON = "y"
+
+    @classmethod
+    def accepts(cls, mode: str) -> bool:
+        """Reject unsupported modes without recording caller-controlled text."""
+        if mode in cls:
+            return True
+        logger.warning(
+            "speak rejected reason=invalid_mode id=%s", uuid.uuid4().hex[:12]
+        )
+        return False
+
+    @property
+    def reply(self) -> str:
+        """Return the setting and its value, as a reply to a change says it."""
+        chimes = " (chimes still play)" if self is SpeakMode.OFF else ""
+        return f"Voice: {self.label}{chimes}"
 
 
 class InvalidSettingsRequestError(ValueError):
@@ -28,10 +100,11 @@ class InvalidSettingsRequestError(ValueError):
 class SettingsRequest:
     """One notify level, speak mode or vibe change, for the repo it comes from.
 
-    Notify is ``y`` (task completion and permission prompts) or ``c``
-    (continuous, which also announces real-time signals); off is not a level,
-    it is the enablement marker's. Speak is ``y`` (voice) or ``n`` (chimes
-    only). A vibe change is a mood, tags and a detection mode, any of which it
+    Notify is a :class:`NotifyLevel` code: ``n`` (off), ``y`` (task completion
+    and permission prompts) or ``c`` (continuous, which also announces
+    real-time signals). Off silences notifications and leaves Vox enabled.
+    Speak is a :class:`SpeakMode` code: ``y`` (voice) or ``n`` (chimes only).
+    A vibe change is a mood, tags and a detection mode, any of which it
     may leave out. A request names exactly one of the three. The repo is
     the absolute directory the change was made from, at or below the repo's
     root: the daemon writes the ``vox.local.md`` a session there reads.
@@ -74,10 +147,10 @@ class SettingsRequest:
         """Raise ``ValueError`` when the setting named cannot hold its value."""
         if self.vibe is not None:
             self.vibe.validate()
-        elif self.notify is not None and self.notify not in _NOTIFY_LEVELS:
+        elif self.notify is not None and self.notify not in NotifyLevel:
             msg = f"invalid notify level {self.notify!r}: use n, y or c"
             raise ValueError(msg)
-        elif self.speak is not None and self.speak not in _SPEAK_MODES:
+        elif self.speak is not None and self.speak not in SpeakMode:
             msg = f"invalid speak mode {self.speak!r}: use y or n"
             raise ValueError(msg)
 

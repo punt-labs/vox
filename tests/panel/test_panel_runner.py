@@ -183,7 +183,7 @@ class TestChanged:
         await build_runner(service, lambda: rest).changed(
             PanelTopic.NOTIFY.value, {"value": 0}
         )  # must not raise
-        assert service.recovered == ["notify"]
+        assert service.recovered == ["Notify"]
         assert service.corrected == 1
         assert service.pushed == 0
 
@@ -205,7 +205,7 @@ class TestChanged:
                 "value": 0,
             },
         )  # must not raise
-        assert service.recovered == ["voice"]
+        assert service.recovered == ["Speaker"]
         assert service.corrected == 1
         assert service.pushed == 0
 
@@ -227,7 +227,7 @@ class TestChanged:
             PanelTopic.VOICE_PREVIEW.value, {}
         )  # must not raise
         assert service.recovered == []
-        assert service.control_rejections == ["voice preview"]
+        assert service.control_rejections == ["Speaker preview"]
         assert service.corrected == 1
 
     async def test_a_refused_value_is_logged_at_error_with_a_traceback(
@@ -246,7 +246,7 @@ class TestChanged:
         )
         assert [r.levelno for r in panel_records(caplog)] == [logging.ERROR]
         assert panel_records(caplog)[0].exc_info is not None
-        assert "voice" in panel_records(caplog)[0].getMessage()
+        assert "Speaker" in panel_records(caplog)[0].getMessage()
 
     async def test_a_rejected_payload_corrects_but_does_not_recover(
         self, build_runner: Callable[..., PanelRunner]
@@ -264,7 +264,7 @@ class TestChanged:
         # The notice names the control the way a user knows it, never the
         # wire topic they have no reason to have heard of.
         assert service.control_rejections == [PanelTopic.NOTIFY.label]
-        assert service.control_rejections == ["notification"]
+        assert service.control_rejections == ["Notify"]
         assert service.corrected == 1
         assert service.pushed == 0
 

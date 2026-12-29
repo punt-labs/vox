@@ -27,7 +27,7 @@ class SessionSettingsHandler:
     Request::
 
         {"type": "session_settings", "id": "<hex>", "repo": "<repo root>",
-         "notify": "y" | "c"  |  "speak": "y" | "n"
+         "notify": "n" | "y" | "c"  |  "speak": "y" | "n"
          |  "vibe": {"mood": "...", "tags": "...", "mode": "auto|manual|off"},
          "session": "<session id>"}
 

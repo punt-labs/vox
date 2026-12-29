@@ -33,7 +33,7 @@ __all__ = ["VoxPanelApplet", "app"]
 
 app = typer.Typer(
     name="vox-panel",
-    help="The Vox control panel: notifications, mic mode, and voice, one click away.",
+    help="The Vox control panel: notify, voice and speaker, one click away.",
     add_completion=False,
 )
 

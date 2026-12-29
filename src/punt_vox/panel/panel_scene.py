@@ -1,7 +1,7 @@
 """``PanelScene`` -- the pure projection of vox's current settings onto a scene.
 
-Four regions top to bottom: a one-line status slot, the Notifications radio,
-the Mic Mode radio, and the Voice combo + preview button, separated by rules --
+Four regions top to bottom: a one-line status slot, the Notify radio, the Voice
+radio with its note, and the Voice engine combos with Speaker's preview button --
 the layout locked in ``docs/vox-control-panel-ui.md``. The status slot renders
 empty unless :class:`~punt_vox.panel.panel_notice.PanelNotice` carries a
 warning, so the scene's shape never changes between the silent and the
@@ -26,7 +26,7 @@ from punt_vox.core.types.provider_names import PROVIDER_NAMES
 from punt_vox.panel.model_control import ModelControl
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.provider_control import ProviderControl
-from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
+from punt_vox.panel.radio_control import NOTIFY_SPEC, SPEAK_SPEC
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.panel.voice_control import VoiceControl
 
@@ -40,6 +40,8 @@ _TITLE = "Vox"
 _STATUS_ID = "vox.panel.status"
 _ENGINE_LABEL_ID = "vox.panel.voice_engine"
 _ENGINE_LABEL = "Voice engine"
+_SPEAK_NOTE_ID = "vox.panel.speak.note"
+_SPEAK_NOTE = "Off still plays chimes."
 
 
 @final
@@ -68,7 +70,10 @@ class PanelScene:
             TextElement(id=_STATUS_ID, content=self.notice.message).to_dict(),
             NOTIFY_SPEC.control_for(state.notify).to_dict(),
             SeparatorElement(id="vox.panel.sep1").to_dict(),
-            MIC_MODE_SPEC.control_for(state.speak).to_dict(),
+            SPEAK_SPEC.control_for(state.speak).to_dict(),
+            TextElement(
+                id=_SPEAK_NOTE_ID, content=_SPEAK_NOTE, style="caption"
+            ).to_dict(),
             SeparatorElement(id="vox.panel.sep2").to_dict(),
             TextElement(id=_ENGINE_LABEL_ID, content=_ENGINE_LABEL).to_dict(),
             ProviderControl(providers=PROVIDER_NAMES, current=state.provider).to_dict(),

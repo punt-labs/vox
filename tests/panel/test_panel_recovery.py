@@ -13,7 +13,7 @@ from test_lux_common.manual_clock import ManualClock, settle
 from panel.lux_window import PROVIDER, REFUSED, Panel
 from punt_vox.core.types.provider_names import PROVIDER_NAMES
 from punt_vox.panel.panel_scene import PanelScene
-from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
+from punt_vox.panel.radio_control import NOTIFY_SPEC, SPEAK_SPEC
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +49,7 @@ class TestLuxRefuses:
         panel.store.write_fields({"speak": "n"})
         await panel.runner.reconciled()
 
-        assert (panel.value(NOTIFY_SPEC), panel.value(MIC_MODE_SPEC)) == (2, 0)
+        assert (panel.value(NOTIFY_SPEC), panel.value(SPEAK_SPEC)) == (2, 0)
         assert "show" in panel.lux.calls  # the scene lux refused goes out whole
 
     async def test_the_settings_check_goes_on_after_a_refusal(
@@ -177,13 +177,13 @@ class TestLuxWasAway:
     ) -> None:
         panel.lux.is_down = True
         await panel.pick(NOTIFY_SPEC, 2)
-        await panel.pick(MIC_MODE_SPEC, 0)
+        await panel.pick(SPEAK_SPEC, 0)
         await panel.pick(NOTIFY_SPEC, 0)
         panel.lux.is_down = False
 
         await clock.advance(60)
 
-        assert (panel.value(NOTIFY_SPEC), panel.value(MIC_MODE_SPEC)) == (0, 0)
+        assert (panel.value(NOTIFY_SPEC), panel.value(SPEAK_SPEC)) == (0, 0)
         assert panel.lux.calls.count("show") == 1
 
     async def test_the_retries_never_stop_and_wait_at_most_the_cap(

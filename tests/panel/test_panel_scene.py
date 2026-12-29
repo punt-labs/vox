@@ -83,8 +83,18 @@ class TestElements:
         request = _scene().render_request()
         ids = [e["id"] for e in request.elements]
         assert "vox.panel.notify" in ids
-        assert "vox.panel.mic_mode" in ids
+        assert "vox.panel.speak" in ids
         assert "vox.panel.voice.row" in ids
+
+    def test_the_voice_list_is_named_speaker(self) -> None:
+        elements = {e["id"]: e for e in _scene().render_request().elements}
+        row = elements["vox.panel.voice.row"]["children"]
+        assert isinstance(row, list)
+        assert row[0]["label"] == "Speaker"
+
+    def test_says_once_that_voice_off_still_plays_chimes(self) -> None:
+        request = _scene().render_request()
+        assert str(request.elements).count("chimes") == 1
 
     def test_carries_the_voice_engine_trio(self) -> None:
         request = _scene().render_request()

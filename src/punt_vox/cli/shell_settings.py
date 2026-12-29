@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
 
 from punt_vox.cli.commands.shell_session import ShellSession
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 from punt_vox.core.types.session_view import SessionView, ViewRequest
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 __all__ = ["ShellSettings"]
 
@@ -65,3 +69,11 @@ class ShellSettings:
     ) -> dict[str, object]:
         """Return *view* as a status reading shows it, unknown without voxd."""
         return SessionView.unknown_fields() if view is None else view.fields()
+
+    @staticmethod
+    def lines(shown: Mapping[str, object]) -> tuple[str, str]:
+        """Return the Notify and Voice lines of a text status, from :meth:`shown`."""
+        return (
+            f"Notify:    {NotifyLevel.label_of(str(shown['notify']))}",
+            f"Voice:     {SpeakMode.label_of(str(shown['speak']))}",
+        )

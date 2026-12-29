@@ -39,6 +39,16 @@ _HOOK = (
 # pinning the whole sentence.
 _STOP_MARK = "reply with no text, no summary, no narration. Stop."
 
+# What the two mode tools answer.
+_NOTIFY_ALL: dict[str, object] = {
+    "notify": {"notify": "c"},
+    "message": "♪ Notify: Continuous",
+}
+_VOICE_OFF: dict[str, object] = {
+    "speak": "n",
+    "message": "♪ Voice: Off (chimes still play)",
+}
+
 pytestmark = [
     pytest.mark.subprocess,
     pytest.mark.skipif(
@@ -367,16 +377,16 @@ class TestReplyToolsKeepData:
         assert out["updatedMCPToolOutput"].startswith("♪")
 
     def test_speak_payload_reaches_context(self) -> None:
-        out = _run_hook("speak", {"speak": "n"})
+        out = _run_hook("speak", _VOICE_OFF)
         assert '"speak"' in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ chimes only"
+        assert out["updatedMCPToolOutput"] == _VOICE_OFF["message"]
 
     def test_notify_payload_reaches_context(self) -> None:
-        out = _run_hook("notify", {"notify": {"notify": "y"}})
+        out = _run_hook("notify", _NOTIFY_ALL)
         assert '"notify"' in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ vox enabled"
+        assert out["updatedMCPToolOutput"] == "♪ Notify: Continuous"
 
 
 class TestQueryToolsKeepData:
@@ -386,7 +396,7 @@ class TestQueryToolsKeepData:
         out = _run_hook("status", {"voice": "Matilda", "notify": "y"})
         assert "Matilda" in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ Matilda · notify=y"
+        assert out["updatedMCPToolOutput"] == "♪ Matilda · Notify: On"
 
     def test_music_status_context_carries_the_data(self) -> None:
         """``status`` is a query verb and must not fall through the control catch-all.
@@ -482,8 +492,8 @@ class TestWarningReachesBothChannels:
         ("tool", "payload", "line"),
         [
             ("vibe", {"vibe": {"vibe": "calm"}}, "♪ mood: calm"),
-            ("notify", {"notify": {"notify": "c"}}, "♪ continuous mode on"),
-            ("speak", {"speak": "n"}, "♪ chimes only"),
+            ("notify", _NOTIFY_ALL, "♪ Notify: Continuous"),
+            ("speak", _VOICE_OFF, "♪ Voice: Off (chimes still play)"),
         ],
     )
     def test_panel_and_context_carry_the_warning(
@@ -498,8 +508,8 @@ class TestWarningReachesBothChannels:
         ("tool", "payload", "line"),
         [
             ("vibe", {"vibe": {"vibe": "calm"}}, "♪ mood: calm"),
-            ("notify", {"notify": {"notify": "c"}}, "♪ continuous mode on"),
-            ("speak", {"speak": "n"}, "♪ chimes only"),
+            ("notify", _NOTIFY_ALL, "♪ Notify: Continuous"),
+            ("speak", _VOICE_OFF, "♪ Voice: Off (chimes still play)"),
         ],
     )
     def test_no_warning_renders_one_line(
@@ -591,9 +601,9 @@ class TestSelectionReplyIsNotAnEnvelope:
         assert json.loads(out["additionalContext"]) == reply
 
     def test_true_envelope_still_unwraps(self) -> None:
-        inner = {"speak": "n"}
+        inner = _VOICE_OFF
         out = _run_hook("speak", {"result": json.dumps(inner)})
-        assert out["updatedMCPToolOutput"] == "♪ chimes only"
+        assert out["updatedMCPToolOutput"] == _VOICE_OFF["message"]
         assert json.loads(out["additionalContext"]) == inner
 
     def test_refusal_with_no_selection_has_no_empty_segment(self) -> None:

@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.core.config import SpeakMode
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 from punt_vox.mcp import server
 
 
@@ -53,8 +53,10 @@ def test_valid_mode_is_silent(mode: str, caplog: pytest.LogCaptureFixture) -> No
     assert not caplog.records
 
 
-def test_the_modes_are_voice_and_chime() -> None:
-    assert {mode.name: mode.value for mode in SpeakMode} == {
-        "VOICE": "y",
-        "CHIME": "n",
-    }
+def test_the_modes_are_off_and_on() -> None:
+    assert {mode.name: mode.value for mode in SpeakMode} == {"OFF": "n", "ON": "y"}
+
+
+def test_a_code_that_names_no_choice_is_shown_as_it_is() -> None:
+    assert NotifyLevel.label_of("c") == "Continuous"
+    assert NotifyLevel.label_of("unknown") == "unknown"

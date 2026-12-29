@@ -12,7 +12,7 @@ class TestFieldName:
         ("topic", "field"),
         [
             (PanelTopic.NOTIFY, "notify"),
-            (PanelTopic.MIC_MODE, "speak"),
+            (PanelTopic.SPEAK, "speak"),
             (PanelTopic.VOICE, "voice"),
         ],
     )
@@ -22,7 +22,7 @@ class TestFieldName:
         assert topic.field_name == field
 
     def test_field_name_never_equals_the_wire_value(self) -> None:
-        for topic in (PanelTopic.NOTIFY, PanelTopic.MIC_MODE, PanelTopic.VOICE):
+        for topic in (PanelTopic.NOTIFY, PanelTopic.SPEAK, PanelTopic.VOICE):
             assert topic.field_name != topic.value
 
     def test_voice_preview_has_no_field_to_write(self) -> None:

@@ -230,6 +230,6 @@ class PanelRunner:
         all.
         """
         if control.writes_field:
-            self._service.recover_from_write_failure(control.field_name)
+            self._service.recover_from_write_failure(control.label)
         else:
             self._service.note_control_rejected(control.label)

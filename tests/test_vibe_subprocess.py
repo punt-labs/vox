@@ -37,17 +37,17 @@ pytestmark = pytest.mark.subprocess
 _NAME_CALLER = Path(__file__).resolve().parents[1] / "plugin/hooks/name-caller.sh"
 
 # The applet's own service and client, without the Lux window: argv is the repo root.
-_CLICK_CHIMES_ONLY = """
+_CLICK_VOICE_OFF = """
 import sys
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.repo_config import RepoConfig
-from punt_vox.panel.control_events import MIC_MODE_SPEC
+from punt_vox.panel.control_events import SPEAK_SPEC
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.topics import PanelTopic
 panel = VoxPanelService(VoxClientSync(), RepoConfig(durable_only=True), sys.argv[1])
 panel.prefetch()
-chimes = next(i for i in range(2) if MIC_MODE_SPEC.code_for_index(i) == "n")
-panel.apply_event(PanelTopic.MIC_MODE, {"value": chimes})
+off = next(i for i in range(2) if SPEAK_SPEC.code_for_index(i) == "n")
+panel.apply_event(PanelTopic.SPEAK, {"value": off})
 """
 
 
@@ -112,10 +112,10 @@ class _Session:
         """Return the settings file voxd writes for this session."""
         return self._repo / ".punt-labs" / "vox" / "vox.local.md"
 
-    def click_chimes_only(self, root: Path) -> None:
-        """Choose "Chimes only" in a panel started from this session's directory."""
+    def click_voice_off(self, root: Path) -> None:
+        """Turn Voice off in a panel started from this session's directory."""
         subprocess.run(
-            [sys.executable, "-c", _CLICK_CHIMES_ONLY, str(root)],
+            [sys.executable, "-c", _CLICK_VOICE_OFF, str(root)],
             cwd=self._repo,
             env=self._env,
             timeout=60,
@@ -346,7 +346,7 @@ def test_a_panel_change_lands_in_the_settings_its_session_reads(
     session = _Session(tmp_path)
     nested = session.nested("pkg")
     with running_voxd(session.env):
-        nested.click_chimes_only(tmp_path / "repo")
+        nested.click_voice_off(tmp_path / "repo")
     assert (nested.settings().speak, session.settings().speak) == ("n", "y")
 
 
@@ -397,10 +397,36 @@ def test_the_stop_hook_goes_by_the_settings_voxd_holds(tmp_path: Path) -> None:
     assert session.vox("enable").returncode == 0
     with running_voxd(session.env):
         assert json.loads(session.vox("hook", "stop").stdout)["decision"] == "block"
-        session.click_chimes_only(session.root)
+        session.click_voice_off(session.root)
         assert session.vox("hook", "stop").stdout == ""
     silent = session.vox("hook", "stop")
     assert (silent.returncode, silent.stdout) == (0, "")
+
+
+def test_notify_off_keeps_vox_enabled_and_voice_as_it_was(tmp_path: Path) -> None:
+    session = _Session(tmp_path)
+    assert session.vox("enable").returncode == 0
+    with running_voxd(session.env):
+        done = session.vox("notify", "off")
+        assert (done.returncode, done.stdout) == (0, "Notify: Off.\n")
+        assert session.vox("hook", "stop").stdout == ""
+    with running_voxd(session.env):
+        shown = json.loads(session.vox("status", "--json").stdout)
+        assert (shown["enabled"], shown["notify"], shown["speak"]) == (True, "n", "y")
+        assert "Notify:    Off\nVoice:     On\n" in session.vox("status").stdout
+
+
+def test_voice_off_keeps_notify_as_it_was(tmp_path: Path) -> None:
+    session = _Session(tmp_path)
+    assert session.vox("enable").returncode == 0
+    with running_voxd(session.env):
+        assert session.vox("notify", "continuous").returncode == 0
+        assert session.vox("speak", "n").returncode == 0
+    with running_voxd(session.env):
+        shown = json.loads(session.vox("status", "--json").stdout)
+        assert (shown["enabled"], shown["notify"], shown["speak"]) == (True, "c", "n")
+        text = session.vox("status").stdout
+        assert "Notify:    Continuous\nVoice:     Off\n" in text
 
 
 async def test_vibe_tool_changes_made_without_voxd_land_when_it_returns(

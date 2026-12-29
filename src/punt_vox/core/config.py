@@ -10,8 +10,6 @@ missing.
 from __future__ import annotations
 
 import logging
-import uuid
-from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
@@ -43,7 +41,6 @@ __all__ = [
     "EPHEMERAL_KEYS",
     "PERSONAL_KEYS",
     "ConfigStore",
-    "SpeakMode",
     "find_config_dir",
 ]
 
@@ -74,23 +71,6 @@ ALLOWED_CONFIG_KEYS: frozenset[str] = DURABLE_KEYS | PERSONAL_KEYS | EPHEMERAL_K
 
 DURABLE_FILENAME = "vox.md"
 EPHEMERAL_FILENAME = "vox.local.md"
-
-
-class SpeakMode(StrEnum):
-    """The two spoken-notification settings: speak aloud, or chime only."""
-
-    VOICE = "y"
-    CHIME = "n"
-
-    @classmethod
-    def accepts(cls, mode: str) -> bool:
-        """Reject unsupported modes without recording caller-controlled text."""
-        if mode in cls:
-            return True
-        logger.warning(
-            "speak rejected reason=invalid_mode id=%s", uuid.uuid4().hex[:12]
-        )
-        return False
 
 
 class ConfigStore:

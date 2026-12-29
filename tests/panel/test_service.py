@@ -385,7 +385,7 @@ class TestApplyEvent:
     @pytest.mark.parametrize(
         ("selection", "notify"),
         [(0, "n"), (1, "y"), (2, "c")],
-        ids=["off", "normal", "continuous"],
+        ids=["off", "on", "continuous"],
     )
     def test_notify_preserves_mic_mode_in_config_and_scene(
         self, tmp_path: Path, selection: int, notify: str, speak: str
@@ -403,9 +403,9 @@ class TestApplyEvent:
         assert (config.notify, config.speak) == (notify, speak)
         assert (scene.state.notify, scene.state.speak) == (notify, speak)
 
-    def test_mic_mode_writes_the_code_and_updates_state(self) -> None:
+    def test_voice_writes_the_code_and_updates_state(self) -> None:
         service = _service(_FakeDaemonClient(), (store := _FakeStore(_config())))
-        service.apply_event(PanelTopic.MIC_MODE, {"value": 0})
+        service.apply_event(PanelTopic.SPEAK, {"value": 0})
         assert store.written["speak"] == "n"
         assert service.scene().state.speak == "n"
 
@@ -943,7 +943,7 @@ class TestNoteRejection:
 
 class TestConcurrentApplyEvent:
     def test_overlapping_events_on_different_fields_both_land(self) -> None:
-        """A Mic Mode click waits for the in-flight Continuous transaction."""
+        """A Voice click waits for the in-flight Continuous transaction."""
         store = _FakeStore(_config())
         first_entered = threading.Event()
         release_first = threading.Event()
@@ -974,7 +974,7 @@ class TestConcurrentApplyEvent:
 
         def apply_speak() -> None:
             second_started.set()
-            service.apply_event(PanelTopic.MIC_MODE, {"value": 0})
+            service.apply_event(PanelTopic.SPEAK, {"value": 0})
 
         notify_thread = threading.Thread(target=apply_notify)
         notify_thread.start()

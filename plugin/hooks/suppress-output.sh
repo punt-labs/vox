@@ -225,40 +225,19 @@ if [[ "$TOOL_NAME" == "vibe" ]]; then
   exit 0
 fi
 
-if [[ "$TOOL_NAME" == "notify" ]]; then
-  MODE=$(printf '%s' "$RESULT" | jq -r '.notify.notify // empty' 2>/dev/null)
-  case "$MODE" in
-    y) MSG="♪ vox enabled" ;;
-    n) MSG="♪ vox disabled" ;;
-    c) MSG="♪ continuous mode on" ;;
-    *) MSG="♪ notify updated" ;;
-  esac
-  emit "$MSG" "$RESULT"
-  exit 0
-fi
-
-if [[ "$TOOL_NAME" == "speak" ]]; then
-  MODE=$(printf '%s' "$RESULT" | jq -r '.speak // empty' 2>/dev/null)
-  VOICE=$(printf '%s' "$RESULT" | jq -r '.voice // empty' 2>/dev/null)
-  case "$MODE" in
-    y)
-      if [[ -n "$VOICE" ]]; then
-        MSG="♪ ${VOICE} at the mic"
-      else
-        MSG="♪ voice on"
-      fi
-      ;;
-    n) MSG="♪ chimes only" ;;
-    *) MSG="♪ speak updated" ;;
-  esac
-  emit "$MSG" "$RESULT"
+# Each reply names its own setting and value ("♪ Notify: On"), as the CLI and the
+# control panel do.
+if [[ "$TOOL_NAME" =~ ^(notify|speak)$ ]]; then
+  emit "$(message_line "$RESULT")" "$RESULT"
   exit 0
 fi
 
 if [[ "$TOOL_NAME" == "status" ]]; then
   VOICE=$(printf '%s' "$RESULT" | jq -r '.voice // "unknown"' 2>/dev/null)
-  NOTIFY=$(printf '%s' "$RESULT" | jq -r '.notify // "?"' 2>/dev/null)
-  emit "♪ ${VOICE} · notify=${NOTIFY}" "$RESULT"
+  NOTIFY=$(printf '%s' "$RESULT" | jq -r '
+    (.notify // "?") as $code
+    | {"n": "Off", "y": "On", "c": "Continuous"}[$code] // $code' 2>/dev/null)
+  emit "♪ ${VOICE} · Notify: ${NOTIFY}" "$RESULT"
   exit 0
 fi
 
