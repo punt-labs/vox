@@ -227,6 +227,8 @@ class FakeService:
         self.installed = 0
         self.corrected = 0
         self.hurried = 0
+        # Whether a push has an open panel to go to, so that luxd answers it.
+        self.reaches_lux = True
         self.lost = 0
         self.ended: list[str] = []
         self.recovered: list[str] = []
@@ -286,8 +288,9 @@ class FakeService:
         self.applied.append((topic, payload))
         return ControlPush.REFRESH if self.apply_returns else ControlPush.NONE
 
-    async def push_scene(self, client: object) -> None:
+    async def push_scene(self, client: object) -> bool:
         self.pushed += 1
+        return self.reaches_lux
 
     async def end_scene(self, connect: object, frame_id: str) -> None:
         self.ended.append(frame_id)
@@ -304,8 +307,9 @@ class FakeService:
     async def install_scene(self, client: object) -> None:
         self.installed += 1
 
-    async def correct_scene(self, client: object) -> None:
+    async def correct_scene(self, client: object) -> bool:
         self.corrected += 1
+        return self.reaches_lux
 
     def recover_from_write_failure(self, field: str) -> None:
         self.recovered.append(field)

@@ -88,15 +88,18 @@ class PanelPush:
         """Send the held scene again later, whole: a push of it never began."""
         await self._window.lost(whole=True)
 
-    async def install(self, client: LuxClient, request: RenderRequest) -> None:
-        """Open the panel and show ``request`` in full -- the user's menu click."""
-        await self._answered(self._window.install(client, request))
+    async def install(self, client: LuxClient, request: RenderRequest) -> bool:
+        """Open the panel and show ``request`` in full -- the user's menu click.
 
-    async def reassert(self, client: LuxClient, request: RenderRequest) -> None:
+        Like the other pushes, it returns whether luxd answered one.
+        """
+        return await self._answered(self._window.install(client, request))
+
+    async def reassert(self, client: LuxClient, request: RenderRequest) -> bool:
         """Show ``request`` in full over an open panel; nothing while it is closed."""
-        await self._answered(self._window.reassert(client, request))
+        return await self._answered(self._window.reassert(client, request))
 
-    async def refresh(self, client: LuxClient, request: RenderRequest) -> None:
+    async def refresh(self, client: LuxClient, request: RenderRequest) -> bool:
         """Carry ``request`` onto the installed scene by the cheapest correct push.
 
         Nothing at all when the render is unchanged or the panel is closed, a
@@ -104,7 +107,7 @@ class PanelPush:
         express the change or luxd missed or refused the scene before. A refresh
         never opens a closed panel, whoever asked for it.
         """
-        await self._answered(self._window.refresh(client, request))
+        return await self._answered(self._window.refresh(client, request))
 
     async def close(self, connect: Callable[[], LuxClient], frame_id: str) -> None:
         """Record the panel closed by the user and remove its content.
@@ -128,24 +131,27 @@ class PanelPush:
             removed.reason,
         )
 
-    async def _answered(self, push: Awaitable[AnsweredPush]) -> None:
-        """Await ``push``, logging a refusal.
+    async def _answered(self, push: Awaitable[AnsweredPush]) -> bool:
+        """Await ``push``, logging a refusal; return whether luxd was asked at all.
 
         An exception propagates: its caller decides what the fault means.
         """
         answered = await push
         if answered.refusal is None:
             self._reason = ""
-            return
-        self._log_refusal(answered)
+        else:
+            self._log_refusal(answered)
+        return answered.was_sent
 
     def _log_refusal(self, answered: AnsweredPush) -> None:
-        """Log why luxd refused the scene, once for as long as that is why."""
-        reason, is_gone = answered.refused_because, answered.found_no_window
+        """Log why luxd refused the scene, once for as long as an open panel waits."""
+        reason, is_open = answered.refused_because, self._window.is_open
         logger.log(
             logging.DEBUG if reason == self._reason else logging.WARNING,
             "vox-panel: luxd rejected the scene (%s); %s",
             reason,
-            "panel closed" if is_gone else "sending it whole later",
+            "sending it whole later"
+            if is_open
+            else "the panel stays closed until the next click",
         )
-        self._reason = "" if is_gone else reason
+        self._reason = reason if is_open else ""

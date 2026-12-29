@@ -247,7 +247,7 @@ class TestCloseDuringAPush:
     @staticmethod
     async def _pushing(
         ending: str,
-    ) -> tuple[PanelPush, _HeldClient, asyncio.Task[None]]:
+    ) -> tuple[PanelPush, _HeldClient, asyncio.Task[bool]]:
         """Return an open panel with an update on the wire."""
         push, client = PanelPush(), _HeldClient(ending)
         await push.install(_as_client(client), _scene("first"))

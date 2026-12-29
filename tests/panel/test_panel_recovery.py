@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
@@ -264,6 +265,89 @@ class TestLuxWasAway:
 
         assert panel.value(NOTIFY_SPEC) == 2
         assert clock.is_idle
+
+    async def test_a_fault_before_the_push_does_not_end_the_retries(
+        self, panel: Panel, clock: ManualClock
+    ) -> None:
+        panel.lux.is_down = True
+        await panel.pick(NOTIFY_SPEC, 2)
+        panel.lux.is_down = False
+        panel.lux.pick(NOTIFY_SPEC.element_id, 1)
+        panel.faults.append(RuntimeError("no client"))
+
+        await clock.advance(60)
+
+        assert panel.value(NOTIFY_SPEC) == 2
+        assert clock.is_idle
+
+
+class TestTheLog:
+    """What the log says of a panel that is out of date."""
+
+    async def test_a_refused_first_click_is_said_to_leave_the_panel_closed(
+        self, tmp_path: Path, clock: ManualClock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        panel = Panel(tmp_path)
+        panel.lux.refusal = REFUSED
+        await panel.click_menu()
+        [record] = [r for r in caplog.records if "rejected: bad field" in r.message]
+        assert "the panel stays closed until the next click" in record.message
+        assert clock.is_idle
+
+    async def test_a_refusal_of_an_open_panel_is_said_to_be_followed_up(
+        self, panel: Panel, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        panel.lux.refusal = REFUSED
+        await panel.pick(NOTIFY_SPEC, 2)
+        [record] = [r for r in caplog.records if "rejected: bad field" in r.message]
+        assert "sending it whole later" in record.message
+
+    async def test_a_fault_that_stays_is_an_error_once(
+        self, panel: Panel, clock: ManualClock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        panel.lux.breaks = ValueError("bad reply")
+        await panel.pick(NOTIFY_SPEC, 2)
+        caplog.clear()
+        await clock.advance(3600)
+        said = [r.levelno for r in caplog.records if "sent again" in r.message]
+        assert said[0] == logging.ERROR
+        assert len(said) > 100
+        assert set(said[1:]) == {logging.DEBUG}
+
+    async def test_another_fault_and_one_after_a_success_are_errors(
+        self, panel: Panel, clock: ManualClock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        faults = ("bad reply", "worse reply", None, "worse reply")
+        for choice, fault in enumerate(faults):
+            panel.lux.breaks = None if fault is None else ValueError(fault)
+            await panel.pick(NOTIFY_SPEC, choice % 3)
+            await clock.advance(120)
+        said = [r for r in caplog.records if "sent again" in r.message]
+        assert [r.levelno for r in said] == [logging.ERROR] * 3
+
+    @pytest.mark.parametrize("recovery", ["retry", "click"])
+    async def test_an_outage_after_lux_took_a_scene_is_a_new_one(
+        self,
+        panel: Panel,
+        clock: ManualClock,
+        caplog: pytest.LogCaptureFixture,
+        recovery: str,
+    ) -> None:
+        panel.lux.is_down = True
+        await panel.pick(NOTIFY_SPEC, 2)
+        panel.lux.is_down = False
+        if recovery == "retry":
+            await clock.advance(60)
+        else:
+            await panel.click_menu()
+        caplog.clear()
+
+        panel.lux.is_down = True
+        await panel.pick(NOTIFY_SPEC, 0)
+
+        said = [r.levelno for r in caplog.records if "luxd unavailable" in r.message]
+        assert said == [logging.WARNING]
 
 
 class TestTheUserDuringARetry:

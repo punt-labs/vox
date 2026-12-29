@@ -132,11 +132,15 @@ class VoxPanelService:
         """Send the held scene again later: luxd was not there to push it to."""
         await self._push.lost()
 
-    async def push_scene(self, client: LuxClient) -> None:
-        """Refresh the installed scene with the currently-held one."""
-        await self._push.refresh(client, self._settings.scene().render_request())
+    async def push_scene(self, client: LuxClient) -> bool:
+        """Refresh the installed scene with the currently-held one.
 
-    async def correct_scene(self, client: LuxClient) -> None:
+        Returns:
+            Whether luxd answered. A closed or unchanged panel is sent nothing.
+        """
+        return await self._push.refresh(client, self._settings.scene().render_request())
+
+    async def correct_scene(self, client: LuxClient) -> bool:
         """Reinstall the held scene in full, snapping back an optimistic widget.
 
         Reached only after a control-change failure that a widget already
@@ -144,8 +148,13 @@ class VoxPanelService:
         :class:`~punt_vox.panel.panel_push.PanelPush` for why a diff-based
         refresh cannot express this correction. A panel the user has closed
         meanwhile stays closed.
+
+        Returns:
+            Whether luxd answered. A closed panel is sent nothing.
         """
-        await self._push.reassert(client, self._settings.scene().render_request())
+        return await self._push.reassert(
+            client, self._settings.scene().render_request()
+        )
 
     def refresh(self, *, external: bool = False) -> bool:
         """Re-read settings from disk and voxd; note staleness if voxd is down."""

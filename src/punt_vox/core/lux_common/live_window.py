@@ -40,6 +40,7 @@ from punt_vox.core.lux_common.retry_timer import RetryTimer
 from punt_vox.core.lux_common.scene_push import (
     WINDOW_GONE,
     InstallScene,
+    NoPush,
     RefreshWhole,
 )
 
@@ -67,6 +68,11 @@ class AnsweredPush:
     def found_no_window(self) -> bool:
         """Return whether luxd refused because it no longer has the window."""
         return self.refusal is not None and self.refusal.code == WINDOW_GONE
+
+    @property
+    def was_sent(self) -> bool:
+        """Return whether luxd answered, rather than there being nothing to send."""
+        return not isinstance(self.push, NoPush)
 
     @property
     def refused_because(self) -> str:

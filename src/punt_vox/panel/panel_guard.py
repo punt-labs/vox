@@ -18,6 +18,7 @@ would split one story across two.
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Self, final
 
@@ -27,7 +28,6 @@ from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.lux_common.hub_outage_log import HubOutageLog
 
 if TYPE_CHECKING:
-    import logging
     from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
     from punt_lux.client import LuxClient
@@ -41,13 +41,22 @@ __all__ = ["PanelGuard"]
 class PanelGuard:
     """Swallow luxd being away and voxd refusing, each answered in its own way."""
 
+    # The fault that ended the last resend, empty once luxd has answered a push.
+    _fault: str
     _service: VoxPanelService
     _rest_factory: Callable[[], LuxClient]
     _logger: logging.Logger
     _outage: HubOutageLog
     # Held so that a resend is never collected mid-run.
     _resends: set[asyncio.Task[None]]
-    __slots__ = ("_logger", "_outage", "_resends", "_rest_factory", "_service")
+    __slots__ = (
+        "_fault",
+        "_logger",
+        "_outage",
+        "_resends",
+        "_rest_factory",
+        "_service",
+    )
 
     def __new__(
         cls,
@@ -62,13 +71,19 @@ class PanelGuard:
         self._logger = logger
         self._outage = HubOutageLog(logger)
         self._resends = set()
+        self._fault = ""
         service.resend_with(self._resend)
         return self
 
     def connected(self) -> None:
-        """Note that luxd answered: send what it missed, and report the next outage."""
+        """Note that luxd is there: send what it missed, and report the next outage."""
         self._outage.clear()
         self._service.hurry_scene()
+
+    def answered(self) -> None:
+        """Note that luxd answered a push: what fails after it is a new failure."""
+        self._outage.clear()
+        self._fault = ""
 
     @contextmanager
     def outage(self, message: str) -> Generator[None]:
@@ -156,19 +171,20 @@ class PanelGuard:
         """
         await self._send(self._service.correct_scene)
 
-    async def _send(self, push: Callable[[LuxClient], Awaitable[None]]) -> None:
-        """Push the held scene, which goes out again later if luxd is away.
+    async def _send(self, push: Callable[[LuxClient], Awaitable[bool]]) -> None:
+        """Push the held scene, which goes out again later whatever goes wrong.
 
-        The push arranges that for itself once it has a client. Without a luxd
-        there is none to give it, and the loss is noted here.
+        A push on its way arranges that for itself. Without a client, or with a
+        scene that could not be drawn, there is none, so the loss is noted here.
         """
-        with self.outage("luxd unavailable; sending the panel again later"):
+        with self.outage("luxd unavailable; an open panel is sent again later"):
             try:
-                client = self._rest_factory()
-            except HubUnavailableError:
+                is_answered = await push(self._rest_factory())
+            except Exception:
                 await self._service.lost_scene()
                 raise
-            await push(client)
+            if is_answered:
+                self.answered()
 
     def _resend(self) -> None:
         """Start sending the held scene again, with the settings of this moment."""
@@ -177,11 +193,20 @@ class PanelGuard:
         task.add_done_callback(self._resends.discard)
 
     async def _resent(self) -> None:
-        """Send the held scene again; a fault here has no caller to report it."""
+        """Send the held scene again; a fault here has no caller to report it.
+
+        One that every retry meets is an error once, and a detail from then on.
+        """
         try:
             await self.repush()
-        except Exception:
-            self._logger.exception("the panel could not be sent again")
+        except Exception as exc:
+            fault = repr(exc)
+            self._logger.log(
+                logging.DEBUG if fault == self._fault else logging.ERROR,
+                "the panel could not be sent again",
+                exc_info=exc,
+            )
+            self._fault = fault
 
     def _note(self, exc: VoxdProtocolError, what: str) -> None:
         """Log voxd's refusal of *what* loud, and carry its reason into the scene."""

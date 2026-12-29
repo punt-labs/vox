@@ -62,6 +62,8 @@ class Lux:
         self.loses_the_next = False
         # Whether lux does what it is asked, but its answer never comes.
         self.stalls = False
+        # What every scene ends in, when that is not an answer or an outage.
+        self.breaks: Exception | None = None
 
     @property
     def scene(self) -> Lux:
@@ -119,6 +121,8 @@ class Lux:
         if self.loses_the_next:
             self.loses_the_next = False
             raise HubUnavailableError("luxd went away")
+        if self.breaks is not None:
+            raise type(self.breaks)(*self.breaks.args)
         if self.is_down:
             raise HubUnavailableError("luxd is not running")
 
@@ -170,6 +174,8 @@ class Panel:
         self.lux = Lux()
         # Whether a client can be built at all; luxd without a port allows none.
         self.has_port = True
+        # What the next attempts to build a client raise.
+        self.faults: list[Exception] = []
         self.service = VoxPanelService(self.voxd, self.store)
         self.guard = PanelGuard(self.service, self._client, PANEL_LOGGER)
         self.runner = PanelRunner(self.service, self._client, self.guard, PANEL_LOGGER)
@@ -198,6 +204,8 @@ class Panel:
         await self.runner.reconciled()
 
     def _client(self) -> LuxClient:
+        if self.faults:
+            raise self.faults.pop()
         if not self.has_port:
             raise HubUnavailableError("luxd has no port")
         return cast("LuxClient", self.lux)

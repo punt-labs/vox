@@ -87,7 +87,7 @@ class PanelRunner:
     async def clicked(self) -> None:
         """Serve one menu click: acknowledge over the facade, then push it fresh."""
         try:
-            with self._guard.outage("luxd unavailable; dropped a panel click"):
+            with self._guard.outage("luxd unavailable; a panel click got no answer"):
                 await self._serviced()
         except Exception:
             self._logger.exception(
@@ -132,6 +132,7 @@ class PanelRunner:
         latency = ClickLatency(self._service.entry.callback_id)
         rest = self._rest_factory()
         await self._service.acknowledge(rest, latency)
+        self._guard.answered()
         async with (
             self._routing,
             self._guard.rejection("the settings read behind a panel click"),

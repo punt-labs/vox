@@ -111,6 +111,25 @@ class TestRepush:
         await _guard_for(service).repush()
         assert (service.pushed, service.installed) == (1, 0)
 
+    @pytest.mark.parametrize(
+        ("reaches", "level"), [(True, logging.WARNING), (False, logging.DEBUG)]
+    )
+    async def test_only_a_push_luxd_answered_ends_an_outage(
+        self, caplog: pytest.LogCaptureFixture, reaches: bool, level: int
+    ) -> None:
+        # A closed panel is sent nothing, which says nothing about luxd.
+        caplog.set_level(logging.DEBUG, logger=PANEL_LOGGER.name)
+        service = FakeService()
+        service.reaches_lux = reaches
+        guard = _guard_for(service)
+        with guard.outage("luxd is down"):
+            _raise(HubUnavailableError("down"))
+        await guard.repush()
+        caplog.clear()
+        with guard.outage("luxd is down"):
+            _raise(HubUnavailableError("down"))
+        assert [r.levelno for r in caplog.records] == [level]
+
     async def test_luxd_going_away_mid_push_is_swallowed(self) -> None:
         service = FakeService()
 
