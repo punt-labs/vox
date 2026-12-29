@@ -168,7 +168,8 @@ class Panel:
 
     async def pick(self, radio: RadioSpec, value: int) -> None:
         """Pick a value on a radio control, which shows it at once."""
-        self.lux.pick(radio.element_id, value)
+        if self.lux.window:
+            self.lux.pick(radio.element_id, value)
         await self.runner.changed(radio.topic.value, {"value": value})
 
     def value(self, radio: RadioSpec) -> object:

@@ -27,6 +27,7 @@ from punt_vox.core.types.voice_selection import (
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
+from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.panel.ports import SettingsSource
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.state import PanelState
@@ -150,6 +151,11 @@ class _FakeStore:
                 | self.written
             )
         self.written.update(updates)
+
+
+def _patched_ids(rest: _FakeRest) -> list[list[object]]:
+    """Return the elements each update wrote to."""
+    return [[patch["id"] for patch in batch] for batch in rest.patched]
 
 
 @final
@@ -739,7 +745,7 @@ class TestRefreshDoesNotReinstall:
         await service.push_scene(cast("LuxClient", rest))
 
         assert len(rest.rendered) == 2
-        assert rest.patched == []
+        assert _patched_ids(rest) == [[PanelScene.STATUS_ID]]
         before, after = (
             next(
                 element
@@ -817,7 +823,7 @@ class TestCorrectScene:
         # at all. Only a full install unconditionally reasserts it, snapping
         # the widget back from the "Continuous" it never really landed.
         assert len(rest.rendered) == 2
-        assert rest.patched == []
+        assert _patched_ids(rest) == [[PanelScene.STATUS_ID]]
         assert _selected(rest.rendered[1], "vox.panel.notify") == 1
 
     async def test_a_correction_reinstalls_even_when_nothing_at_all_changed(
@@ -836,7 +842,7 @@ class TestCorrectScene:
         await service.correct_scene(cast("LuxClient", rest))
 
         assert len(rest.rendered) == 2
-        assert rest.patched == []
+        assert _patched_ids(rest) == [[PanelScene.STATUS_ID]]
         assert _selected(rest.rendered[1], "vox.panel.notify") == 1
 
 

@@ -59,6 +59,12 @@ from typing import TYPE_CHECKING, Self, final
 from punt_lux.wire.operations import OpError
 
 from punt_vox.core.lux_common import LiveScene
+from punt_vox.core.lux_common.scene_push import (
+    WINDOW_GONE,
+    InstallScene,
+    RefreshWhole,
+)
+from punt_vox.panel.panel_scene import PanelScene
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient
@@ -104,7 +110,7 @@ class PanelPush:
     async def reassert(self, client: LuxClient, request: RenderRequest) -> None:
         """Show ``request`` in full over an open panel; nothing while it is closed."""
         async with self._lock:
-            await self._complete(client, self._live.reassert(request))
+            await self._complete(client, self._unasked(self._live.reassert(request)))
 
     async def close(self, client: LuxClient, frame_id: str) -> None:
         """Record the panel closed by the user and remove its content.
@@ -144,7 +150,14 @@ class PanelPush:
         """
         async with self._lock:
             planned = self._live.reassert if self._unsure else self._live.plan
-            await self._complete(client, planned(request))
+            await self._complete(client, self._unasked(planned(request)))
+
+    @staticmethod
+    def _unasked(push: ScenePush) -> ScenePush:
+        """Return ``push`` so that it creates no window lux does not have."""
+        if isinstance(push, InstallScene):
+            return RefreshWhole(push, PanelScene.STATUS_ID)
+        return push
 
     async def _complete(self, client: LuxClient, push: ScenePush) -> None:
         """Complete ``push``, logging a refusal.
@@ -172,7 +185,7 @@ class PanelPush:
 
     def _refused(self, refusal: OpError) -> None:
         """Close a panel luxd no longer has; keep any other one open."""
-        if refusal.code == "not_found":
+        if refusal.code == WINDOW_GONE:
             self._live.close()
         else:
             self._live.retract()

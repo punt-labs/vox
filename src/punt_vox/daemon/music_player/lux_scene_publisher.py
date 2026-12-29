@@ -40,14 +40,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import Ok, OpError, UpdateRequest
+from punt_lux.wire.operations import Ok
 
 from punt_vox.core.lux_common import LiveScene
-from punt_vox.core.lux_common.scene_push import InstallScene, NoPush, PatchScene
+from punt_vox.core.lux_common.scene_push import (
+    WINDOW_GONE,
+    InstallScene,
+    NoPush,
+    PatchScene,
+    RefreshWhole,
+)
 from punt_vox.daemon.music_player.look_reader import LookReader
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
@@ -62,56 +67,21 @@ if TYPE_CHECKING:
 
     from punt_lux.client import LuxClient
     from punt_lux.wire.model.frame_generation import FrameGeneration
+    from punt_lux.wire.operations import OpError
 
     from punt_vox.core.lux_common import ScenePush
     from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
     from punt_vox.daemon.music_player.wire import MusicTab
 
-__all__ = ["LuxScenePublisher", "RefreshWhole"]
+__all__ = ["LuxScenePublisher"]
 
 logger = logging.getLogger(__name__)
 _trace = LuxTrace(logger)
 # The element whose patch asks lux whether it still has the window.
 _PROBE: Final = AlbumListScene.STATUS_ID
-# How luxd refuses a scene it does not have. Every other code is about a window that
-# is on screen.
-_WINDOW_GONE: Final = "not_found"
 # The wait before a scene lux was away for, or refused, is sent again the first time.
 _RETRY_SECONDS = 1.0
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class RefreshWhole:
-    """Send a whole scene that no user asked for, into an open window only.
-
-    Playback starting or ending changes the tabs, which no patch can express. But a
-    whole scene also creates the window where lux has none -- after a lux restart,
-    say -- and only the user opens it. A patch creates nothing, so one goes first: if
-    luxd does not find its target the window is gone, and the scene stays unsent. A
-    patch refused for another reason still found the window, and a whole scene is what
-    mends one luxd could not draw.
-    """
-
-    install: InstallScene
-
-    async def apply(self, client: LuxClient) -> OpError | None:
-        """Ask whether the window is there, then send the scene; return a refusal."""
-        request = self.install.request
-        status = next(e for e in request.elements if e["id"] == _PROBE)
-        probe = UpdateRequest.parse(
-            [{"id": _PROBE, "set": {"content": status["content"]}}]
-        )
-        gone = await client.scene.update(request.scene_id, probe)
-        if isinstance(gone, OpError) and gone.code == _WINDOW_GONE:
-            return gone
-        return await self.install.apply(client)
-
-    @property
-    def summary(self) -> str:
-        """Return the install line."""
-        return self.install.summary
 
 
 @final
@@ -308,7 +278,7 @@ class LuxScenePublisher:
 
     def _refused(self, refusal: OpError) -> None:
         """Close a window luxd no longer has; keep any other one open."""
-        if refusal.code == _WINDOW_GONE:
+        if refusal.code == WINDOW_GONE:
             self._live.close()
             self._retry.succeeded()
             self._reason = ""
@@ -341,7 +311,7 @@ class LuxScenePublisher:
             return self._live.install(request)
         planned = self._live.reassert if self._unsure else self._live.plan
         push = planned(request)
-        return RefreshWhole(push) if isinstance(push, InstallScene) else push
+        return RefreshWhole(push, _PROBE) if isinstance(push, InstallScene) else push
 
     def _ensure_client(self) -> LuxClient:
         """Return the connected client, building the facade on first use."""
