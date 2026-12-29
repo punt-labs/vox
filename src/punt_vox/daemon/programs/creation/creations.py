@@ -14,7 +14,7 @@ from punt_vox.daemon.programs.creation.part_attempts import PartAttempts
 from punt_vox.daemon.programs.creation.track_recovery import TrackRecovery
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.creation.album_request import AlbumRequest
@@ -185,17 +185,19 @@ class Creations:
     async def cancel(self, album_id: AlbumId) -> None:
         """Stop making the album's tracks; return once its tasks have ended.
 
+        By then its tracks are released too, and the album is not being made.
+
         A provider request already sent cannot be recalled: its thread ends by
         itself, and finds no folder to write its audio into.
         """
         while tasks := [t for t, made in self._tasks.items() if made == album_id]:
             for task in tasks:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await _ended(tasks)
 
     async def join(self) -> None:
-        """Wait until every creation started so far has ended."""
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        """Wait until every creation started so far has ended and is released."""
+        await _ended(self._tasks)
 
     def _on_done(
         self, album_id: AlbumId, indices: tuple[int, ...], task: asyncio.Task[None]
@@ -251,3 +253,14 @@ class Creations:
                         album_id.value,
                         track.audio.keep(),
                     )
+
+
+async def _ended(tasks: Iterable[asyncio.Task[None]]) -> None:
+    """Wait until ``tasks`` have ended and their done callbacks have run.
+
+    ``gather`` returns at once, without a turn of the event loop, when every task
+    has ended already. The callbacks of one that ended just now are still queued
+    then, and the turn given here comes after them.
+    """
+    await asyncio.gather(*tasks, return_exceptions=True)
+    await asyncio.sleep(0)

@@ -7,9 +7,10 @@ import logging
 import tempfile
 import threading
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 
+import pytest
 from _waiting import until
 
 from punt_vox.core.types.programs.prompts import PromptSet
@@ -45,8 +46,6 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    import pytest
 
     from punt_vox.daemon.programs.creation import AlbumRequest
     from punt_vox.daemon.programs.part_entry import PartEntry
@@ -663,6 +662,43 @@ class TestShutdown:
         creations.shutdown()
         await creations.join()
         assert creations.making() == frozenset()
+
+
+class TestACreationThatJustEnded:
+    """Its task is over, and its done callback still waits for the event loop."""
+
+    @pytest.mark.parametrize("wait", ["cancel", "join"])
+    async def test_waiting_for_it_returns_with_its_tracks_released(
+        self, tmp_path: Path, wait: str
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        gather = asyncio.gather
+        calls = 0
+
+        def counted(
+            *tasks: asyncio.Task[None], return_exceptions: Literal[True]
+        ) -> asyncio.Future[list[BaseException | None]]:
+            # A wait that never lets the callback run would hang the test here.
+            nonlocal calls
+            calls += 1
+            assert calls < 5, "waits for ever, and blocks the event loop"
+            return gather(*tasks, return_exceptions=return_exceptions)
+
+        async def made_after_the_wait() -> frozenset[AlbumId]:
+            await (creations.cancel(_ALBUM) if wait == "cancel" else creations.join())
+            return creations.making()
+
+        with (
+            patch.object(
+                CreationRun, "run", side_effect=RuntimeError("boom"), autospec=True
+            ),
+            patch.object(asyncio, "gather", counted),
+        ):
+            _start(creations, _ALBUM, album_request(tmp_path))
+            # The new task runs right behind the creation's, ahead of its callback.
+            making = await asyncio.create_task(made_after_the_wait())
+
+        assert making == frozenset()
 
 
 class TestIndependence:
