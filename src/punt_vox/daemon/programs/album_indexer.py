@@ -96,17 +96,22 @@ class _Round:
             {album.id for album in found.values()},
         )
 
-    def is_copy(self, folder: Path, album_id: AlbumId) -> bool:
-        """Return whether the album is listed in another folder that still holds it.
+    def other_homes(self, folder: Path, album_id: AlbumId) -> list[str]:
+        """Return the other folders the album was listed in that hold a manifest.
 
-        A link beside its folder is that same folder, so neither is a copy.
+        A link beside its folder is that same folder, so neither is another. The
+        manifest may be a different album's by now, if that took the folder's name.
         """
-        homes = (
-            folder.with_name(name) / _MANIFEST
+        homes = {
+            name: folder.with_name(name) / _MANIFEST
             for name, album in self.albums.items()
             if album.id == album_id
-        )
-        return any(m.exists() and not m.samefile(folder / _MANIFEST) for m in homes)
+        }
+        return [
+            name
+            for name, manifest in homes.items()
+            if manifest.exists() and not manifest.samefile(folder / _MANIFEST)
+        ]
 
     def copied(self, folder: str, original: AlbumManifest) -> AlbumManifest:
         """Return the manifest of ``folder``, copied with the one of ``original``.
@@ -269,19 +274,35 @@ class AlbumIndexer:
         """
         paths = tracks_in(folder, ())
         if (folder / _MANIFEST).exists():
-            is_copy = self._is_copy(folder, begun)
+            is_copy = self._holds_copy(folder, begun)
             return _Stale(folder, paths, is_new=True, is_copy=True) if is_copy else None
         if not paths or self._is_waiting(folder, paths):
             return None
         return _Stale(folder, paths, is_new=True)
 
-    def _is_copy(self, folder: Path, begun: _Round) -> bool:
+    def _holds_copy(self, folder: Path, begun: _Round) -> bool:
         """Return whether the folder's manifest is that of an album listed elsewhere."""
         try:
             album_id = self._store.open(folder.name).manifest().id
         except (ValueError, LookupError):
             return False  # torn, or gone meanwhile: the catalog logs a torn one
-        return begun.is_copy(folder, album_id)
+        return self._is_copy(folder, album_id, begun)
+
+    def _is_copy(self, folder: Path, album_id: AlbumId, begun: _Round) -> bool:
+        """Return whether another folder the album was listed in still holds it."""
+        homes = begun.other_homes(folder, album_id)
+        return any(self._holds(home, album_id) for home in homes)
+
+    def _holds(self, folder: str, album_id: AlbumId) -> bool:
+        """Return whether the folder's manifest is certainly the album's.
+
+        One that cannot be read may be another album's that took a renamed folder's
+        name. A new id cannot be taken back, so it waits for a round that can tell.
+        """
+        try:
+            return self._store.open(folder).manifest().id == album_id
+        except (OSError, ValueError, LookupError):
+            return False
 
     def _is_waiting(self, folder: Path, paths: list[Path]) -> bool:
         """Return whether the folder's manifest is yet to come, brought by a sync.
@@ -339,7 +360,7 @@ class AlbumIndexer:
         """Return the folder's manifest; that of a copy with its own id and name."""
         folder = stale.folder
         saved = self._store.open(folder.name).manifest()
-        if stale.is_new and begun.is_copy(folder, saved.id):
+        if stale.is_new and self._is_copy(folder, saved.id, begun):
             return begun.copied(folder.name, saved)
         begun.names.discard(saved.tags.name or "")
         return saved
