@@ -13,6 +13,8 @@ from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.album_table import AlbumTable
 from punt_vox.daemon.programs.album_id import AlbumId
 
+from .lux_text import shown
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -101,7 +103,7 @@ def test_the_keys_look_like_the_albums_names_and_resolve_to_the_albums(
     names = AlbumNames(albums)
     for clicks in (0, 1, 2, 37):
         keys = _keys(AlbumTable(albums, None, clicks).to_dict())
-        assert [key.rstrip() for key in keys] == [names.friendly(a) for a in albums]
+        assert [shown(key) for key in keys] == [names.friendly(a) for a in albums]
         assert [names.resolve(key).id for key in keys] == [a.id for a in albums]
 
 
@@ -115,9 +117,9 @@ def test_lux_sorts_the_rows_as_the_albums_names_sort(
     )
     keys = _keys(AlbumTable(albums, None, clicks).to_dict())
 
-    shown = _lux_sort().order([(key, (key,)) for key in keys], ((0, True),))
+    rows = _lux_sort().order([(key, (key,)) for key in keys], ((0, True),))
 
-    assert [key.rstrip() for key, _ in shown] == sorted(names)
+    assert [shown(key) for key, _ in rows] == sorted(names)
 
 
 def test_what_names_a_row_follows_the_rows_in_the_wire_dict(

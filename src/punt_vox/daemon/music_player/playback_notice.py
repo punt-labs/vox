@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.core.lux_common import LuxNotice
 from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.one_line import STATUS_ROOM, OneLine
-from punt_vox.daemon.music_player.wire import TransportControl
+from punt_vox.daemon.music_player.wire import TransportControl, seen
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 if TYPE_CHECKING:
@@ -83,9 +83,9 @@ class PlaybackNotice(LuxNotice):
         click resolved against). Different from :meth:`play_failed`, which
         names an already-resolved album that refused to play; here nothing
         resolved in the first place, so the message names the anchor text the
-        user clicked, not an album id. The blanks that end a row's key are left off.
+        user clicked, not an album id. What a row's key hides is left off.
         """
-        return cls._not_played(anchor.rstrip(), _DELETED)
+        return cls._not_played(seen(anchor), _DELETED)
 
     @classmethod
     def _not_played(cls, name: str, reason: str) -> Self:

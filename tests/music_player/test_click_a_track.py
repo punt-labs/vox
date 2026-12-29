@@ -11,6 +11,7 @@ from programs.conftest import seed_album
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 
 from .live_window import ScriptedEngine, Window, playing, settled, until
+from .lux_text import shown
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -132,7 +133,7 @@ async def test_a_click_on_a_row_of_the_last_album_plays_its_track(
         await engine.speaker.wait_for(1)
         first = engine.speaker.parts[0].identity.partition("/")[0]
         await until(lambda: bool(window.element(*_TABLE).get("rows")))
-        await until(lambda: _key(window, 1) != "")
+        await until(lambda: shown(_key(window, 1)) != "")
         seen = _key(window, 2)
         other = next(a for a in service.catalog_albums() if a.id.value != first)
         service.replay_album(other.id)

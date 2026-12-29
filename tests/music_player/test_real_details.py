@@ -20,6 +20,7 @@ from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
 from .conftest import playing_status
+from .lux_text import shown
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.status import ProgramStatus
@@ -118,7 +119,7 @@ async def test_the_tracks_have_the_names_their_files_give(tmp_path: Path) -> Non
 
     assert window.one("music.now.album")["content"] == "### Dreamwave"
     assert [
-        [str(row[0]).split("\r")[0], *row[1:3]]
+        [shown(row[0]), *row[1:3]]
         for row in cast("list[list[object]]", window.one("music.playing")["rows"])
     ] == [
         ["1", "Outrun Driver", "118 BPM, A minor"],

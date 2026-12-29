@@ -25,6 +25,7 @@ from punt_vox.daemon.music_player.scene import AlbumListScene, PlayingTab
 from punt_vox.daemon.programs.track_details import TrackDetails
 
 from . import design
+from .lux_text import shown
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -249,7 +250,7 @@ def test_album_table_rows_carry_name_and_genre(
     table = _table(scene.render_request(design.LOOK).elements)
 
     ((name, genre),) = cast("list[list[str]]", table["rows"])
-    assert (name.rstrip(), genre) == ("Techno Mix", "techno")
+    assert (shown(name), genre) == ("Techno Mix", "techno")
 
 
 def test_album_table_leaves_the_playing_row_name_unmarked(
@@ -265,7 +266,7 @@ def test_album_table_leaves_the_playing_row_name_unmarked(
     rows = table["rows"]
     assert isinstance(rows, list)
 
-    assert [row[0].rstrip() for row in rows] == ["Techno Mix", "Ambient Drift"]
+    assert [shown(row[0]) for row in rows] == ["Techno Mix", "Ambient Drift"]
 
 
 def test_only_the_playing_albums_row_is_coloured(
@@ -281,7 +282,7 @@ def test_only_the_playing_albums_row_is_coloured(
     )
 
     styles = cast("list[dict[str, object]]", playing["cell_styles"])
-    assert {str(style["row_id"]).rstrip() for style in styles} == {"Ambient Drift"}
+    assert {shown(style["row_id"]) for style in styles} == {"Ambient Drift"}
     assert idle["cell_styles"] == []
 
 
@@ -293,9 +294,7 @@ def test_unnamed_album_row_titles_as_album(album_of: AlbumFactory) -> None:
     )
     rows = table["rows"]
     assert isinstance(rows, list)
-    assert (
-        rows[0][0].rstrip() == "Album"
-    )  # sole unnamed album titles cleanly as "Album"
+    assert shown(rows[0][0]) == "Album"  # sole unnamed album titles cleanly as "Album"
 
 
 def test_warning_notice_renders_the_status_line(album_of: AlbumFactory) -> None:

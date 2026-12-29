@@ -97,8 +97,8 @@ def test_a_refused_album_is_named_as_its_row_is(
     assert notice.message == f"⚠ couldn't play {row} — it has no finished tracks"
 
 
-def test_the_name_of_a_vanished_row_is_shown_without_the_blanks_of_its_key() -> None:
-    notice = PlaybackNotice.resolve_failed("Ghost \N{NO-BREAK SPACE} ")
+def test_the_name_of_a_vanished_row_is_shown_without_the_rest_of_its_key() -> None:
+    notice = PlaybackNotice.resolve_failed("Ghost\r##37")
     assert notice.message == "⚠ couldn't play Ghost — its files were deleted"
 
 

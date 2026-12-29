@@ -115,3 +115,32 @@ async def test_the_command_and_the_tools_say_where_in_the_track_playback_is(
 
         _vox(silent_env, "music", "stop")
         assert _status_line(silent_env, "Nothing playing") == "Nothing playing."
+
+
+async def test_a_chosen_track_plays_and_the_album_goes_on_in_order(
+    silent_env: dict[str, str], tmp_path: Path
+) -> None:
+    repo = vox_repo(tmp_path, "repo", silent_env)
+    second = next(Path(silent_env["HOME"], "Music", "vox").rglob("002.mp3"))
+    meter.tone(second, 3.0, -12)
+    with running_voxd(silent_env):
+        _vox(silent_env, "music", "play", _ALBUM, "--part", "2")
+        logger.info(_status_line(silent_env, r"playing 2 of 2, 0:0\d of 0:03"))
+        # The last track ends, and the first one plays.
+        logger.info(_status_line(silent_env, _PLAYING))
+
+        async with (
+            stdio_client(mcp_server(silent_env, repo)) as (rx, tx),
+            ClientSession(rx, tx) as session,
+        ):
+            await session.initialize()
+            ask: dict[str, object] = {"subcommand": "play", "album_id": _ALBUM}
+            chosen = await _call(session, "music", {**ask, "part": 2})
+            assert "error" not in chosen
+            assert "playing 2 of 2" in _vox(silent_env, "music", "status")
+            _status_line(silent_env, _PLAYING)
+            refusal = await _call(session, "music", {**ask, "part": 3})
+            assert "cannot play track 3" in str(refusal["error"])
+
+        assert re.search(_PLAYING, _vox(silent_env, "music", "status"))
+        _vox(silent_env, "music", "stop")

@@ -22,6 +22,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.daemon.music_player.wire import seen
+
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
@@ -81,14 +83,14 @@ class AlbumNames:
         """Return the album whose name cell the clicked ``anchor`` names, or raise.
 
         ``anchor`` is the ``key_column`` cell of the selected row -- an album's friendly
-        name, then the blanks :class:`AlbumTable` ends it with. An anchor that names no
+        name, then what :class:`AlbumTable` hides after it. An anchor that names no
         album is a stale or unknown click and raises (PY-EH-8), so the receive boundary
         drops it rather than playing the wrong album.
 
         Raises:
             ValueError: If no album matches the requested name.
         """
-        name = anchor.rstrip()
+        name = seen(anchor)
         for album in self._albums:
             if self._by_id[album.id] == name:
                 return album

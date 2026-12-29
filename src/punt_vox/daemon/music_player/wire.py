@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, Self, final
+from urllib.parse import quote, unquote
 
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -21,6 +22,7 @@ __all__ = [
     "MusicTopic",
     "TrackRow",
     "TransportControl",
+    "seen",
     "unseen",
 ]
 
@@ -67,15 +69,22 @@ TAB_KEY: Final = "tab_id"
 ROW_EVENT: Final = "row_selection_changed"
 """What lux calls a click on a row that was not selected before."""
 
-# Two characters that both draw nothing, for the two digits, and the way back.
-_BLANKS: Final = str.maketrans({"0": " ", "1": "\N{NO-BREAK SPACE}"})
-_DIGITS: Final = str.maketrans({" ": "0", "\N{NO-BREAK SPACE}": "1"})
-_END: Final = "\r"  # draws nothing, and sorts before all that a name holds
+# ImGui draws the label of a row up to two number signs, and makes a fitted column no
+# wider than that. The carriage return has no width, and sorts before all a name holds.
+_HIDDEN: Final = "\r##"
 
 
-def unseen(digits: str) -> str:
-    """Return binary ``digits`` as text that a cell can carry and nobody sees."""
-    return _END + digits.translate(_BLANKS)
+def unseen(text: str) -> str:
+    """Return an end for a row's key that carries ``text`` and that nobody sees.
+
+    Lux hides it only in the first column, aligned left, of a table with row selection.
+    """
+    return _HIDDEN + text
+
+
+def seen(key: str) -> str:
+    """Return the part of a row's key that the user sees."""
+    return key.partition(_HIDDEN)[0]
 
 
 @final
@@ -83,7 +92,7 @@ def unseen(digits: str) -> str:
 class TrackRow:
     """The track that one row of the Playing tab shows.
 
-    The row's key spells out the track, so a click plays what the user saw even when
+    The row's key names the track, so a click plays what the user saw even when
     the album, its tracks or voxd itself has changed since the row was drawn.
     """
 
@@ -95,19 +104,15 @@ class TrackRow:
 
         ``clicks`` makes it a new key after every click, as for the album rows.
         """
-        name = f"{self.album}/{self.file}".encode(errors="surrogatepass")
-        digits = "".join(f"{byte:08b}" for byte in name)
-        return f"{number}{unseen(digits)}{unseen(f'{clicks:b}')}"
+        file = quote(self.file, safe="", errors="surrogatepass")
+        return f"{number}{unseen(f'{clicks}/{self.album}/{file}')}"
 
     @classmethod
     def of_key(cls, key: str) -> Self:
-        """Return the track that a clicked row's key spells out.
+        """Return the track that a clicked row's key names.
 
         Raises:
             ValueError: If the key is not one that :meth:`key` made.
         """
-        _, blanks, _ = key.split(_END)
-        digits = blanks.translate(_DIGITS)
-        name = bytes(int(digits[at : at + 8], 2) for at in range(0, len(digits), 8))
-        album, _, file = name.decode(errors="surrogatepass").partition("/")
-        return cls(AlbumId(album), file)
+        _, album, file = key.partition(_HIDDEN)[2].split("/")
+        return cls(AlbumId(album), unquote(file, errors="surrogatepass"))

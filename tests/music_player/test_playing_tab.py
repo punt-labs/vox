@@ -19,6 +19,8 @@ from punt_vox.daemon.music_player.wire import TrackRow
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.track_details import TrackDetails
 
+from .lux_text import shown
+
 _ONE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _SEVERAL = PlayingSource("radio", "Several albums", None)
 
@@ -44,13 +46,13 @@ def _table(index: int, tracks: tuple[TrackDetails, ...]) -> dict[str, object]:
 
 def _marked_rows(table: dict[str, object]) -> set[object]:
     styles = cast("list[dict[str, object]]", table["cell_styles"])
-    return {str(style["row_id"]).split("\r")[0] for style in styles}
+    return {shown(style["row_id"]) for style in styles}
 
 
 def _shown(table: dict[str, object]) -> list[list[object]]:
     """Return the rows as they look: the rest of a row's key cannot be seen."""
     rows = cast("list[list[object]]", table["rows"])
-    return [[str(row[0]).split("\r")[0], *row[1:]] for row in rows]
+    return [[shown(row[0]), *row[1:]] for row in rows]
 
 
 def test_the_parts_are_listed_in_order_and_the_current_one_is_marked() -> None:
@@ -141,7 +143,7 @@ def test_without_parts_the_one_row_says_why_and_is_not_marked(
     state: PartsState, text: str
 ) -> None:
     (table,) = PlayingTab(_view(_ONE, 1, 3), (), state).children()
-    assert table["rows"] == [["", text]]
+    assert _shown(table) == [["", text]]
     assert table["cell_styles"] == []
     assert TableElement.from_dict(table).id == "music.playing"
 
@@ -154,12 +156,15 @@ def test_parts_already_read_stay_listed_whatever_happened_since(
     assert _shown(table) == [["1", "Outrun driver"], ["2", "Dreamwave"]]
 
 
-def test_lux_accepts_the_table() -> None:
-    table = TableElement.from_dict(_table(2, _tracks(1000, None)))
-    assert table.id == "music.playing.timed"
+@pytest.mark.parametrize("tracks", [(), _tracks(1000, None)])
+def test_lux_accepts_the_table(tracks: tuple[TrackDetails, ...]) -> None:
+    wire = {k: v for k, v in _table(1, tracks).items() if k != "handlers"}
+    assert TableElement.from_dict(wire).validate() == ()
 
 
-@pytest.mark.parametrize("file", ["002.mp3", "Kap Hoorn Süd.mp3", "a/b\r.mp3"])
+@pytest.mark.parametrize(
+    "file", ["002.mp3", "Kap Hoorn Süd.mp3", "a/b\r##%.mp3", "\udcff.mp3"]
+)
 def test_the_key_of_a_row_names_its_track(file: str) -> None:
     track = TrackDetails("Dreamwave", file=file)
     (table,) = PlayingTab(_view(_ONE, 1, 1), (track,), PartsState.READ, 5).children()

@@ -25,6 +25,8 @@ from punt_vox.daemon.music_player.wire import MusicTab, TransportControl
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
+from .lux_text import shown
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -62,7 +64,7 @@ def _position_text(elements: list[dict[str, object]]) -> str:
 def _tracks_listed(request: RenderRequest) -> list[object]:
     """Return the names the Playing tab lists; a message row has no number."""
     rows = cast("list[list[object]]", _by_id(request.elements, "music.playing")["rows"])
-    return [row[1] for row in rows if row[0]]
+    return [row[1] for row in rows if shown(row[0])]
 
 
 def _album_keys(request: RenderRequest) -> list[object]:
@@ -637,7 +639,8 @@ async def test_an_album_the_disk_no_longer_has_is_not_an_error(
     await _settle()
 
     table = _by_id(publisher.submitted[-1].elements, "music.playing")
-    assert table["rows"] == [["", "The album's files were deleted"]]
+    ((key, words),) = cast("list[list[object]]", table["rows"])
+    assert (shown(key), words) == ("", "The album's files were deleted")
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 

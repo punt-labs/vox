@@ -35,6 +35,7 @@ from punt_vox.daemon.music_player.wire import (
     MusicTab,
     MusicTopic,
     TrackRow,
+    unseen,
 )
 
 if TYPE_CHECKING:
@@ -144,7 +145,8 @@ class PlayingTab:
         """Return a row for each track, or one that says why there is none."""
         cells = [column.cells for column in columns]
         rows = [list(row) for row in zip(*cells, strict=True)]
-        return rows or [["", _NO_PARTS[self.state]]]
+        # lux takes no row without a key, and this one has nothing to show in it.
+        return rows or [[unseen(""), _NO_PARTS[self.state]]]
 
     def _columns(self, keys: tuple[str, ...]) -> list[_Column]:
         """Return the columns, without those that no track has anything for."""

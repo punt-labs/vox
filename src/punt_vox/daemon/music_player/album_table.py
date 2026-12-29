@@ -9,14 +9,13 @@ row back to one album. A visible marker in it would change the sort order.
 selected, and says nothing about a click on a row that is selected already. It holds
 the clicked row selected, by its key, even when told that no row is, because it takes
 that for its own click not having come back yet. A click on the album that plays must
-start it again, so after every click the keys change: each ends in blanks that spell
-a count that goes up by one with each click and starts at a random number, so that
-a new voxd does not repeat a key that lux still holds. The blanks cannot be seen and
-leave the scroll position alone.
+start it again, so after every click the keys change: each ends in a count that goes up
+by one with each click and starts at a random number, so that a new voxd does not repeat
+a key that lux still holds. Lux does not draw the count (:func:`unseen`), and a new key
+leaves the scroll position alone.
 
-**Sort order.** Lux sorts by the whole key, blanks included. So a carriage return,
-which draws nothing, ends the name. It sorts before every character a name holds, and
-"Night" stays before "Night Drive" whatever blanks follow.
+**Sort order.** Lux sorts by the whole key, the count included. What starts the hidden
+part sorts before every character a name holds, so "Night" stays before "Night Drive".
 
 **Now-playing highlight.** The playing album's row is coloured instead, with cell
 styles, which leave the sort order and the key alone. No row is coloured when
@@ -102,5 +101,5 @@ class AlbumTable:
         ]
 
     def _key(self, name: str) -> str:
-        """Return ``name``, its end, and the click count in binary as blanks."""
-        return name + unseen(f"{self.clicks:b}")
+        """Return ``name`` and, unseen, the click count."""
+        return name + unseen(str(self.clicks))

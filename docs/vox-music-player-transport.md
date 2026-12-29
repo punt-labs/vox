@@ -67,9 +67,10 @@ columns sort and resize, and the playing album's row is highlighted.
 - Lux reports a click only when it selects a row that was not selected, and it keeps
   a clicked row selected by its key. So the table never declares a selected row, and
   after each click all the keys change: a key is the album's name, a carriage return
-  that keeps the sort order right, and blanks that spell a count, which goes up by one with each click. It starts at a random
-  number, because Lux still holds the last key when `voxd` restarts.
-  `AlbumNames.resolve` ignores the blanks.
+  that keeps the sort order right, then `##` and a count, which goes up by one with
+  each click. Lux draws nothing after `##`, and makes no column wider for it. The
+  count starts at a random number, because Lux still holds the last key when `voxd`
+  restarts. `AlbumNames.resolve` ignores the count.
 
 **Playing** is rightmost and there while something plays or is paused.
 
@@ -86,10 +87,10 @@ columns sort and resize, and the playing album's row is highlighted.
 - A click on a row publishes `music.track` with the row's key, and `voxd` plays that
   track from its beginning and goes on in order from there. It does so while paused
   too, and starts the track again when it is the one playing.
-- The key is the number that shows, then blanks that spell out the album's id and the
-  track's file name (`TrackRow`), then the count of clicks that the album rows also
-  carry. So a click on a row that has changed since plays the track the user saw. When
-  that track has gone, the line under the tabs says so and the music goes on.
+- The key is the number that shows, then, hidden in the same way, the count of clicks,
+  the album's id and the track's file name (`TrackRow`). So a click on a row that has
+  changed since plays the track the user saw. When that track has gone, the line
+  under the tabs says so and the music goes on.
 
 Lux keeps the selected tab but forgets it when a whole scene replaces the window's
 content. So Lux publishes every tab click as `music.tab`, `TabSelection` remembers

@@ -165,7 +165,8 @@ def test_a_track_click_names_the_track_even_without_its_album() -> None:
 
 
 @pytest.mark.parametrize(
-    "key", ["", "2", "2\r\r", "2\rabc\r ", "2\r  \r ", f"2\r{' ' * 24}\r ", None]
+    "key",
+    ["", "2", "2\r##", "\r##", "2\r##9/aa11bb", "2\r##9/a/b/c", "2\r##9//a", None],
 )
 def test_a_track_click_with_a_key_of_no_row_is_rejected(key: str | None) -> None:
     with pytest.raises(ValueError, match=r"."):
