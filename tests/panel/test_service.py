@@ -159,7 +159,7 @@ class _FakeSceneAccessor:
 
     async def show(self, request: RenderRequest | OpError) -> SceneShown | OpError:
         if self._outer._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code="not_found", reason="no such scene")
         if isinstance(request, OpError):
             return request
         self._outer.rendered.append(request)
@@ -169,7 +169,7 @@ class _FakeSceneAccessor:
         self, scene_id: str, request: UpdateRequest | OpError
     ) -> SceneShown | OpError:
         if self._outer._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code="not_found", reason="no such scene")
         if isinstance(request, OpError):
             return request
         self._outer.patched.append(request.to_wire())
@@ -618,9 +618,9 @@ class TestPushScene:
             cast("LuxClient", _FakeRest(refuse=True))
         )  # must not raise
 
-    async def test_a_refusal_closes_the_panel(self) -> None:
-        # luxd refusing a patch most often means the scene is gone: the panel
-        # stays closed through every later change until the user reopens it.
+    async def test_a_window_lux_no_longer_has_closes_the_panel(self) -> None:
+        # The panel stays closed through every later change until the user
+        # reopens it.
         service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         await service.install_scene(cast("LuxClient", _FakeRest()))
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
@@ -649,7 +649,7 @@ class TestPushScene:
 
         assert (len(rest.rendered), len(rest.patched)) == (0, 1)
 
-    async def test_polling_stops_after_a_refusal_until_the_menu_reopens(
+    async def test_polling_stops_once_the_window_is_gone_until_the_menu_reopens(
         self, tmp_path: Path
     ) -> None:
         """PollInactive skips a closed panel until the Vox menu click."""

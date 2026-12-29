@@ -75,17 +75,20 @@ logger = logging.getLogger(__name__)
 class PanelPush:
     """Send the panel's scene to luxd, installing or refreshing as asked."""
 
-    __slots__ = ("_live", "_lock")
+    __slots__ = ("_live", "_lock", "_unsure")
     _live: LiveScene
     # Held across plan-and-apply, never merely around the plan: the window the
     # lock exists to close is the await between claiming a render and landing it.
     _lock: asyncio.Lock
+    # Whether luxd refused the last scene, so that the next one must go out whole.
+    _unsure: bool
 
     def __new__(cls) -> Self:
         """Create a panel push; the panel starts closed until the user opens it."""
         self = super().__new__(cls)
         self._live = LiveScene()
         self._lock = asyncio.Lock()
+        self._unsure = False
         return self
 
     @property
@@ -135,20 +138,21 @@ class PanelPush:
 
         Nothing at all when the render is unchanged or the panel is closed, a
         field patch when values moved, a full install only when the element roster
-        or the frame shell changed and no patch could express it. A refresh never
-        opens a closed panel, whoever asked for it.
+        or the frame shell changed and no patch could express it, or when luxd
+        refused the scene before. A refresh never opens a closed panel, whoever
+        asked for it.
         """
         async with self._lock:
-            await self._complete(client, self._live.plan(request))
+            planned = self._live.reassert if self._unsure else self._live.plan
+            await self._complete(client, planned(request))
 
     async def _complete(self, client: LuxClient, push: ScenePush) -> None:
         """Complete ``push``, logging a refusal.
 
-        A refusal closes the panel and never installs, and only the user's click
-        may put it back. The refusal is either lux restarting under an open panel
-        (the common, expected case) or a projection defect; lux answers both the
-        same way today and will distinguish them later, so it logs at warning
-        with its code and reason. Any exception out of
+        A scene refused as ``not_found`` has no window, as after a lux restart:
+        the panel closes, and only the user's click may put it back. Any other
+        refusal is about the scene, and its window is still on screen. The panel
+        stays open and the next push sends the whole scene. Any exception out of
         ``push.apply`` -- an absent luxd (``HubUnavailableError``, whose throttled
         reporting is the caller's outage guard's job) or anything unexpected --
         steps back to what luxd last confirmed: there is no guarantee what, if
@@ -162,10 +166,20 @@ class PanelPush:
         except Exception:
             self._live.retract()
             raise
+        self._unsure = False
         if refusal is not None:
+            self._refused(refusal)
+
+    def _refused(self, refusal: OpError) -> None:
+        """Close a panel luxd no longer has; keep any other one open."""
+        if refusal.code == "not_found":
             self._live.close()
-            logger.warning(
-                "vox-panel: luxd rejected the scene (%s: %s); panel closed",
-                refusal.code,
-                refusal.reason,
-            )
+        else:
+            self._live.retract()
+            self._unsure = True
+        logger.warning(
+            "vox-panel: luxd rejected the scene (%s: %s); %s",
+            refusal.code,
+            refusal.reason,
+            "sending it whole next time" if self._live.is_open else "panel closed",
+        )

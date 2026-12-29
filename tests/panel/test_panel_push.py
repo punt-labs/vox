@@ -4,7 +4,7 @@ The property that matters is the one the user sees: a refresh must not
 reinstall, because an install replaces the whole tree where a patch leaves
 focus and tab state alone -- everything else here is what has to hold for that
 to stay safe. The panel is the user's: it opens only on ``install`` (the menu
-click), a refusal closes it, and nothing -- no refresh, no correction, no outage
+click), a missing window closes it, and nothing -- no refresh, no correction, no outage
 -- ever installs it behind the user's back.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 import pytest
 from _lux_frame_fakes import RemovalRefusingClient
@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import UpdateRequest
 
 
+# How the fake lux refuses every push; empty when it takes them.
+type Refusal = Literal["", "rejected", "not_found"]
+
+
 def _scene(content: str = "") -> RenderRequest:
     return RenderRequest(
         scene_id="vox.panel",
@@ -36,7 +40,7 @@ def _scene(content: str = "") -> RenderRequest:
 
 @final
 class _FakeSceneAccessor:
-    def __init__(self, *, refuse: bool = False, down: bool = False) -> None:
+    def __init__(self, *, refuse: Refusal = "", down: bool = False) -> None:
         self.shown: list[RenderRequest] = []
         self.patched: list[list[dict[str, object]]] = []
         self._refuse = refuse
@@ -46,7 +50,7 @@ class _FakeSceneAccessor:
         if self._down:
             raise HubUnavailableError("luxd is not running")
         if self._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code=self._refuse, reason="no display")
         self.shown.append(request)
         return SceneShown(scene_id=request.scene_id)
 
@@ -56,7 +60,7 @@ class _FakeSceneAccessor:
         if self._down:
             raise HubUnavailableError("luxd is not running")
         if self._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code=self._refuse, reason="no display")
         assert not isinstance(request, OpError)
         self.patched.append(request.to_wire())
         return SceneShown(scene_id=scene_id)
@@ -64,7 +68,7 @@ class _FakeSceneAccessor:
 
 @final
 class _FakeClient:
-    def __init__(self, *, refuse: bool = False, down: bool = False) -> None:
+    def __init__(self, *, refuse: Refusal = "", down: bool = False) -> None:
         self.scene = _FakeSceneAccessor(refuse=refuse, down=down)
 
 
@@ -330,7 +334,9 @@ class TestRecovery:
         # The common cause is lux restarting under an open panel, which is
         # expected, so a refusal reads at WARNING, not ERROR.
         with caplog.at_level(logging.DEBUG):
-            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+            await PanelPush().install(
+                _as_client(_FakeClient(refuse="rejected")), _scene()
+            )
         levels = [
             r.levelno
             for r in caplog.records
@@ -342,7 +348,9 @@ class TestRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level(logging.WARNING):
-            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+            await PanelPush().install(
+                _as_client(_FakeClient(refuse="rejected")), _scene()
+            )
         assert any("(rejected: no display)" in r.getMessage() for r in caplog.records)
 
 
@@ -377,12 +385,13 @@ class TestClose:
             "not_found: no frame vox.panel" in record.getMessage(),
         ) == (logging.INFO, True)
 
-    async def test_a_refusal_closes_the_panel(self) -> None:
-        # The scene luxd refused is most often one that is gone (lux restarted):
-        # the next change must not install it back on screen.
+    async def test_a_window_lux_no_longer_has_closes_the_panel(self) -> None:
+        # Lux restarted: the next change must not install the panel back on screen.
         push = PanelPush()
         await push.install(_as_client(_FakeClient()), _scene())
-        await push.refresh(_as_client(_FakeClient(refuse=True)), _scene("changed"))
+        await push.refresh(
+            _as_client(_FakeClient(refuse="not_found")), _scene("changed")
+        )
 
         client = _FakeClient()
         await push.refresh(_as_client(client), _scene("changed again"))
