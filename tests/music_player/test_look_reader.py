@@ -41,6 +41,19 @@ if TYPE_CHECKING:
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _PLAYING = PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=2, of=3))
+_CLICK_WAITS = look_reader._CLICK_WAITS_SECONDS
+
+
+@pytest.fixture(autouse=True)
+def _patient(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a click wait for the answer of lux, however slow the machine is."""
+    monkeypatch.setattr(look_reader, "_CLICK_WAITS_SECONDS", 30)
+
+
+@pytest.fixture
+def gives_up(monkeypatch: pytest.MonkeyPatch, _patient: None) -> None:
+    """Let a click wait only as long as it does for the user."""
+    monkeypatch.setattr(look_reader, "_CLICK_WAITS_SECONDS", _CLICK_WAITS)
 
 
 @final
@@ -139,6 +152,7 @@ class TestTheReaderAlone:
             await reader.settle()
             assert (reader.look, told) == (WindowLook(WindowSize(2.0)), ["new"])
 
+    @pytest.mark.usefixtures("gives_up")
     async def test_a_display_that_does_not_answer_holds_no_click_up(self) -> None:
         told: list[str] = []
         window = _Window(font_scale=2.0)
@@ -219,6 +233,7 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
+    @pytest.mark.usefixtures("gives_up")
     async def test_a_click_opens_the_window_all_the_same(self) -> None:
         window = _Window(font_scale=2.0)
         window.display.answers.clear()

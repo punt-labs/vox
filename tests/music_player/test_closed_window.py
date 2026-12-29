@@ -18,6 +18,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast, final
 
 from _lux_display_fake import FakeDisplay, NothingPainted
+from _waiting import until
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
@@ -254,10 +255,15 @@ async def _running(
     hub = _Hub()
     subsystem = MusicPlayerSubsystem(service, changes, hub)
     task = asyncio.create_task(subsystem.run())
-    await asyncio.sleep(_SETTLE)
-    await hub.click_menu("music")
-    await asyncio.sleep(_SETTLE)
+    await until(lambda: bool(hub.menus))
+    await _open(hub)
     return hub, service, changes, task
+
+
+async def _open(hub: _Hub) -> None:
+    """Click the menu entry and wait for the window, which waits for lux."""
+    await hub.click_menu("music")
+    await until(lambda: _FRAME in hub.on_screen)
 
 
 async def _stop(task: asyncio.Task[None]) -> None:
@@ -311,8 +317,7 @@ async def test_the_music_menu_reopens_a_closed_window(
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
 
-    await hub.click_menu("music")
-    await asyncio.sleep(_SETTLE)
+    await _open(hub)
     await _stop(task)
 
     assert _FRAME in hub.on_screen
@@ -326,8 +331,7 @@ async def test_the_reopened_window_shows_the_current_track(
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
 
-    await hub.click_menu("music")
-    await asyncio.sleep(_SETTLE)
+    await _open(hub)
     await _stop(task)
 
     # Closed while idle, reopened while track 2 plays: the click shows the
@@ -341,8 +345,7 @@ async def test_a_reopened_window_follows_the_track_again(
     hub, service, changes, task = await _running(album_of)
     await hub.press_close(_FRAME)
     await asyncio.sleep(_SETTLE)
-    await hub.click_menu("music")
-    await asyncio.sleep(_SETTLE)
+    await _open(hub)
     patched_before = len(hub.patched)
 
     await _play_two_tracks(service, changes, playing_of)
@@ -424,8 +427,7 @@ async def test_the_menu_reopens_the_window_after_a_lux_restart(
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
 
-    await hub.click_menu("music")
-    await asyncio.sleep(_SETTLE)
+    await _open(hub)
     await _stop(task)
 
     assert _FRAME in hub.on_screen
