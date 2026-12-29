@@ -16,7 +16,8 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 
 | State | First line | Second line | Controls |
 |-------|------------|-------------|----------|
-| Nothing playing | "Choose your vibe" | the number of albums, or how to make the first one | drawn dim, none works |
+| Nothing playing | "Choose your vibe" | the number of albums, as in "28 albums" | drawn dim, none works |
+| No albums at all | "No albums yet" | "Ask Vox to create one." | drawn dim, none works |
 | Playing | the track's name | "Night Drive  ·  2 of 12" | previous, pause, next |
 | Paused | the track's name | "Night Drive  ·  2 of 12" | previous, play, next |
 | mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused; mpv does what they say once it is back |

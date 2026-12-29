@@ -217,7 +217,7 @@ async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
 
         engine.speaker.handles[0].finish(EndFileReason.EOF)
 
-        await until(lambda: window.heading[0] == "### Choose your vibe")
+        await until(lambda: window.heading[0] == "### No albums yet")
         said = service.status().playback_error
         assert said is not None
         assert window.status == f"⚠ stopped: {said.reason}"
@@ -305,7 +305,7 @@ async def test_an_album_out_of_tracks_while_mpv_is_down_is_not_shown(
             "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
         )
 
-        assert window.heading[0] == "### Choose your vibe"
+        assert window.heading[0] == "### No albums yet"
         assert window.status == "⚠ stopped: mpv crashed; restarting"
         assert window.controls == []
 

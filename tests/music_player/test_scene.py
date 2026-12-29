@@ -161,20 +161,20 @@ def test_playing_and_paused_offer_opposite_controls(
 
 
 @pytest.mark.parametrize(
-    ("count", "line"),
+    ("count", "title", "line"),
     [
-        (0, "No albums yet. Ask for music."),
-        (1, "1 album"),
-        (28, "28 albums"),
+        (0, "No albums yet", "Ask Vox to create one."),
+        (1, "Choose your vibe", "1 album"),
+        (28, "Choose your vibe", "28 albums"),
     ],
 )
-def test_idle_invites_a_choice_and_counts_the_albums(
-    album_of: AlbumFactory, count: int, line: str
+def test_idle_invites_a_choice_or_a_first_album(
+    album_of: AlbumFactory, count: int, title: str, line: str
 ) -> None:
     albums = tuple(album_of(f"aa{i:04x}", name=f"Album {i}") for i in range(count))
     elements = _scene(albums, PlayerView.idle()).render_request(design.LOOK).elements
 
-    assert _by_id(elements, "music.now.album")["content"] == "### Choose your vibe"
+    assert _by_id(elements, "music.now.album")["content"] == f"### {title}"
     assert _by_id(elements, "music.now.position")["content"] == line
     assert _controls(elements) == []
 
