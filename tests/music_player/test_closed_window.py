@@ -266,6 +266,13 @@ async def _open(hub: _Hub) -> None:
     await until(lambda: _FRAME in hub.on_screen)
 
 
+async def _reconnected(hub: _Hub, drop: Callable[[], None]) -> None:
+    """Drop the connection and wait until voxd has registered its menu again."""
+    before = len(hub.menus)
+    drop()
+    await until(lambda: len(hub.menus) > before)
+
+
 async def _stop(task: asyncio.Task[None]) -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -280,6 +287,25 @@ async def _play_two_tracks(
         service.set_status(playing_of(album, track, 3))
         changes.emit()
         await asyncio.sleep(_SETTLE)
+
+
+async def _follow_two_tracks(
+    hub: _Hub, service: _Service, changes: ChangeSignal, playing_of: PlayingFactory
+) -> None:
+    """Move playback on as above, and wait for the patches of an open window.
+
+    The first track sends the check for the window and the tab once the parts are
+    read, the next track one patch.
+    """
+    album, before = service.catalog_albums()[0], len(hub.patched)
+    service.set_status(playing_of(album, 1, 3))
+    changes.emit()
+    await until(lambda: len(hub.patched) >= before + 2)
+    service.set_status(playing_of(album, 2, 3))
+    changes.emit()
+    await until(lambda: len(hub.patched) >= before + 3)
+    # Nothing is to follow them.
+    await asyncio.sleep(_SETTLE)
 
 
 async def test_a_closed_music_window_stays_closed_when_the_track_changes(
@@ -348,10 +374,9 @@ async def test_a_reopened_window_follows_the_track_again(
     await _open(hub)
     patched_before = len(hub.patched)
 
-    await _play_two_tracks(service, changes, playing_of)
+    await _follow_two_tracks(hub, service, changes, playing_of)
     await _stop(task)
 
-    # The check for the window, the tab once the parts are read, and the next track.
     assert len(hub.patched) == patched_before + 3
 
 
@@ -362,6 +387,7 @@ async def test_voxd_starting_does_not_open_the_window(album_of: AlbumFactory) ->
         _Service(ProgramStatus.idle(), (album,)), ChangeSignal(), hub
     )
     task = asyncio.create_task(subsystem.run())
+    await until(lambda: bool(hub.menus))
     await asyncio.sleep(_SETTLE)
     await _stop(task)
 
@@ -371,7 +397,7 @@ async def test_voxd_starting_does_not_open_the_window(album_of: AlbumFactory) ->
 async def test_a_hub_reconnect_re_registers_the_menu(album_of: AlbumFactory) -> None:
     hub, _, _, task = await _running(album_of)
 
-    hub.reconnect()
+    await _reconnected(hub, hub.reconnect)
     await asyncio.sleep(_SETTLE)
     await _stop(task)
 
@@ -382,7 +408,7 @@ async def test_a_hub_reconnect_installs_nothing(album_of: AlbumFactory) -> None:
     hub, _, _, task = await _running(album_of)
     shown_before = len(hub.shown)
 
-    hub.reconnect()
+    await _reconnected(hub, hub.reconnect)
     await asyncio.sleep(_SETTLE)
     await _stop(task)
 
@@ -396,7 +422,7 @@ async def test_a_hub_reconnect_does_not_reopen_a_closed_window(
     await hub.press_close(_FRAME)
     await asyncio.sleep(_SETTLE)
 
-    hub.reconnect()
+    await _reconnected(hub, hub.reconnect)
     await asyncio.sleep(_SETTLE)
     await _stop(task)
 
@@ -411,7 +437,7 @@ async def test_a_lux_restart_does_not_reopen_the_window_on_a_change(
     hub, service, changes, task = await _running(album_of)
     shown_before = len(hub.shown)
 
-    hub.restart()
+    await _reconnected(hub, hub.restart)
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
     await _stop(task)
@@ -423,7 +449,7 @@ async def test_the_menu_reopens_the_window_after_a_lux_restart(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     hub, service, changes, task = await _running(album_of)
-    hub.restart()
+    await _reconnected(hub, hub.restart)
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
 
@@ -439,7 +465,7 @@ async def test_an_end_owed_while_voxd_was_away_keeps_the_window_closed(
     hub, service, changes, task = await _running(album_of)
     hub.press_close_while_away(_FRAME)
 
-    hub.reconnect()
+    await _reconnected(hub, hub.reconnect)
     await asyncio.sleep(_SETTLE)
     await _play_two_tracks(service, changes, playing_of)
     await _stop(task)
@@ -457,8 +483,7 @@ async def test_finding_18_only_the_start_of_playback_sends_an_open_window_a_scen
     hub, service, changes, task = await _running(album_of)
     shown_before = len(hub.shown)
 
-    await _play_two_tracks(service, changes, playing_of)
+    await _follow_two_tracks(hub, service, changes, playing_of)
     await _stop(task)
 
-    # The check for the window, the tab once the parts are read, and the next track.
     assert (len(hub.shown), len(hub.patched)) == (shown_before + 1, 3)
