@@ -118,9 +118,10 @@ fi
 # (record/unmute). Anything else non-empty is a FastMCP uncaught-exception error
 # string (e.g. "Error executing tool music: KeyError: 'style'"), which is bare
 # text — not our {"error":...} contract. Surface it; never let a success branch
-# turn it into a stay-silent directive.
+# turn it into a stay-silent directive. The panel has room for its first line;
+# the agent gets all of it.
 if [[ -n "$RESULT" ]] && ! printf '%s' "$RESULT" | jq -e 'type == "object" or type == "array"' >/dev/null 2>&1; then
-  emit "♪ error" "$RESULT"
+  emit "♪ error: ${RESULT%%$'\n'*}" "$RESULT"
   exit 0
 fi
 

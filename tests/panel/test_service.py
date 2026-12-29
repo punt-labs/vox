@@ -814,7 +814,7 @@ class TestCorrectScene:
         # so vox's own model never moves off "y"/index 1.
         with pytest.raises(OSError, match="disk full"):
             service.apply_event(PanelTopic.NOTIFY, {"value": 2})
-        service.recover_from_write_failure("notify")
+        service.recover_from_write_failure("notify", "disk full")
 
         await service.correct_scene(cast("LuxClient", rest))
 
@@ -863,10 +863,10 @@ class TestRefreshAndRecover:
     def test_recover_from_write_failure_resyncs_and_flags_the_scene(self) -> None:
         store = _FakeStore(_config(voice="roger"))
         service = _service(_FakeDaemonClient(), store)
-        service.recover_from_write_failure("notify")
+        service.recover_from_write_failure("notify", "disk full")
         scene = service.scene()
         assert scene.state.voice == "roger"  # re-read from the real source of truth
-        assert scene.notice == PanelNotice.write_failed("notify")
+        assert scene.notice == PanelNotice.write_failed("notify", "disk full")
 
     def test_recover_from_write_failure_when_resync_also_fails_composes_both(
         self,
@@ -888,9 +888,11 @@ class TestRefreshAndRecover:
                 raise NotImplementedError
 
         service = _service(_BrokenClient(), _FakeStore(_config()))  # type: ignore[arg-type]
-        service.recover_from_write_failure("notify")
+        service.recover_from_write_failure("notify", "disk full")
         notice = service.scene().notice
-        assert notice == PanelNotice.write_failed_and_voxd_unavailable("notify")
+        assert notice == PanelNotice.write_failed_and_voxd_unavailable(
+            "notify", "disk full"
+        )
         assert "notify" in notice.message
         assert "voxd" in notice.message
 
@@ -913,9 +915,11 @@ class TestRefreshAndRecover:
                 raise NotImplementedError
 
         service = _service(_RejectingClient(), _FakeStore(_config()))  # type: ignore[arg-type]
-        service.recover_from_write_failure("notify")
+        service.recover_from_write_failure("notify", "disk full")
         notice = service.scene().notice
-        assert notice == PanelNotice.write_failed_and_voxd_rejected("notify", detail)
+        assert notice == PanelNotice.write_failed_and_voxd_rejected(
+            "notify", "disk full", detail
+        )
         assert "notify" in notice.message
         assert detail in notice.message
 

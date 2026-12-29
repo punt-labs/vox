@@ -184,6 +184,7 @@ class TestChanged:
             PanelTopic.NOTIFY.value, {"value": 0}
         )  # must not raise
         assert service.recovered == ["Notify"]
+        assert service.recovery_reasons == ["disk full"]
         assert service.corrected == 1
         assert service.pushed == 0
 

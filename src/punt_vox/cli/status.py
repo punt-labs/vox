@@ -150,11 +150,13 @@ class StatusCli:
         enablement: EffectiveEnablement | None,
     ) -> str:
         provider = str(info["provider"] or "unknown")
+        # None: voxd named no speaker. Empty: it holds the provider's default.
+        speaker = "unknown" if info["voice"] is None else info["voice"] or "(default)"
         lines = [
             f"Enabled:   {cls._enablement_label(enablement)}",
             f"Daemon:    {info['daemon']}",
             f"Provider:  {_PROVIDER_DISPLAY.get(provider, provider)}",
-            f"Speaker:   {info['voice'] or '(default)'}",
+            f"Speaker:   {speaker}",
             *ShellSettings.lines(info),
             f"Vibe mode: {info['vibe_mode']}",
             f"Log level: {log_level}",

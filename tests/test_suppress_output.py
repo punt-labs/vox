@@ -471,7 +471,17 @@ class TestErrorGuardPreserved:
         out = _run_hook_raw("music", msg)
         assert msg in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ error"
+        assert out["updatedMCPToolOutput"] == f"♪ error: {msg}"
+
+    def test_a_rejected_argument_shows_the_first_line_of_its_text(self) -> None:
+        msg = (
+            "Error executing tool notify: 1 validation error for notifyArguments\n"
+            "mode\n  Input should be 'y', 'n' or 'c'"
+        )
+        out = _run_hook_raw("notify", msg)
+        first = msg.splitlines()[0]
+        assert out["updatedMCPToolOutput"] == f"♪ error: {first}"
+        assert out["additionalContext"] == msg
 
 
 _WARNING = (

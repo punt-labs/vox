@@ -232,6 +232,7 @@ class FakeService:
         self.lost = 0
         self.ended: list[str] = []
         self.recovered: list[str] = []
+        self.recovery_reasons: list[str] = []
         self.rejections: list[str] = []
         self.control_rejections: list[str] = []
         # The order the leg's two verbs actually ran in for one click -- proof
@@ -311,8 +312,9 @@ class FakeService:
         self.corrected += 1
         return self.reaches_lux
 
-    def recover_from_write_failure(self, field: str) -> None:
+    def recover_from_write_failure(self, field: str, reason: str) -> None:
         self.recovered.append(field)
+        self.recovery_reasons.append(reason)
 
     def note_rejection(self, detail: str) -> None:
         self.rejections.append(detail)

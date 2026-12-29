@@ -9,7 +9,10 @@ Turn Voice off: notifications are no longer spoken. Chimes still play on task co
 
 ## Implementation
 
-Call the `speak` MCP tool with `mode="n"`. Then reply with one of these (pick at random, don't repeat the last one used):
+Call the `speak` MCP tool with `mode="n"`. If the reply has an `error`, or the
+call fails, Voice did not change: tell the user the error, and do not confirm.
+
+Otherwise reply with one of these (pick at random, don't repeat the last one used):
 
 - "OK, I'll zip it."
 - "Going silent."

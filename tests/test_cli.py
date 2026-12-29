@@ -2169,9 +2169,26 @@ class TestStatusCommand:
         assert result.exit_code == 0
         assert "Daemon:    not running\n" in result.output
         assert "Log level: unknown (daemon not reachable)\n" in result.output
+        assert "Speaker:   unknown\n" in result.output
         result = runner.invoke(app, ["status", "--json"])
         assert result.exit_code == 0
         assert json.loads(result.output)["log_level"] == "unknown"
+
+    @patch("punt_vox.cli.status.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
+    def test_status_tells_no_speaker_chosen_from_one_that_is_unknown(
+        self, health_client: MagicMock, choice_client: MagicMock
+    ) -> None:
+        health_client.return_value.health.return_value = HealthStatus.from_wire({})
+        choice_client.return_value.select_voice.return_value = VoiceSelection(
+            VoiceTriple("say", "", ""), SelectionResult.ok, False, ""
+        )
+
+        text = CliRunner().invoke(app, ["status"])
+        as_json = json.loads(CliRunner().invoke(app, ["status", "--json"]).output)
+
+        assert "Speaker:   (default)\n" in text.output
+        assert (as_json["provider"], as_json["voice"]) == ("say", "")
 
     @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_did_not_report_level(

@@ -235,12 +235,17 @@ class SettingsReply:
     def checked(self) -> Self:
         """Return this reply when the write landed; raise its refusal when not.
 
+        The refusal's text includes any ``warning``: it can be the only report
+        that an earlier change, held while voxd was down, was refused.
+
         Raises:
             ConfigValueError: If the reply carries an ``error``.
         """
-        if self.error is not None:
-            raise ConfigValueError(self.error)
-        return self
+        if self.error is None:
+            return self
+        told = "" if self.warning is None else f" (warning: {self.warning})"
+        msg = f"{self.error}{told}"
+        raise ConfigValueError(msg)
 
     def written(self) -> dict[str, str]:
         """Return the fields the daemon wrote, by name."""

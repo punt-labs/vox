@@ -69,15 +69,17 @@ def test_recovering_a_write_failure_rereads_the_daemons_choice(
         client.select_voice.return_value = _held("espeak", "", "af")
         client.voices.return_value = ["af"]
 
-    assert refresh.refresh(settings, RefreshNotices.write_failure("voice"))
+    assert refresh.refresh(settings, RefreshNotices.write_failure("voice", "disk full"))
     scene = settings.scene()
     if unavailable:
         assert settings.snapshot() is before
-        assert scene.notice == PanelNotice.write_failed_and_voxd_unavailable("voice")
+        assert scene.notice == PanelNotice.write_failed_and_voxd_unavailable(
+            "voice", "disk full"
+        )
     else:
         assert (scene.state.provider, scene.state.voice, scene.state.roster) == (
             "espeak",
             "af",
             ("af",),
         )
-        assert scene.notice == PanelNotice.write_failed("voice")
+        assert scene.notice == PanelNotice.write_failed("voice", "disk full")

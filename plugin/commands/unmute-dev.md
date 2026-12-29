@@ -15,4 +15,7 @@ session voice, use `/vox:voice`.
 
 ## Implementation
 
-Call the `speak` MCP tool with `mode="y"`. No text output — the panel confirms.
+Call the `speak` MCP tool with `mode="y"`. If the reply has an `error`, or the
+call fails, Voice did not change: tell the user the error, and do not confirm.
+
+Otherwise no text output — the panel confirms.

@@ -241,7 +241,9 @@ class EnablementCli:
             raise typer.BadParameter(str(exc)) from exc
         reply = SettingsExchange.local().send(setting, choice.value)
         if reply.error is not None:
-            self._formatter.error(reply.error, f"Error: {reply.error}")
+            self._formatter.error(
+                reply.error, f"Error: {reply.error}", warning=reply.warning
+            )
             raise typer.Exit(code=1)
         self._formatter.emit(reply.written(), f"{choice.reply}.", warning=reply.warning)
 

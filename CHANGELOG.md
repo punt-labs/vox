@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The settings have one name each in the control panel, the commands and their replies: **Notify** (Off, On, Continuous), **Voice** (Off, On; Off still plays chimes) and **Speaker**, the voice that speaks. `vox notify` takes `off`, `on` or `continuous`, and `vox speak` takes `off` or `on`; `vox notify normal` and `vox speak y` or `n` are refused. `vox notify off`, and `mic:notify` with `n`, turn off only the notifications and leave Vox enabled. `vox status` shows the same names, and its JSON form keeps its keys and values (PL-2806).
 - Tracks play in the album's order. After the last one the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Before, the next track was picked at random (PL-2540).
 - `vox music remove` and `mic:music remove` work on any listed album. An album that is being made has its creation cancelled, and one that is playing or paused is stopped; then it is deleted. Before, both were refused (PL-2751).
 - A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a change of Notify, Voice or the vibe is refused, you see why. The control panel gives the reason, as in "couldn't save Notify: disk full", and the panel, `vox notify`, `vox speak` and `vox vibe` also show a warning that came with the refusal. `/mute` and `/unmute` report the error instead of confirming, and a `mic` call with a wrong argument shows the first line of its error. `vox status` shows the speaker as unknown, not "(default)", when `voxd` is not running (PL-2806).
 - The Vox control panel closes at once when you click its ×, also while voxd is slow to answer. A setting changed just before is still saved, and the Vox menu entry opens the panel again without waiting. Before, the panel stayed on screen until voxd answered (PL-2779).
 - The Vox control panel shows the right settings again by itself after Lux was slow, away or refused an update. Before, a setting changed and changed back while Lux did not answer could stay wrong on screen, and after one refused update the panel was no longer updated until you opened it again. It recovers the way the Music window does, and neither window opens unless you ask for it (PL-2796).
 - A click on the Vox or Music menu entry that Lux does not answer, or that fails, is always logged as a warning or an error. Before, a click during a long outage left nothing in the log (PL-2796).

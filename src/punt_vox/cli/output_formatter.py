@@ -42,15 +42,26 @@ class OutputFormatter:
         elif not self._quiet:
             typer.echo(text)
 
-    def error(self, detail: object, text: str) -> None:
+    def error(
+        self,
+        detail: object,
+        text: str,
+        *,
+        warning: str | None = None,  # None: the failure left nothing else to say.
+    ) -> None:
         """Report a failure: an ``{"error": detail}`` object, else *text* to stderr.
 
         Unlike :meth:`emit`, the machine branch wraps *detail* under an ``error``
         key on stdout so a --json consumer parses one object instead of a blank
-        stdout plus plain-text stderr; the human branch goes to stderr. Callers
-        pair this with a non-zero ``typer.Exit``.
+        stdout plus plain-text stderr; the human branch goes to stderr. A
+        *warning* is a ``warning`` key there and a second line here; quiet mode
+        keeps both, as it keeps the error. Callers pair this with a non-zero
+        ``typer.Exit``.
         """
         if self._json:
-            typer.echo(json.dumps({"error": detail}))
-        else:
-            typer.echo(text, err=True)
+            told = {} if warning is None else {"warning": warning}
+            typer.echo(json.dumps({"error": detail, **told}))
+            return
+        typer.echo(text, err=True)
+        if warning is not None:
+            typer.echo(f"Warning: {warning}", err=True)
