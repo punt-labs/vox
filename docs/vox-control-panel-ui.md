@@ -23,7 +23,6 @@ on a click.
 │  ──────────────────────────────────────────  │
 │  Voice                                       │
 │  (•) Off   ( ) On                            │
-│  Off still plays chimes.                     │
 │  ──────────────────────────────────────────  │
 │  Voice engine                                │
 │  [ elevenlabs            ▾ ] Provider        │
@@ -41,8 +40,8 @@ idempotent set-and-confirm actions.
 
 - **Notify** — radio group, mirrors `mic:notify` (`n`/`y`/`c` → Off / On /
   Continuous). Off leaves vox enabled and Voice unchanged.
-- **Voice** — radio group, mirrors `mic:speak` (`n`/`y` → Off / On). One line
-  under it says that Off still plays chimes.
+- **Voice** — radio group, mirrors `mic:speak` (`n`/`y` → Off / On). Off
+  leaves Notify unchanged, and each notification still plays its chime.
 - **Speaker** — combo of the current provider's voices, plus a `▶` glyph
   button that plays a short line in the selected voice before committing (so
   picking a voice is try-before-you-set, not blind). No text label on the

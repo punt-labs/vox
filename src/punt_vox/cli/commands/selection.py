@@ -77,7 +77,7 @@ class SelectionReport:
             lines += [
                 f"provider: {reply.triple.provider}",
                 f"model: {reply.triple.model}",
-                f"voice: {reply.triple.voice}",
+                f"Speaker: {reply.triple.voice}",
             ]
         lines.append(f"result: {reply.result.value}")
         if reply.message and not self.refused:

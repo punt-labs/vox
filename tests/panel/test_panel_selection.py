@@ -214,7 +214,9 @@ class TestReply:
         daemon.roster_fault = AssertionError("the saved provider is offline")
         assert service.apply_event(topic, payload) is ControlPush.CORRECT
         assert not service.scene().state.roster
-        assert "Restore ElevenLabs" in service.scene().notice.message
+        assert service.scene().notice.message == (
+            "⚠ Restore ElevenLabs Saved speaker: matilda."
+        )
 
     def test_refused_switch_keeps_the_new_reason_when_saved_choice_is_offline(
         self,

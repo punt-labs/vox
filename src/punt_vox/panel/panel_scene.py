@@ -1,11 +1,10 @@
 """``PanelScene`` -- the pure projection of vox's current settings onto a scene.
 
 Four regions top to bottom: a one-line status slot, the Notify radio, the Voice
-radio with its note, and the Voice engine combos with Speaker's preview button --
-the layout locked in ``docs/vox-control-panel-ui.md``. The status slot renders
-empty unless :class:`~punt_vox.panel.panel_notice.PanelNotice` carries a
-warning, so the scene's shape never changes between the silent and the
-warning case.
+radio, and the Voice engine combos with Speaker's preview button -- the layout
+locked in ``docs/vox-control-panel-ui.md``. The status slot renders empty unless
+:class:`~punt_vox.panel.panel_notice.PanelNotice` carries a warning, so the
+scene's shape never changes between the silent and the warning case.
 
 The frame declares no ``size``: it floats, and Lux sizes a floating frame to
 its content, so the panel opens tight around its rows.
@@ -40,8 +39,6 @@ _TITLE = "Vox"
 _STATUS_ID = "vox.panel.status"
 _ENGINE_LABEL_ID = "vox.panel.voice_engine"
 _ENGINE_LABEL = "Voice engine"
-_SPEAK_NOTE_ID = "vox.panel.speak.note"
-_SPEAK_NOTE = "Off still plays chimes."
 
 
 @final
@@ -71,9 +68,6 @@ class PanelScene:
             NOTIFY_SPEC.control_for(state.notify).to_dict(),
             SeparatorElement(id="vox.panel.sep1").to_dict(),
             SPEAK_SPEC.control_for(state.speak).to_dict(),
-            TextElement(
-                id=_SPEAK_NOTE_ID, content=_SPEAK_NOTE, style="caption"
-            ).to_dict(),
             SeparatorElement(id="vox.panel.sep2").to_dict(),
             TextElement(id=_ENGINE_LABEL_ID, content=_ENGINE_LABEL).to_dict(),
             ProviderControl(providers=PROVIDER_NAMES, current=state.provider).to_dict(),

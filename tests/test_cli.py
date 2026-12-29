@@ -1929,7 +1929,7 @@ class TestSelectionCommands:
         assert result.stdout.splitlines() == [
             "provider: elevenlabs",
             "model: eleven_v3",
-            "voice: matilda",
+            "Speaker: matilda",
             "result: ok",
         ]
         client.select_voice.assert_called_once_with(

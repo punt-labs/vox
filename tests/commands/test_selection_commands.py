@@ -116,7 +116,7 @@ class TestSet:
         assert result.text.splitlines() == [
             "provider: elevenlabs",
             "model: eleven_v3",
-            "voice: matilda",
+            "Speaker: matilda",
             "result: ok",
         ]
         assert result.json_data == {
@@ -160,7 +160,7 @@ class TestSet:
 
         assert (result.error, result.exit_code) == (True, 1)
         assert result.text.splitlines()[0] == f"Error: refused: {code.value}"
-        assert "voice: matilda" in result.text
+        assert "Speaker: matilda" in result.text
         assert f"result: {code.value}" in result.text
         assert result.json_data is not None
         assert result.json_data["error"] == f"refused: {code.value}"

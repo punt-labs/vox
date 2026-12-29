@@ -92,10 +92,6 @@ class TestElements:
         assert isinstance(row, list)
         assert row[0]["label"] == "Speaker"
 
-    def test_says_once_that_voice_off_still_plays_chimes(self) -> None:
-        request = _scene().render_request()
-        assert str(request.elements).count("chimes") == 1
-
     def test_carries_the_voice_engine_trio(self) -> None:
         request = _scene().render_request()
         ids = [e["id"] for e in request.elements]

@@ -170,7 +170,7 @@ class SelectionPick:
                 voice=choice.voice,
             )
             notice = PanelNotice.warning(
-                f"{notice.message} Saved voice: {choice.voice}."
+                f"{notice.message} Saved speaker: {choice.voice}."
             )
             return PickOutcome(state, notice, corrects=True)
         state, fault = self._with_roster(shown, choice)

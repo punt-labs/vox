@@ -63,7 +63,7 @@ class PanelNotice(LuxNotice):
     @classmethod
     def no_voice_selected(cls) -> Self:
         """Return the warning shown when a preview has no voice to play."""
-        return cls("⚠ pick a voice first -- there is nothing to preview yet")
+        return cls("⚠ pick a speaker first -- there is nothing to preview yet")
 
     @classmethod
     def write_failed(cls, field: str) -> Self:

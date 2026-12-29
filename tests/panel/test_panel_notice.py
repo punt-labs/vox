@@ -34,6 +34,12 @@ class TestVoxdRejected:
         assert PanelNotice.voxd_rejected("boom") != PanelNotice.silent()
 
 
+class TestNoVoiceSelected:
+    def test_asks_for_a_speaker(self) -> None:
+        message = PanelNotice.no_voice_selected().message
+        assert message == "⚠ pick a speaker first -- there is nothing to preview yet"
+
+
 class TestWriteFailed:
     def test_message_names_the_field(self) -> None:
         assert "voice" in PanelNotice.write_failed("voice").message
