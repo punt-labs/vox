@@ -102,15 +102,19 @@ claimed. Five differences from the model follow.
     stays closed until the next click (\texttt{LiveScene.retract}),
     and over an open one the scene is sent again.
   \item An end closes the window whatever generation it carries.
-  \item A reconnect sends only a scene that Lux missed or refused. When
-    no push failed during the outage, it sends nothing.
+  \item A reconnect sends the scenes that Lux missed or refused. The
+    control panel also reads its settings again and sends what changed.
+    When nothing failed or changed, it sends nothing.
   \item The patch that asks whether the frame exists and the whole
-    scene behind it are two requests. A Lux restart between the two
-    would let the scene create the window; Lux offers no whole update
-    that it refuses for an absent frame.
+    scene behind it are two requests. While the Lux client holds a
+    generation for the frame, Lux refuses the whole scene too, as not
+    found, when the frame is gone. The client holds none after a first
+    open that got no answer, for example. Only then would a Lux
+    restart between the two requests let the scene create the window.
   \item voxd always starts with the window closed. The Lux handshake
-    reports no kept frame and no generation, so there is nothing to
-    adopt.
+    reports the frames Lux kept, each with its generation, and the Lux
+    client adopts them. voxd does not use them to restore its belief
+    that the window is open.
 \end{itemize}
 
 Generations are Lux's, not voxd's. Lux makes each generation itself

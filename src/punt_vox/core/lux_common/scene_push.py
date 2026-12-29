@@ -11,7 +11,7 @@ widget steal focus every time a number in it changes.
 frame's visibility. An open window may still take a whole scene -- when a
 refresh changes its frame shell or element roster, or as a correction that
 reasserts every field -- but only as a :class:`RefreshWhole`, because ``show``
-also creates a window luxd does not have. The only path that opens a window is
+can also create a window luxd does not have. The only path that opens a window is
 the user's menu click (:meth:`LiveScene.install`); the display reopens the frame
 registered with that menu entry, and the install fills it.
 
@@ -111,9 +111,11 @@ class InstallScene:
 class RefreshWhole:
     """Send a whole scene that no user asked for, into an open window only.
 
-    Some changes no patch can express, such as an element that comes or goes. But a
-    whole scene also creates the window where luxd has none -- after a lux restart,
-    say -- and only the user opens it. A patch creates nothing, so one goes first: if
+    Some changes no patch can express, such as an element that comes or goes. luxd
+    refuses a whole scene for a window it has lost while the lux client holds a
+    generation for that window. The client holds none after an opening that got no
+    answer, say, and then a whole scene creates the window, which only the user may
+    open. A patch creates nothing, so one goes first: if
     luxd does not find its target the window is gone, and the scene stays unsent. A
     patch refused for another reason still found the window, and a whole scene is what
     mends one luxd could not draw.
