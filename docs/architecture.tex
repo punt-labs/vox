@@ -516,13 +516,13 @@ asynchronously.  The agent never blocks on synthesis or playback.
     invokes \texttt{vox hook stop} with JSON on stdin.
   \item Python hook handler asks \texttt{voxd} for the session's
     settings, checks \field{notify} and \field{speak} fields.
-  \item If \field{notify} is \texttt{"n"}: no-op, immediate return.
-  \item If \field{speak} is \texttt{"n"} (chime mode): asks
+  \item If \field{notify} is \texttt{"n"} (Notify off): no-op, immediate return.
+  \item If \field{speak} is \texttt{"n"} (Voice off): asks
     \texttt{voxd} to play the event's chime.
-  \item If \field{speak} is \texttt{"y"} (voice mode): selects a random
+  \item If \field{speak} is \texttt{"y"} (Voice on): selects a random
     phrase from the event's quip pool and asks \texttt{voxd} to
     synthesize and play it.
-  \item The Stop hook in voice mode instead asks the agent to speak a
+  \item With Voice on, the Stop hook instead asks the agent to speak a
     summary: it returns
     \texttt{\{"decision": "block", "reason": phrase\}} and
     plays nothing itself.
