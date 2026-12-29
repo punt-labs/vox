@@ -96,7 +96,8 @@ class PanelRunner:
         click, so the scene goes out again later.
         """
         try:
-            with self._guard.outage("luxd unavailable; a panel click got no answer"):
+            message = "luxd unavailable; a panel click got no answer"
+            with self._guard.outage(message, is_click=True):
                 await self._serviced()
         except Exception:
             self._logger.exception(

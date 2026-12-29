@@ -354,22 +354,18 @@ class TestVoxdRejection:
 
 
 class TestOutageLogging:
-    async def test_a_click_while_luxd_is_down_escalates_like_every_other_path(
+    async def test_each_click_while_luxd_is_down_is_a_warning(
         self,
         caplog: pytest.LogCaptureFixture,
         build_runner: Callable[..., PanelRunner],
     ) -> None:
-        # A click arriving mid-outage is the retry loop's business, not an
-        # ERROR traceback per click: the throttled second tick proves it went
-        # through HubOutageLog rather than the blanket handler.
+        # The user clicked and nothing opened, so the second click is said too,
+        # though never as an ERROR traceback from the blanket handler.
         caplog.set_level(logging.DEBUG, logger=PANEL_LOGGER.name)
         runner = build_runner(FakeService(), _luxd_is_down)
         await runner.clicked()
         await runner.clicked()
-        assert [r.levelno for r in panel_records(caplog)] == [
-            logging.WARNING,
-            logging.DEBUG,
-        ]
+        assert [r.levelno for r in panel_records(caplog)] == [logging.WARNING] * 2
 
 
 class TestStartedWork:

@@ -86,12 +86,15 @@ class PanelGuard:
         self._fault = ""
 
     @contextmanager
-    def outage(self, message: str) -> Generator[None]:
-        """Swallow luxd being away, noting it as one tick of an ongoing outage."""
+    def outage(self, message: str, *, is_click: bool = False) -> Generator[None]:
+        """Swallow luxd being away, noting it as one tick of an ongoing outage.
+
+        A user's click is a warning even in an outage already reported.
+        """
         try:
             yield
         except HubUnavailableError:
-            self._outage.note(message)
+            self._outage.note(message, is_click=is_click)
 
     @asynccontextmanager
     async def rejection(self, what: str) -> AsyncGenerator[None]:

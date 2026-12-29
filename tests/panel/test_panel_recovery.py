@@ -369,6 +369,32 @@ class TestTheLog:
         said = [r.levelno for r in caplog.records if "luxd unavailable" in r.message]
         assert said == [logging.WARNING]
 
+    @pytest.mark.parametrize("lost", ["is_down", "has_port"])
+    async def test_each_click_in_an_outage_is_a_warning_and_the_retries_are_quiet(
+        self,
+        panel: Panel,
+        clock: ManualClock,
+        caplog: pytest.LogCaptureFixture,
+        lost: str,
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        def warnings() -> int:
+            said = [r for r in caplog.records if "luxd unavailable" in r.message]
+            return sum(r.levelno == logging.WARNING for r in said)
+
+        panel.lux.is_down = lost == "is_down"
+        panel.has_port = lost != "has_port"
+        await panel.pick(NOTIFY_SPEC, 2)
+        assert warnings() == 1
+
+        await panel.click_menu()
+        await panel.click_menu()
+        assert warnings() == 3
+
+        await clock.advance(3600)
+        assert warnings() == 3
+
     async def test_a_refused_first_click_is_said_to_leave_the_panel_closed(
         self, tmp_path: Path, clock: ManualClock, caplog: pytest.LogCaptureFixture
     ) -> None:
