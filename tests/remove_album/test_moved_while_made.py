@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import logging
 import shutil
 import tempfile
 from threading import Event
@@ -14,6 +15,7 @@ import pytest
 from _waiting import until
 
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.daemon.programs.part_tags import PartTags
 from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.daemon.providers.provider_faults import ProviderTransportError
 
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from .daemon import MusicDaemon
+
+type _Asked = asyncio.Task[dict[str, object]]
 
 _TRACKS = [f"{index:03d}.mp3" for index in range(1, 13)]
 
@@ -34,9 +38,10 @@ class _Provider:
     Later requests are answered when the test sets ``answer``.
     """
 
-    __slots__ = ("_at_once", "answer", "fault", "paid", "producer")
+    __slots__ = ("_at_once", "answer", "audio", "fault", "paid", "producer")
     _at_once: int
     answer: Event
+    audio: list[bytes]
     fault: Exception | None  # None: a request is answered with audio
     paid: list[str]
     producer: MusicProducer
@@ -45,6 +50,7 @@ class _Provider:
         self = super().__new__(cls)
         self._at_once = at_once
         self.answer = Event()
+        self.audio = [b"audio"]
         self.fault = None
         self.paid = []
         sdk = MagicMock()
@@ -59,7 +65,7 @@ class _Provider:
             self.answer.wait(timeout=60)
         if self.fault is not None:
             raise self.fault
-        return [b"audio"]
+        return self.audio
 
 
 async def _one_made(daemon: MusicDaemon, provider: _Provider, root: Path) -> Path:
@@ -265,3 +271,113 @@ async def test_a_track_of_music_new_that_cannot_be_saved_is_left_for_the_user(
         f"its audio is in {audio}"
     )
     assert audio.read_bytes().endswith(b"audio")
+
+
+async def _asked_and_waiting(daemon: MusicDaemon, provider: _Provider) -> _Asked:
+    """Ask for one ``music new`` track; return once its request is waiting."""
+    asked = asyncio.create_task(daemon.ask("music_new", base_prompt="warm pads"))
+    await until(lambda: len(provider.paid) == 1)
+    return asked
+
+
+@pytest.fixture
+def temporary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the test's own folder for temporary files."""
+    folder = tmp_path / "temporary"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """Return an empty music folder."""
+    folder = tmp_path / "music"
+    folder.mkdir()
+    return folder
+
+
+async def test_a_stop_leaves_the_audio_of_every_unsaved_track(
+    root: Path, temporary: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A captured warning holds its exception, whose frames hold the audio.
+    caplog.set_level(logging.ERROR, logger="punt_vox")
+    provider = _Provider()
+    async with running(root, provider.producer) as daemon:
+        folder = await _eleven_kept(daemon, provider, root)
+        folder.chmod(0o755)
+        (album,) = daemon.service.catalog_albums()
+        creator = daemon.service.creator
+        creator.shutdown()
+        creator.forget(album.id)  # the memory of a stopped daemon is gone
+    gc.collect()
+    left = list(temporary.glob("*/*.mp3"))
+    assert len(left) == 11
+    assert all(audio.read_bytes().endswith(b"audio") for audio in left)
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert all(any(str(audio) in line for line in errors) for audio in left)
+
+
+async def test_a_track_saved_later_leaves_no_temporary_folder(
+    root: Path, temporary: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A captured warning holds its exception, whose frames hold the audio.
+    caplog.set_level(logging.ERROR, logger="punt_vox")
+    provider = _Provider()
+    async with running(root, provider.producer) as daemon:
+        folder = await _eleven_kept(daemon, provider, root)
+        folder.chmod(0o755)
+        await daemon.create("techno")
+    del daemon, provider
+    gc.collect()
+    assert _mp3s(folder) == _TRACKS
+    assert list(temporary.iterdir()) == []
+
+
+async def test_music_new_says_why_its_audio_cannot_be_written(
+    root: Path, temporary: Path
+) -> None:
+    provider = _Provider(at_once=0)
+    async with running(root, provider.producer) as daemon:
+        asked = await _asked_and_waiting(daemon, provider)
+        (staged,) = temporary.iterdir()
+        staged.chmod(0o555)
+        provider.answer.set()
+        reply = await asked
+    assert reply["type"] == "error"
+    assert reply["message"] == "cannot write a track's audio: Permission denied"
+    assert list(root.iterdir()) == []
+
+
+async def test_music_new_leaves_the_audio_it_cannot_tag(
+    root: Path, temporary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(_self: PartTags, _path: Path) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(PartTags, "write_to", refuse)
+    provider = _Provider()
+    async with running(root, provider.producer) as daemon:
+        reply = await daemon.ask("music_new", base_prompt="warm pads")
+    gc.collect()
+    (audio,) = temporary.glob("*/*.mp3")
+    assert reply["type"] == "error"
+    assert reply["message"] == (
+        "the track was made but could not be tagged (No space left on device); "
+        f"its audio is in {audio}"
+    )
+    assert audio.read_bytes() == b"audio"
+    assert list(root.iterdir()) == []
+
+
+async def test_music_new_without_any_audio_is_an_error_and_leaves_no_folder(
+    root: Path, temporary: Path
+) -> None:
+    provider = _Provider()
+    provider.audio = []
+    async with running(root, provider.producer) as daemon:
+        reply = await daemon.ask("music_new", base_prompt="warm pads")
+    gc.collect()
+    assert reply["type"] == "error"
+    assert reply["message"] == "provider stream returned no audio data"
+    assert (list(root.iterdir()), list(temporary.iterdir())) == ([], [])

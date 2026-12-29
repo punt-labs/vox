@@ -235,6 +235,19 @@ class Creations:
             self._ledgers[album_id] = ledger
 
     def shutdown(self) -> None:
-        """Cancel every creation's task: the daemon is stopping."""
+        """Cancel every creation's task, and leave unsaved audio on disk.
+
+        The daemon is stopping, and only its memory knows of a track whose album
+        could not be written: the log says where the paid audio is.
+        """
         for task in tuple(self._tasks):
             task.cancel()
+        for album_id, ledger in self._ledgers.items():
+            for track in ledger.unrecorded():
+                if track.audio is not None:
+                    logger.error(
+                        "music: track %d of %s was not saved; its audio is in %s",
+                        track.index,
+                        album_id.value,
+                        track.audio.keep(),
+                    )

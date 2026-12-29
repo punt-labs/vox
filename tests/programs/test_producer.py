@@ -143,7 +143,7 @@ class TestMusicProducer:
         with pytest.raises(ProducerUnavailableError, match="plan or credits"):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
-    async def test_a_part_whose_tags_cannot_be_written_leaves_no_audio(
+    async def test_a_part_whose_tags_cannot_be_written_leaves_its_paid_audio(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def refuse(_self: PartTags, _path: Path) -> None:
@@ -153,11 +153,13 @@ class TestMusicProducer:
         target = tmp_path / "001.mp3"
         with pytest.raises(OSError, match="No space"):
             await _producer().produce(_spec(), target)
-        assert not target.exists()
+        assert list(tmp_path.iterdir()) == [target]
+        assert target.read_bytes()
 
     def test_a_disk_error_while_tagging_is_an_os_error(self, tmp_path: Path) -> None:
-        with pytest.raises(OSError, match="No such file"):
+        with pytest.raises(OSError, match="No such file") as caught:
             _spec().tags.write_to(tmp_path / "gone" / "001.mp3")
+        assert caught.value.strerror == "No such file or directory"
 
     async def test_unknown_status_is_transient(self, tmp_path: Path) -> None:
         producer = _producer(ProviderStatusError("elevenlabs", None, None))

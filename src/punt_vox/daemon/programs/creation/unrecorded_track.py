@@ -25,6 +25,10 @@ class KeptAudio(Protocol):
         """
         ...
 
+    def keep(self) -> Path:
+        """Leave the audio on disk for good; return where it is."""
+        ...
+
 
 @final
 @dataclass(frozen=True, slots=True)

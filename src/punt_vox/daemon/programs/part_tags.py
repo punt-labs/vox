@@ -64,4 +64,7 @@ class PartTags:
         try:
             tags.save(path)
         except MutagenError as exc:  # mutagen's wrapper around a disk error
+            disk = exc.__context__
+            if isinstance(disk, OSError):
+                raise OSError(disk.errno, disk.strerror, disk.filename) from exc
             raise OSError(str(exc)) from exc

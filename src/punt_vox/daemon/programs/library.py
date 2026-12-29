@@ -101,8 +101,8 @@ class MusicLibrary:
         (``MusicNewBadPrompt``) frees the name and leaves the Catalog unchanged.
 
         Raises:
-            ValueError: If generation is rejected or the album destination collides.
-            OSError: If the album or its audio cannot be written.
+            ValueError: If the track cannot be made or saved, or its folder exists.
+            OSError: If the album's folder or manifest cannot be written.
         """
         # The folder exists before its track does: the id is held from its
         # minting so no listing shows, and no remove deletes, an album still
@@ -128,7 +128,7 @@ class MusicLibrary:
 
         Raises:
             ValueError: If the prompt, reserved name, or generation request is rejected.
-            OSError: If the album or its audio cannot be written.
+            OSError: If the album's folder or manifest cannot be written.
         """
         with self.reserve(prompt, name) as reservation:
             return await self.produce(reservation)
@@ -169,8 +169,11 @@ class MusicLibrary:
         """Create the album directory and generate its Part, returning the album.
 
         A failure *after* this call created the directory discards it so no orphan
-        is left. A provider rejection becomes a ``ValueError``; any other
-        post-create ``OSError`` re-raises after discard.
+        is left.
+
+        Raises:
+            ValueError: If the track cannot be made or saved; the message says why.
+            OSError: If the folder or its manifest cannot be written.
         """
         album = self._created(draft)
         track = AuthoredTrack(reservation.prompt, reservation.tags.name or "")
@@ -180,12 +183,14 @@ class MusicLibrary:
             ProducerBadInputError,
             ProducerTransientError,
             ProducerUnavailableError,
+            RuntimeError,  # the provider answered without any audio
         ) as exc:
             self._discard(album)
             raise ValueError(str(exc)) from exc
-        except OSError:
+        except OSError as exc:
             self._discard(album)
-            raise
+            msg = f"cannot write a track's audio: {exc.strerror or 'disk error'}"
+            raise ValueError(msg) from exc
 
     def _created(self, draft: ManifestDraft) -> Album:
         """Create the album's folder with its first manifest, or leave no folder.
@@ -215,25 +220,43 @@ class MusicLibrary:
         The request takes minutes, and the folder can be renamed meanwhile.
 
         Raises:
-            ValueError: If the finished track cannot be saved. The message names
-                the audio file, which is left for the user: it is paid for.
+            ValueError: If the finished track cannot be tagged or saved. The message
+                names the audio file, which is left for the user: it is paid for.
+            OSError: If the audio cannot be written.
         """
         staged = StagedTrack(album.open().write_target(1).name)
-        entry = await track.make(self._producer, album.manifest.tags, staged.path)
+        try:
+            entry = await track.make(self._producer, album.manifest.tags, staged.path)
+        except OSError as exc:
+            if not staged.path.exists():
+                raise
+            self._discard(album)
+            raise self._left(staged, "tagged", exc, "disk error") from exc
         try:
             store = self._opened(album)
             staged.save_as(store.write_target(entry.index))
             store.record(entry)
         except (OSError, ValueError, AlbumNotFoundError) as exc:
-            audio = staged.keep()
-            logger.error("music: cannot save %s: %s", audio, exc)
             self._discard(album)
-            # The system's words alone: an error's full text names host paths.
-            reason = exc.strerror if isinstance(exc, OSError) else None
-            why = reason or "its folder cannot be used"
-            msg = f"the track was made but could not be saved ({why})"
-            raise ValueError(f"{msg}; its audio is in {audio}") from exc
+            why = "its folder cannot be used"
+            raise self._left(staged, "saved", exc, why) from exc
         return Album(store.manifest(), album.locator, self._store)
+
+    @staticmethod
+    def _left(
+        staged: StagedTrack, undone: str, exc: Exception, otherwise: str
+    ) -> ValueError:
+        """Leave the paid audio on disk; return the error that says where it is.
+
+        ``undone`` is what could not be done to it. ``otherwise`` is the reason
+        given when the system names none.
+        """
+        audio = staged.keep()
+        logger.error("music: %s could not be %s: %s", audio, undone, exc)
+        # The system's words alone: an error's full text names host paths.
+        reason = exc.strerror if isinstance(exc, OSError) else None
+        msg = f"the track was made but could not be {undone} ({reason or otherwise})"
+        return ValueError(f"{msg}; its audio is in {audio}")
 
     def _opened(self, album: Album) -> PartStore:
         """Open ``album``, whatever its folder has been renamed to.
