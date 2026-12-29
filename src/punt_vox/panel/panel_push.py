@@ -1,125 +1,128 @@
 """``PanelPush`` -- how the panel's held scene reaches luxd, and with what intent.
 
-A push carries an intent as well as a tree. :meth:`install` opens the panel and
-shows the whole scene, and only the user's menu click reaches it: no handshake, no
-reconnect, no restart ever shows the panel. :meth:`reassert` shows the whole scene
-again only over a panel the user has open, to correct a failed change.
-:meth:`refresh` writes the changed fields onto the installed scene and touches
-frame, focus, and tab state not at all, which is what the confirm push behind a
+A push carries an intent as well as a tree. :meth:`~PanelPush.install` opens the
+panel and shows the whole scene, and only the user's menu click reaches it: no
+handshake, no reconnect, no restart and no retry ever shows the panel.
+:meth:`~PanelPush.refresh` writes the changed fields onto the installed scene and
+leaves frame, focus and tab state alone, which is what the confirm push behind a
 click and every control-change re-push want: the panel is already on screen, and
-where the user put it is where it should stay. :meth:`close` is the user's close
-of the owner-ended frame: the panel stays closed, and nothing but the next click
-puts it back.
+where the user put it is where it should stay. :meth:`~PanelPush.close` is the
+user's close of the owner-ended frame: the panel stays closed until the next click.
 
-For a failure snap-back, ``refresh``'s diff is computed against the wrong tree.
-A control widget
-applies its change optimistically client-side the instant it fires, before
-voxd has answered -- so when voxd's answer is a write failure, a rejection, or
-a malformed event, the display already shows the guessed value and only luxd
-knows it. ``refresh`` diffs the corrective render against ``_live``'s last
-*successfully pushed* tree, which is the still-true value the widget was
-supposed to keep showing -- so if the correction is otherwise identical to
-that last push (the common case: only the notice text differs, or nothing at
-all in the malformed-event path), the diff finds nothing to patch and the
-widget never gets snapped back. A full reinstall reasserts every field,
-control included, without answering a menu click.
+:meth:`~PanelPush.reassert` sends the whole scene over an open panel, to correct a
+failed change, because ``refresh`` cannot. A control applies its change on screen the
+instant it is used, before voxd has answered. When voxd then refuses, the held
+settings are still the ones luxd last confirmed, so comparing the two finds nothing to
+patch, and the control would keep the value nobody saved.
 
-Talking to luxd is a different job from holding the session's settings, so it
-lives here rather than on :class:`~punt_vox.panel.service.VoxPanelService` --
-the panel's counterpart to the music player's ``LuxScenePublisher``.
+The same is true when no push was made at all, for want of a luxd or because of a
+fault: the panel may show a control's own guess, which no comparison finds. So the
+scene after a lost one goes out whole.
 
-**The pushes are serialized, and must be.** Planning a push reads the last
-render and claims the new one as installed; applying it is a separate await.
-Between those two the event loop is free to run another push, and the panel's
-leg hands every menu click and every control event to its own bare
-``asyncio.create_task`` (:meth:`~punt_vox.panel.leg.VoxPanelLeg._start`) with no
-ordering between them. One event loop is not one at a time.
-
-Left unserialized, two pushes interleave badly: the second diffs against a tree
-the first has claimed but not yet landed, and if the two reach luxd out of order
-the screen ends up holding one render while this object believes another is
-installed. Every later diff is then computed against the wrong base, so a field
-that really changed is silently skipped -- and nothing heals it, because each
-subsequent push looks locally consistent. A lock held across plan-and-apply is
-what makes the claim honest: no push may observe ``_previous`` between another's
-plan and its confirmation. Only :meth:`close` writes it without waiting for the
-lock: a closed panel stays closed however the push in flight ends.
-
-The music player's pushes need no lock among themselves: ``LuxScenePublisher``
-drains its mailbox from a single task and awaits each push to completion before
-taking the next. Its lock is there for the user's close alone.
+:class:`~punt_vox.core.lux_common.live_window.LiveWindow` owns the rest: pushes take
+turns, a scene luxd missed or refused goes out again until it lands, and a window luxd
+no longer has closes the panel. This class adds what is the panel's own: which element
+to ask after, and what the log says.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.wire.operations import OpError
 
-from punt_vox.core.lux_common import LiveScene
+from punt_vox.core.lux_common.live_window import LiveWindow
+from punt_vox.panel.panel_scene import PanelScene
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.core.lux_common import ScenePush
+    from punt_vox.core.lux_common.live_window import AnsweredPush
 
 __all__ = ["PanelPush"]
 
 logger = logging.getLogger(__name__)
+# The wait before a scene luxd missed or refused is sent again the first time.
+_RETRY_SECONDS = 1.0
 
 
 @final
 class PanelPush:
     """Send the panel's scene to luxd, installing or refreshing as asked."""
 
-    __slots__ = ("_live", "_lock")
-    _live: LiveScene
-    # Held across plan-and-apply, never merely around the plan: the window the
-    # lock exists to close is the await between claiming a render and landing it.
-    _lock: asyncio.Lock
+    __slots__ = ("_reason", "_resend", "_window")
+    _window: LiveWindow
+    # Sends the held scene again; the owner of the lux client supplies it.
+    _resend: Callable[[], None]
+    # Why luxd refused the last scene; empty once it has taken one.
+    _reason: str
 
     def __new__(cls) -> Self:
         """Create a panel push; the panel starts closed until the user opens it."""
         self = super().__new__(cls)
-        self._live = LiveScene()
-        self._lock = asyncio.Lock()
+        self._resend = lambda: None
+        self._window = LiveWindow(
+            PanelScene.STATUS_ID, lambda: self._resend(), _RETRY_SECONDS
+        )
+        self._reason = ""
         return self
 
     @property
     def has_confirmed_scene(self) -> bool:
         """Return whether a background push has an open panel to refresh."""
-        return not self._lock.locked() and self._live.is_open
+        return self._window.is_open and not self._window.is_busy
 
-    async def install(self, client: LuxClient, request: RenderRequest) -> None:
-        """Open the panel and show ``request`` in full -- the user's menu click."""
-        async with self._lock:
-            await self._complete(client, self._live.install(request))
+    def resend_with(self, resend: Callable[[], None]) -> None:
+        """Send the held scene again through ``resend``, which must not block."""
+        self._resend = resend
 
-    async def reassert(self, client: LuxClient, request: RenderRequest) -> None:
+    def hurry(self) -> None:
+        """Send a scene luxd was away for now, rather than after its delay."""
+        self._window.hurry()
+
+    async def lost(self) -> None:
+        """Send the held scene again later, whole: a push of it never began."""
+        await self._window.lost(whole=True)
+
+    async def install(self, client: LuxClient, request: RenderRequest) -> bool:
+        """Open the panel and show ``request`` in full -- the user's menu click.
+
+        Like the other pushes, it returns whether luxd answered one. A refusal is a
+        warning even when an earlier scene met the same one: the user is waiting.
+        """
+        push = self._window.install(client, request)
+        return await self._answered(push, is_click=True)
+
+    async def reassert(self, client: LuxClient, request: RenderRequest) -> bool:
         """Show ``request`` in full over an open panel; nothing while it is closed."""
-        async with self._lock:
-            await self._complete(client, self._live.reassert(request))
+        return await self._answered(self._window.reassert(client, request))
 
-    async def close(self, client: LuxClient, frame_id: str) -> None:
+    async def refresh(self, client: LuxClient, request: RenderRequest) -> bool:
+        """Carry ``request`` onto the installed scene by the cheapest correct push.
+
+        Nothing at all when the render is unchanged or the panel is closed, a
+        field patch when values moved, and the whole scene when no patch could
+        express the change or luxd missed or refused the scene before. A refresh
+        never opens a closed panel, whoever asked for it.
+        """
+        return await self._answered(self._window.refresh(client, request))
+
+    async def close(self, connect: Callable[[], LuxClient], frame_id: str) -> None:
         """Record the panel closed by the user and remove its content.
 
-        The panel counts as closed at once, so a refresh waiting for its turn
-        sends nothing. The removal follows a push already on its way to luxd,
-        which could otherwise land after it. A menu click waiting ahead of the
-        removal opens the panel again, so the close is recorded once more there.
+        The panel counts as closed at once, before a client is asked for, so
+        nothing waiting to be sent brings it back even while luxd is away.
 
-        Idempotent: an end owed from while the panel was away finds the content
-        already gone, and a removal refused as ``not_found`` is logged and
-        accepted. Any other refusal is accepted too but warned about, because it
-        means the content may still be on luxd.
+        An end owed from while the panel was away finds the content already gone,
+        so a removal refused as ``not_found`` is logged and accepted. Any other
+        refusal is accepted too but warned about, because it means the content may
+        still be on luxd.
         """
-        self._live.close()
-        async with self._lock:
-            self._live.close()
-            removed = await client.frame.remove(frame_id)
+        removed = await self._window.close(connect, frame_id)
         if not isinstance(removed, OpError):
             logger.info("vox-panel: closed by the user")
             return
@@ -130,42 +133,29 @@ class PanelPush:
             removed.reason,
         )
 
-    async def refresh(self, client: LuxClient, request: RenderRequest) -> None:
-        """Carry ``request`` onto the installed scene by the cheapest correct push.
+    async def _answered(
+        self, push: Awaitable[AnsweredPush], *, is_click: bool = False
+    ) -> bool:
+        """Await ``push``, logging a refusal; return whether luxd was asked at all.
 
-        Nothing at all when the render is unchanged or the panel is closed, a
-        field patch when values moved, a full install only when the element roster
-        or the frame shell changed and no patch could express it. A refresh never
-        opens a closed panel, whoever asked for it.
+        An exception propagates: its caller decides what the fault means.
         """
-        async with self._lock:
-            await self._complete(client, self._live.plan(request))
+        answered = await push
+        if is_click or answered.refusal is None:
+            self._reason = ""
+        if answered.refusal is not None:
+            self._log_refusal(answered)
+        return answered.was_sent
 
-    async def _complete(self, client: LuxClient, push: ScenePush) -> None:
-        """Complete ``push``, logging a refusal.
-
-        A refusal closes the panel and never installs, and only the user's click
-        may put it back. The refusal is either lux restarting under an open panel
-        (the common, expected case) or a projection defect; lux answers both the
-        same way today and will distinguish them later, so it logs at warning
-        with its code and reason. Any exception out of
-        ``push.apply`` -- an absent luxd (``HubUnavailableError``, whose throttled
-        reporting is the caller's outage guard's job) or anything unexpected --
-        steps back to what luxd last confirmed: there is no guarantee what, if
-        anything, actually landed. Caught as one clause, not one per exception
-        type, because the action is the same regardless of which fault it was;
-        each then
-        propagates to let its own caller decide what the fault means.
-        """
-        try:
-            refusal = await push.apply(client)
-        except Exception:
-            self._live.retract()
-            raise
-        if refusal is not None:
-            self._live.close()
-            logger.warning(
-                "vox-panel: luxd rejected the scene (%s: %s); panel closed",
-                refusal.code,
-                refusal.reason,
-            )
+    def _log_refusal(self, answered: AnsweredPush) -> None:
+        """Log why luxd refused the scene, once for as long as an open panel waits."""
+        reason, is_open = answered.refused_because, self._window.is_open
+        logger.log(
+            logging.DEBUG if reason == self._reason else logging.WARNING,
+            "vox-panel: luxd rejected the scene (%s); %s",
+            reason,
+            "sending it whole later"
+            if is_open
+            else "the panel stays closed until the next click",
+        )
+        self._reason = reason if is_open else ""

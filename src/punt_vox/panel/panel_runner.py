@@ -74,25 +74,36 @@ class PanelRunner:
         voxd slow enough would cost the session the very menu entry just
         registered. The leg starts this and its handshake goes on without it.
 
-        A refusal becomes a notice and no re-push: nothing is on screen yet
-        to correct, and the notice rides the first click's own push.
+        After a reconnect the panel may be open. This read then takes a change
+        made elsewhere from the settings check, which looks for a difference with
+        what is held, so what was read, or the notice of a refusal, is pushed
+        here. A closed panel is sent nothing and waits for the next click.
         """
         try:
-            async with self._routing:
-                with self._guard.offscreen_rejection("the settings read on connect"):
-                    await asyncio.to_thread(self._service.prefetch)
+            async with (
+                self._routing,
+                self._guard.rejection("the settings read on connect"),
+            ):
+                await asyncio.to_thread(self._service.prefetch)
+                await self._guard.repush()
         except Exception:
-            self._logger.exception("the panel's warm-up failed; the first click waits")
+            self._logger.exception("the panel's settings read on connect failed")
 
     async def clicked(self) -> None:
-        """Serve one menu click: acknowledge over the facade, then push it fresh."""
+        """Serve one menu click: acknowledge over the facade, then push it fresh.
+
+        A fault between the two leaves the open panel on what was held before the
+        click, so the scene goes out again later.
+        """
         try:
-            with self._guard.outage("luxd unavailable; dropped a panel click"):
+            message = "luxd unavailable; a panel click got no answer"
+            with self._guard.outage(message, is_click=True):
                 await self._serviced()
         except Exception:
             self._logger.exception(
                 "a panel click could not be served; the leg stays up"
             )
+            await self._service.lost_scene()
 
     async def reconciled(self) -> None:
         """Bring an installed panel up to date after an external config edit."""
@@ -116,7 +127,8 @@ class PanelRunner:
         on the next handshake.
         """
         self._logger.info("vox-panel: the user closed frame %s", frame_id)
-        await self._service.end_scene(self._rest_factory(), frame_id)
+        await self._service.end_scene(self._rest_factory, frame_id)
+        self._guard.answered()
 
     async def changed(self, topic: str, payload: Mapping[str, object]) -> None:
         """Apply one subscribed control change, re-pushing if it took."""
@@ -132,6 +144,7 @@ class PanelRunner:
         latency = ClickLatency(self._service.entry.callback_id)
         rest = self._rest_factory()
         await self._service.acknowledge(rest, latency)
+        self._guard.answered()
         async with (
             self._routing,
             self._guard.rejection("the settings read behind a panel click"),

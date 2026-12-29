@@ -8,6 +8,8 @@ nothing at all under the default INFO level -- an empty log that looks like
 whole time." This tracks how long the *same* outage has run and escalates:
 the first tick logs at WARNING, later ticks restate at INFO no more often
 than once per :data:`_RESTATE_SECONDS`, and every other tick stays at DEBUG.
+A click that got no answer is no tick: the user saw nothing happen, so each one
+logs at WARNING.
 
 ``note()`` and ``clear()`` are called from both the leg's event-loop
 coroutine (``_listen_once``) and its ``asyncio.to_thread`` worker (``_apply``)
@@ -50,12 +52,15 @@ class HubOutageLog:
         self._lock = threading.Lock()
         return self
 
-    def note(self, message: str) -> None:
-        """Record one retry tick, logging at WARNING, INFO, or DEBUG as it ages."""
+    def note(self, message: str, *, is_click: bool = False) -> None:
+        """Record one retry tick, logging at WARNING, INFO, or DEBUG as it ages.
+
+        ``is_click`` marks a user's click, which logs at WARNING at any age.
+        """
         with self._lock:
             now = time.monotonic()
-            if self._started_at is None:
-                self._started_at = now
+            if is_click or self._started_at is None:
+                self._started_at = self._started_at or now
                 self._last_logged_at = now
                 self._logger.warning("%s", message)
                 return

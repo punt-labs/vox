@@ -171,4 +171,4 @@ Everything is in `src/punt_vox/daemon/music_player/`.
 | `player.py` | builds the scene again when playback or the catalog changes |
 | `lux_scene_publisher.py` | sends it, as a patch or whole |
 | `parts_refresh.py`, `parts_cache.py`, `parts_store.py` | the playing album's tracks, read off the event loop, and why there are none |
-| `retry_timer.py` | the growing delay before a lost scene or a failed read is tried again |
+| `live_window.py`, `retry_timer.py` (both in `src/punt_vox/core/lux_common/`, shared with the Vox panel) | when the window is open, and the growing delay before a lost scene or a failed read is tried again |

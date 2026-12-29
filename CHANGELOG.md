@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The Vox control panel closes at once when you click its ×, also while voxd is slow to answer. A setting changed just before is still saved, and the Vox menu entry opens the panel again without waiting. Before, the panel stayed on screen until voxd answered (PL-2779).
+- The Vox control panel shows the right settings again by itself after Lux was slow, away or refused an update. Before, a setting changed and changed back while Lux did not answer could stay wrong on screen, and after one refused update the panel was no longer updated until you opened it again. It recovers the way the Music window does, and neither window opens unless you ask for it (PL-2796).
+- A click on the Vox or Music menu entry that Lux does not answer, or that fails, is always logged as a warning or an error. Before, a click during a long outage left nothing in the log (PL-2796).
+- An album whose folder is renamed keeps its id when another album takes the old folder name just then. Before, it could be taken for a copy and given a new id (PL-2796).
 - The Music window shows a playback fault and its reason for as long as it lasts, as in "stopped: mpv could not be kept running" (PL-2726). Before, it showed the track as playing while mpv was missing or had failed, and gave no reason when an album ran out of tracks.
 - A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.
 - A step, another album or a stop while mpv is being restarted takes effect at once when mpv is back. Before, the old track was loaded first for a moment.

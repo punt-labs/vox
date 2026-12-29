@@ -36,6 +36,32 @@ def test_cancellation_propagates_without_logging(
     assert not [r for r in caplog.records if r.name == __name__]
 
 
+def test_a_repeated_fault_is_an_error_again_after_another_one_or_a_success(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    boundary = LuxFaultBoundary(logging.getLogger(__name__), "operation failed")
+    for fault in ("first", "first", "second", None, "second"):
+        with boundary:
+            if fault is not None:
+                raise ValueError(fault)
+    levels = [r.levelno for r in caplog.records if r.name == __name__]
+    assert levels == [logging.ERROR, logging.DEBUG, logging.ERROR, logging.ERROR]
+
+
+def test_a_forgotten_fault_is_an_error_when_it_comes_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    boundary = LuxFaultBoundary(logging.getLogger(__name__), "operation failed")
+    for _ in range(2):
+        boundary.forget()
+        with boundary:
+            raise ValueError("first")
+    levels = [r.levelno for r in caplog.records if r.name == __name__]
+    assert levels == [logging.ERROR] * 2
+
+
 def test_a_reused_boundary_reports_only_its_latest_operation() -> None:
     boundary = LuxFaultBoundary(logging.getLogger(__name__), "operation failed")
     with boundary:

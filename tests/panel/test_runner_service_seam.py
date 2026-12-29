@@ -44,6 +44,7 @@ from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_push import PanelPush
 from punt_vox.panel.panel_runner import PanelRunner
+from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.topics import PanelTopic
 
@@ -627,6 +628,8 @@ class TestRunnerServiceSeam:
         # wrong guess, which a patch -- finding nothing changed to diff --
         # would skip entirely.
         assert len(rest.rendered) == 2
-        assert rest.patched == []
+        [check] = rest.patched  # whether lux still has the window
+        assert not isinstance(check, OpError)
+        assert [patch["id"] for patch in check.to_wire()] == [PanelScene.STATUS_ID]
         assert _selected(rest.rendered[1], "vox.panel.provider") == elevenlabs_index
         assert store.written == {}

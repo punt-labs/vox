@@ -95,10 +95,10 @@ class SceneMailbox:
         raise, so the drainer never dies silently on a spurious wakeup.
 
         The intent is cleared when the delivery is *taken*, not when its push
-        succeeds, so a click whose install then fails would leave nothing here to
-        retry. That is deliberate: a failed install leaves the window closed in
-        ``LuxScenePublisher``'s ``LiveScene``, and only the user's next click
-        opens it -- nothing retries a window open behind the user's back.
+        succeeds, so a click whose install then fails leaves nothing here to
+        retry. What follows is for ``LuxScenePublisher``'s ``LiveWindow``: a refused
+        opening leaves the window closed until the next click, and one lux did not
+        answer is followed by refreshes, which open nothing that is not there.
         """
         while True:
             await self._ready.wait()

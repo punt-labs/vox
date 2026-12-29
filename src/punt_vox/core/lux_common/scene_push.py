@@ -1,4 +1,4 @@
-"""The three ways one planned scene push completes: install, patch, or nothing.
+"""The ways one planned scene push completes: install, patch, resend, or nothing.
 
 ``show`` and ``update`` are not two spellings of one operation. ``show`` installs
 the whole tree, which is what a user gesture -- clicking the menu entry that
@@ -8,18 +8,20 @@ window the user is already looking at asks for. Conflating them is what makes a
 widget steal focus every time a number in it changes.
 
 ``show`` never reopens a frame the user closed: a content push never writes a
-frame's visibility. An open window may still take a full install -- when a
+frame's visibility. An open window may still take a whole scene -- when a
 refresh changes its frame shell or element roster, or as a correction that
-reasserts the whole scene. The only path that opens a closed window is the
-user's menu click (:meth:`LiveScene.install`); the display reopens the frame
+reasserts every field -- but only as a :class:`RefreshWhole`, because ``show``
+can also create a window luxd does not have. The only path that opens a window is
+the user's menu click (:meth:`LiveScene.install`); the display reopens the frame
 registered with that menu entry, and the install fills it.
 
-Each push knows how to complete itself, so the caller has no three-way branch:
+Each push knows how to complete itself, so the caller has no branch of its own:
 :class:`InstallScene` awaits ``show``; :class:`PatchScene` awaits ``update`` and
-returns luxd's refusal as it is -- never installing in its place, because a scene
-luxd no longer holds is most often a window the user closed, and a background
-change must not reopen it. The caller marks the window closed on a refusal and
-pushes nothing more until the next click. :class:`NoPush` awaits nothing at all,
+returns luxd's refusal as it is -- never installing in its place, because a
+background change must not open a window luxd no longer has. The caller marks the
+window closed when the refusal is :data:`WINDOW_GONE` and pushes nothing more until
+the next click; any other refusal is about a window that is on screen.
+:class:`NoPush` awaits nothing at all,
 which is the common case on a change signal that altered nothing the widget
 shows.
 
@@ -31,7 +33,7 @@ caller's business, because the caller owns the client it has to drop.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, final
+from typing import TYPE_CHECKING, Final, Protocol, final
 
 from punt_lux.wire.operations import OpError, UpdateRequest
 
@@ -41,7 +43,18 @@ if TYPE_CHECKING:
 
     from punt_vox.core.lux_common.scene_patch import ScenePatchSet
 
-__all__ = ["InstallScene", "NoPush", "PatchScene", "ScenePush"]
+__all__ = [
+    "WINDOW_GONE",
+    "InstallScene",
+    "NoPush",
+    "PatchScene",
+    "RefreshWhole",
+    "ScenePush",
+]
+
+# How luxd refuses a scene it does not have. Every other code is about a window that
+# is on screen.
+WINDOW_GONE: Final = "not_found"
 
 
 class ScenePush(Protocol):
@@ -91,6 +104,45 @@ class InstallScene:
             f"installed {self.request.scene_id} scene "
             f"({len(self.request.elements)} elements)"
         )
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class RefreshWhole:
+    """Send a whole scene that no user asked for, into an open window only.
+
+    Some changes no patch can express, such as an element that comes or goes. luxd
+    refuses a whole scene for a window it has lost while the lux client holds a
+    generation for that window. The client holds none after an opening that got no
+    answer, say, and then a whole scene creates the window, which only the user may
+    open. A patch creates nothing, so one goes first: if
+    luxd does not find its target the window is gone, and the scene stays unsent. A
+    patch refused for another reason still found the window, and a whole scene is what
+    mends one luxd could not draw.
+
+    ``probe`` is the id of the text element that patch addresses, one the window
+    shows in every scene.
+    """
+
+    install: InstallScene
+    probe: str
+
+    async def apply(self, client: LuxClient) -> OpError | None:
+        """Ask whether the window is there, then send the scene; return a refusal."""
+        request = self.install.request
+        shown = next(e for e in request.elements if e["id"] == self.probe)
+        check = UpdateRequest.parse(
+            [{"id": self.probe, "set": {"content": shown["content"]}}]
+        )
+        gone = await client.scene.update(request.scene_id, check)
+        if isinstance(gone, OpError) and gone.code == WINDOW_GONE:
+            return gone
+        return await self.install.apply(client)
+
+    @property
+    def summary(self) -> str:
+        """Return the install line."""
+        return self.install.summary
 
 
 @final

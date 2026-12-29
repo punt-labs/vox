@@ -48,6 +48,8 @@ class PanelScene:
     """Project the panel's current settings and notice onto the ``vox.panel`` scene."""
 
     FRAME_ID: ClassVar[str] = _SCENE_ID
+    # The line above the controls, present in every scene, empty or not.
+    STATUS_ID: ClassVar[str] = _STATUS_ID
 
     state: PanelState
     notice: PanelNotice = field(default_factory=PanelNotice.silent)

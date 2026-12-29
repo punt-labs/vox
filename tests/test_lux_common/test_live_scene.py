@@ -19,7 +19,7 @@ test of the same name:
 - ``explicit_install_arms`` -- after ``install`` the next ``plan`` can patch.
 - ``close_stops_every_push`` -- after ``close`` no plan reaches the wire.
 - ``reassert_installs_only_when_open`` -- a correction never opens the window.
-- ``retract_steps_back`` -- after an uncertain push the next diff is taken
+- ``retract_steps_back`` -- after a refused push the next diff is taken
   against the last confirmed render.
 - ``retract_of_the_opening_push_closes`` -- with nothing confirmed, the window
   is closed, never reinstalled.

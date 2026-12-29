@@ -7,7 +7,8 @@ reinstall the scene, because an install replaces the whole tree where a patch
 leaves focus and tab state alone -- so a track change patches the installed
 tree and leaves the window exactly as the user left it, while a menu click
 still reinstalls it. The window is the user's: it opens only on ``reinstall`` (the
-menu click), and a refusal or a failed opening leaves it closed, never reinstalled.
+menu click). After an opening lux never answered, one patch asks lux whether it has the
+window, and only then is the scene sent again.
 """
 
 from __future__ import annotations
@@ -421,11 +422,10 @@ class TestTheClickRegionsReachTheWire:
         ]
 
 
-async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:
-    # The click's install never reached lux, so what lux shows is unknown; the
-    # window stays closed, and the next change does not open it -- only the next
-    # click does.
-    fake = _FakeClient()
+async def test_a_click_lost_to_a_down_lux_opens_nothing_later() -> None:
+    # The click's install never reached lux, which voxd cannot know: the next change
+    # asks lux for the window, and as it is not there, only the next click opens it.
+    fake = _RestartedClient()
     down = _DownClient()
     sequence: list[LuxClient] = [_as_client(down), _as_client(fake)]
     clients = iter(sequence)
@@ -435,11 +435,13 @@ async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:
     publisher.reinstall(_shown("first"))
     await until(lambda: down.scene.tried > 0)  # drain 1: down -> dropped, client reset
     publisher.submit(_shown("second"))
-    await asyncio.sleep(0.1)  # drain 2: the window is closed -> nothing
+    await until(lambda: fake.scene.updates > 0)  # drain 2: no window -> closed
+    publisher.submit(_shown("third"))
+    await asyncio.sleep(0.1)  # drain 3: the window is closed -> nothing
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 
-    assert (fake.scene.rendered, fake.scene.patched) == ([], [])
+    assert (fake.scene.rendered, fake.scene.updates) == ([], 1)
 
 
 async def test_a_scene_lux_refuses_is_logged_as_an_error_not_raised(
@@ -522,12 +524,9 @@ async def test_a_restarted_luxd_closes_the_window_instead_of_reinstalling() -> N
     assert (client.scene.updates, len(client.scene.rendered)) == (1, 1)
 
 
-async def test_an_unexpected_error_steps_back_to_the_confirmed_render() -> None:
-    # The publisher's run() loop only catches HubUnavailableError and a scene
-    # refusal inside _publish -- an unrelated bug surfacing from push.apply
-    # must still step the live scene back to the render lux confirmed, so the
-    # next push re-sends what may not have landed. Proved observably: the third
-    # submit patches against "1 of 12", and nothing reinstalls the window.
+async def test_after_an_unexpected_error_the_next_scene_goes_whole() -> None:
+    # Whatever a push raised, what the window shows is unknown: the next scene asks
+    # lux for the window with one patch and then writes every field.
     @final
     class _BoomOnceOnUpdateSceneAccessor(NothingPainted):
         def __init__(self) -> None:
@@ -567,11 +566,11 @@ async def test_an_unexpected_error_steps_back_to_the_confirmed_render() -> None:
     await until(lambda: not client.scene.boom_next_update)
 
     publisher.submit(_shown("vox.music", "3 of 12"))
-    await until(lambda: client.scene.patches > 0)
+    await until(lambda: client.scene.shown > 1)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 
-    assert (client.scene.shown, client.scene.patches) == (1, 1)
+    assert (client.scene.shown, client.scene.patches) == (2, 1)
 
 
 async def test_a_slow_render_does_not_block_the_event_loop() -> None:
@@ -851,8 +850,12 @@ class _Outage(NothingPainted):
         self.called_at = 0.0
         self.unreachable = 0  # how often no client could be built
         self.shown = ""  # what the window's status line says now
+        self.has_window = False
+        self.stalls = False  # whether lux obeys, but its answer never comes
         self.refusal: OpError | None = None
         self.connects = True  # whether a client can be built while lux is away
+        self.holds = asyncio.Event()  # clear to keep every update waiting
+        self.holds.set()
         self.publisher = LuxScenePublisher(self._connect)
 
     def _connect(self) -> LuxClient:
@@ -871,21 +874,30 @@ class _Outage(NothingPainted):
         self._answer()
         if self.refusal is not None:
             return self.refusal
-        self.shown = str(request.elements[0]["content"])
-        return SceneShown(scene_id=request.scene_id)
+        self.shown, self.has_window = str(request.elements[0]["content"]), True
+        return self._took(request.scene_id)
 
     async def update(
         self, scene_id: str, request: UpdateRequest | OpError
     ) -> SceneShown | OpError:
         assert not isinstance(request, OpError)
         self._answer()
+        await self.holds.wait()
+        if not self.has_window:
+            return OpError(code="not_found", reason="no such scene")
         if self.refusal is not None:
             return self.refusal
         [patch] = request.to_wire()
         self.shown = str(cast("dict[str, object]", patch["set"])["content"])
+        return self._took(scene_id)
+
+    def _took(self, scene_id: str) -> SceneShown:
+        if self.stalls:
+            raise HubUnavailableError("no reply within 2s")
         return SceneShown(scene_id=scene_id)
 
     async def remove(self, frame_id: str) -> OpError:
+        self.has_window = False
         return OpError(code="not_found", reason=f"no frame {frame_id}")
 
     @contextlib.asynccontextmanager
@@ -965,8 +977,43 @@ class TestAPushLostToAnOutage:
         lux.down = True
         async with lux.running():
             lux.down = False
+            await until(lambda: lux.calls > 1)
             await asyncio.sleep(0.1)
-            assert (lux.calls, lux.shown) == (1, "")
+            assert (lux.calls, lux.shown) == (2, "")  # it asked once, for no window
+
+    async def test_a_change_undone_after_a_stall_is_undone_on_screen(self) -> None:
+        lux = _Outage()
+        async with lux.running():
+            lux.stalls = True
+            lux.publisher.submit(_shown("vox.music", "stopped"))
+            await lux.called()
+            assert lux.shown == "stopped"
+            lux.stalls = False
+            lux.publisher.submit(_shown("vox.music", "playing"))
+            await until(lambda: lux.shown == "playing")
+
+    async def test_a_window_lux_opened_without_answering_is_kept_up_to_date(
+        self,
+    ) -> None:
+        lux = _Outage()
+        lux.stalls = True
+        async with lux.running():
+            lux.stalls = False
+            lux.publisher.submit(_shown("vox.music", "stopped"))
+            await until(lambda: lux.shown == "stopped")
+
+    async def test_a_push_cut_short_is_sent_when_the_publisher_runs_again(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
+        lux = _Outage()
+        async with lux.running():
+            pass
+        lux.holds.clear()
+        lux.publisher.submit(_shown("vox.music", "stopped"))
+        await _drain_once(lux.publisher, lambda: lux.calls > 1)
+        lux.holds.set()
+        await _drain_once(lux.publisher, lambda: lux.shown == "stopped")
 
     async def test_a_window_the_user_closed_meanwhile_stays_closed(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1010,8 +1057,109 @@ class TestAPushLostToAnOutage:
             await until(lambda: lux.shown == "stopped")
 
 
+class TestAMenuClickAndAClose:
+    """The later of the two decides, also while a push is on its way to lux."""
+
+    @staticmethod
+    async def _close(lux: _Outage) -> asyncio.Task[None]:
+        """Close the window, whose removal waits for the push in flight."""
+        generation = FrameGeneration(boot="b", serial=1)
+        end = asyncio.create_task(lux.publisher.end("vox.music", generation))
+        await asyncio.sleep(0.01)
+        assert not end.done()
+        return end
+
+    async def test_a_click_after_the_close_opens_the_window(self) -> None:
+        lux = _Outage()
+        async with lux.running():
+            lux.holds.clear()
+            lux.publisher.submit(_shown("vox.music", "stopped"))
+            await lux.called()
+            end = await self._close(lux)
+            lux.publisher.reinstall(_shown("vox.music", "again"))
+            lux.holds.set()
+            await end
+            await until(lambda: lux.shown == "again")
+            assert lux.has_window
+
+    async def test_a_click_before_the_close_opens_nothing(self) -> None:
+        lux = _Outage()
+        async with lux.running():
+            lux.holds.clear()
+            lux.publisher.submit(_shown("vox.music", "stopped"))
+            await lux.called()
+            lux.publisher.reinstall(_shown("vox.music", "again"))
+            end = await self._close(lux)
+            lux.holds.set()
+            await end
+            await asyncio.sleep(0.1)
+            assert (lux.shown, lux.has_window) == ("stopped", False)
+
+
 class TestTheLogSaysWhyTheWindowIsStale:
     """Each new reason is said once, however long it lasts."""
+
+    @pytest.mark.parametrize("lost", ["refused", "no port"])
+    async def test_a_click_nothing_follows_is_said_to_leave_the_window_closed(
+        self, caplog: pytest.LogCaptureFixture, lost: str
+    ) -> None:
+        lux = _Outage()
+        if lost == "refused":
+            lux.refusal = _BAD
+        else:
+            lux.down, lux.connects = True, False
+        lux.publisher.reinstall(_shown("vox.music", "playing"))
+        said = "window closed until the user opens it"
+        await _drain_once(lux.publisher, lambda: _logged(caplog, "[lux]"))
+        assert _logged(caplog, said)
+        assert not _logged(caplog, "later")
+
+    @pytest.mark.parametrize("failure", ["refused", "lost", "not drawn"])
+    async def test_a_click_that_fails_like_the_scene_before_it_is_said_again(
+        self, caplog: pytest.LogCaptureFixture, failure: str
+    ) -> None:
+        def scene(look: WindowLook) -> RenderRequest:
+            if failure == "not drawn":
+                raise ValueError("private")
+            return _shown("vox.music", "again")(look)
+
+        def failures() -> list[int]:
+            words = ("rendering error", "scene refused", "scene push lost")
+            said = [r for r in caplog.records if any(w in r.message for w in words)]
+            return [r.levelno for r in said]
+
+        caplog.set_level(logging.DEBUG)
+        lux = _Outage()
+        async with lux.running():
+            generation = FrameGeneration(boot="b", serial=1)
+            await lux.publisher.end("vox.music", generation)
+            lux.down = failure == "lost"
+            lux.refusal = _BAD if failure == "refused" else None
+            lux.publisher.reinstall(scene)
+            await until(lambda: len(failures()) == 1)
+            lux.publisher.reinstall(scene)
+            await until(lambda: len(failures()) == 2)
+        assert logging.DEBUG not in failures()
+
+    async def test_a_fault_that_stays_is_an_error_once(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.01)
+        lux = _Outage()
+
+        def said() -> list[int]:
+            found = [r for r in caplog.records if "rendering error" in r.getMessage()]
+            return [r.levelno for r in found]
+
+        def broken(_: WindowLook) -> RenderRequest:
+            raise ValueError("private")
+
+        async with lux.running():
+            lux.publisher.submit(broken)
+            await until(lambda: len(said()) > 2)
+        assert said()[0] == logging.ERROR
+        assert set(said()[1:]) == {logging.DEBUG}
 
     async def test_every_change_of_the_reason_is_logged_once(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

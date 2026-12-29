@@ -4,7 +4,7 @@ The property that matters is the one the user sees: a refresh must not
 reinstall, because an install replaces the whole tree where a patch leaves
 focus and tab state alone -- everything else here is what has to hold for that
 to stay safe. The panel is the user's: it opens only on ``install`` (the menu
-click), a refusal closes it, and nothing -- no refresh, no correction, no outage
+click), a missing window closes it, and nothing -- no refresh, no correction, no outage
 -- ever installs it behind the user's back.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, cast, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 import pytest
 from _lux_frame_fakes import RemovalRefusingClient
@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import UpdateRequest
 
 
+# How the fake lux refuses every push; empty when it takes them.
+type Refusal = Literal["", "rejected", "not_found"]
+
+
 def _scene(content: str = "") -> RenderRequest:
     return RenderRequest(
         scene_id="vox.panel",
@@ -36,17 +40,17 @@ def _scene(content: str = "") -> RenderRequest:
 
 @final
 class _FakeSceneAccessor:
-    def __init__(self, *, refuse: bool = False, down: bool = False) -> None:
+    def __init__(self, *, refuse: Refusal = "", down: bool = False) -> None:
         self.shown: list[RenderRequest] = []
         self.patched: list[list[dict[str, object]]] = []
-        self._refuse = refuse
+        self._refuse: Refusal = refuse
         self._down = down
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
         if self._down:
             raise HubUnavailableError("luxd is not running")
         if self._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code=self._refuse, reason="no display")
         self.shown.append(request)
         return SceneShown(scene_id=request.scene_id)
 
@@ -56,7 +60,7 @@ class _FakeSceneAccessor:
         if self._down:
             raise HubUnavailableError("luxd is not running")
         if self._refuse:
-            return OpError(code="rejected", reason="no display")
+            return OpError(code=self._refuse, reason="no display")
         assert not isinstance(request, OpError)
         self.patched.append(request.to_wire())
         return SceneShown(scene_id=scene_id)
@@ -64,7 +68,7 @@ class _FakeSceneAccessor:
 
 @final
 class _FakeClient:
-    def __init__(self, *, refuse: bool = False, down: bool = False) -> None:
+    def __init__(self, *, refuse: Refusal = "", down: bool = False) -> None:
         self.scene = _FakeSceneAccessor(refuse=refuse, down=down)
 
 
@@ -243,7 +247,7 @@ class TestCloseDuringAPush:
     @staticmethod
     async def _pushing(
         ending: str,
-    ) -> tuple[PanelPush, _HeldClient, asyncio.Task[None]]:
+    ) -> tuple[PanelPush, _HeldClient, asyncio.Task[bool]]:
         """Return an open panel with an update on the wire."""
         push, client = PanelPush(), _HeldClient(ending)
         await push.install(_as_client(client), _scene("first"))
@@ -256,7 +260,7 @@ class TestCloseDuringAPush:
         self, ending: str
     ) -> None:
         push, client, update = await self._pushing(ending)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
         assert client.calls == ["show", "update"]  # the removal waits its turn
 
@@ -272,7 +276,7 @@ class TestCloseDuringAPush:
         push, client, update = await self._pushing("landed")
         queued = asyncio.create_task(push.refresh(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
 
         client.released.set()
@@ -286,7 +290,7 @@ class TestCloseDuringAPush:
         push, client, update = await self._pushing("landed")
         click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
 
         client.released.set()
@@ -298,7 +302,7 @@ class TestCloseDuringAPush:
 
     async def test_a_menu_click_after_the_close_opens_the_panel(self) -> None:
         push, client, update = await self._pushing("landed")
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
         click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
@@ -330,7 +334,9 @@ class TestRecovery:
         # The common cause is lux restarting under an open panel, which is
         # expected, so a refusal reads at WARNING, not ERROR.
         with caplog.at_level(logging.DEBUG):
-            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+            await PanelPush().install(
+                _as_client(_FakeClient(refuse="rejected")), _scene()
+            )
         levels = [
             r.levelno
             for r in caplog.records
@@ -342,7 +348,9 @@ class TestRecovery:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level(logging.WARNING):
-            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+            await PanelPush().install(
+                _as_client(_FakeClient(refuse="rejected")), _scene()
+            )
         assert any("(rejected: no display)" in r.getMessage() for r in caplog.records)
 
 
@@ -353,7 +361,7 @@ class TestClose:
     ) -> logging.LogRecord:
         client = _as_client(RemovalRefusingClient(refusal))
         with caplog.at_level(logging.INFO):
-            await PanelPush().close(client, "vox.panel")
+            await PanelPush().close(lambda: client, "vox.panel")
         [record] = [r for r in caplog.records if "removal refused" in r.getMessage()]
         return record
 
@@ -377,12 +385,13 @@ class TestClose:
             "not_found: no frame vox.panel" in record.getMessage(),
         ) == (logging.INFO, True)
 
-    async def test_a_refusal_closes_the_panel(self) -> None:
-        # The scene luxd refused is most often one that is gone (lux restarted):
-        # the next change must not install it back on screen.
+    async def test_a_window_lux_no_longer_has_closes_the_panel(self) -> None:
+        # Lux restarted: the next change must not install the panel back on screen.
         push = PanelPush()
         await push.install(_as_client(_FakeClient()), _scene())
-        await push.refresh(_as_client(_FakeClient(refuse=True)), _scene("changed"))
+        await push.refresh(
+            _as_client(_FakeClient(refuse="not_found")), _scene("changed")
+        )
 
         client = _FakeClient()
         await push.refresh(_as_client(client), _scene("changed again"))
@@ -393,12 +402,11 @@ class TestClose:
         with pytest.raises(HubUnavailableError):
             await PanelPush().install(_as_client(_FakeClient(down=True)), _scene())
 
-    async def test_a_click_lost_to_an_absent_luxd_leaves_the_panel_closed(
-        self,
-    ) -> None:
+    async def test_a_click_lost_to_an_absent_luxd_opens_nothing_later(self) -> None:
         push = PanelPush()
         with pytest.raises(HubUnavailableError):
             await push.install(_as_client(_FakeClient(down=True)), _scene())
+        await push.refresh(_as_client(_FakeClient(refuse="not_found")), _scene())
 
         client = _FakeClient()
         await push.refresh(_as_client(client), _scene())
@@ -463,7 +471,8 @@ class TestClose:
         with pytest.raises(RuntimeError, match="boom"):
             await push.refresh(_as_client(client), _scene("changed"))
 
-        # The next push re-sends against the render that landed, never reinstalls.
+        # What the panel shows is unknown, so the next push checks that the window is
+        # there and then writes every field.
         await push.refresh(_as_client(client), _scene("changed"))
 
-        assert (client.scene.shown, len(client.scene.patched)) == (1, 1)
+        assert (client.scene.shown, len(client.scene.patched)) == (2, 1)

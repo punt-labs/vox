@@ -40,15 +40,14 @@ class TestWarmed:
         self, build_runner: Callable[..., PanelRunner]
     ) -> None:
         # The third read voxd can refuse, after the click's and the preview's:
-        # it must reach the user like those two, but as a held notice only --
-        # a push here would open a panel nobody clicked for, showing the
-        # pre-read defaults as if they were the session's real settings.
+        # it must reach the user like those two, by a refresh, which an open
+        # panel shows and a closed one never sees. An install would open a panel
+        # nobody clicked for.
         rest = FakeRest()
         service = FakeService(raise_on="prefetch")
         await build_runner(service, lambda: rest).warmed()  # must not raise
         assert service.rejections == [service.refusal]
-        assert service.pushed == 0
-        assert rest.rendered_count == 0
+        assert (service.pushed, service.installed) == (1, 0)
 
     async def test_a_refusal_is_logged_at_error_with_a_traceback(
         self,
@@ -355,22 +354,18 @@ class TestVoxdRejection:
 
 
 class TestOutageLogging:
-    async def test_a_click_while_luxd_is_down_escalates_like_every_other_path(
+    async def test_each_click_while_luxd_is_down_is_a_warning(
         self,
         caplog: pytest.LogCaptureFixture,
         build_runner: Callable[..., PanelRunner],
     ) -> None:
-        # A click arriving mid-outage is the retry loop's business, not an
-        # ERROR traceback per click: the throttled second tick proves it went
-        # through HubOutageLog rather than the blanket handler.
+        # The user clicked and nothing opened, so the second click is said too,
+        # though never as an ERROR traceback from the blanket handler.
         caplog.set_level(logging.DEBUG, logger=PANEL_LOGGER.name)
         runner = build_runner(FakeService(), _luxd_is_down)
         await runner.clicked()
         await runner.clicked()
-        assert [r.levelno for r in panel_records(caplog)] == [
-            logging.WARNING,
-            logging.DEBUG,
-        ]
+        assert [r.levelno for r in panel_records(caplog)] == [logging.WARNING] * 2
 
 
 class TestStartedWork:
