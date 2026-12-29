@@ -174,7 +174,7 @@ them are touched by this PR).
 `VoxPanelLeg` decomposed under review into four collaborating classes as the
 review found gaps in its failure handling: `PanelGuard` (owns the
 outage-vs-refusal swallowing logic — `outage()` for a transient luxd drop,
-`rejection()`/`offscreen_rejection()` for a real voxd refusal), `PanelRunner`
+`rejection()`/`control_rejection()` for a real voxd refusal), `PanelRunner`
 (the three pieces of work the leg starts and never awaits: the connect-time
 warm-up, a menu click, a subscribed control-change), and `PanelMenuEntry`
 (the menu-registration call and its own failure boundary — extracted because
