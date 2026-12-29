@@ -74,6 +74,8 @@ _trace = LuxTrace(logger)
 _PROBE: Final = AlbumListScene.STATUS_ID
 # The wait before a scene lux was away for, or refused, is sent again the first time.
 _RETRY_SECONDS = 1.0
+# What follows a push that leaves no window to send another to.
+_STAYS_CLOSED: Final = "window closed until the user opens it"
 
 
 @final
@@ -83,6 +85,7 @@ class LuxScenePublisher:
     __slots__ = (
         "_client",
         "_connect",
+        "_faults",
         "_look",
         "_mailbox",
         "_reason",
@@ -95,6 +98,7 @@ class LuxScenePublisher:
     _window: LiveWindow
     _tabs: TabSelection
     _look: LookReader
+    _faults: LuxFaultBoundary
     _reason: str  # why the last push failed, empty once one has succeeded
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
@@ -107,6 +111,9 @@ class LuxScenePublisher:
         self._tabs = TabSelection()
         self._look = LookReader(
             self._ensure_client, self._mailbox.resend, lambda: self.is_watched
+        )
+        self._faults = LuxFaultBoundary(
+            logger, "scene publisher: unexpected rendering error"
         )
         self._reason = ""
         return self
@@ -151,8 +158,12 @@ class LuxScenePublisher:
         any other refusal is accepted too but warned about, because it means the
         content may still be on luxd. An absent luxd propagates: the end stays
         owed and the hub delivers it again.
+
+        A menu click still waiting is withdrawn at once. One the user makes while
+        the removal waits its turn is newer than the close, and opens the window.
         """
-        removed = await self._window.close(self._client_for_removal, frame_id)
+        self._mailbox.withdraw()
+        removed = await self._window.close(self._ensure_client, frame_id)
         if isinstance(removed, Ok):
             outcome, level = "done", logging.INFO
         else:
@@ -179,19 +190,18 @@ class LuxScenePublisher:
         for, so that a close in the meantime still withdraws the click.
 
         The per-scene guard is the last line of defence: any unexpected error
-        rendering one scene is logged and the loop continues, so a display fault
-        never kills the publisher task (and playback is untouched regardless).
+        rendering one scene is logged, at DEBUG when it only comes again, and the
+        loop continues, so a display fault never kills the publisher task (and
+        playback is untouched regardless).
         """
         while True:
             await self._mailbox.filled()
             if self._mailbox.holds_install:
                 await self._look.settle()
             delivery = await self._mailbox.get()
-            with LuxFaultBoundary(
-                logger, "scene publisher: unexpected rendering error"
-            ) as fault:
+            with self._faults:
                 await self._publish(delivery)
-            if fault.failed():
+            if self._faults.failed():
                 self._reason = ""  # the fault was logged, and ends what went before
                 await self._window.lost()
 
@@ -201,11 +211,8 @@ class LuxScenePublisher:
             answered = await self._push(delivery)
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
-            self._log_failure(
-                logging.WARNING,
-                "luxd unavailable; scene push lost, sending it again later",
-            )
             await self._window.lost()
+            self._log_failure(logging.WARNING, "luxd unavailable; scene push lost")
             return
         if answered.refusal is not None:
             self._refused(answered)
@@ -226,8 +233,10 @@ class LuxScenePublisher:
         send = self._window.install if delivery.install else self._window.refresh
         return await send(client, request)
 
-    def _log_failure(self, level: int, reason: str) -> None:
-        """Log why the window is out of date, once for as long as that is why."""
+    def _log_failure(self, level: int, cause: str) -> None:
+        """Log why a push failed and what follows, once for as long as that is so."""
+        follows = "sending it whole later" if self._window.is_open else _STAYS_CLOSED
+        reason = f"{cause}; {follows}"
         _trace.log(logging.DEBUG if reason == self._reason else level, "%s", reason)
         self._reason = reason
 
@@ -242,19 +251,9 @@ class LuxScenePublisher:
         """Log that lux no longer has the window, or that it says no to the scene."""
         if answered.found_no_window:
             self._reason = ""
-            _trace.warning(
-                "%s; window closed until the user opens it", answered.refused_because
-            )
+            _trace.warning("%s; %s", answered.refused_because, _STAYS_CLOSED)
             return
-        self._log_failure(
-            logging.ERROR,
-            f"scene refused ({answered.refused_because}); sending it whole later",
-        )
-
-    def _client_for_removal(self) -> LuxClient:
-        """Drop a menu click the close overtook, and return the connected client."""
-        self._mailbox.withdraw()
-        return self._ensure_client()
+        self._log_failure(logging.ERROR, f"scene refused ({answered.refused_because})")
 
     def _ensure_client(self) -> LuxClient:
         """Return the connected client, building the facade on first use."""

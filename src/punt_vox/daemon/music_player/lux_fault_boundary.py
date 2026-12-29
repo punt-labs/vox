@@ -9,10 +9,16 @@ from typing import Self, final
 
 @final
 class LuxFaultBoundary:
-    """Suppress ordinary boundary faults with a fixed diagnostic and their type."""
+    """Suppress ordinary boundary faults with a fixed diagnostic and their type.
 
-    __slots__ = ("_failed", "_level", "_logger", "_message")
+    A boundary kept for one operation after another logs a fault that comes again at
+    DEBUG, until another fault or a success comes in between.
+    """
+
+    __slots__ = ("_failed", "_last", "_level", "_logger", "_message")
     _failed: bool
+    # The last operation's fault, empty after a success. Compared, never logged.
+    _last: str
     _level: int
     _logger: logging.Logger
     _message: str
@@ -26,6 +32,7 @@ class LuxFaultBoundary:
         self._message = message
         self._level = level
         self._failed = False
+        self._last = ""
         return self
 
     def __enter__(self) -> Self:
@@ -40,10 +47,14 @@ class LuxFaultBoundary:
         traceback: TracebackType | None,
     ) -> bool:
         if not isinstance(exc, Exception):
+            if exc is None:
+                self._last = ""
             return False
         self._failed = True
+        level = logging.DEBUG if repr(exc) == self._last else self._level
+        self._last = repr(exc)
         name = type(exc).__name__  # the type alone: a message can hold private values
-        self._logger.log(self._level, "[lux] %s (%s)", self._message, name)
+        self._logger.log(level, "[lux] %s (%s)", self._message, name)
         return True
 
     def failed(self) -> bool:
