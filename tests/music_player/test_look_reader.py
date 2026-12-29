@@ -348,3 +348,8 @@ class TestAnOpenWindowThatStandsStill:
 
 def test_two_seconds_pass_between_two_questions() -> None:
     assert look_reader._EVERY_SECONDS == 2
+
+
+def test_a_click_waits_longer_than_lux_takes_to_answer() -> None:
+    # Lux answers in 60 to 190 ms.
+    assert _CLICK_WAITS > 0.19
