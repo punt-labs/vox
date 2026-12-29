@@ -23,10 +23,11 @@ class AlbumTagMatches:
     __slots__ = ("_albums",)
     _albums: tuple[Album, ...]
 
-    def __new__(cls, albums: Iterable[Album], query: TagQuery) -> Self:
+    # A query of None matches every album.
+    def __new__(cls, albums: Iterable[Album], query: TagQuery | None = None) -> Self:
         """Match by tags and rank by creation time, then by ID."""
         self = super().__new__(cls)
-        matches = (album for album in albums if query.matches(album.manifest.tags))
+        matches = (a for a in albums if query is None or query.matches(a.manifest.tags))
         self._albums = tuple(sorted(matches, key=cls._recency, reverse=True))
         return self
 

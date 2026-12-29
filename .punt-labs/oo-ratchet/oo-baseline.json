@@ -3631,10 +3631,10 @@
   },
   "src/punt_vox/daemon/programs/active_context.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.55,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 69.0,
+    "module_size": 57.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3752,7 +3752,7 @@
   "src/punt_vox/daemon/programs/album_tag_matches.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.67,
-    "max_complexity": 3.0,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
     "module_size": 33.0,
     "init_violations": 0.0,
@@ -3791,10 +3791,10 @@
   },
   "src/punt_vox/daemon/programs/catalog.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.59,
+    "avg_params": 0.57,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 173.0,
+    "module_size": 176.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4481,10 +4481,10 @@
   },
   "src/punt_vox/daemon/programs/service.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.77,
+    "avg_params": 0.82,
     "max_complexity": 6.0,
-    "complexity_excess": 2.0,
-    "module_size": 207.0,
+    "complexity_excess": 1.0,
+    "module_size": 216.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

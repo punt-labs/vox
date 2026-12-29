@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.album_creator import AlbumCreator
-from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.catalog import Album, Catalog
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -33,6 +32,7 @@ from punt_vox.daemon.programs.nothing_to_play import (
     NothingToPlay,
     PlayRefusal,
 )
+from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
 from punt_vox.daemon.programs.select_signal import SwitchSelection
@@ -47,9 +47,9 @@ if TYPE_CHECKING:
 
     from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.album_tags import TagQuery
     from punt_vox.daemon.programs.creation import Creations, CreationStart
     from punt_vox.daemon.programs.part import Part
-    from punt_vox.daemon.programs.part_location import PartLocation
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
     from punt_vox.daemon.programs.playback_source import PlaybackSource
     from punt_vox.daemon.programs.selection import TrackChoice
@@ -138,8 +138,13 @@ class ProgramService:
     # -- injected seam (PlayerDirectory) -------------------------------------
 
     def locate(self, part: Part) -> PartLocation:
-        """Return where the active source keeps ``part`` (the player's seam)."""
-        return self._context.locate(part)
+        """Return the album folder and the file name of ``part``.
+
+        The file name comes from the manifest and is not trusted: the player
+        checks that it is a regular file inside the folder before it loads it.
+        """
+        selected = self._context.find(part)
+        return PartLocation(self._root / selected.locator, selected.part.identity)
 
     # -- daemon lifecycle --------------------------------------------------
 
@@ -189,7 +194,7 @@ class ProgramService:
 
     def catalog_albums(self) -> tuple[Album, ...]:
         """Return every catalog album, newest first (the ``list`` view)."""
-        return self._catalog.by_tags(TagQuery())
+        return self._catalog.albums()
 
     @property
     def catalog(self) -> Catalog:
@@ -236,9 +241,8 @@ class ProgramService:
                 selection.read_fault()
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
-        active = ActiveSelection(self._root, selection, _RADIO_LABEL, _RADIO_TITLE)
-        start = None if track is None else active.choose(track)
-        self._switch_to(active, SelectionPlayback(selection, start))
+        active = ActiveSelection(selection, _RADIO_LABEL, _RADIO_TITLE)
+        self._switch_to(active, selection, track)
 
     # An album_id of None is the bare ``play``: replay the album played last.
     def replay_album(
@@ -275,14 +279,13 @@ class ProgramService:
             being_made = album.id in self._creator.making()
             raise NothingToPlay.for_album(album, selection, being_made=being_made)
         title = album.manifest.tags.display_title()
-        active = ActiveSelection(self._root, selection, album.locator, title)
+        active = ActiveSelection(selection, album.locator, title)
         try:
-            start = None if track is None else active.choose(track)
+            self._switch_to(active, selection, track)
         except ValueError as exc:
             reason = PlayRefusal.NO_TRACK
             raise AlbumNotPlayableError(album_id, reason, str(exc)) from exc
         self._last_played.remember(album_id)
-        self._switch_to(active, SelectionPlayback(selection, start))
         return album
 
     def advance(self) -> bool:
@@ -357,15 +360,29 @@ class ProgramService:
         cue = source.cue
         return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
 
-    def _switch_to(self, active: ActiveSelection, playback: SelectionPlayback) -> None:
-        """Post the switch to ``playback``, whose files ``active`` locates.
+    def _switch_to(
+        self, active: ActiveSelection, selection: Selection, track: TrackChoice | None
+    ) -> None:
+        """Post the switch to ``selection``, whose parts ``active`` finds.
 
         A switch is start-or-switch (Z Fork A, SWITCH): from idle it starts, and
         from a playing *or* paused source it displaces the active album and begins
         the new one. Resetting the user pause prevents the newly chosen
         album from inheriting the displaced one's pause; a call hold still applies.
-        Both callers have already refused a selection that cannot play.
+        Both callers have already refused an empty selection.
+
+        Raises:
+            ValueError: If the selection has no such ``track``, or its audio file
+                is missing. What plays is left alone.
         """
+        start = None
+        if track is not None:
+            chosen = track.pick(selection.parts)
+            if not (self._root / chosen.locator / chosen.part.identity).is_file():
+                msg = f"cannot play {track}: its audio file is missing"
+                raise ValueError(msg)
+            start = chosen.playable
+        playback = SelectionPlayback(selection, start)
         self._suspension.reset()
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)

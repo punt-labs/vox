@@ -17,7 +17,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
@@ -376,7 +375,7 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         await player.wait_for(1)
         if switch:
             again = SelectionPlayback(source.selection)
-            active = ActiveSelection(Path("/music"), source.selection, "radio")
+            active = ActiveSelection(source.selection, "radio")
             channel.post(SwitchSelection(channel, ActiveContext(), again, active))
         else:
             channel.post(StepBack())

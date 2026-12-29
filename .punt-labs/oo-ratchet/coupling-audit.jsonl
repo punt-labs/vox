@@ -1987,3 +1987,5 @@
 {"ts":"2026-12-28T23:44:24Z","commit":"be65f205","source":null,"files_scored":892,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/music_player/player_header.py":{"public_names":[1.0,2.0]}},"removed":["src/punt_vox/daemon/music_player/cover_square.py"]}
 {"ts":"2026-12-29T00:11:42Z","commit":"162121aa","source":null,"files_scored":890,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T23:58:50Z","commit":"8c3ecd0a","source":null,"files_scored":892,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-29T00:26:06Z","commit":"2e6dcd85","source":null,"files_scored":890,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/daemon/programs/active_context.py":{"efferent_coupling":[2.0,1.0]}}}
+{"ts":"2026-12-29T00:28:24Z","commit":"2e6dcd85","source":null,"files_scored":890,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/programs/catalog.py":{"avg_lcom":[0.115,0.113]}}}

@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 import pytest
@@ -48,7 +47,7 @@ class _ChangeRecorder:
 
 def _switch_to(channel: ControlChannel, playback: SelectionPlayback) -> SwitchSelection:
     """Build the switch the service posts on ``play``."""
-    active = ActiveSelection(Path("/music"), playback.selection, "radio")
+    active = ActiveSelection(playback.selection, "radio")
     return SwitchSelection(channel, ActiveContext(), playback, active)
 
 

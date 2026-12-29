@@ -39,7 +39,7 @@ def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatu
         MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
         PlaybackHealth(),
     )
-    return projection.of(ActiveSelection(tmp_path, selection, "radio"))
+    return projection.of(ActiveSelection(selection, "radio"))
 
 
 class TestEmptiedSelection:
@@ -67,7 +67,7 @@ def _unreadable_album_status(tmp_path: Path) -> tuple[SelectionPlayback, Program
         MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
         PlaybackHealth(),
     )
-    return source, projection.of(ActiveSelection(tmp_path, selection, "radio"))
+    return source, projection.of(ActiveSelection(selection, "radio"))
 
 
 class TestUnreadableSelection:
@@ -105,9 +105,7 @@ class TestStoppedSelection:
             MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
             PlaybackHealth(),
         )
-        fault = projection.of(
-            ActiveSelection(tmp_path, selection, "radio")
-        ).playback_error
+        fault = projection.of(ActiveSelection(selection, "radio")).playback_error
         assert fault is not None
         assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
 
@@ -128,7 +126,7 @@ class TestIdleSource:
             PlaybackHealth(),
         )
         selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
-        status = projection.of(ActiveSelection(tmp_path, selection, "radio"))
+        status = projection.of(ActiveSelection(selection, "radio"))
         assert status == ProgramStatus.idle()
 
 
@@ -161,8 +159,6 @@ class TestStaleTrackError:
             MpvEngine(tmp_path / "mpv.sock", FakeSleeper()),
             health,
         )
-        fault = projection.of(
-            ActiveSelection(tmp_path, selection, "radio")
-        ).playback_error
+        fault = projection.of(ActiveSelection(selection, "radio")).playback_error
         assert fault is not None
         assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY

@@ -343,6 +343,11 @@ class Catalog:
                 return album
         return None
 
+    def albums(self) -> tuple[Album, ...]:
+        """Return every album, newest ``created`` first."""
+        self._refresh()
+        return AlbumTagMatches(self._by_id.values()).albums
+
     def by_tags(self, query: TagQuery) -> tuple[Album, ...]:
         """Return every album matching ``query``, newest ``created`` first."""
         self._refresh()

@@ -26,6 +26,7 @@ from punt_vox.daemon.programs.catalog_rescan import CatalogRescan
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
@@ -159,26 +160,26 @@ class TestRenamedWhilePlaying:
         (album,) = FilesystemProgramStore(root).scan()
         selection = Selection.live([album])
         playback = SelectionPlayback(selection)
-        active = ActiveSelection(root, selection, "radio")
+        active = ActiveSelection(selection, "radio")
         (root / old).rename(root / "night-drive-a3f1c9")
 
         playback.rotate()  # the playing track ended
         playing = playback.playing
 
         assert playing is not None
-        assert active.locate(playing).album_dir == root / "night-drive-a3f1c9"
+        assert active.find(playing).locator == "night-drive-a3f1c9"
 
-    def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
+    async def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
-        (album,) = FilesystemProgramStore(root).scan()
-        selection = Selection.live([album])
-        active = ActiveSelection(root, selection, "radio")
+        service = _subsystem(root).service
+        service.replay_album(AlbumId("a3f1c9"))
+        await service.run_once()
         (root / old).rename(root / "night-drive-a3f1c9")
 
-        located = [active.locate(part) for part in selection.playable_pool()]
+        located = service.locate(Part("a3f1c9/002.mp3", 2))
 
-        assert located[-1:] == [PartLocation(root / "night-drive-a3f1c9", "002.mp3")]
+        assert located == PartLocation(root / "night-drive-a3f1c9", "002.mp3")
 
     def test_an_album_whose_folder_is_gone_reads_as_missing(
         self, tmp_path: Path

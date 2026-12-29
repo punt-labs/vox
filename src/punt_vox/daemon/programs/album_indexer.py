@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
-from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
+from punt_vox.daemon.programs.album_tags import AlbumTags
 from punt_vox.daemon.programs.folder_tracks import (
     REFRESH_SECONDS,
     UNPROMPTED,
@@ -85,7 +85,7 @@ class _Round:
     @classmethod
     def begin(cls, catalog: Catalog, creations: UnrecordedTracks) -> Self:
         """Take what the catalog and the creations hold; call this on the loop."""
-        found = {album.locator: album for album in catalog.by_tags(TagQuery())}
+        found = {album.locator: album for album in catalog.albums()}
         return cls(
             {folder: album.manifest for folder, album in found.items()},
             {
