@@ -402,12 +402,11 @@ class TestClose:
         with pytest.raises(HubUnavailableError):
             await PanelPush().install(_as_client(_FakeClient(down=True)), _scene())
 
-    async def test_a_click_lost_to_an_absent_luxd_leaves_the_panel_closed(
-        self,
-    ) -> None:
+    async def test_a_click_lost_to_an_absent_luxd_opens_nothing_later(self) -> None:
         push = PanelPush()
         with pytest.raises(HubUnavailableError):
             await push.install(_as_client(_FakeClient(down=True)), _scene())
+        await push.refresh(_as_client(_FakeClient(refuse="not_found")), _scene())
 
         client = _FakeClient()
         await push.refresh(_as_client(client), _scene())

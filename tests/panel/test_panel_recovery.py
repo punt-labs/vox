@@ -246,7 +246,24 @@ class TestLuxWasAway:
         await panel.click_menu()
         panel.lux.is_down = False
         await clock.advance(60)
-        assert (panel.lux.window, clock.delays) == ({}, [])
+        # One question whether lux has the window; it has not, and that is the end.
+        assert (panel.lux.window, panel.lux.calls) == ({}, ["show", "update"])
+        assert (clock.delays, clock.is_idle) == ([1], True)
+
+    async def test_a_panel_lux_opened_without_answering_follows_the_settings(
+        self, tmp_path: Path, clock: ManualClock
+    ) -> None:
+        panel = Panel(tmp_path)
+        panel.lux.stalls = True
+        await panel.click_menu()
+        panel.lux.stalls = False
+        panel.store.write_fields({"notify": "c"})
+        await panel.runner.reconciled()
+
+        await clock.advance(60)
+
+        assert panel.value(NOTIFY_SPEC) == 2
+        assert clock.is_idle
 
 
 class TestTheUserDuringARetry:

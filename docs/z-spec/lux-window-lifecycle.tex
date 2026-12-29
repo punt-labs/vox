@@ -72,7 +72,7 @@ governs those rules and supersedes this one where the two differ.
 
 Both windows run the same code,
 \texttt{core/lux\_common/live\_window.py}. It enforces rules 1, 2
-and 3, and findings 1, 6 to 8 and 10:
+and 3, and findings 1, 4 to 8 and 10:
 \begin{itemize}
   \item Only the menu click opens a window.
   \item No handshake, reconnect, retry or Lux restart opens one. A
@@ -84,21 +84,23 @@ and 3, and findings 1, 6 to 8 and 10:
   \item Any other refusal leaves the window open. The whole scene is
     sent again, after a delay that doubles up to 30 seconds, until
     Lux accepts it or the user closes the window.
-  \item An update lost to an outage is sent again in the same way,
-    and at once when the connection returns.
+  \item An install or an update that Lux did not answer, or that was
+    cancelled on its way, may have landed. The window counts as open
+    with an unknown frame. The scene is sent again, whole, in the same
+    way, and at once when the connection returns. If the window is not
+    there, the one-field patch ahead of it finds that out, the window
+    is closed and nothing opens.
   \item A docked window keeps updating.
 \end{itemize}
 
-voxd does not enforce rule 5, or findings 2 to 5 and 12 to 15. It
+voxd does not enforce rule 5, or findings 2, 3 and 12 to 15. It
 keeps rule 4 and finding 11 except as listed here. Finding 9 is not
-claimed. Six differences from the model follow.
+claimed. Five differences from the model follow.
 \begin{itemize}
-  \item A failed or timed-out install that would have opened a closed
-    window sets it back to closed (\texttt{LiveScene.retract}). It
-    does not record the window as open with an unknown frame. Over a
-    window already open, it leaves the window open and the scene is
-    sent again.
-  \item A cancelled install sets nothing back.
+  \item The model has no install that Lux answers with a refusal. In
+    voxd such an install leaves the window as it was: a closed window
+    stays closed until the next click (\texttt{LiveScene.retract}),
+    and over an open one the scene is sent again.
   \item An end closes the window whatever generation it carries.
   \item A reconnect sends only a scene that Lux missed or refused. When
     no push failed during the outage, it sends nothing.
@@ -803,7 +805,7 @@ fails with the counterexample shown.
 
 Each finding is a precondition or ordering the target lifecycle
 must enforce, named as the test that should carry it. voxd enforces
-findings 1, 6 to 8 and 10 today, and finding 11 in part; the rest are
+findings 1, 4 to 8 and 10 today, and finding 11 in part; the rest are
 Lux's under PL-2244 (see the introduction).
 
 \begin{enumerate}

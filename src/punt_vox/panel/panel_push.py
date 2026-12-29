@@ -15,8 +15,9 @@ instant it is used, before voxd has answered. When voxd then refuses, the held
 settings are still the ones luxd last confirmed, so comparing the two finds nothing to
 patch, and the control would keep the value nobody saved.
 
-The same is true of a push that luxd never answered: the panel may show a control's
-own guess, which no comparison finds. So the scene after a lost one goes out whole.
+The same is true when no push was made at all, for want of a luxd or because of a
+fault: the panel may show a control's own guess, which no comparison finds. So the
+scene after a lost one goes out whole.
 
 :class:`~punt_vox.core.lux_common.live_window.LiveWindow` owns the rest: pushes take
 turns, a scene luxd missed or refused goes out again until it lands, and a window luxd
@@ -128,15 +129,11 @@ class PanelPush:
         )
 
     async def _answered(self, push: Awaitable[AnsweredPush]) -> None:
-        """Await ``push``, logging a refusal and noting a scene that may be lost.
+        """Await ``push``, logging a refusal.
 
         An exception propagates: its caller decides what the fault means.
         """
-        try:
-            answered = await push
-        except Exception:
-            await self.lost()
-            raise
+        answered = await push
         if answered.refusal is None:
             self._reason = ""
             return

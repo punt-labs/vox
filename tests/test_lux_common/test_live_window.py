@@ -42,6 +42,9 @@ class _Lux:
         self.calls: list[str] = []
         self.has_window = False
         self.failure: OpError | Exception | None = None
+        # Whether lux does what it is asked, but its answer never comes.
+        self.stalls = False
+        self.shown: dict[str, object] = {}
         self.answers = asyncio.Event()
         self.answers.set()
 
@@ -57,7 +60,8 @@ class _Lux:
         if (refusal := await self._arrived("show")) is not None:
             return refusal
         self.has_window = True
-        return SceneShown(scene_id=request.scene_id)
+        self.shown = {str(e["id"]): e["content"] for e in request.elements}
+        return self._took(request.scene_id)
 
     async def update(
         self, scene_id: str, request: UpdateRequest
@@ -66,12 +70,22 @@ class _Lux:
         refusal = await self._arrived(f"update {ids}")
         if not self.has_window:
             return OpError(code="not_found", reason="no such scene")
-        return refusal or SceneShown(scene_id=scene_id)
+        if refusal is not None:
+            return refusal
+        for patch in request.to_wire():
+            fields = cast("dict[str, object]", patch["set"])
+            self.shown[str(patch["id"])] = fields["content"]
+        return self._took(scene_id)
 
     async def remove(self, frame_id: str) -> Ok:
         await self._arrived("remove")
         self.has_window = False
         return Ok()
+
+    def _took(self, scene_id: str) -> SceneShown:
+        if self.stalls:
+            raise HubUnavailableError("no reply within 2s")
+        return SceneShown(scene_id=scene_id)
 
     async def _arrived(self, call: str) -> OpError | None:
         self.calls.append(call)
@@ -100,6 +114,9 @@ class _Owner:
 
     async def refresh(self, request: RenderRequest) -> None:
         await self.window.refresh(self.client, request)
+
+    async def click(self, request: RenderRequest) -> None:
+        await self.window.install(self.client, request)
 
     async def close(self) -> None:
         await self.window.close(lambda: self.client, "test.window")
@@ -167,7 +184,7 @@ async def test_a_refused_scene_goes_out_whole_until_lux_takes_it(
     assert (owner.window.is_current, clock.is_idle) == (True, True)
 
 
-async def test_a_patch_lux_missed_goes_out_again_as_a_patch(
+async def test_a_patch_lux_did_not_answer_is_followed_by_a_whole_scene(
     owner: _Owner, clock: ManualClock
 ) -> None:
     owner.lux.failure = HubUnavailableError("down")
@@ -177,7 +194,125 @@ async def test_a_patch_lux_missed_goes_out_again_as_a_patch(
     await clock.advance(1)
     owner.lux.calls.clear()
     await owner.refresh(_scene("two"))
-    assert (owner.asked, owner.lux.calls) == (1, ["update value"])
+    assert (owner.asked, owner.lux.calls) == (1, [f"update {_PROBE}", "show"])
+
+
+async def test_a_change_undone_after_an_unanswered_patch_is_undone_on_screen(
+    owner: _Owner, clock: ManualClock
+) -> None:
+    owner.lux.stalls = True
+    with pytest.raises(HubUnavailableError):
+        await owner.refresh(_scene("two"))
+    owner.lux.stalls = False
+    await owner.refresh(_scene("one"))
+    assert (owner.lux.shown["value"], clock.is_idle) == ("one", True)
+
+
+async def _unanswered_click(owner: _Owner, how: Literal["stall", "cancel"]) -> None:
+    """Click the menu of a window lux opens without voxd hearing of it."""
+    if how == "stall":
+        owner.lux.stalls = True
+        with pytest.raises(HubUnavailableError):
+            await owner.click(_scene())
+        owner.lux.stalls = False
+        return
+    owner.lux.answers.clear()
+    click = asyncio.create_task(owner.click(_scene()))
+    await settle()
+    click.cancel()
+    await asyncio.gather(click, return_exceptions=True)
+    owner.lux.answers.set()
+    owner.lux.has_window = True
+
+
+@pytest.mark.parametrize("how", ["stall", "cancel"])
+async def test_a_click_lux_did_not_answer_leaves_the_window_open_and_sent_whole(
+    clock: ManualClock, how: Literal["stall", "cancel"]
+) -> None:
+    owner = _Owner()
+    await _unanswered_click(owner, how)
+    assert (owner.window.is_open, owner.window.is_current) == (True, False)
+    await clock.advance(1)
+    assert owner.asked == 1
+
+    owner.lux.calls.clear()
+    await owner.refresh(_scene("two"))
+
+    assert owner.lux.calls == [f"update {_PROBE}", "show"]
+    assert (owner.lux.shown["value"], clock.is_idle) == ("two", True)
+
+
+@pytest.mark.parametrize("how", ["stall", "cancel"])
+async def test_a_click_that_never_reached_lux_opens_nothing_later(
+    clock: ManualClock, how: Literal["stall", "cancel"]
+) -> None:
+    owner = _Owner()
+    await _unanswered_click(owner, how)
+    owner.lux.has_window = False
+    owner.lux.calls.clear()
+
+    await owner.refresh(_scene("two"))
+
+    assert owner.lux.calls == [f"update {_PROBE}"]
+    assert (owner.window.is_open, clock.is_idle) == (False, True)
+
+
+@pytest.mark.parametrize("how", ["stall", "cancel"])
+async def test_a_close_after_a_click_lux_did_not_answer_wins(
+    clock: ManualClock, how: Literal["stall", "cancel"]
+) -> None:
+    owner = _Owner()
+    await _unanswered_click(owner, how)
+    await owner.close()
+    owner.lux.calls.clear()
+    await owner.refresh(_scene("two"))
+    assert (owner.window.is_open, owner.lux.calls, clock.is_idle) == (False, [], True)
+
+
+async def test_a_close_during_a_click_that_is_cancelled_wins(
+    clock: ManualClock,
+) -> None:
+    owner = _Owner()
+    owner.lux.answers.clear()
+    click = asyncio.create_task(owner.click(_scene()))
+    await settle()
+    close = asyncio.create_task(owner.close())
+    await settle()
+    click.cancel()
+    await settle()
+    owner.lux.answers.set()
+    await asyncio.gather(click, close, return_exceptions=True)
+    assert owner.lux.calls == ["show", "remove"]
+    assert (owner.window.is_open, clock.is_idle) == (False, True)
+
+
+async def test_a_first_click_lux_refused_leaves_the_window_closed(
+    clock: ManualClock,
+) -> None:
+    owner = _Owner()
+    owner.lux.failure = OpError(code="rejected", reason="bad field")
+    await owner.click(_scene())
+    assert (owner.window.is_open, clock.is_idle) == (False, True)
+
+
+async def test_a_push_cancelled_partway_is_sent_again_whole(
+    owner: _Owner, clock: ManualClock
+) -> None:
+    owner.lux.answers.clear()
+    push = asyncio.create_task(owner.refresh(_scene("two")))
+    await settle()
+    push.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await push
+    owner.lux.answers.set()
+    assert not owner.window.is_current
+    await clock.advance(1)
+    assert owner.asked == 1
+
+    owner.lux.calls.clear()
+    await owner.refresh(_scene("two"))
+
+    assert owner.lux.calls == [f"update {_PROBE}", "show"]
 
 
 @pytest.mark.parametrize("cause", ["missed", "said"])

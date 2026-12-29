@@ -16,10 +16,13 @@ What a failed push leads to depends on what luxd said:
 * luxd does not have the scene, as after a lux restart: the window is closed, and
   nothing is sent until the user opens it again.
 * luxd refused the scene for another reason: the window is still on screen. It stays
-  open, and the scene goes out again, whole.
-* luxd did not answer: the window stays open if it was, and the scene goes out again.
-  When it was a whole scene, the next one goes out whole too, since patches worked
-  out against the wrong scene would leave parts of the old one standing.
+  open, and the scene goes out again, whole. When it was the user's click on a closed
+  window, luxd opened none, and the window stays closed until the next click.
+* luxd did not answer, or the push was cancelled: luxd may have done what it was asked.
+  The scene goes out again, whole, since a comparison with a scene luxd may not have
+  would leave parts of the wrong one standing. A window whose opening went unanswered
+  counts as open. If it is not there, the check that goes ahead of every whole scene
+  finds that out and closes it.
 
 "Goes out again" means that the owner is asked, after a delay that doubles up to a
 cap, or at once on :meth:`LiveWindow.hurry`, to send the scene of that moment. The
@@ -177,15 +180,13 @@ class LiveWindow:
     async def _complete(self, client: LuxClient, push: ScenePush) -> AnsweredPush:
         """Complete ``push``, and do what its outcome asks for.
 
-        Any exception steps back to the scene luxd last confirmed, whatever its type:
-        whether the push landed is unknown. What it means is the caller's to decide.
+        An exception propagates, a cancellation included: what it means is the
+        caller's to decide. Whether the push landed is unknown then.
         """
-        # Stays set if the push raises.
-        self._unsure = isinstance(push, InstallScene | RefreshWhole)
+        self._unsure = True
         try:
             refusal = await push.apply(client)
-        except Exception:
-            self._live.retract()
+        except (Exception, asyncio.CancelledError):
             self._send_again()
             raise
         answered = AnsweredPush(push, refusal)

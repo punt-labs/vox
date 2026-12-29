@@ -27,13 +27,12 @@ land after it. Neither waits for the size and the theme of the window, which
 :class:`LookReader` asks for on a task beside this one; only a menu click gives it a
 moment, before it takes the lock.
 
-A lux timeout / :class:`HubUnavailableError` is logged, and the live scene steps back
-to what luxd last confirmed. The scene is then sent again, after a delay
-that doubles up to a cap, or at once when the hub connection returns, so the window
-catches up without waiting for another change. When that was a whole scene, the next
-one goes out whole too: patches worked out against the wrong tree would leave the
-Playing tab standing after playback ended. No lux failure is propagated back into
-audio control.
+A lux timeout / :class:`HubUnavailableError` is logged. The scene is then sent again,
+after a delay that doubles up to a cap, or at once when the hub connection returns, so
+the window catches up without waiting for another change. It goes out whole, because
+lux may have taken the push it did not answer: patches worked out against the wrong
+tree would leave the Playing tab standing after playback ended. No lux failure is
+propagated back into audio control.
 """
 
 from __future__ import annotations

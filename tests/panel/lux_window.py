@@ -60,6 +60,8 @@ class Lux:
         self.answers = asyncio.Event()
         self.answers.set()
         self.loses_the_next = False
+        # Whether lux does what it is asked, but its answer never comes.
+        self.stalls = False
 
     @property
     def scene(self) -> Lux:
@@ -74,7 +76,7 @@ class Lux:
         if self.refusal is not None:
             return self.refusal
         self.window = dict(self._elements(request.elements))
-        return SceneShown(scene_id=request.scene_id)
+        return self._took(request.scene_id)
 
     async def update(
         self, scene_id: str, request: UpdateRequest
@@ -87,7 +89,7 @@ class Lux:
         for patch in request.to_wire():
             fields = cast("dict[str, object]", patch["set"])
             self.window[str(patch["id"])].update(fields)
-        return SceneShown(scene_id=scene_id)
+        return self._took(scene_id)
 
     async def remove(self, frame_id: str) -> Ok:
         await self._arrived("remove")
@@ -105,6 +107,11 @@ class Lux:
     def value(self, element_id: str) -> object:
         """Return the value the user sees on a control."""
         return self.window[element_id]["selected"]
+
+    def _took(self, scene_id: str) -> SceneShown:
+        if self.stalls:
+            raise HubUnavailableError("no reply within 2s")
+        return SceneShown(scene_id=scene_id)
 
     async def _arrived(self, call: str) -> None:
         self.calls.append(call)

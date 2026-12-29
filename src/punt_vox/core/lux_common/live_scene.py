@@ -18,8 +18,8 @@ sends an install that is not the user's click so that it creates no window.
 
 ``_previous`` is the whole open/closed state: the render believed on screen, or
 ``None`` when the window is closed. ``_confirmed`` is the render ``_previous``
-replaced, kept so :meth:`retract` can step back to what luxd still holds when a
-push may not have landed.
+replaced, kept so :meth:`retract` can step back to what luxd still holds when it
+refuses a push.
 """
 
 from __future__ import annotations
@@ -64,8 +64,9 @@ class LiveScene:
         """Return the cheapest push carrying ``request``; nothing while closed."""
         if (previous := self._previous) is None:
             return NoPush(request.scene_id)
+        push = self._push_for(previous, request)
         self._confirmed, self._previous = previous, request
-        return self._push_for(previous, request)
+        return push
 
     def install(self, request: RenderRequest) -> ScenePush:
         """Open the window and install ``request`` in full -- the user's menu click."""
@@ -88,11 +89,12 @@ class LiveScene:
         self._confirmed = None
 
     def retract(self) -> None:
-        """Step back to the render luxd still holds after a push that may not land.
+        """Step back to the render luxd still holds after it refused a push.
 
-        With nothing to step back to -- the push was the one that opened the
-        window -- the window is closed: what luxd shows is unknown, and only the
-        user's next click may put it on screen.
+        With nothing to step back to -- the push was the one to open the window --
+        the window is closed: luxd opened none, and only the user's next click may
+        put it on screen. A push luxd did not answer is not one to step back from,
+        because it may have landed.
         """
         self._previous = self._confirmed
         self._confirmed = None
