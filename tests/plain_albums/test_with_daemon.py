@@ -167,6 +167,8 @@ async def test_a_copied_album_is_an_album_of_its_own(root: Path) -> None:
         write_mp3(root / "Mix 2" / "own.mp3")
         copied = root / "Mix 2" / "manifest.json"
         await until(lambda: original not in copied.read_text())
+        # A refresh may have found the copy before own.mp3 was in it.
+        await until(lambda: "own.mp3" in copied.read_text())
         rows = {row["name"]: row["ready"] for row in (await daemon.listed()).values()}
         assert rows == {"Mix": 1, "Mix 2": 2}
         assert await daemon.remove(original) == "removed"

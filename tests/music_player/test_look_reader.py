@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from _lux_display_fake import FakeDisplay
+from _waiting import until
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
@@ -31,7 +32,7 @@ from punt_vox.daemon.programs.album_id import AlbumId
 from . import design
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
 
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import UpdateRequest
@@ -97,22 +98,22 @@ class _Window:
         async with asyncio.timeout(1):
             await self.publisher.end(AlbumListScene.FRAME_ID, generation)
 
-    async def deliver(self, seconds: float = 0.02) -> None:
-        """Let the publisher send what it holds."""
+    async def deliver(self, done: Callable[[], bool] | None = None) -> None:
+        """Run the publisher until ``done()``, or a while to see that nothing comes."""
         task = asyncio.create_task(self.publisher.run())
-        await asyncio.sleep(seconds)
+        await (until(done) if done else asyncio.sleep(0.3))
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
     async def open(self) -> None:
-        """Click the menu entry."""
+        """Click the menu entry and wait for the first scene."""
         self.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
-        await self.deliver()
+        await self.deliver(lambda: self.pushes > 0)
 
-    async def change(self) -> None:
-        """Report that something changed, and let a new size be read twice."""
+    async def change(self, done: Callable[[], bool] | None = None) -> None:
+        """Report that something changed, and deliver what comes of it."""
         self.publisher.submit(AlbumListScene((), _PLAYING).render_request)
-        await self.deliver(0.3)
+        await self.deliver(done)
 
 
 @contextlib.asynccontextmanager
@@ -159,7 +160,7 @@ class TestTheWindowTakesTheUsersTextSize:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.font_scale = 2.0
-        await window.change()
+        await window.change(lambda: len(window.widths) == 2)
         assert window.widths == [321, 151]
 
     async def test_a_closed_window_asks_for_nothing(self) -> None:
@@ -176,7 +177,7 @@ class TestTheWindowTakesTheUsersTextSize:
         window.display.down = away
         window.display.refusal = OpError(code="timeout", reason="no answer")
         with caplog.at_level(logging.WARNING):
-            await window.change()
+            await window.change(lambda: bool(caplog.records))
             await window.change()
         assert window.widths == [151]
         # Said once, however often it is asked while the bar moves.
@@ -190,24 +191,30 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.answers.clear()
+        before = window.display.asked
         task = asyncio.create_task(window.publisher.run())
-        await asyncio.sleep(0.02)
-        for index in (3, 1):
-            view = replace(_PLAYING, now_playing=NowPlaying(index=index, of=3))
-            window.publisher.submit(AlbumListScene((), view).render_request)
-            await asyncio.sleep(0.02)
+        third, first = (
+            AlbumListScene(
+                (), replace(_PLAYING, now_playing=NowPlaying(index=index, of=3))
+            ).render_request
+            for index in (3, 1)
+        )
+        window.publisher.submit(third)
+        await until(lambda: window.pushes == 2 and window.display.asked > before)
+        window.publisher.submit(first)
+        await until(lambda: window.pushes == 3)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        assert window.pushes == 3
 
     async def test_a_close_does_not_wait(self) -> None:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.answers.clear()
+        before = window.display.asked
         task = asyncio.create_task(window.publisher.run())
         view = replace(_PLAYING, now_playing=NowPlaying(index=3, of=3))
         window.publisher.submit(AlbumListScene((), view).render_request)
-        await asyncio.sleep(0.02)
+        await until(lambda: window.display.asked > before)
         await window.close()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -217,10 +224,10 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         window.display.answers.clear()
         task = asyncio.create_task(window.publisher.run())
         window.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
-        await asyncio.sleep(0.6)
+        await until(lambda: len(window.widths) == 1)
         assert window.widths == [321]
         window.display.answers.set()
-        await asyncio.sleep(0.3)
+        await until(lambda: len(window.widths) == 2)
         assert window.widths == [321, 151]
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -230,7 +237,7 @@ class TestADisplayThatIsSlowToSayItsTextSize:
         window.display.answers.clear()
         task = asyncio.create_task(window.publisher.run())
         window.publisher.reinstall(AlbumListScene((), _PLAYING).render_request)
-        await asyncio.sleep(0.02)
+        await until(lambda: window.display.asked == 1)
         await window.close()
         window.display.answers.set()
         await asyncio.sleep(0.02)
@@ -248,21 +255,21 @@ class TestTheRoomTheWindowReallyHas:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.frame_width = 400
-        await window.change()
+        await window.change(lambda: len(window.widths) == 2)
         assert window.widths == [321, 177]
 
     async def test_the_scale_of_the_desktop_counts(self) -> None:
         window = _Window(font_scale=1.0)
         window.display.desktop_scale = 2.0
         await window.open()
-        await window.change()
+        await window.change(lambda: len(window.widths) == 2)
         assert window.widths == [321, 151]
 
     async def test_a_picture_not_painted_yet_moves_nothing(self) -> None:
         window = _Window(font_scale=1.0)
         window.display.desktop_scale = 2.0
         await window.open()
-        await window.change()
+        await window.change(lambda: len(window.widths) == 2)
         window.is_behind = True
         await window.change()
         assert window.widths == [321, 151]
@@ -288,22 +295,21 @@ class TestAnOpenWindowThatStandsStill:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.theme = "light"
-        await window.deliver(0.2)
+        await window.deliver(lambda: len(window.colors) == 2)
         assert window.colors == [self._DARK, self._LIGHT]
 
     async def test_a_width_the_user_changes_reaches_it(self) -> None:
         window = _Window(font_scale=1.0)
         await window.open()
         window.display.frame_width = 400
-        await window.deliver(0.4)
+        await window.deliver(lambda: len(window.widths) == 2)
         assert window.widths == [321, 177]
 
     async def test_nothing_is_pushed_when_nothing_changed(self) -> None:
         window = _Window(font_scale=1.0)
         await window.open()
         before = window.display.asked
-        await window.deliver(0.2)
-        assert window.display.asked > before + 2
+        await window.deliver(lambda: window.display.asked > before + 2)
         assert window.pushes == 1
 
     @pytest.mark.parametrize("away", [False, True])
@@ -313,7 +319,7 @@ class TestAnOpenWindowThatStandsStill:
         await window.open()
         window.display.down = away
         window.display.refusal = OpError(code="timeout", reason="no answer")
-        await window.deliver(0.2)
+        await window.deliver()
         assert (window.colors, window.pushes) == ([self._LIGHT], 1)
 
     async def test_a_closed_window_is_asked_nothing(self) -> None:
@@ -321,7 +327,7 @@ class TestAnOpenWindowThatStandsStill:
         await window.open()
         await window.close()
         before = window.display.asked
-        await window.deliver(0.2)
+        await window.deliver()
         assert window.display.asked == before
 
 
