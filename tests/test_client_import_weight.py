@@ -86,7 +86,7 @@ VoxClientSync.session_view = lambda *_: SessionView(notify="y", speak="{speak}")
 RUNTIME_PROBES = {
     "vox --help": Probe("punt_vox.__main__", _CLI + 'run(["--help"])\n'),
     "vox version": Probe("punt_vox.__main__", _CLI + 'run(["version"])\n'),
-    "vox hook stop in voice mode": Probe(
+    "vox hook stop with Voice on": Probe(
         "punt_vox.plugins.claude_code.hooks",
         _CLI
         + _ENABLED_REPO.format(speak="y")
@@ -95,7 +95,7 @@ output = run(["hook", "stop"], payload).output
 assert json.loads(output)["decision"] == "block", output
 """,
     ),
-    "vox hook stop in chime mode": Probe(
+    "vox hook stop with Voice off": Probe(
         "punt_vox.plugins.claude_code.hooks",
         _CLI
         + _ENABLED_REPO.format(speak="n")

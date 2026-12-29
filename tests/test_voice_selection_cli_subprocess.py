@@ -85,13 +85,13 @@ def test_provider_then_model_then_voice_then_read_back(tmp_path: Path) -> None:
         assert no_model.returncode == 1
         assert no_model.stderr.splitlines()[0].startswith("Error: ")
         assert "result: unknownModel" in no_model.stderr
-        assert "provider: espeak" in no_model.stderr
+        assert "Provider: espeak" in no_model.stderr
 
         voice = _vox(["voice", "english"], env, repo)
         assert voice.returncode == 0, voice.stderr
         assert voice.stdout.splitlines() == [
-            "provider: espeak",
-            "model: ",
+            "Provider: espeak",
+            "Model: ",
             "Speaker: english",
             "result: ok",
         ]

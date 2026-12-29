@@ -1927,8 +1927,8 @@ class TestSelectionCommands:
 
         assert result.exit_code == 0, result.output
         assert result.stdout.splitlines() == [
-            "provider: elevenlabs",
-            "model: eleven_v3",
+            "Provider: elevenlabs",
+            "Model: eleven_v3",
             "Speaker: matilda",
             "result: ok",
         ]

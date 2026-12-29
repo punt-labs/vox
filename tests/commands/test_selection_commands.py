@@ -114,8 +114,8 @@ class TestSet:
 
         assert (result.error, result.exit_code) == (False, 0)
         assert result.text.splitlines() == [
-            "provider: elevenlabs",
-            "model: eleven_v3",
+            "Provider: elevenlabs",
+            "Model: eleven_v3",
             "Speaker: matilda",
             "result: ok",
         ]

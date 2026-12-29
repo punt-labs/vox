@@ -315,14 +315,14 @@ class SessionHooks:
             logger.info("Stop hook: skip (%s)", skip)
             return None
 
-        # Chime mode: fire-and-forget chime, let Claude stop immediately.
+        # Voice off: fire-and-forget chime, let Claude stop immediately.
         # Must not block — the Stop hook is sync and Claude waits.
         if self._config.speak == "n":
-            logger.info("Stop hook: chime mode, requesting done chime from voxd")
+            logger.info("Stop hook: Voice off, requesting done chime from voxd")
             _chime_via_voxd("done", wait=False)
             return None
 
-        # Voice mode: block the stop, ask Claude to summarize and speak. The
+        # Voice on: block the stop, ask Claude to summarize and speak. The
         # session vibe tags are already in config; no data goes in the reason.
         logger.info("Stop hook: blocking for voice summary")
         return {
@@ -338,7 +338,7 @@ class SessionHooks:
     def notification(self, payload: NotificationPayload) -> None:
         """Handle permission/idle prompt notifications.
 
-        In chime mode, plays a chime via voxd. In voice mode, synthesizes
+        With Voice off, plays a chime via voxd. With Voice on, synthesizes
         and plays a short spoken phrase via voxd.
         """
         if self._config.notify == "n":
@@ -347,7 +347,7 @@ class SessionHooks:
         logger.info("Notification hook: type=%s", payload.notification_type)
         if self._config.speak == "n":
             logger.info(
-                "Notification hook: chime mode, requesting prompt chime from voxd"
+                "Notification hook: Voice off, requesting prompt chime from voxd"
             )
             _chime_via_voxd("prompt")
             return

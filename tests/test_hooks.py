@@ -718,7 +718,7 @@ class TestRepoNamePrefix:
     def test_speak_phrase_chime_mode_ignores_repo_name(
         self, mock_chime: MagicMock
     ) -> None:
-        """Chime mode skips speech entirely — repo_name irrelevant."""
+        """Voice off skips speech entirely — repo_name irrelevant."""
         config = _make_config(notify="c", speak="n", repo_name="vox")
         _speak_phrase(("On it.",), config, chime_signal="done")
         mock_chime.assert_called_once_with("done")
