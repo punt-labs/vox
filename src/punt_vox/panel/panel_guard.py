@@ -1,11 +1,11 @@
 """``PanelGuard`` -- the panel's answer to the failures two other processes hand it.
 
 luxd being away and voxd answering with a refusal are different failures and
-get different answers. An outage is a transient the next retry tick sweeps up,
-so it is swallowed and throttled into one ongoing report. A refusal is a real
-failure -- a voice voxd no longer knows, a reply the client cannot read -- so
-it is logged loud and carried into the scene, where whoever clicked can read
-the reason voxd gave. Both answers live here, which leaves
+get different answers. An outage is a transient: it is swallowed and throttled
+into one ongoing report, and a scene it cost the panel is sent again. A refusal
+is a real failure -- a voice voxd no longer knows, a reply the client cannot read
+-- so it is logged loud and carried into the scene, where whoever clicked can
+read the reason voxd gave. Both answers live here, which leaves
 :class:`~punt_vox.panel.leg.VoxPanelLeg` about the connection it serves rather
 than about the ways it can be let down.
 
@@ -17,6 +17,7 @@ would split one story across two.
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Self, final
 
@@ -27,7 +28,7 @@ from punt_vox.core.lux_common.hub_outage_log import HubOutageLog
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import AsyncGenerator, Callable, Generator
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
     from punt_lux.client import LuxClient
 
@@ -44,7 +45,9 @@ class PanelGuard:
     _rest_factory: Callable[[], LuxClient]
     _logger: logging.Logger
     _outage: HubOutageLog
-    __slots__ = ("_logger", "_outage", "_rest_factory", "_service")
+    # Held so that a resend is never collected mid-run.
+    _resends: set[asyncio.Task[None]]
+    __slots__ = ("_logger", "_outage", "_resends", "_rest_factory", "_service")
 
     def __new__(
         cls,
@@ -58,11 +61,14 @@ class PanelGuard:
         self._rest_factory = rest_factory
         self._logger = logger
         self._outage = HubOutageLog(logger)
+        self._resends = set()
+        service.resend_with(self._resend)
         return self
 
     def connected(self) -> None:
-        """Note that luxd answered, so the next outage opens its own report."""
+        """Note that luxd answered: send what it missed, and report the next outage."""
         self._outage.clear()
+        self._service.hurry_scene()
 
     @contextmanager
     def outage(self, message: str) -> Generator[None]:
@@ -123,7 +129,7 @@ class PanelGuard:
             self._note(exc, what)
 
     async def repush(self) -> None:
-        """Refresh the held scene in place, letting an absent luxd drop it.
+        """Refresh the held scene in place; one an absent luxd misses goes out later.
 
         Reached behind a genuine control change and behind a click's confirming
         read, so the user is mid-interaction with a panel that is already on
@@ -135,22 +141,47 @@ class PanelGuard:
         id from the declared identity rather than the socket, so this client
         patches the scene an earlier one installed.
         """
-        with self.outage("luxd unavailable; dropped the panel re-push"):
-            await self._service.push_scene(self._rest_factory())
+        await self._send(self._service.push_scene)
 
     async def correct(self) -> None:
-        """Reinstall the held scene in full, letting an absent luxd drop it.
+        """Send the held scene in full; one an absent luxd misses goes out later.
 
         Reached only behind a control-change failure: the widget already
         applied its change optimistically before voxd answered, so
         :meth:`repush`'s diff -- computed against the last render this session
         successfully landed -- would see nothing to patch and leave the
-        widget's wrong guess on screen. A full reinstall reasserts every field,
+        widget's wrong guess on screen. The whole scene reasserts every field,
         the control's included, correcting what is already on screen (see
         :class:`~punt_vox.panel.panel_push.PanelPush`).
         """
-        with self.outage("luxd unavailable; dropped the panel correction"):
-            await self._service.correct_scene(self._rest_factory())
+        await self._send(self._service.correct_scene)
+
+    async def _send(self, push: Callable[[LuxClient], Awaitable[None]]) -> None:
+        """Push the held scene, which goes out again later if luxd is away.
+
+        The push arranges that for itself once it has a client. Without a luxd
+        there is none to give it, and the loss is noted here.
+        """
+        with self.outage("luxd unavailable; sending the panel again later"):
+            try:
+                client = self._rest_factory()
+            except HubUnavailableError:
+                await self._service.lost_scene()
+                raise
+            await push(client)
+
+    def _resend(self) -> None:
+        """Start sending the held scene again, with the settings of this moment."""
+        task = asyncio.create_task(self._resent())
+        self._resends.add(task)
+        task.add_done_callback(self._resends.discard)
+
+    async def _resent(self) -> None:
+        """Send the held scene again; a fault here has no caller to report it."""
+        try:
+            await self.repush()
+        except Exception:
+            self._logger.exception("the panel could not be sent again")
 
     def _note(self, exc: VoxdProtocolError, what: str) -> None:
         """Log voxd's refusal of *what* loud, and carry its reason into the scene."""

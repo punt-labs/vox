@@ -116,7 +116,7 @@ class PanelRunner:
         on the next handshake.
         """
         self._logger.info("vox-panel: the user closed frame %s", frame_id)
-        await self._service.end_scene(self._rest_factory(), frame_id)
+        await self._service.end_scene(self._rest_factory, frame_id)
 
     async def changed(self, topic: str, payload: Mapping[str, object]) -> None:
         """Apply one subscribed control change, re-pushing if it took."""

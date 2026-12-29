@@ -38,7 +38,7 @@ from punt_vox.panel.panel_settings import PanelSettings
 from punt_vox.panel.settings_refresh import RefreshNotices, SettingsRefresh
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from punt_lux.applets import ClickLatency
     from punt_lux.client import LuxClient
@@ -116,9 +116,21 @@ class VoxPanelService:
         """Open the panel with the held scene, the whole tree at once (a menu click)."""
         await self._push.install(client, self._settings.scene().render_request())
 
-    async def end_scene(self, client: LuxClient, frame_id: str) -> None:
+    async def end_scene(self, connect: Callable[[], LuxClient], frame_id: str) -> None:
         """Close the panel the user closed, removing its content."""
-        await self._push.close(client, frame_id)
+        await self._push.close(connect, frame_id)
+
+    def resend_with(self, resend: Callable[[], None]) -> None:
+        """Send a scene luxd missed again through ``resend``, which must not block."""
+        self._push.resend_with(resend)
+
+    def hurry_scene(self) -> None:
+        """Send a scene luxd missed now: it is back."""
+        self._push.hurry()
+
+    async def lost_scene(self) -> None:
+        """Send the held scene again later: luxd was not there to push it to."""
+        await self._push.lost()
 
     async def push_scene(self, client: LuxClient) -> None:
         """Refresh the installed scene with the currently-held one."""

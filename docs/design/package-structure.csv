@@ -146,8 +146,10 @@ src/punt_vox/core/lux_common/__init__.py,core,adapters,src/punt_vox/core/lux_com
 src/punt_vox/core/lux_common/hub_outage_log.py,core,adapters,src/punt_vox/core/lux_common/hub_outage_log.py
 src/punt_vox/core/lux_common/hub_retry.py,core,adapters,src/punt_vox/core/lux_common/hub_retry.py
 src/punt_vox/core/lux_common/live_scene.py,core,adapters,src/punt_vox/core/lux_common/live_scene.py
+src/punt_vox/core/lux_common/live_window.py,core,adapters,src/punt_vox/core/lux_common/live_window.py
 src/punt_vox/core/lux_common/menu_entry.py,core,adapters,src/punt_vox/core/lux_common/menu_entry.py
 src/punt_vox/core/lux_common/notice.py,core,adapters,src/punt_vox/core/lux_common/notice.py
+src/punt_vox/core/lux_common/retry_timer.py,core,adapters,src/punt_vox/core/lux_common/retry_timer.py
 src/punt_vox/core/lux_common/scene_patch.py,core,adapters,src/punt_vox/core/lux_common/scene_patch.py
 src/punt_vox/core/lux_common/scene_push.py,core,adapters,src/punt_vox/core/lux_common/scene_push.py
 src/punt_vox/core/main_checkout_config.py,core,adapters,src/punt_vox/core/main_checkout_config.py
@@ -316,7 +318,6 @@ src/punt_vox/daemon/music_player/ports.py,daemon,adapters,src/punt_vox/daemon/mu
 src/punt_vox/daemon/music_player/presenter_ports.py,daemon,adapters,src/punt_vox/daemon/music_player/presenter_ports.py
 src/punt_vox/daemon/music_player/progress_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/progress_bar.py
 src/punt_vox/daemon/music_player/read_worker.py,daemon,adapters,src/punt_vox/daemon/music_player/read_worker.py
-src/punt_vox/daemon/music_player/retry_timer.py,daemon,adapters,src/punt_vox/daemon/music_player/retry_timer.py
 src/punt_vox/daemon/music_player/scene.py,daemon,adapters,src/punt_vox/daemon/music_player/scene.py
 src/punt_vox/daemon/music_player/scene_mailbox.py,daemon,adapters,src/punt_vox/daemon/music_player/scene_mailbox.py
 src/punt_vox/daemon/music_player/tab_bar.py,daemon,adapters,src/punt_vox/daemon/music_player/tab_bar.py

@@ -7,7 +7,7 @@ mailbox and awaits the push, which is natively async on the ``LuxClient`` facade
 so a slow luxd cannot stall the event loop (and thus playback).
 
 Only the user decides whether the Music window is on screen, and
-:class:`LiveScene` holds that decision. The window starts closed: voxd starting,
+:class:`LiveWindow` holds that decision. The window starts closed: voxd starting,
 voxd reconnecting to lux and lux restarting all leave it as it is.
 :meth:`reinstall` is the Music menu click, the one way the window opens. While it
 is open, a refresh whose render is byte-identical costs nothing, one whose values
@@ -45,19 +45,12 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok
 
-from punt_vox.core.lux_common import LiveScene
-from punt_vox.core.lux_common.scene_push import (
-    WINDOW_GONE,
-    InstallScene,
-    NoPush,
-    PatchScene,
-    RefreshWhole,
-)
+from punt_vox.core.lux_common.live_window import LiveWindow
+from punt_vox.core.lux_common.scene_push import NoPush, PatchScene
 from punt_vox.daemon.music_player.look_reader import LookReader
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.lux_trace import LuxTrace
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
-from punt_vox.daemon.music_player.retry_timer import RetryTimer
 from punt_vox.daemon.music_player.scene import AlbumListScene
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
 from punt_vox.daemon.music_player.tab_bar import TabSelection
@@ -67,9 +60,9 @@ if TYPE_CHECKING:
 
     from punt_lux.client import LuxClient
     from punt_lux.wire.model.frame_generation import FrameGeneration
-    from punt_lux.wire.operations import OpError
 
     from punt_vox.core.lux_common import ScenePush
+    from punt_vox.core.lux_common.live_window import AnsweredPush
     from punt_vox.daemon.music_player.ports import SceneWithLook
     from punt_vox.daemon.music_player.scene_mailbox import SceneDelivery
     from punt_vox.daemon.music_player.wire import MusicTab
@@ -91,28 +84,18 @@ class LuxScenePublisher:
     __slots__ = (
         "_client",
         "_connect",
-        "_live",
-        "_lock",
         "_look",
         "_mailbox",
         "_reason",
-        "_retry",
         "_tabs",
-        "_unsure",
+        "_window",
     )
     _connect: Callable[[], LuxClient]
     _client: LuxClient | None  # None until first connect / after a drop
     _mailbox: SceneMailbox
-    _retry: RetryTimer
-    _live: LiveScene
-    # Held across plan-and-apply and across an end, so a close and a push never
-    # interleave on the wire.
-    _lock: asyncio.Lock
+    _window: LiveWindow
     _tabs: TabSelection
     _look: LookReader
-    # Whether the next scene must go out whole: luxd refused the last one, or a whole
-    # one may or may not have reached it.
-    _unsure: bool
     _reason: str  # why the last push failed, empty once one has succeeded
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
@@ -121,14 +104,11 @@ class LuxScenePublisher:
         self._connect = connect
         self._client = None
         self._mailbox = SceneMailbox()
-        self._retry = RetryTimer(self._mailbox.resend, _RETRY_SECONDS)
-        self._live = LiveScene()
-        self._lock = asyncio.Lock()
+        self._window = LiveWindow(_PROBE, self._mailbox.resend, _RETRY_SECONDS)
         self._tabs = TabSelection()
         self._look = LookReader(
             self._ensure_client, self._mailbox.resend, lambda: self.is_watched
         )
-        self._unsure = False
         self._reason = ""
         return self
 
@@ -139,7 +119,7 @@ class LuxScenePublisher:
         The moving bar asks before every step. Sending one while lux is away would
         make an attempt each second, where the retries wait longer each time.
         """
-        return self._live.is_open and not (self._unsure or self._retry.is_failing)
+        return self._window.is_current
 
     def submit(self, scene: SceneWithLook) -> None:
         """Hand the newest scene to the mailbox -- non-blocking, writer-safe."""
@@ -161,7 +141,7 @@ class LuxScenePublisher:
 
     def reconnected(self) -> None:
         """Send a scene lost while lux was away now, rather than after its delay."""
-        self._retry.hurry()
+        self._window.hurry()
 
     async def end(self, frame_id: str, generation: FrameGeneration) -> None:
         """End the Music window the user closed: record it closed, clear its content.
@@ -173,10 +153,7 @@ class LuxScenePublisher:
         content may still be on luxd. An absent luxd propagates: the end stays
         owed and the hub delivers it again.
         """
-        async with self._lock:
-            self._live.close()
-            self._mailbox.withdraw()
-            removed = await self._ensure_client().frame.remove(frame_id)
+        removed = await self._window.close(self._client_for_removal, frame_id)
         if isinstance(removed, Ok):
             outcome, level = "done", logging.INFO
         else:
@@ -217,52 +194,38 @@ class LuxScenePublisher:
                 await self._publish(delivery)
             if fault.failed():
                 self._reason = ""  # the fault was logged, and ends what went before
-                self._send_again()
+                await self._window.lost()
 
     async def _publish(self, delivery: SceneDelivery) -> None:
-        """Connect if needed and complete the planned push, or arrange to retry it."""
+        """Connect if needed and push the scene; one lux misses goes out again."""
         try:
-            async with self._lock:
-                client = self._ensure_client()
-                push = self._plan(delivery)
-                refusal = await self._apply(push, client)
+            answered = await self._push(delivery)
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
             self._log_failure(
                 logging.WARNING,
                 "luxd unavailable; scene push lost, sending it again later",
             )
-            self._retry.failed()
+            await self._window.lost()
             return
-        if refusal is not None:
-            self._refused(refusal)
+        if answered.refusal is not None:
+            self._refused(answered)
             return
-        self._retry.succeeded()
         self._reason = ""
-        if self._live.is_open:
+        if self._window.is_open:
             self._look.refresh()
         _trace.log(
-            logging.DEBUG if self._is_routine(push) else logging.INFO,
+            logging.DEBUG if self._is_routine(answered.push) else logging.INFO,
             "%s",
-            push.summary,
+            answered.push.summary,
         )
 
-    async def _apply(self, push: ScenePush, client: LuxClient) -> OpError | None:
-        """Complete ``push``; if it raises, step back to what luxd last confirmed.
-
-        Whether it landed is then unknown, so it has to go out again. Nothing steps
-        back for a scene that never became a push: that would take an open window
-        for a closed one.
-        """
-        # Stays set if the push raises.
-        self._unsure = isinstance(push, InstallScene | RefreshWhole)
-        try:
-            refusal = await push.apply(client)
-        except Exception:
-            self._live.retract()
-            raise
-        self._unsure = False
-        return refusal
+    async def _push(self, delivery: SceneDelivery) -> AnsweredPush:
+        """Send the scene the way its delivery asks for: a menu click, or a refresh."""
+        client = self._ensure_client()
+        request = self._tabs.name_in(delivery.scene(self._look.look))
+        send = self._window.install if delivery.install else self._window.refresh
+        return await send(client, request)
 
     def _log_failure(self, level: int, reason: str) -> None:
         """Log why the window is out of date, once for as long as that is why."""
@@ -276,42 +239,23 @@ class LuxScenePublisher:
             return push.patches.ids == (ProgressBar.ELEMENT_ID,)
         return isinstance(push, NoPush)
 
-    def _refused(self, refusal: OpError) -> None:
-        """Close a window luxd no longer has; keep any other one open."""
-        if refusal.code == WINDOW_GONE:
-            self._live.close()
-            self._retry.succeeded()
+    def _refused(self, answered: AnsweredPush) -> None:
+        """Log that lux no longer has the window, or that it says no to the scene."""
+        if answered.found_no_window:
             self._reason = ""
             _trace.warning(
-                "%s: %s; window closed until the user opens it",
-                refusal.code,
-                refusal.reason,
+                "%s; window closed until the user opens it", answered.refused_because
             )
             return
-        # Lux says no to the scene, not to the window.
-        self._live.retract()
-        self._unsure = True
         self._log_failure(
             logging.ERROR,
-            f"scene refused ({refusal.code}: {refusal.reason}); sending it whole later",
+            f"scene refused ({answered.refused_because}); sending it whole later",
         )
-        self._send_again()
 
-    def _send_again(self) -> None:
-        """Arrange for the scene to go out again, if there is a window for it."""
-        if self._live.is_open:
-            self._retry.failed()
-        else:
-            self._retry.succeeded()
-
-    def _plan(self, delivery: SceneDelivery) -> ScenePush:
-        """Return the push this delivery asked for: a demanded install, or the plan."""
-        request = self._tabs.name_in(delivery.scene(self._look.look))
-        if delivery.install:
-            return self._live.install(request)
-        planned = self._live.reassert if self._unsure else self._live.plan
-        push = planned(request)
-        return RefreshWhole(push, _PROBE) if isinstance(push, InstallScene) else push
+    def _client_for_removal(self) -> LuxClient:
+        """Drop a menu click the close overtook, and return the connected client."""
+        self._mailbox.withdraw()
+        return self._ensure_client()
 
     def _ensure_client(self) -> LuxClient:
         """Return the connected client, building the facade on first use."""

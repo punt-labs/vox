@@ -260,7 +260,7 @@ class TestCloseDuringAPush:
         self, ending: str
     ) -> None:
         push, client, update = await self._pushing(ending)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
         assert client.calls == ["show", "update"]  # the removal waits its turn
 
@@ -276,7 +276,7 @@ class TestCloseDuringAPush:
         push, client, update = await self._pushing("landed")
         queued = asyncio.create_task(push.refresh(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
 
         client.released.set()
@@ -290,7 +290,7 @@ class TestCloseDuringAPush:
         push, client, update = await self._pushing("landed")
         click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
 
         client.released.set()
@@ -302,7 +302,7 @@ class TestCloseDuringAPush:
 
     async def test_a_menu_click_after_the_close_opens_the_panel(self) -> None:
         push, client, update = await self._pushing("landed")
-        close = asyncio.create_task(push.close(_as_client(client), "vox.panel"))
+        close = asyncio.create_task(push.close(lambda: _as_client(client), "vox.panel"))
         await asyncio.sleep(0)
         click = asyncio.create_task(push.install(_as_client(client), _scene("third")))
         await asyncio.sleep(0)
@@ -361,7 +361,7 @@ class TestClose:
     ) -> logging.LogRecord:
         client = _as_client(RemovalRefusingClient(refusal))
         with caplog.at_level(logging.INFO):
-            await PanelPush().close(client, "vox.panel")
+            await PanelPush().close(lambda: client, "vox.panel")
         [record] = [r for r in caplog.records if "removal refused" in r.getMessage()]
         return record
 
@@ -472,7 +472,8 @@ class TestClose:
         with pytest.raises(RuntimeError, match="boom"):
             await push.refresh(_as_client(client), _scene("changed"))
 
-        # The next push re-sends against the render that landed, never reinstalls.
+        # What the panel shows is unknown, so the next push checks that the window is
+        # there and then writes every field.
         await push.refresh(_as_client(client), _scene("changed"))
 
-        assert (client.scene.shown, len(client.scene.patched)) == (1, 1)
+        assert (client.scene.shown, len(client.scene.patched)) == (2, 1)

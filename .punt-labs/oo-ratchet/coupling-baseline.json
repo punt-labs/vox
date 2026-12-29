@@ -1042,6 +1042,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "src/punt_vox/core/lux_common/live_window.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.187,
+    "avg_lcom": 0.187
+  },
   "src/punt_vox/core/lux_common/menu_entry.py": {
     "efferent_coupling": 0.0,
     "public_names": 1.0,
@@ -1055,6 +1062,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
+  },
+  "src/punt_vox/core/lux_common/retry_timer.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.095,
+    "avg_lcom": 0.095
   },
   "src/punt_vox/core/lux_common/scene_patch.py": {
     "efferent_coupling": 0.0,
@@ -2156,11 +2170,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/music_player/lux_scene_publisher.py": {
-    "efferent_coupling": 10.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.342,
-    "avg_lcom": 0.342
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "src/punt_vox/daemon/music_player/lux_subscription.py": {
     "efferent_coupling": 7.0,
@@ -2287,13 +2301,6 @@
     "circular_imports": 0.0,
     "max_lcom": 0.4,
     "avg_lcom": 0.224
-  },
-  "src/punt_vox/daemon/music_player/retry_timer.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.095,
-    "avg_lcom": 0.095
   },
   "src/punt_vox/daemon/music_player/scene.py": {
     "efferent_coupling": 10.0,
@@ -5309,8 +5316,8 @@
     "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.111,
-    "avg_lcom": 0.111
+    "max_lcom": 0.03,
+    "avg_lcom": 0.03
   },
   "src/punt_vox/panel/panel_notice.py": {
     "efferent_coupling": 1.0,
@@ -5320,11 +5327,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/panel/panel_push.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
+    "max_lcom": 0.236,
+    "avg_lcom": 0.236
   },
   "src/punt_vox/panel/panel_runner.py": {
     "efferent_coupling": 3.0,
@@ -5400,8 +5407,8 @@
     "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.183,
-    "avg_lcom": 0.183
+    "max_lcom": 0.269,
+    "avg_lcom": 0.269
   },
   "src/punt_vox/panel/settings_refresh.py": {
     "efferent_coupling": 3.0,

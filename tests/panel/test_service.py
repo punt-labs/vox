@@ -638,12 +638,12 @@ class TestPushScene:
 
         assert (rest.rendered, rest.patched) == ([], [])
 
-    async def test_an_absent_luxd_propagates_and_keeps_the_last_landed_render(
+    async def test_an_absent_luxd_propagates_and_the_next_push_sends_everything(
         self,
     ) -> None:
         # The outage guard around the caller owns the throttled reporting, so the
-        # error has to reach it; the panel steps back to what luxd confirmed and
-        # the next push patches against that, never reinstalls.
+        # error has to reach it. The panel stays open, and since a control may show
+        # its own guess, the next push writes every field.
         service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         await service.install_scene(cast("LuxClient", _FakeRest()))
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
@@ -653,7 +653,8 @@ class TestPushScene:
         rest = _FakeRest()
         await service.push_scene(cast("LuxClient", rest))
 
-        assert (len(rest.rendered), len(rest.patched)) == (0, 1)
+        assert len(rest.rendered) == 1
+        assert _patched_ids(rest) == [[PanelScene.STATUS_ID]]
 
     async def test_polling_stops_once_the_window_is_gone_until_the_menu_reopens(
         self, tmp_path: Path
@@ -679,7 +680,7 @@ class TestPushScene:
         service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
-        await service.end_scene(cast("LuxClient", rest), "vox.panel")
+        await service.end_scene(lambda: cast("LuxClient", rest), "vox.panel")
 
         service.apply_event(PanelTopic.NOTIFY, {"value": 2})
         await service.push_scene(cast("LuxClient", rest))
@@ -697,7 +698,7 @@ class TestPushScene:
         service = _service(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.install_scene(cast("LuxClient", rest))
-        await service.end_scene(cast("LuxClient", rest), "vox.panel")
+        await service.end_scene(lambda: cast("LuxClient", rest), "vox.panel")
         service.apply_event(PanelTopic.NOTIFY, {"value": 2})
 
         await service.install_scene(cast("LuxClient", rest))

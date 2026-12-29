@@ -6,6 +6,7 @@ what the user would see: whether Lux has the window, and the value on each contr
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, cast, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
@@ -55,6 +56,10 @@ class Lux:
         self.calls: list[str] = []
         self.is_down = False
         self.refusal: OpError | None = None
+        # Clear to keep every scene waiting for its answer.
+        self.answers = asyncio.Event()
+        self.answers.set()
+        self.loses_the_next = False
 
     @property
     def scene(self) -> Lux:
@@ -65,7 +70,7 @@ class Lux:
         return self
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
-        self._arrived("show")
+        await self._arrived("show")
         if self.refusal is not None:
             return self.refusal
         self.window = dict(self._elements(request.elements))
@@ -74,7 +79,7 @@ class Lux:
     async def update(
         self, scene_id: str, request: UpdateRequest
     ) -> SceneShown | OpError:
-        self._arrived("update")
+        await self._arrived("update")
         if not self.window:
             return OpError(code="not_found", reason=f"scene {scene_id} is not shown")
         if self.refusal is not None:
@@ -85,7 +90,7 @@ class Lux:
         return SceneShown(scene_id=scene_id)
 
     async def remove(self, frame_id: str) -> Ok:
-        self._arrived("remove")
+        await self._arrived("remove")
         self.window = {}
         return Ok()
 
@@ -101,8 +106,12 @@ class Lux:
         """Return the value the user sees on a control."""
         return self.window[element_id]["selected"]
 
-    def _arrived(self, call: str) -> None:
+    async def _arrived(self, call: str) -> None:
         self.calls.append(call)
+        await self.answers.wait()
+        if self.loses_the_next:
+            self.loses_the_next = False
+            raise HubUnavailableError("luxd went away")
         if self.is_down:
             raise HubUnavailableError("luxd is not running")
 

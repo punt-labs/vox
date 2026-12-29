@@ -70,26 +70,42 @@ PL-2244 tracks that work. Lux's own model,
 \texttt{docs/frame-visibility-lifecycle.tex} in the lux repository,
 governs those rules and supersedes this one where the two differ.
 
-voxd enforces rules 1, 2 and 3, and findings 1, 8 and 10:
+Both windows run the same code,
+\texttt{core/lux\_common/live\_window.py}. It enforces rules 1, 2
+and 3, and findings 1, 6 to 8 and 10:
 \begin{itemize}
-  \item Only the menu click installs a scene.
-  \item No handshake, reconnect or Lux restart installs one.
-  \item A refused patch is never answered with an install.
+  \item Only the menu click opens a window.
+  \item No handshake, reconnect, retry or Lux restart opens one. A
+    whole scene that no click asked for follows a one-field patch,
+    and stays unsent when Lux refuses that patch as not found.
+  \item A not-found refusal closes the window and is never answered
+    with an install. Pushes take turns, so a click made meanwhile
+    opens the window after that.
+  \item Any other refusal leaves the window open. The whole scene is
+    sent again, after a delay that doubles up to 30 seconds, until
+    Lux accepts it or the user closes the window.
+  \item An update lost to an outage is sent again in the same way,
+    and at once when the connection returns.
   \item A docked window keeps updating.
 \end{itemize}
 
-voxd does not enforce rules 4 and 5, or findings 2 to 7, 9 and 11
-to 15. Six differences from the model follow.
+voxd does not enforce rule 5, or findings 2 to 5 and 12 to 15. It
+keeps rule 4 and finding 11 except as listed here. Finding 9 is not
+claimed. Six differences from the model follow.
 \begin{itemize}
-  \item Every refusal closes the window. A frame Lux still shows can
-    therefore freeze until the next menu click; Lux cannot yet tell
-    an absent scene from any other refusal.
-  \item A failed or timed-out install sets the window back to closed
-    (\texttt{LiveScene.retract}). It does not record the window as
-    open with an unknown frame.
+  \item A failed or timed-out install that would have opened a closed
+    window sets it back to closed (\texttt{LiveScene.retract}). It
+    does not record the window as open with an unknown frame. Over a
+    window already open, it leaves the window open and the scene is
+    sent again.
   \item A cancelled install sets nothing back.
   \item An end closes the window whatever generation it carries.
-  \item A reconnect sends nothing until the next state change.
+  \item A reconnect sends only a scene that Lux missed or refused. When
+    no push failed during the outage, it sends nothing.
+  \item The patch that asks whether the frame exists and the whole
+    scene behind it are two requests. A Lux restart between the two
+    would let the scene create the window; Lux offers no whole update
+    that it refuses for an absent frame.
   \item voxd always starts with the window closed. The Lux handshake
     reports no kept frame and no generation, so there is nothing to
     adopt.
@@ -787,8 +803,8 @@ fails with the counterexample shown.
 
 Each finding is a precondition or ordering the target lifecycle
 must enforce, named as the test that should carry it. voxd enforces
-findings 1, 8 and 10 today; the rest are Lux's under PL-2244 (see the
-introduction).
+findings 1, 6 to 8 and 10 today, and finding 11 in part; the rest are
+Lux's under PL-2244 (see the introduction).
 
 \begin{enumerate}
   \item \textbf{a closed window stays closed when the scene changes.}

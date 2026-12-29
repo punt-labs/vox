@@ -97,7 +97,7 @@ class SceneMailbox:
         The intent is cleared when the delivery is *taken*, not when its push
         succeeds, so a click whose install then fails would leave nothing here to
         retry. That is deliberate: a failed install leaves the window closed in
-        ``LuxScenePublisher``'s ``LiveScene``, and only the user's next click
+        ``LuxScenePublisher``'s ``LiveWindow``, and only the user's next click
         opens it -- nothing retries a window open behind the user's back.
         """
         while True:

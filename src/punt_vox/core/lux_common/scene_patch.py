@@ -25,11 +25,10 @@ bearing rather than incidental:
 
 There is deliberately no allowlist of patchable field names per element kind: a
 hand-copied list of luxd's setters would be a second source of truth that drifts.
-A field luxd cannot set produces a rejection that mutates nothing; the caller logs
-the refusal and marks the window closed, as it does for every refusal, so nothing
-more is pushed until the user's next menu click. Today a refusal does not say
-whether the scene is gone or merely refused a field; lux will distinguish a
-missing scene from other refusals.
+A field luxd cannot set produces a rejection that mutates nothing. The window is
+still on screen then, and :class:`~punt_vox.core.lux_common.live_window.LiveWindow`
+sends the scene again, whole. A scene luxd no longer has is refused with a code of
+its own, and closes the window.
 """
 
 from __future__ import annotations
