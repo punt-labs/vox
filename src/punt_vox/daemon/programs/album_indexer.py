@@ -301,8 +301,15 @@ class AlbumIndexer:
         """
         try:
             return self._store.open(folder).manifest().id == album_id
-        except (OSError, ValueError, LookupError):
+        except OSError as exc:
+            self._log_once(
+                folder,
+                f"cannot read the manifest of {folder!r}, "
+                f"so a copy of it is not listed yet: {exc}",
+            )
             return False
+        except (ValueError, LookupError):
+            return False  # torn, or gone meanwhile: the catalog logs a torn one
 
     def _is_waiting(self, folder: Path, paths: list[Path]) -> bool:
         """Return whether the folder's manifest is yet to come, brought by a sync.
@@ -343,7 +350,8 @@ class AlbumIndexer:
         """Return the folder's manifest as it is now, or the first one of a new album.
 
         A folder with no readable MP3 is not an album. One that went while it was
-        read, or whose manifest did, is an album removed meanwhile.
+        read, or whose manifest did, is an album removed meanwhile. A copy whose
+        original went or became unreadable meanwhile is not known to be one now.
 
         Raises:
             OSError: If the manifest cannot be read.
@@ -356,12 +364,15 @@ class AlbumIndexer:
         is_album = stale.is_new and bool(tracks.files) and folder.is_dir()
         return begun.first(folder.name) if is_album else None
 
-    def _saved(self, stale: _Stale, begun: _Round) -> AlbumManifest:
+    # None: a copy whose original can no longer be found is left to the next round.
+    def _saved(self, stale: _Stale, begun: _Round) -> AlbumManifest | None:
         """Return the folder's manifest; that of a copy with its own id and name."""
         folder = stale.folder
         saved = self._store.open(folder.name).manifest()
         if stale.is_new and self._is_copy(folder, saved.id, begun):
             return begun.copied(folder.name, saved)
+        if stale.is_copy:
+            return None
         begun.names.discard(saved.tags.name or "")
         return saved
 
