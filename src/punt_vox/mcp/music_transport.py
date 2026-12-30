@@ -107,14 +107,19 @@ class TransportVerbs:
         change: Callable[[ProgramGateway], SettingChange] | None,
     ) -> str:
         """Make a *change* to how music plays, or report the setting *name*."""
-        read = change or (lambda g: g.playback_settings(Format.PLAYLIST))
+        ask = change or self._current
         try:
-            done = read(self._gateway_factory())
+            done = ask(self._gateway_factory())
         except (ValueError, *DAEMON_ERRORS) as exc:  # no such speed, or a fault
             return MusicFault.of(exc)
         return json.dumps(
             {"message": f"♪ {done.settings.labels[name]}", **done.to_dict()}
         )
+
+    @staticmethod
+    def _current(gateway: ProgramGateway) -> SettingChange:
+        """Return how music plays now, changing nothing."""
+        return gateway.playback_settings(Format.PLAYLIST)
 
     def _run(self, op: Callable[[], CommandOutcome], phrase: str) -> str:
         """Run transport command *op* and render its outcome.
