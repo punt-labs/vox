@@ -543,10 +543,8 @@ src/punt_vox/daemon/voice_agent/registration_file.py,daemon,adapters,src/punt_vo
 src/punt_vox/daemon/voice_agent/replacement.py,daemon,adapters,src/punt_vox/daemon/voice_agent/replacement.py
 src/punt_vox/daemon/voice_agent/reply.py,daemon,adapters,src/punt_vox/daemon/voice_agent/reply.py
 src/punt_vox/daemon/voice_agent/retirement.py,daemon,adapters,src/punt_vox/daemon/voice_agent/retirement.py
-src/punt_vox/daemon/voice_agent/sender.py,daemon,adapters,src/punt_vox/daemon/voice_agent/sender.py
 src/punt_vox/daemon/voice_agent/session.py,daemon,adapters,src/punt_vox/daemon/voice_agent/session.py
 src/punt_vox/daemon/voice_agent/settings.py,daemon,adapters,src/punt_vox/daemon/voice_agent/settings.py
-src/punt_vox/daemon/voice_agent/tool_calls.py,daemon,adapters,src/punt_vox/daemon/voice_agent/tool_calls.py
 src/punt_vox/daemon/voice_agent/trace.py,daemon,adapters,src/punt_vox/daemon/voice_agent/trace.py
 src/punt_vox/daemon/voice_agent/wire.py,daemon,adapters,src/punt_vox/daemon/voice_agent/wire.py
 src/punt_vox/daemon/voice_agent/writer.py,daemon,adapters,src/punt_vox/daemon/voice_agent/writer.py

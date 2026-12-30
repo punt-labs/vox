@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.19.0`. The limit on OO gaps goes from 4 to 0 and on coupling gaps from 23 to 13. `ConversationSender` and `ToolCalls` move into the conversation module, their only user, which keeps the design count within its limit.
 - The settings have one name each in the control panel, the commands and their replies: **Notify** (Off, On, Continuous), **Voice** (Off, On; Off still plays chimes) and **Speaker**, the voice that speaks. `vox notify` takes `off`, `on` or `continuous`, and `vox speak` takes `off` or `on`; `vox notify normal` and `vox speak y` or `n` are refused. `vox notify off`, and `mic:notify` with `n`, turn off only the notifications and leave Vox enabled. `vox status` shows the same names, and its JSON form keeps its keys and values (PL-2806).
 - Tracks play in the album's order, and playback stops after the last one. With repeat on, the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Next after the last track is refused with "No next track.", and its button is grey, unless repeat is on. Before, the next track was picked at random and the music never ended (PL-2540, PL-840).
 - When a track that is playing leaves its album, the track with the next higher place follows it, and Previous goes to the next lower one (PL-2540).

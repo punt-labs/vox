@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -8,8 +8,6 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
-
-[manifest]
 
 [[manifest.dependency-metadata]]
 name = "cyclopts"
@@ -57,7 +55,7 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
 wheels = [
@@ -72,7 +70,7 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version >= '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -1866,7 +1864,7 @@ wheels = [
 
 [[package]]
 name = "punt-oo-ratchet"
-version = "0.15.0"
+version = "0.19.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio", version = "4.14.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -1876,9 +1874,9 @@ dependencies = [
     { name = "punt-observe" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2c/7e/8d8b3481a0dc51fc98873dfe0896686f66f30fe262c4e3cb34be209ad892/punt_oo_ratchet-0.15.0.tar.gz", hash = "sha256:f99acb27e51c75e10e63edcf95d5158acb81945cc066b5fdf158e94c6f75d734", size = 409994, upload-time = "2026-12-27T01:31:07.388Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/e3/37f1e1fdd41f9c91f0576d5cac8f1e1d6aaaf5bf6e3141f9aca8774385fd/punt_oo_ratchet-0.19.0.tar.gz", hash = "sha256:80e6fcf5ca60e7eb4e728db3a72a59a0662c91e61712b36a8a830a045b71be9c", size = 495843, upload-time = "2026-12-30T19:41:34.601Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/f4/61db3ff380f3f039f3c7d1509afbeb92f90d2c60cd0560aaa50a95551417/punt_oo_ratchet-0.15.0-py3-none-any.whl", hash = "sha256:a72896d3660b919a2ffa765ffdae91120cfd5bd2a0d71637377f1650fc4f9f21", size = 546700, upload-time = "2026-12-27T01:31:06.218Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/5e/35291d60c9d351eb81fa6c1fb406342c4d04b279afc2a5cf7e36faf7f801/punt_oo_ratchet-0.19.0-py3-none-any.whl", hash = "sha256:4b5ca9fb5ba8cbf9422f92b087fcfc18d33288504ac3e98db2d1a11df1a1fb70", size = 656229, upload-time = "2026-12-30T19:41:33.239Z" },
 ]
 
 [[package]]
@@ -1980,7 +1978,7 @@ dev = [
     { name = "cryptography", specifier = ">=46.0.0" },
     { name = "markdown", specifier = "==3.11.4" },
     { name = "mypy", specifier = ">=1.18.1" },
-    { name = "punt-oo-ratchet", specifier = "==0.15.0" },
+    { name = "punt-oo-ratchet", specifier = "==0.19.0" },
     { name = "pydoclint", specifier = "==0.12.0" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.4.2" },

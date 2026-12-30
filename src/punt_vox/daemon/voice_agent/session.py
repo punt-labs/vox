@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Self, final
 
@@ -15,8 +16,7 @@ from punt_vox.daemon.voice_agent.events import (
     Ping,
 )
 from punt_vox.daemon.voice_agent.fault import ConvAIError
-from punt_vox.daemon.voice_agent.sender import ConversationSender
-from punt_vox.daemon.voice_agent.tool_calls import ToolCalls
+from punt_vox.daemon.voice_agent.writer import ConversationWriter
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -32,6 +32,81 @@ if TYPE_CHECKING:
 __all__ = ["Conversation"]
 
 _METADATA_TIMEOUT_S = 15
+
+
+@final
+class ToolCalls:
+    """Remember tool IDs independently of their outgoing wire messages."""
+
+    __slots__ = ("_calls",)
+    _calls: dict[str, bool]
+
+    def __new__(cls) -> Self:
+        """Create an empty conversation's tool-call ledger."""
+        self = super().__new__(cls)
+        self._calls = {}
+        return self
+
+    def admit(self, call: ClientToolCall) -> bool:
+        """Remember new calls and reject duplicates, even after a reply."""
+        if call.tool_call_id in self._calls:
+            return False
+        self._calls[call.tool_call_id] = call.expects_response
+        return True
+
+    def claim(self, tool_call_id: str) -> None:
+        """Consume the one response allowed for a pending client tool call."""
+        if not self._calls.get(tool_call_id):
+            msg = "No pending ElevenLabs client tool call expects that result"
+            raise ValueError(msg)
+        self._calls[tool_call_id] = False
+
+
+@final
+class ConversationSender:
+    """Frame and trace outgoing messages on one conversation socket."""
+
+    __slots__ = ("_writer",)
+    _writer: ConversationWriter
+
+    def __new__(cls, socket: ClientConnection, trace: OptionalTrace) -> Self:
+        """Bind a socket and its optional trace."""
+        self = super().__new__(cls)
+        self._writer = ConversationWriter(socket, trace)
+        return self
+
+    async def send_text(self, text: str) -> None:
+        """Send one user message to the active conversation."""
+        await self._writer.send({"type": "user_message", "text": text}, "user_message")
+
+    async def send_context(self, text: str) -> None:
+        """Add hidden context without requesting an agent turn."""
+        await self._writer.send(
+            {"type": "contextual_update", "text": text},
+            "contextual_update",
+        )
+
+    async def send_audio(self, pcm: bytes) -> None:
+        """Send one chunk in the negotiated input audio format."""
+        await self._writer.send(
+            {"user_audio_chunk": base64.b64encode(pcm).decode("ascii")},
+            "user_audio_chunk",
+        )
+
+    async def send_tool_result(
+        self, tool_call_id: str, result: str, *, is_error: bool = False
+    ) -> None:
+        """Frame a tool result after its response has been claimed."""
+        await self._writer.send(
+            {
+                "type": "client_tool_result",
+                "tool_call_id": tool_call_id,
+                "result": result,
+                "is_error": is_error,
+            },
+            "client_tool_result",
+            {"tool_call_id": tool_call_id, "is_error": is_error},
+        )
 
 
 @final
