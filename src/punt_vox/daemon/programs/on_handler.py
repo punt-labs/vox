@@ -34,4 +34,5 @@ class OnHandler(ProgramCommandHandler):
             name=self._opt_str(msg, "name"),
             prompts=PromptSet.from_wire(msg),
         )
-        return self._service.create(request).outcome()
+        creator = self._service.creator
+        return creator.create(request).outcome()

@@ -10,6 +10,7 @@ import pytest
 from punt_vox.core.types.programs import Mode, ProgramName, ProgramStatus
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -194,6 +195,7 @@ def test_the_position_crosses_the_wire() -> None:
         "elapsed_ms": 72_000,
         "duration_ms": 195_000,
         "advancing": False,
+        "speed": 1.0,
     }
     arrived = ProgramStatus.from_wire(JsonObject(record, "program"))
     assert arrived.summary().endswith("playing 1 of 12, 1:12 of 3:15")
@@ -202,3 +204,12 @@ def test_the_position_crosses_the_wire() -> None:
 def test_nothing_playing_has_no_position() -> None:
     assert "position" not in ProgramStatus.idle().to_dict()
     assert "position" not in _playing().to_dict()  # nor a player that is down
+
+
+def test_the_settings_and_the_next_track_cross_the_wire() -> None:
+    settings = PlaybackSettings(shuffle=True, repeat=True, speed=1.25)
+    original = replace(_playing(), settings=settings, has_next=True)
+
+    restored = ProgramStatus.from_wire(JsonObject.coerce(original.to_dict(), "status"))
+
+    assert (restored.settings, restored.has_next) == (settings, True)

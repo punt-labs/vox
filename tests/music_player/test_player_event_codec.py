@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 import pytest
+from _playback_doubles import UnusedPlaybackControls
 
 from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
 
 
 @final
-class _FakeCommands:
+class _FakeCommands(UnusedPlaybackControls):
     """A PlayerCommands double recording each command the events apply."""
 
     def __init__(self) -> None:

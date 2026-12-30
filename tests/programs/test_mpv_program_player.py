@@ -578,3 +578,15 @@ async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -
     with pytest.raises(ConnectionError):
         await player.play(_part(), paused=False)
     assert position.told == ["forget"]
+
+
+async def test_a_skip_seeks_and_asks_for_the_new_position(
+    make_player: _PlayerFactory,
+) -> None:
+    client = _RecordingClient()
+    position = _PositionLog()
+
+    make_player(client, position=position).skip(-10)
+
+    assert client.commands == [("seek", -10, "relative+exact")]
+    assert position.told == ["release"]

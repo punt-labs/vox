@@ -16,6 +16,7 @@ import asyncio
 from typing import TYPE_CHECKING, Literal, Never, final
 
 import pytest
+from _playback_doubles import UnusedPlaybackControls
 
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player.lux_subscription import LuxSubscription
@@ -44,7 +45,7 @@ type _Operation = Literal["submit", "reinstall"]
 
 
 @final
-class _IdleProgram:
+class _IdleProgram(UnusedPlaybackControls):
     """A ProgramSeam double: an idle daemon with an empty catalog, commands inert."""
 
     def status(self, *, user_pause_only: bool) -> ProgramStatus:

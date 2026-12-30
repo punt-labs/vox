@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import final
 
+from _playback_doubles import UnusedPlaybackControls
+
 from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
@@ -23,7 +25,7 @@ from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 
 @final
-class _FakeCommands:
+class _FakeCommands(UnusedPlaybackControls):
     """A PlayerCommands double recording each command the events apply."""
 
     def __init__(self) -> None:

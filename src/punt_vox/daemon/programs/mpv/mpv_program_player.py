@@ -144,6 +144,14 @@ class MpvProgramPlayer:
         self._send_control(MpvCommand.set_pause(paused=False))
         self._position.release()
 
+    def skip(self, seconds: int) -> None:
+        """Move by *seconds* of the recording, back if negative; dropped if not ready.
+
+        The position stands until mpv says where it has landed.
+        """
+        self._send_control(MpvCommand.skip(seconds))
+        self._position.release()
+
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
         self._position.forget()

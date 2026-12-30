@@ -58,6 +58,7 @@ class FakePlayer:
         "paused_flags",
         "pauses",
         "resumes",
+        "skips",
         "stops",
     )
     parts: list[Part]
@@ -65,6 +66,7 @@ class FakePlayer:
     handles: list[FakePlayHandle]
     pauses: int
     resumes: int
+    skips: list[int]
     stops: int
     _ready: asyncio.Event
     _spawned: asyncio.Event
@@ -77,6 +79,7 @@ class FakePlayer:
         self.handles = []
         self.pauses = 0
         self.resumes = 0
+        self.skips = []
         self.stops = 0
         self._ready = asyncio.Event()
         self._ready.set()  # ready by default; a test clears it to model a crash gap
@@ -107,6 +110,10 @@ class FakePlayer:
     def resume(self) -> None:
         """Record a resume control command."""
         self.resumes += 1
+
+    def skip(self, seconds: int) -> None:
+        """Record a skip and how far it goes."""
+        self.skips.append(seconds)
 
     def stop(self) -> None:
         """Record a stop control command."""

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.part_location import PartLocation
 from punt_vox.daemon.programs.playback_engine import PlaybackEngine
 from punt_vox.daemon.programs.service import ProgramService
 
-from .conftest import FakeSleeper, QuietProducer, make_creations
+from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -17,7 +20,6 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.daemon.programs.change_signal import ChangeSignal
-    from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
@@ -78,10 +80,17 @@ def test_the_production_engine_meets_the_contract(tmp_path: Path) -> None:
     assert engine.position_for(None) is None
 
 
-def test_the_service_asks_the_engine_for_a_player_over_itself(tmp_path: Path) -> None:
+async def test_the_engine_finds_the_parts_of_what_plays(tmp_path: Path) -> None:
     engine = _RecordingEngine(tmp_path / "mpv.sock")
+    locator = seed_album(tmp_path, 1, album_id="a3f1c9")
     service = _service(tmp_path, engine)
-    assert engine.directories == [service]
+    service.replay_album(AlbumId("a3f1c9"))
+    await service.run_once()
+
+    (directory,) = engine.directories
+
+    located = directory.locate(Part("a3f1c9/001.mp3", 1))
+    assert located == PartLocation(tmp_path / locator, "001.mp3")
 
 
 async def test_the_service_runs_the_engine_for_its_lifetime(tmp_path: Path) -> None:
