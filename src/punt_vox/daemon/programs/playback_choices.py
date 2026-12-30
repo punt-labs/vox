@@ -26,10 +26,8 @@ logger = logging.getLogger(__name__)
 
 _FIRST_RETRY_SECONDS: Final = 1.0
 _LONGEST_RETRY_SECONDS: Final = 60.0
-_WARNING: Final = (
-    "The playback settings could not be saved, so a restart may undo the change. "
-    "Vox keeps trying to save them."
-)
+# The player window shows it on one line, which holds about 60 characters.
+_WARNING: Final = "Settings not saved; a restart may undo the change."
 
 
 @final

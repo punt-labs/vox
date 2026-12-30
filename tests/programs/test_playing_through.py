@@ -282,6 +282,20 @@ class TestNext:
             assert await listener.next()
             assert listener.heard == [1, 2, 1]
 
+    @pytest.mark.parametrize(("left", "goes_on"), [((2, 3), True), ((), False)])
+    async def test_a_part_that_left_its_album_is_followed_by_the_first_one_left(
+        self, tmp_path: Path, left: tuple[int, ...], *, goes_on: bool
+    ) -> None:
+        locator = seed_album(tmp_path, 1)
+        async with _listening(tmp_path) as listener:
+            await listener.play()
+            shutil.rmtree(tmp_path / locator)
+            if left:
+                seed_album(tmp_path, *left)
+            assert listener.service.status().has_next is goes_on
+            assert await listener.next() is goes_on
+            assert listener.heard == [1, *left[:1]]
+
     async def test_a_part_ending_at_the_same_moment_does_not_end_the_album(
         self, tmp_path: Path
     ) -> None:

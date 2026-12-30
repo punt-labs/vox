@@ -102,6 +102,13 @@ def test_a_change_that_cannot_be_saved_takes_effect_and_says_so(
     assert "playback settings" in caplog.text
 
 
+def test_the_warning_fits_on_one_line_of_the_player_window(tmp_path: Path) -> None:
+    _block_saving()
+    change = _voxd(tmp_path).service.set_shuffle(Format.PLAYLIST, on=True)
+    assert change.warning is not None
+    assert len(change.warning) <= 60
+
+
 def test_the_warning_ends_once_a_save_lands(tmp_path: Path) -> None:
     _block_saving()
     service = _voxd(tmp_path).service
