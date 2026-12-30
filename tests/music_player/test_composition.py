@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from _lux_display_fake import FakeDisplay, NothingPainted
+from _playback_doubles import UnusedPlaybackControls
 from _waiting import until
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
@@ -48,7 +49,7 @@ if TYPE_CHECKING:
 
 
 @final
-class _FakeService:
+class _FakeService(UnusedPlaybackControls):
     """A ProgramSeam double: fixed status/catalog plus recorded commands."""
 
     def __init__(self, status: ProgramStatus, albums: tuple[Album, ...]) -> None:
@@ -83,7 +84,7 @@ class _FakeService:
 
 
 @final
-class _FlakyService:
+class _FlakyService(UnusedPlaybackControls):
     """Raise on the first projection, then succeed -- a bad status/catalog read."""
 
     def __init__(self, status: ProgramStatus, albums: tuple[Album, ...]) -> None:

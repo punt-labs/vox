@@ -68,6 +68,11 @@ class MpvCommand:
         return cls(("set_property", "pause", paused))
 
     @classmethod
+    def skip(cls, seconds: int) -> Self:
+        """Return a ``seek`` command that moves by *seconds* of the recording."""
+        return cls(("seek", seconds, "relative+exact"))
+
+    @classmethod
     def get_property(cls, name: str) -> Self:
         """Return a ``get_property <name>`` command; the reply carries the value."""
         return cls(("get_property", name))

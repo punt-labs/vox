@@ -104,3 +104,20 @@ def test_a_position_off_the_wire_runs_on_from_its_arrival(
 
     assert replace(arrived, measured_at=_MEASURED) == held
     assert abs(arrived.measured_at - time.monotonic()) < 1
+
+
+def test_a_faster_reading_moves_on_faster() -> None:
+    """The position is time in the recording, not time on the clock."""
+    assert replace(_reading(), speed=1.5).at(_MEASURED + 10) == 75_000
+
+
+def test_a_reading_at_another_speed_runs_unlike_the_last_one() -> None:
+    assert not _reading().runs_like(replace(_reading(), speed=1.25))
+
+
+def test_the_speed_crosses_the_wire() -> None:
+    fast = replace(_reading(advancing=False), speed=1.25)
+
+    arrived = PlaybackPosition.from_wire(JsonObject(fast.to_dict(), "position"))
+
+    assert arrived.speed == 1.25

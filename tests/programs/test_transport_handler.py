@@ -18,6 +18,8 @@ from punt_vox.daemon.programs.transport_handler import TransportHandler
         ("program_prev", "prev"),
         ("program_pause", "pause"),
         ("program_resume", "resume"),
+        ("program_skip_back", "skip_back"),
+        ("program_skip_forward", "skip_forward"),
     ],
 )
 async def test_dispatches_the_wire_type_to_its_bound_operation(

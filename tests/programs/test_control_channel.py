@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 import pytest
@@ -48,7 +49,7 @@ class _ChangeRecorder:
 def _switch_to(channel: ControlChannel, playback: SelectionPlayback) -> SwitchSelection:
     """Build the switch the service posts on ``play``."""
     active = ActiveSelection(playback.selection, "radio")
-    return SwitchSelection(channel, ActiveContext(), playback, active)
+    return SwitchSelection(channel, ActiveContext(Path("/music")), playback, active)
 
 
 def _advance(playback: SelectionPlayback) -> Rotate:
@@ -88,7 +89,7 @@ class TestSingleWriter:
 
     async def test_stop_goes_idle(self, rotating: SelectionPlayback) -> None:
         channel = ControlChannel(rotating)
-        channel.post(TurnOff(channel, ActiveContext(), IdlePlayback()))
+        channel.post(TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback()))
         await channel.apply_next()
         assert channel.source.is_off
 
@@ -96,7 +97,7 @@ class TestSingleWriter:
         self, rotating: SelectionPlayback
     ) -> None:
         channel = ControlChannel(rotating)
-        channel.post(TurnOff(channel, ActiveContext(), IdlePlayback()))
+        channel.post(TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback()))
         assert channel.post(StepForward()) is False
 
 

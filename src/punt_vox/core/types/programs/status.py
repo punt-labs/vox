@@ -9,7 +9,7 @@ builds from the catalog.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final, Self, final
 
 from punt_vox.core.types.programs.format import Format
@@ -17,6 +17,7 @@ from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -57,6 +58,10 @@ class ProgramStatus:
     # How far into the track playback is, and its length. None when nothing plays
     # and while the player has not said: it is down, or is still opening the file.
     position: PlaybackPosition | None = None
+    # How the kind of program that plays is played; music's when nothing plays.
+    settings: PlaybackSettings = field(default_factory=PlaybackSettings)
+    # True while next would move to another track.
+    has_next: bool = False
 
     @classmethod
     def idle(cls) -> Self:
@@ -186,6 +191,8 @@ class ProgramStatus:
             "call_held": self.call_held,
             "unlisted": self.unlisted,
             "creation": list(self.creation),
+            "settings": self.settings.to_dict(),
+            "has_next": self.has_next,
         }
         if self.name is not None:
             record["name"] = self.name.value
@@ -215,6 +222,8 @@ class ProgramStatus:
             title=obj.opt_str("title"),
             creation=obj.opt_strings("creation"),
             position=obj.opt_built("position", PlaybackPosition.from_wire),
+            settings=PlaybackSettings.from_wire(obj.require_object("settings")),
+            has_next=obj.require_bool("has_next"),
         )
 
     @staticmethod

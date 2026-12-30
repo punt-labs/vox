@@ -21,6 +21,12 @@ from punt_vox.core.types.programs.control import (
     SelectionRequest,
     StartRequest,
 )
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.playback_settings import (
+    PlaybackSettings,
+    SettingChange,
+    SettingsRequest,
+)
 from punt_vox.core.types.programs.status import ProgramStatus
 
 
@@ -32,6 +38,7 @@ class GatewayCall:
     verb: str
     request: StartRequest | None = None
     selection: SelectionRequest | None = None
+    settings: SettingsRequest | None = None
 
 
 @final
@@ -44,6 +51,8 @@ class FakeProgramGateway:
         "_catalog_error",
         "_reason",
         "_select_error",
+        "_setting_warning",
+        "_settings",
         "_started",
         "_status",
         "_status_error",
@@ -64,6 +73,9 @@ class FakeProgramGateway:
     # When set, :meth:`catalog` raises it -- an unreachable daemon, so a surface
     # can prove a failed lookup is told apart from a genuine answer.
     _catalog_error: str | None
+    _settings: dict[Format, PlaybackSettings]
+    # The warning every setting change returns; None models a save that worked.
+    _setting_warning: str | None
     calls: list[GatewayCall]
 
     def __new__(
@@ -77,6 +89,7 @@ class FakeProgramGateway:
         status_error: str | None = None,
         catalog_error: str | None = None,
         started: tuple[int, ...] | None = None,
+        setting_warning: str | None = None,
     ) -> Self:
         self = super().__new__(cls)
         self._started = started
@@ -87,6 +100,8 @@ class FakeProgramGateway:
         self._select_error = select_error
         self._status_error = status_error
         self._catalog_error = catalog_error
+        self._settings = dict.fromkeys(Format, PlaybackSettings())
+        self._setting_warning = setting_warning
         self.calls = []
         return self
 
@@ -137,6 +152,36 @@ class FakeProgramGateway:
     def resume(self) -> CommandOutcome:
         self.calls.append(GatewayCall("resume"))
         return self._outcome("resumed")
+
+    def skip_back(self) -> CommandOutcome:
+        self.calls.append(GatewayCall("skip_back"))
+        return self._outcome("skipped back")
+
+    def skip_forward(self) -> CommandOutcome:
+        self.calls.append(GatewayCall("skip_forward"))
+        return self._outcome("skipped forward")
+
+    def playback_settings(self, kind: Format) -> PlaybackSettings:
+        self.calls.append(
+            GatewayCall("playback_settings", settings=SettingsRequest(kind))
+        )
+        return self._settings[kind]
+
+    def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
+        return self._change("set_shuffle", SettingsRequest(kind, shuffle=on))
+
+    def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
+        return self._change("set_repeat", SettingsRequest(kind, repeat=on))
+
+    def set_speed(self, kind: Format, speed: float) -> SettingChange:
+        return self._change("set_speed", SettingsRequest(kind, speed=speed))
+
+    def _change(self, verb: str, request: SettingsRequest) -> SettingChange:
+        """Make the change as the daemon does, with the warning a test gave."""
+        self.calls.append(GatewayCall(verb, settings=request))
+        after = request.applied_to(self._settings[request.kind])
+        self._settings[request.kind] = after
+        return SettingChange(after, self._setting_warning)
 
     def select(self, request: SelectionRequest) -> CommandOutcome:
         self.calls.append(GatewayCall("select", selection=request))

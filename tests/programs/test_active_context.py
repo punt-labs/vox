@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
@@ -49,22 +51,22 @@ class TestLiveParts:
 
 class TestActiveContext:
     def test_idle_context_has_no_current(self) -> None:
-        ctx = ActiveContext()
+        ctx = ActiveContext(Path("/music"))
         assert ctx.current is None
         assert ctx.name() is None
 
     def test_find_raises_while_idle(self) -> None:
         with pytest.raises(RuntimeError, match="no active source"):
-            ActiveContext().find(Part("001.mp3", 1))
+            ActiveContext(Path("/music")).find(Part("001.mp3", 1))
 
     def test_switch_activates_the_selection(self) -> None:
-        ctx = ActiveContext()
+        ctx = ActiveContext(Path("/music"))
         ctx.switch(ActiveSelection(_selection(), "radio"))
         first = _selection().parts[0]
         assert ctx.find(first.playable) == first
 
     def test_clear_returns_to_idle(self) -> None:
-        ctx = ActiveContext()
+        ctx = ActiveContext(Path("/music"))
         ctx.switch(ActiveSelection(_selection(), "radio"))
         ctx.clear()
         assert ctx.current is None

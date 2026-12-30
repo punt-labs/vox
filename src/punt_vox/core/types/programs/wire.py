@@ -108,6 +108,18 @@ class JsonObject:
             raise self._wrong(field, "an integer")
         return value
 
+    def require_number(self, field: str) -> float:
+        """Return a required number field, whole or not (``bool`` is rejected).
+
+        Raises:
+            ValueError: If a required field is missing or a present field has the wrong
+                type.
+        """
+        value = self._require(field)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise self._wrong(field, "a number")
+        return float(value)
+
     def require_bool(self, field: str) -> bool:
         """Return a required boolean field, raising if absent or wrong-typed.
 
@@ -193,6 +205,17 @@ class JsonObject:
         if self._data.get(field) is None:
             return None
         return self.require_int(field)
+
+    # None is the documented "field not present" contract, as for :meth:`opt_int`.
+    def opt_number(self, field: str) -> float | None:
+        """Return a number field, or ``None`` when absent or null; else raises.
+
+        Raises:
+            ValueError: If a present, non-null field has the wrong type.
+        """
+        if self._data.get(field) is None:
+            return None
+        return self.require_number(field)
 
     def opt_str(self, field: str) -> str | None:
         """Return a string field, or ``None`` when the key is absent or null.
