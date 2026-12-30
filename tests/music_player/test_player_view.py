@@ -250,6 +250,32 @@ def test_a_skip_works_while_mpv_is_there(
     assert _IDLE.following(down, (album,)).following(status, (album,)).can_skip
 
 
+@pytest.mark.parametrize(
+    ("kind", "paused", "can_skip"),
+    [
+        (PlaybackFaultKind.TRACK_ERROR, True, False),
+        (PlaybackFaultKind.TRACK_ERROR, False, True),  # the next track comes by itself
+        (PlaybackFaultKind.ALBUM_UNREADABLE, True, True),  # the track itself plays
+    ],
+)
+def test_a_paused_track_that_cannot_be_played_has_nothing_to_skip_in(
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+    kind: PlaybackFaultKind,
+    *,
+    paused: bool,
+    can_skip: bool,
+) -> None:
+    album = album_of("aa11bb")
+    status = replace(
+        playing_of(album, 2, 3),
+        paused=paused,
+        playback_error=PlaybackFault(2, "bad file", kind),
+    )
+
+    assert _IDLE.following(status, (album,)).can_skip is can_skip
+
+
 _CRASH = PlaybackFault(0, "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH)
 
 

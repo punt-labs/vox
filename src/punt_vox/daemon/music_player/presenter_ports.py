@@ -56,13 +56,6 @@ class FailurePresenter(Protocol):
         """
         ...
 
-    def present_unsaved_setting(self, warning: str) -> None:
-        """Re-project the scene with voxd's ``warning`` about a changed setting.
-
-        The change has taken effect; only saving it failed.
-        """
-        ...
-
 
 @runtime_checkable
 class ScenePresenter(ChangeListener, FailurePresenter, Protocol):

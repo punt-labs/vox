@@ -6,8 +6,9 @@ The service and the window are real; only the audio process is a stand-in.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from programs.conftest import FakeSleeper
@@ -18,17 +19,23 @@ from punt_vox.core.types.programs import (
     ProgramStatus,
     SettingChange,
 )
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 from punt_vox.daemon.music_player.wire import TransportControl
+from punt_vox.daemon.programs.service import ProgramService
 from punt_vox.daemon.programs.settings_file import SettingsFile
 
 from .live_window import ScriptedEngine, playing, settled, until
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
 
+    from .live_window import Window
+
+_UNSAVED = "⚠ Settings not saved; a restart may undo the change."
 _NEW_USER = ["shuffle_on", "repeat_on", "normal_speed", "faster"]
 
 
@@ -86,29 +93,83 @@ async def test_a_change_made_elsewhere_shows_straight_away(tmp_path: Path) -> No
         assert window.switches == ["shuffle_on", "repeat_off", "slower", "normal_speed"]
 
 
-async def test_the_warning_goes_once_a_later_try_has_saved_the_setting(
-    tmp_path: Path,
-) -> None:
+@contextlib.asynccontextmanager
+async def _unsaved(
+    tmp_path: Path, engine: ScriptedEngine
+) -> AsyncGenerator[tuple[Window, ProgramService, Callable[[], None]]]:
+    """Play an album while no setting can be saved, until the last value is called."""
     albums, folder = tmp_path / "albums", tmp_path / "settings"
     albums.mkdir()
     folder.write_text("")  # a file where the folder has to be, so no save works
     store = SettingsFile(folder / "playback-settings.json")
-    async with playing(albums, ScriptedEngine()) as (window, service):
+    async with playing(albums, engine) as (window, service):
         await settled()
         try_again = service.transport.choices.keep_in(store, FakeSleeper())
+        retries: list[asyncio.Future[None]] = []
 
-        window.press("shuffle_on")
-        unsaved = "⚠ Settings not saved; a restart may undo the change."
-        assert (window.status, window.switches[0]) == (unsaved, "shuffle_off")
+        def repair() -> None:
+            folder.unlink()
+            retries.append(asyncio.ensure_future(try_again()))
 
-        folder.unlink()
-        retries = asyncio.ensure_future(try_again())
         try:
-            await until(lambda: window.status == "")
+            yield window, service, repair
         finally:
-            retries.cancel()
+            for retry in retries:
+                retry.cancel()
+
+
+async def test_the_warning_stays_until_a_later_try_has_saved_the_setting(
+    tmp_path: Path,
+) -> None:
+    async with _unsaved(tmp_path, ScriptedEngine()) as (window, _, repair):
+        window.press("shuffle_on")
+        shown = [window.status]
+        for control in ("next", "pause", "forward", "resume", "prev"):
+            window.press(control)
+            await settled()
+            shown.append(window.status)
+        assert shown == [_UNSAVED] * 6
+
+        repair()
+        await until(lambda: window.status == "")
         assert window.switches[0] == "shuffle_off"
-    assert store.load()[Format.PLAYLIST].shuffle
+    kept = SettingsFile(tmp_path / "settings" / "playback-settings.json").load()
+    assert kept[Format.PLAYLIST].shuffle
+
+
+async def test_a_change_made_elsewhere_that_is_not_saved_is_told(
+    tmp_path: Path,
+) -> None:
+    async with _unsaved(tmp_path, ScriptedEngine()) as (window, service, _):
+        service.set_speed(Format.PLAYLIST, 1.5)
+        assert (window.status, window.speed()) == (_UNSAVED, "1.5x")
+
+        service.stop()
+        await settled()
+        assert window.controls == []
+        assert window.status == _UNSAVED
+
+
+async def test_the_warning_comes_back_after_what_matters_more(tmp_path: Path) -> None:
+    engine = ScriptedEngine()
+    async with _unsaved(tmp_path, engine) as (window, service, _):
+        window.press("shuffle_on")
+        engine.faults.stand_process("mpv crashed", PlaybackFaultKind.PLAYER_CRASH)
+        shown = [window.status]
+        engine.faults.stand(None)
+        shown.append(window.status)
+
+        with patch.object(ProgramService, "pause", side_effect=OSError("gone")):
+            window.press("pause")
+        shown.append(window.status)
+        service.pause()
+        shown.append(window.status)
+    assert shown == [
+        "⚠ stopped: mpv crashed",
+        _UNSAVED,
+        "⚠ couldn't pause",
+        _UNSAVED,
+    ]
 
 
 @pytest.fixture
@@ -160,25 +221,6 @@ class TestEverySetting:
 
         change.assert_called_once_with(Format.AUDIOBOOK, *args, **kwargs)
         assert presenter.mock_calls == []  # the service's own signal repaints
-
-    def test_a_change_that_was_not_saved_is_told(
-        self,
-        service: Mock,
-        presenter: Mock,
-        control: str,
-        method: str,
-        args: tuple[float, ...],
-        kwargs: dict[str, bool],
-    ) -> None:
-        del args, kwargs
-        told = "A restart may undo this."
-        getattr(service, method).return_value = SettingChange(PlaybackSettings(), told)
-
-        MusicEventReceiver(service, presenter).receive(
-            "music.control", {"value": control}
-        )
-
-        presenter.present_unsaved_setting.assert_called_once_with(told)
 
     def test_a_change_that_failed_is_told(
         self,

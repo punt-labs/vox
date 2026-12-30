@@ -164,7 +164,6 @@ _REFRESHES: dict[str, Callable[[ScenePresenter], None]] = {
         TransportControl.PAUSE
     ),
     "present_resolve_failure": lambda p: p.present_resolve_failure("Gone Album"),
-    "present_unsaved_setting": lambda p: p.present_unsaved_setting("Not saved."),
 }
 
 

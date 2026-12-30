@@ -136,7 +136,8 @@ saying so.
 - `mic:music subcommand="prev"` — go to the previous track (with shuffle on, the
   one heard before), or start this one again if there is none.
 - `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
-  the track.
+  the track. "The audio player is not ready; nothing moved." means try again in a
+  moment.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="shuffle"` / `subcommand="repeat"` — pass `enabled` true

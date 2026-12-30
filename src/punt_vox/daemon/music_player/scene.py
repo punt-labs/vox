@@ -250,7 +250,7 @@ class AlbumListScene:
         ).to_dict()
 
     def _warning(self) -> str:
-        """Return what the last click failed at, or else what is wrong with playback."""
+        """Return what the last click failed at, or else what the view warns of."""
         if self.notice.message or not self.view.trouble:
             return self.notice.message
         return f"⚠ {self.view.trouble}"

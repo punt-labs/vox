@@ -84,11 +84,6 @@ class PlaybackNotice(LuxNotice):
         return cls.warning(f"⚠ couldn't {_ACTIONS[control]}")
 
     @classmethod
-    def setting_unsaved(cls, warning: str) -> Self:
-        """Return voxd's ``warning`` that a restart may undo a changed setting."""
-        return cls.warning(f"⚠ {warning}")
-
-    @classmethod
     def resolve_failed(cls, anchor: str) -> Self:
         """Return the warning for a play whose anchor names no catalogued album.
 

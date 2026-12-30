@@ -20,8 +20,8 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 | No albums at all | "No albums yet" | "Ask Vox to create one." | drawn dim, none works |
 | Playing | the track's name | "Night Drive  ·  2 of 12" | previous, pause, next |
 | Paused | the track's name | "Night Drive  ·  2 of 12" | previous, play, next |
-| mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused; mpv does what they say once it is back |
-| mpv gone for good | the track's name | "Night Drive  ·  2 of 12" | drawn dim, none works |
+| mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused, and mpv does what they say once it is back; the two skips are grey |
+| mpv gone for good | the track's name | "Night Drive  ·  2 of 12" | previous, play, next and the skips drawn dim, and none works |
 
 - There is one layout. On the left is a square with the cover. On its right are the two
   lines, the bar with its times, and the controls. Everything stands at the same place
@@ -43,7 +43,7 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 
 ## Controls
 
-The three controls are one drawing (`TransportRow`) with a click region for each
+The controls and the settings are one drawing (`TransportRow`) with a click region for each
 control that works.
 
 | Control | Works | Topic and value | Daemon call |
@@ -52,6 +52,10 @@ control that works.
 | Pause | while playing | `music.control`, `pause` | `ProgramService.pause()` |
 | Play | while paused | `music.control`, `resume` | `ProgramService.resume()` |
 | Next | while a track follows the current one | `music.control`, `next` | `ProgramService.advance()` |
+| -10s, +10s | while a track is playing or paused that mpv can move in | `music.control`, `back` or `forward` | `ProgramService.skip_back()`, `skip_forward()` |
+| Shuffle | always | `music.control`, `shuffle_on` or `shuffle_off` | `ProgramService.set_shuffle()` |
+| Repeat | always | `music.control`, `repeat_on` or `repeat_off` | `ProgramService.set_repeat()` |
+| Speed | always; minus not at 1.0x, plus not at 1.5x | `music.control`, `slower`, `normal_speed` or `faster` | `ProgramService.set_speed()` |
 
 - Play and pause share one place, and it is the only bold shape. A click sends the
   one command its picture shows, never a "toggle".
@@ -63,6 +67,11 @@ control that works.
 - Next works again when a new track lands behind the last one.
 - Previous goes to the track before in the album, and with shuffle on to the track heard
   before. When there is none it starts the current track again.
+- The two skips are grey while mpv is down: it could not be started, or it crashed and
+  is being started again. They are grey too while the album is paused on a track that
+  cannot be played. A skip has nothing to move in then, and unlike a pause it is not
+  made up for later. mpv also refuses a skip for the moment it takes to open a track;
+  the skips are not grey then, and a click moves nothing.
 - There is no stop button. `vox music stop` and the `music` tool stop playback.
 
 ## Tabs
@@ -150,6 +159,12 @@ next change.
 | No track of the album is left | "stopped: no finished tracks are left to play" |
 | One track cannot be played, or the album cannot be read again | the reason alone, as playback goes on |
 | The last track cannot be played | the reason alone; playback has ended, and the line stays until the next play or stop |
+| A changed setting could not be saved | "Settings not saved; a restart may undo the change." |
+| The saved settings could not be read | "Saved settings could not be read; trying again." |
+
+The last two show after a change from the command line or an agent too, and with
+nothing playing. `voxd` keeps trying, and the line goes once the settings are read and
+saved. A fault of playback comes before them; they show again when it ends.
 
 The daemon says which it is: `ProgramService.replay_album` raises
 `AlbumNotPlayableError` with a `PlayRefusal`. The cause is in the log. A control that

@@ -6,7 +6,6 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.programs.playback_settings import SettingChange
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
@@ -116,8 +115,6 @@ class MusicEventReceiver:
                 )
         if fault.failed():
             self._surface(partial(event.surface_failure, self._presenter))
-        elif isinstance(outcome, SettingChange):
-            self._confirm(outcome)
         elif outcome is False:
             reason = self._refusal(event)
             logger.info("[lux] ignoring transport control: %s", reason)
@@ -131,12 +128,6 @@ class MusicEventReceiver:
         if isinstance(event, Next):
             return "No next track."
         return "The audio player is not ready."
-
-    def _confirm(self, change: SettingChange) -> None:
-        """Show that a changed setting could not be saved, if so."""
-        if change.warning is not None:
-            warn = self._presenter.present_unsaved_setting
-            self._surface(partial(warn, change.warning))
 
     @staticmethod
     def _surface(present: Callable[[], None]) -> None:

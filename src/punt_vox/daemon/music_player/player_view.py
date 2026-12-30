@@ -22,7 +22,6 @@ from punt_vox.daemon.music_player.album_names import AlbumNames
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
@@ -98,14 +97,16 @@ class PlayerView:
     # True while the part that is loaded is no longer in its album. It has no place
     # there, so there is no cursor: its old number is another part's by now.
     unlisted: bool = False
-    # What is wrong with playback, in the daemon's words; empty when nothing is.
+    # What is wrong with playback or else with the saved settings, in the daemon's
+    # words; empty when nothing is.
     trouble: str = ""
     # How far into the part playback is; None when idle or when nobody knows.
     position: PlaybackPosition | None = None
     # How what plays is played, and with nothing playing how the next album will be.
     settings: PlaybackSettings = field(default_factory=PlaybackSettings)
     has_next: bool = False  # True while next would move to another track
-    # False while mpv is started again: a skip has nothing to move then.
+    # False while a skip has nothing to move: mpv is not there, or the track that is
+    # paused cannot be played.
     can_skip: bool = True
 
     def __post_init__(self) -> None:
@@ -152,8 +153,7 @@ class PlayerView:
         view keeps the name it last knew of that source.
         """
         cursor, mode = status.now_playing, self._mode_of(status)
-        fault = status.playback_error
-        trouble = self._trouble_of(fault)
+        trouble = self._trouble_of(status)
         if status.name is None or (cursor is None and not status.unlisted):
             return replace(self.idle(), trouble=trouble, settings=status.settings)
         source = PlayingSource.named(status.name.value, albums)
@@ -167,7 +167,7 @@ class PlayerView:
             position=status.position,
             settings=status.settings,
             has_next=status.has_next,
-            can_skip=fault is None or not fault.kind.is_silent,
+            can_skip=self._can_skip(status),
         )
 
     @staticmethod
@@ -183,8 +183,21 @@ class PlayerView:
         return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
 
     @staticmethod
-    def _trouble_of(fault: PlaybackFault | None) -> str:
-        """Return the words for ``fault``, or none for a healthy player."""
+    def _can_skip(status: ProgramStatus) -> bool:
+        """Return whether a track is open that a skip can move in.
+
+        A track that cannot be played gives way to the next one, unless it is paused.
+        """
+        fault = status.playback_error
         if fault is None:
-            return ""
+            return True
+        is_stuck = status.paused and fault.kind is PlaybackFaultKind.TRACK_ERROR
+        return not (fault.kind.is_silent or is_stuck)
+
+    @staticmethod
+    def _trouble_of(status: ProgramStatus) -> str:
+        """Return the words for the fault, or else for settings that are not saved."""
+        fault = status.playback_error
+        if fault is None:
+            return status.settings_warning or ""
         return f"stopped: {fault.reason}" if fault.kind.is_silent else fault.reason
