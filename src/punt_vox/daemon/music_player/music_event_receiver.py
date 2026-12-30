@@ -118,7 +118,10 @@ class MusicEventReceiver:
         elif isinstance(outcome, SettingChange):
             self._confirm(outcome)
         elif outcome is False:
-            logger.info("[lux] ignoring transport control: Nothing playing.")
+            # Only next is refused while something plays.
+            playing = self._service.status().is_playing
+            reason = "No next track." if playing else "Nothing playing."
+            logger.info("[lux] ignoring transport control: %s", reason)
             self._surface(self._presenter.notify_changed)
 
     def _confirm(self, change: SettingChange) -> None:

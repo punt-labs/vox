@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from punt_vox.core.types.programs import ProgramStatus
 from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
@@ -18,8 +19,11 @@ from punt_vox.daemon.programs.nothing_to_play import (
     PlayRefusal,
 )
 
+from .live_window import ScriptedEngine, playing, settled
+
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from punt_vox.daemon.programs.catalog import Album
 
@@ -119,6 +123,7 @@ def test_idle_transport_reprojects_without_a_fault(
     method: str,
 ) -> None:
     caplog.set_level(logging.INFO)
+    service.status.return_value = ProgramStatus.idle()
     transport = getattr(service, method)
     transport.return_value = False
     MusicEventReceiver(service, presenter).receive(
@@ -135,6 +140,32 @@ def test_idle_transport_reprojects_without_a_fault(
     ] == [logging.INFO]
     assert all(record.levelno < logging.WARNING for record in caplog.records)
     assert _PRIVATE not in caplog.text
+
+
+@pytest.mark.parametrize("paused", [False, True])
+async def test_next_after_the_last_track_is_refused_for_that_reason(
+    tmp_path: Path,
+    presenter: Mock,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    paused: bool,
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with playing(tmp_path, ScriptedEngine()) as (_window, daemon):
+        for _ in range(2):
+            await settled()
+            assert daemon.advance()
+        await settled()
+        if paused:
+            daemon.pause()
+
+        MusicEventReceiver(daemon, presenter).receive(
+            "music.control", {"value": "next"}
+        )
+
+    assert "ignoring transport control: No next track." in caplog.text
+    assert "Nothing playing." not in caplog.text
+    presenter.notify_changed.assert_called_once_with()
 
 
 def test_unknown_topic_is_sanitized(
