@@ -168,6 +168,24 @@ async def test_next_after_the_last_track_is_refused_for_that_reason(
     presenter.notify_changed.assert_called_once_with()
 
 
+@pytest.mark.parametrize(
+    ("command", "method"), [("back", "skip_back"), ("forward", "skip_forward")]
+)
+def test_a_skip_the_player_did_not_take_is_logged_for_that_reason(
+    service: Mock,
+    presenter: Mock,
+    caplog: pytest.LogCaptureFixture,
+    command: str,
+    method: str,
+) -> None:
+    caplog.set_level(logging.INFO)
+    service.status.return_value.is_playing = True
+    getattr(service, method).return_value = False
+    MusicEventReceiver(service, presenter).receive("music.control", {"value": command})
+    assert "ignoring transport control: The audio player is not ready" in caplog.text
+    assert "No next track." not in caplog.text
+
+
 def test_unknown_topic_is_sanitized(
     service: Mock, presenter: Mock, caplog: pytest.LogCaptureFixture
 ) -> None:

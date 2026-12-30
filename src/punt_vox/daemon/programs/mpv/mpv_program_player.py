@@ -22,7 +22,6 @@ knows which part an answer about the position belongs to.
 
 from __future__ import annotations
 
-import contextlib
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
@@ -151,17 +150,20 @@ class MpvProgramPlayer:
         self._send_control(MpvCommand.set_speed(speed))
         self._position.set_speed(speed)
 
-    def skip(self, seconds: int) -> None:
-        """Move by *seconds* of the recording, back if negative; dropped if not ready.
+    def skip(self, seconds: int) -> bool:
+        """Move by *seconds* of the recording, back if negative.
 
         It stops at the start and just before the end of the part. Beyond that last
         place a skip forward does nothing, and the part ends by itself.
+
+        Return False if mpv cannot be told, or does not have the part open: while it
+        restarts, and for a moment after every load.
         """
-        if self._supervisor.current_client() is None:
-            return
+        client = self._supervisor.current_client()
+        if client is None or not self._position.can_skip_on(client):
+            return False
         command = self._position.skip(seconds)
-        if command is not None:
-            self._send_control(command)
+        return command is None or self._send_control(command)
 
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
@@ -217,10 +219,13 @@ class MpvProgramPlayer:
             raise ConnectionError(msg)
         return client
 
-    def _send_control(self, command: MpvCommand) -> None:
-        """Fire a control command when ready, swallowing a mid-crash send (I1)."""
+    def _send_control(self, command: MpvCommand) -> bool:
+        """Fire a control command, and return whether mpv was there to take it (I1)."""
         client = self._supervisor.current_client()
         if client is None:
-            return
-        with contextlib.suppress(ConnectionError, OSError):
+            return False
+        try:
             client.write_command(command)
+        except OSError:
+            return False
+        return True

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -22,6 +22,7 @@ from .test_position_reader import (
 )
 
 if TYPE_CHECKING:
+    from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.position_reader import PositionReader
 
 __all__ = ["reader"]
@@ -142,3 +143,21 @@ async def test_mpv_works_out_a_skip_from_a_place_that_is_not_known(
     _follow(reader, _FIRST, mpv)
     await _settle()
     assert reader.skip(10) == by_mpv  # nobody knows where the part ends
+
+
+async def test_a_part_can_be_skipped_in_once_mpv_plays_it_and_only_there(
+    reader: PositionReader,
+) -> None:
+    mpv = _Mpv()
+    before, after = cast("MpvClient", mpv), cast("MpvClient", _Mpv())
+    assert not reader.can_skip_on(before)  # nothing is loaded
+    del mpv.properties["time-pos"]
+    reader.follow(_FIRST, before)
+    await _settle()
+    assert not reader.can_skip_on(before)  # mpv has not opened the file yet
+    mpv.change(time_pos=0.1)
+    await _settle()
+    assert reader.can_skip_on(before)
+    assert not reader.can_skip_on(after)  # mpv was started again
+    reader.forget()
+    assert not reader.can_skip_on(before)

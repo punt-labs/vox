@@ -165,5 +165,8 @@ class Transport:
         return self._channel.apply_transport(self._suspension.resume)
 
     def skip(self, seconds: int) -> bool:
-        """Move by *seconds* of the recording within the part, back if negative."""
-        return self._channel.apply_transport(lambda: self._player.skip(seconds))
+        """Move by *seconds* of the recording within the part, back if negative.
+
+        Return False too when the player did not take it.
+        """
+        return not self._channel.source.is_off and self._player.skip(seconds)

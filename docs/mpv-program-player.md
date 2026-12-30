@@ -151,7 +151,7 @@ newline-delimited JSON.
 | loadfile | `{"command": ["loadfile", <path>, "replace"], "request_id": N}` | Play a part, issued only by the loop. A per-file `{"pause": "yes"}` option loads it paused, for a step while paused and for a post-crash reload while paused. The response confirms the file was *queued*, not that it decodes: a bad file surfaces later as `end-file` reason `error`. |
 | pause | `{"command": ["set_property", "pause", true], "request_id": N}` | Click-free suspend. |
 | resume | `{"command": ["set_property", "pause", false], "request_id": N}` | Click-free continue. |
-| skip | `{"command": ["seek", <seconds>, "absolute+exact"], "request_id": N}` | Go to the place ten seconds back or forward, which voxd works out from the position it shows. While the position or the length is not known, `["seek", 10, "relative+exact"]` or `-10` moves from where mpv is. |
+| skip | `{"command": ["seek", <seconds>, "absolute+exact"], "request_id": N}` | Go to the place ten seconds back or forward, which voxd works out from the position it shows. When mpv does not know the length, `["seek", 10, "relative+exact"]` or `-10` moves from where mpv is. |
 | speed | `{"command": ["set_property", "speed", 1.25], "request_id": N}` | Play faster at the same pitch. Sent on a change, and before every `loadfile`. |
 | stop | `{"command": ["stop"], "request_id": N}` | Unload the file and return mpv to idle. Emits `end-file` reason `stop`. |
 | quit | `{"command": ["quit"], "request_id": N}` | Graceful shutdown. |
@@ -248,7 +248,7 @@ switches to a source with a part.
 | **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part that follows. When none does, `Rotate` applies the `TurnOff` it carries, and mpv gets `stop`. An emptied selection stops the cursor instead, and the loop idles |
 | **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next goes where the end of the part would and is refused when no part follows, and prev with no part before starts the current one again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
-| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part. In that last second a skip forward does nothing |
+| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part. In that last second a skip forward does nothing. It is refused, with the reason, while mpv restarts and until it has opened the part, because mpv would ignore it: a skip is not made up for later, as a pause is |
 | **speed** | `Transport.change`, a direct call on `Player.set_speed` | `set_property speed`, and again before every `loadfile` |
 | **shuffle / repeat** | `Transport.change`, which changes `PlaybackChoices` | none; `PlayOrder` reads them at the next move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
