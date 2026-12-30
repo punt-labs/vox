@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -26,7 +26,7 @@ _SHORT_S = 2.0
 
 
 @contextmanager
-def _private_vox() -> Iterator[PrivateVox]:
+def _private_vox() -> Generator[PrivateVox]:
     """Yield an installed vox with a home of its own; stop its daemon at the end."""
     # A Unix socket path holds about 100 bytes, so the home must be short.
     with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
