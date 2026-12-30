@@ -265,12 +265,14 @@ class _UnreadableDirectory:
 class _PositionLog:
     """Records what the player tells the position reader."""
 
-    __slots__ = ("told",)
+    __slots__ = ("lands", "told")
     told: list[str]
+    lands: float | None  # where a skip lands; None while the place is not known
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
         self.told = []
+        self.lands = None
         return self
 
     def follow(self, part: Part, client: MpvClient) -> None:
@@ -281,6 +283,10 @@ class _PositionLog:
 
     def release(self) -> None:
         self.told.append("release")
+
+    def skip(self, seconds: int) -> float | None:
+        self.told.append(f"skip {seconds}")
+        return self.lands
 
     def forget(self) -> None:
         self.told.append("forget")
@@ -580,13 +586,29 @@ async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -
     assert position.told == ["forget"]
 
 
-async def test_a_skip_seeks_and_asks_for_the_new_position(
-    make_player: _PlayerFactory,
+@pytest.mark.parametrize(
+    ("lands", "command"),
+    [
+        (50.5, ("seek", 50.5, "absolute+exact")),
+        (None, ("seek", -10, "relative+exact")),  # the place is not known yet
+    ],
+)
+def test_a_skip_goes_where_the_position_lands(
+    make_player: _PlayerFactory, lands: float | None, command: tuple[MpvArg, ...]
 ) -> None:
     client = _RecordingClient()
     position = _PositionLog()
+    position.lands = lands
 
     make_player(client, position=position).skip(-10)
 
-    assert client.commands == [("seek", -10, "relative+exact")]
-    assert position.told == ["release"]
+    assert client.commands == [command]
+    assert position.told == ["skip -10"]
+
+
+def test_a_skip_while_mpv_restarts_leaves_the_position_alone(
+    make_player: _PlayerFactory,
+) -> None:
+    position = _PositionLog()
+    make_player(None, position=position).skip(10)
+    assert position.told == []

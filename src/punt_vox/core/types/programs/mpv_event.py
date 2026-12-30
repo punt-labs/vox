@@ -34,8 +34,8 @@ __all__ = [
     "MpvResponse",
 ]
 
-type MpvArg = str | int | bool
-"""A single element of an mpv command array -- a string, int, or JSON bool."""
+type MpvArg = str | int | float | bool
+"""A single element of an mpv command array -- a string, number, or JSON bool."""
 
 _LOAD_REPLACE = "replace"
 _SUCCESS = "success"
@@ -71,6 +71,11 @@ class MpvCommand:
     def skip(cls, seconds: int) -> Self:
         """Return a ``seek`` command that moves by *seconds* of the recording."""
         return cls(("seek", seconds, "relative+exact"))
+
+    @classmethod
+    def seek(cls, seconds: float) -> Self:
+        """Return a ``seek`` command that goes to *seconds* into the recording."""
+        return cls(("seek", seconds, "absolute+exact"))
 
     @classmethod
     def get_property(cls, name: str) -> Self:

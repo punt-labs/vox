@@ -52,6 +52,11 @@ class PlaybackPosition:
         """Return the position stopped where it is at *now*."""
         return replace(self, elapsed_ms=self.at(now), advancing=False, measured_at=now)
 
+    def moved(self, by_ms: int, last_ms: int, now: float) -> Self:
+        """Return the position *by_ms* from where it is at *now*, up to *last_ms*."""
+        target = max(0, min(self.at(now) + by_ms, last_ms))
+        return replace(self, elapsed_ms=target, measured_at=now)
+
     def runs_like(self, other: Self) -> bool:
         """Return whether both move alike, in a Part of the same length."""
         moves_alike = (self.advancing, self.speed) == (other.advancing, other.speed)
