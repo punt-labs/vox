@@ -63,6 +63,26 @@ async def test_a_skip_back_stops_at_the_start(
         assert _track(album) == 1
 
 
+async def test_a_skip_in_the_last_second_lets_the_track_end(
+    tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with playing(tmp_path, socket, monkeypatch) as album:
+        for _ in range(3):
+            album.service.skip_forward()
+        await album.play_past(TRACK_S - 0.7)
+        before = await album.position()
+        for _ in range(10):  # each would take it back to one second before the end
+            album.service.skip_forward()
+            await asyncio.sleep(0.05)
+        after = await album.position()
+        assert after >= before or _track(album) == 2
+        async with asyncio.timeout(3):
+            while _track(album) != 2:
+                await asyncio.sleep(0.01)
+        await album.play_past(0.5)
+        assert await album.read("filename") == "002.mp3"
+
+
 async def test_a_paused_track_stays_paused_at_its_end(
     tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -102,3 +122,19 @@ async def test_the_album_stops_after_its_last_track(
         assert await album.position() == math.inf  # mpv holds no file
         assert album.service.status().is_idle
         assert album.service.skip_forward() is False
+
+
+async def test_a_damaged_last_track_ends_the_album_and_says_so(
+    tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with playing(tmp_path, socket, monkeypatch) as album:
+        for track in tmp_path.rglob("002.mp3"):
+            track.write_bytes(b"not a recording")
+        album.service.advance()
+        async with asyncio.timeout(15):
+            while not album.service.status().is_idle:
+                await asyncio.sleep(0.05)
+        assert album.service.status().summary().splitlines()[0] == (
+            "Nothing playing. The last track could not be played: "
+            "mpv could not play the part file"
+        )

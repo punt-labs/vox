@@ -248,7 +248,7 @@ switches to a source with a part.
 | **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part that follows. When none does, `Rotate` applies the `TurnOff` it carries, and mpv gets `stop`. An emptied selection stops the cursor instead, and the loop idles |
 | **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next goes where the end of the part would and is refused when no part follows, and prev with no part before starts the current one again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
-| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part |
+| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part. In that last second a skip forward does nothing |
 | **speed** | `Transport.change`, a direct call on `Player.set_speed` | `set_property speed`, and again before every `loadfile` |
 | **shuffle / repeat** | `Transport.change`, which changes `PlaybackChoices` | none; `PlayOrder` reads them at the next move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |

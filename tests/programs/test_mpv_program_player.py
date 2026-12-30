@@ -16,7 +16,12 @@ from typing import TYPE_CHECKING, NoReturn, Protocol, Self, cast, final
 
 import pytest
 
-from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvArg, MpvResponse
+from punt_vox.core.types.programs.mpv_event import (
+    EndFileReason,
+    MpvArg,
+    MpvCommand,
+    MpvResponse,
+)
 from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.programs.mpv import mpv_program_player
 from punt_vox.daemon.programs.mpv.mpv_program_player import MpvProgramPlayer
@@ -27,7 +32,6 @@ from .conftest import run_beside_a_pipe
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.core.types.programs.mpv_event import MpvCommand
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.daemon.programs.mpv.position_reader import PositionReader
@@ -265,14 +269,14 @@ class _UnreadableDirectory:
 class _PositionLog:
     """Records what the player tells the position reader."""
 
-    __slots__ = ("lands", "told")
+    __slots__ = ("answer", "told")
     told: list[str]
-    lands: float | None  # where a skip lands; None while the place is not known
+    answer: MpvCommand | None  # what a skip sends to mpv, if anything
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
         self.told = []
-        self.lands = None
+        self.answer = None
         return self
 
     def follow(self, part: Part, client: MpvClient) -> None:
@@ -284,9 +288,9 @@ class _PositionLog:
     def release(self) -> None:
         self.told.append("release")
 
-    def skip(self, seconds: int) -> float | None:
+    def skip(self, seconds: int) -> MpvCommand | None:
         self.told.append(f"skip {seconds}")
-        return self.lands
+        return self.answer
 
     def forget(self) -> None:
         self.told.append("forget")
@@ -588,22 +592,25 @@ async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -
 
 
 @pytest.mark.parametrize(
-    ("lands", "command"),
+    ("answer", "sent"),
     [
-        (50.5, ("seek", 50.5, "absolute+exact")),
-        (None, ("seek", -10, "relative+exact")),  # the place is not known yet
+        (MpvCommand.seek(50.5), [("seek", 50.5, "absolute+exact")]),
+        (MpvCommand.skip(-10), [("seek", -10, "relative+exact")]),
+        (None, []),  # the part is about to end
     ],
 )
-def test_a_skip_goes_where_the_position_lands(
-    make_player: _PlayerFactory, lands: float | None, command: tuple[MpvArg, ...]
+def test_a_skip_sends_what_the_position_answers(
+    make_player: _PlayerFactory,
+    answer: MpvCommand | None,
+    sent: list[tuple[MpvArg, ...]],
 ) -> None:
     client = _RecordingClient()
     position = _PositionLog()
-    position.lands = lands
+    position.answer = answer
 
     make_player(client, position=position).skip(-10)
 
-    assert client.commands == [command]
+    assert client.commands == sent
     assert position.told == ["skip -10"]
 
 
