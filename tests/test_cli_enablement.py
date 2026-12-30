@@ -10,6 +10,7 @@ import pytest
 import typer
 from _git_sandbox import git, init_repo
 from _installers import INSTALLERS
+from _settings_daemon import InProcessSettingsDaemon
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -17,6 +18,7 @@ from punt_vox.cli.enablement import EnablementCli, build_enablement_commands
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.types.session_settings import SettingsReply
 from punt_vox.setup.installer_registry import InstallerRegistry
 
 if TYPE_CHECKING:
@@ -340,3 +342,31 @@ def test_notify_json_reports_the_refusal_as_an_error_object(
     refusal = f"{own / 'vox.local.md'} is tracked in git as '{_VARIANT}'"
     assert json.loads(result.stdout) == {"error": refusal}
     assert not (own / "vox.local.md").exists()
+
+
+_REFUSED = SettingsReply(error="vox.md: no closing ---", warning="left trackable")
+
+
+@pytest.mark.parametrize(
+    "command", [["notify", "off"], ["speak", "off"], ["vibe", "calm"]]
+)
+def test_a_refusal_shows_its_warning_with_the_error(
+    command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object) -> SettingsReply:
+        return _REFUSED
+
+    monkeypatch.setattr(InProcessSettingsDaemon, "session_settings", refuse)
+
+    text = CliRunner().invoke(app, command)
+    as_json = CliRunner().invoke(app, ["--json", *command])
+
+    assert (text.exit_code, as_json.exit_code) == (1, 1)
+    assert text.stderr.splitlines() == [
+        "Error: vox.md: no closing ---",
+        "Warning: left trackable",
+    ]
+    assert json.loads(as_json.stdout) == {
+        "error": "vox.md: no closing ---",
+        "warning": "left trackable",
+    }

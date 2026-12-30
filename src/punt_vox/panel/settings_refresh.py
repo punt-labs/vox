@@ -29,12 +29,14 @@ class RefreshNotices:
     rejected: Callable[[str], PanelNotice]
 
     @classmethod
-    def write_failure(cls, field: str) -> Self:
-        """Keep the write failure visible alongside any daemon failure."""
+    def write_failure(cls, field: str, reason: str) -> Self:
+        """Keep the write failure and its *reason* visible beside a daemon failure."""
         return cls(
-            PanelNotice.write_failed(field),
-            PanelNotice.write_failed_and_voxd_unavailable(field),
-            lambda detail: PanelNotice.write_failed_and_voxd_rejected(field, detail),
+            PanelNotice.write_failed(field, reason),
+            PanelNotice.write_failed_and_voxd_unavailable(field, reason),
+            lambda detail: PanelNotice.write_failed_and_voxd_rejected(
+                field, reason, detail
+            ),
         )
 
     def for_unreadable_config(self) -> PanelNotice:

@@ -4,7 +4,7 @@
 pure file operations over :class:`~punt_vox.setup.enablement.RepoEnablement`, never a
 daemon round-trip. Both default to ``--scope local`` (personal, gitignored);
 ``--scope project`` writes the shared committed marker, guide, import, and
-grants. ``notify`` sets the personal notification level (``normal`` or
+grants. ``notify`` sets the personal notification level (``off``, ``on`` or
 ``continuous``) and ``speak`` the spoken-or-chime toggle, in gitignored
 ``vox.local.md``.
 """
@@ -17,10 +17,9 @@ import typer
 
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.client.settings_exchange import SettingsExchange
-from punt_vox.core.config import SpeakMode
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.core.seed_notices import collected_notices
-from punt_vox.core.types.session_settings import SettingsReply
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
@@ -75,8 +74,8 @@ _NotifyMode = Annotated[
     str,
     typer.Argument(
         help=(
-            "'normal' fires on task completion + permission prompts; "
-            "'continuous' also announces real-time signals."
+            "'off' silences notifications; 'on' covers task completion and "
+            "permission prompts; 'continuous' also announces real-time signals."
         ),
     ),
 ]
@@ -91,7 +90,6 @@ class EnablementCli:
     _formatter: OutputFormatter
     _installers: InstallerRegistry
 
-    _NOTIFY_VALUES: ClassVar[dict[str, str]] = {"normal": "y", "continuous": "c"}
     _VALID_SCOPES: ClassVar[frozenset[str]] = frozenset({"local", "project"})
 
     def __new__(cls, formatter: OutputFormatter, installers: InstallerRegistry) -> Self:
@@ -217,25 +215,37 @@ class EnablementCli:
         return str(state.deciding_file) if state.deciding_file is not None else None
 
     def notify(self, mode: _NotifyMode) -> None:
-        """Set the personal notification level within "on" (normal or continuous).
+        """Set when Vox notifies you: off, on or continuous.
 
-        Writes to gitignored ``vox.local.md``. Distinct from the enablement
-        marker: ``off`` is not a level; use ``vox disable`` to turn vox off.
+        'off' silences notifications and leaves Vox enabled, so 'vox say' and
+        the slash commands still work. 'vox disable' turns all of Vox off.
+        The choice is personal: it is saved in gitignored vox.local.md.
+
+        Example: vox notify on
+        Example: vox notify off
+
+        See also: vox speak (whether notifications are spoken).
         """
-        if mode not in self._NOTIFY_VALUES:
-            raise typer.BadParameter("mode must be normal or continuous")
-        value = self._NOTIFY_VALUES[mode]
+        self._set("notify", NotifyLevel, mode)
 
-        reply = self._apply("notify", value)
-        self._formatter.emit(reply.written(), f"Notify: {mode}.", warning=reply.warning)
+    def _set(
+        self, setting: str, choices: type[NotifyLevel | SpeakMode], word: str
+    ) -> None:
+        """Ask voxd to write the choice *word* names as *setting*, and show it.
 
-    def _apply(self, setting: str, value: str) -> SettingsReply:
-        """Ask voxd to write *value* as *setting*; a refusal or no daemon exits 1."""
-        reply = SettingsExchange.local().send(setting, value)
+        A word that names no choice exits 2; a refusal or no daemon exits 1.
+        """
+        try:
+            choice = choices.from_word(word)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        reply = SettingsExchange.local().send(setting, choice.value)
         if reply.error is not None:
-            self._formatter.error(reply.error, f"Error: {reply.error}")
+            self._formatter.error(
+                reply.error, f"Error: {reply.error}", warning=reply.warning
+            )
             raise typer.Exit(code=1)
-        return reply
+        self._formatter.emit(reply.written(), f"{choice.reply}.", warning=reply.warning)
 
     def speak(
         self,
@@ -243,33 +253,24 @@ class EnablementCli:
             str,
             typer.Argument(
                 help=(
-                    "'y' plays notifications as spoken voice; "
-                    "'n' plays them as chimes only (muted voice)."
+                    "'on' speaks each notification; "
+                    "'off' does not, and chimes still play."
                 )
             ),
         ],
     ) -> None:
-        """Toggle whether notifications are spoken or chimed.
+        """Turn Voice on or off: whether notifications are spoken.
 
-        Sets the per-repo ``speak`` field. When 'n', the daemon still plays a
-        chime for each notification event but does not synthesize speech --
-        useful when the room is shared or the mic budget is tight.
+        When off, Vox still plays a chime for each notification but does not
+        synthesize speech -- useful when the room is shared or the speech
+        budget is tight.
 
-        Example: vox speak y
-        Example: vox speak n
+        Example: vox speak on
+        Example: vox speak off
 
-        See also: vox notify (level within 'on'), mic:speak (MCP peer).
-
-        Raises:
-            typer.Exit: If mode is not y or n.
+        See also: vox notify (when notifications happen), vox voice (who speaks).
         """
-        if not SpeakMode.accepts(mode):
-            typer.echo("Error: mode must be y or n.", err=True)
-            raise typer.Exit(code=1)
-
-        reply = self._apply("speak", mode)
-        label = "Voice on." if mode == "y" else "Muted — chimes only."
-        self._formatter.emit(reply.written(), label, warning=reply.warning)
+        self._set("speak", SpeakMode, mode)
 
     @staticmethod
     def _transition(

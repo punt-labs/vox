@@ -166,9 +166,11 @@ class VoxPanelService:
             return False
         return await asyncio.to_thread(self.refresh, external=True)
 
-    def recover_from_write_failure(self, field: str) -> None:
-        """Re-sync from the real settings after a failed persist, and flag the scene."""
-        self._refresh.refresh(self._settings, RefreshNotices.write_failure(field))
+    def recover_from_write_failure(self, field: str, reason: str) -> None:
+        """Re-sync from the real settings after a failed persist, and show *reason*."""
+        self._refresh.refresh(
+            self._settings, RefreshNotices.write_failure(field, reason)
+        )
 
     def note_rejection(self, detail: str) -> None:
         """Flag the scene with voxd's refusal, keeping the last-known settings.

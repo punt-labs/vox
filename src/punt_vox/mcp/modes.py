@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.core.config import SpeakMode
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -43,54 +43,61 @@ class ModeTools:
         self._exchange = exchange
         return self
 
-    def notify(self, mode: Literal["y", "c"]) -> str:
-        """Set notification mode.
+    def notify(self, mode: Literal["n", "y", "c"]) -> str:
+        """Set Notify: when Vox notifies the user on its own.
 
-        Whether notifications are chimes or TTS speech is controlled by the
-        separate ``speak`` field (see the ``speak`` tool). This tool never writes
-        speak: an unset mode behaves as voice, and ``/mute`` and ``/unmute``
-        alone change it.
+        Off silences notifications only. Vox stays enabled and its other tools
+        still work; ``mic:enablement action="disable"`` turns all of Vox off.
 
-        Route "off" through ``mic:enablement action="disable"`` -- disablement
-        is the enablement channel, not a notify level (tool-enable-disable.md 2.3).
-        Change the session voice through ``mic:voice`` -- notify is a mode toggle,
-        not a voice-write channel.
+        Whether a notification is spoken or only chimes is the separate Voice
+        setting (see the ``speak`` tool), which this tool never changes.
+        ``mic:voice`` chooses who speaks.
 
         Args:
-            mode: "y" (on) or "c" (continuous, adds real-time signals).
+            mode: "n" (Off), "y" (On: task completion and permission prompts) or
+                "c" (Continuous: also announces real-time signals).
 
         Returns:
-            JSON string with the updated config fields, plus a ``warning`` when
-            the write landed but left something to fix, or an ``{"error": ...}``
-            envelope when it could not be written.
+            JSON string with the updated config fields and a ``message`` naming
+            the setting as the user sees it, plus a ``warning`` when the write
+            landed but left something to fix, or an ``{"error": ...}`` envelope
+            when it could not be written.
         """
         reply = self._exchange.send("notify", mode)
-        return json.dumps(ModeTools._body(reply, {"notify": reply.written()}))
+        written = {"notify": reply.written()}
+        return json.dumps(ModeTools._body(reply, written, NotifyLevel(mode).reply))
 
     def speak(self, mode: str) -> str:
-        """Toggle spoken notifications on or off.
+        """Set Voice: whether notifications are spoken.
 
-        Change the session voice through ``mic:voice`` -- speak is a mode
-        toggle, not a voice-write channel.
+        Off still plays chimes. ``mic:notify`` decides when notifications
+        happen, and ``mic:voice`` chooses who speaks.
 
         Args:
-            mode: "y" for voice (TTS speech) or "n" for chimes only.
+            mode: "y" (On: spoken) or "n" (Off: chimes only).
 
         Returns:
-            JSON string with the updated fields, plus a ``warning`` when the
-            write landed but left something to fix, or an ``{"error": ...}``
-            envelope when the mode is invalid or could not be written.
+            JSON string with the updated fields and a ``message`` naming the
+            setting as the user sees it, plus a ``warning`` when the write
+            landed but left something to fix, or an ``{"error": ...}`` envelope
+            when the mode is invalid or could not be written.
         """
         if not SpeakMode.accepts(mode):
             return json.dumps({"error": f"Invalid mode '{mode}'. Use y/n."})
         reply = self._exchange.send("speak", mode)
-        return json.dumps(ModeTools._body(reply, reply.written()))
+        return json.dumps(
+            ModeTools._body(reply, reply.written(), SpeakMode(mode).reply)
+        )
 
     @staticmethod
-    def _body(reply: SettingsReply, written: Mapping[str, object]) -> dict[str, object]:
-        """Return the tool reply: what was *written* or the refusal, plus any notice."""
+    def _body(
+        reply: SettingsReply, written: Mapping[str, object], change: str
+    ) -> dict[str, object]:
+        """Return the *change* and what was *written*, or the refusal, with a notice."""
         body: dict[str, object] = (
-            {"error": reply.error} if reply.error is not None else dict(written)
+            {"error": reply.error}
+            if reply.error is not None
+            else {**written, "message": f"♪ {change}"}
         )
         if reply.warning is not None:
             body["warning"] = reply.warning

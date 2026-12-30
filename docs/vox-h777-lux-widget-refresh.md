@@ -383,9 +383,9 @@ load-bearing, not incidental.
 | id | kind | patchable fields | changes when |
 |---|---|---|---|
 | `vox.panel.status` | text | `content` | a voxd refusal or write failure |
-| `vox.panel.notify` | radio | `selected` | Notifications changed |
+| `vox.panel.notify` | radio | `selected` | Notify changed |
 | `vox.panel.sep1` | separator | — | never |
-| `vox.panel.mic_mode` | radio | `selected` | Mic Mode changed |
+| `vox.panel.speak` | radio | `selected` | Voice changed |
 | `vox.panel.sep2` | separator | — | never |
 | `vox.panel.voice_engine` | text | — | never (constant label) |
 | `vox.panel.provider` | combo | `selected` | provider changed |
@@ -531,7 +531,7 @@ and to any in-process test of the projection. The demo is the gate.
    `lux inspect_scene vox.music` to read the Hub's tree without touching focus.
 4. Click **Music** in the menu while the frame is buried. It **must** come
    forward — the `show` path is intact.
-5. Bury the panel; change Notifications. The panel must not raise; the radio
+5. Bury the panel; change Notify. The panel must not raise; the radio
    must move.
 6. `vox daemon restart` with the scene open — the first refresh after the restart
    re-installs cleanly (the `OpError` fallback).

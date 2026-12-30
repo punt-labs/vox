@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_selection import PanelSelection
-from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
+from punt_vox.panel.radio_control import NOTIFY_SPEC, SPEAK_SPEC
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.panel.voice_preview import VoicePreview
 
@@ -43,7 +43,7 @@ class ControlEvents:
         self._logger = logger
         self._handlers = {
             PanelTopic.NOTIFY: self._notify,
-            PanelTopic.MIC_MODE: self._mic_mode,
+            PanelTopic.SPEAK: self._speak,
             PanelTopic.VOICE: self._indexed(selection.voice),
             PanelTopic.PROVIDER: self._indexed(selection.provider),
             PanelTopic.MODEL: self._indexed(selection.model),
@@ -70,11 +70,9 @@ class ControlEvents:
         )
 
     @staticmethod
-    def _mic_mode(
-        settings: PanelSettings, payload: Mapping[str, object]
-    ) -> ControlPush:
+    def _speak(settings: PanelSettings, payload: Mapping[str, object]) -> ControlPush:
         return settings.commit_speak(
-            MIC_MODE_SPEC.code_for_index(ControlEvents._index(payload))
+            SPEAK_SPEC.code_for_index(ControlEvents._index(payload))
         )
 
     @staticmethod

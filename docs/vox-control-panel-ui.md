@@ -6,8 +6,8 @@ agent" below. Built via `ethos mission m-2026-08-07-009` and its follow-ons
 through eleven rounds of local review (code-reviewer + silent-failure-hunter),
 landing on branch `feat/vox-panel`.
 
-A menu-launched Lux app that lets the user toggle mic mode (chimes vs. voice),
-set the notification level, and pick a voice — without a CLI or MCP call.
+A menu-launched Lux app that lets the user set Notify (off, on or continuous),
+turn Voice on or off, and pick a Speaker — without a CLI or MCP call.
 Explicitly **not** built the way the Music Player is: no daemon-owned scene, no
 `voxd`-held Hub connection, no persistent playback state to keep live. This is
 a settings surface, opened on demand, that reads current state once and acts
@@ -16,36 +16,33 @@ on a click.
 ## Layout
 
 ```text
-┌─ Vox ────────────────────────────────────────────────────────┐
-│                                                                │
-│  Notifications                                                │
-│   ( ) Off      (•) Normal      ( ) Continuous                 │
-│                                                                │
-│  ────────────────────────────────────────────────────────    │
-│                                                                │
-│  Mic Mode                                                     │
-│   (•) Chimes only      ( ) Voice                               │
-│                                                                │
-│  ────────────────────────────────────────────────────────    │
-│                                                                │
-│  Voice            [ Aria                              ▾ ]    │
-│                    ▶                                          │
-│                                                                │
-└────────────────────────────────────────────────────────────────┘
+┌─ Vox ────────────────────────────────────────┐
+│                                              │
+│  Notify                                      │
+│  ( ) Off   (•) On   ( ) Continuous           │
+│  ──────────────────────────────────────────  │
+│  Voice                                       │
+│  (•) Off   ( ) On                            │
+│  ──────────────────────────────────────────  │
+│  Voice engine                                │
+│  [ elevenlabs            ▾ ] Provider        │
+│  [ eleven_v3             ▾ ] Model           │
+│  [ aria           ▾ ] Speaker           [▶]  │
+└──────────────────────────────────────────────┘
 ```
 
-Three independent controls, no cross-control invariant and no state machine —
+Independent controls, no cross-control invariant and no state machine —
 each is a standalone radio group / combo that reflects vox's current setting
 and applies a new one on change. This is why the feature does **not** trigger
 the formal-modeling gate (`CLAUDE.md` § Formal Modeling): there is no
-multi-state subsystem with invariant-bearing transitions here, just three
+multi-state subsystem with invariant-bearing transitions here, just
 idempotent set-and-confirm actions.
 
-- **Notifications** — radio group, mirrors `mic:notify` (`y`/`n`/`c` → Normal /
-  Off / Continuous).
-- **Mic Mode** — radio group, mirrors `mic:speak` (`y`/`n` → Voice / Chimes
-  only).
-- **Voice** — combo populated from `mic:who`'s roster, plus a `▶` glyph
+- **Notify** — radio group, mirrors `mic:notify` (`n`/`y`/`c` → Off / On /
+  Continuous). Off leaves vox enabled and Voice unchanged.
+- **Voice** — radio group, mirrors `mic:speak` (`n`/`y` → Off / On). Off
+  leaves Notify unchanged, and each notification still plays its chime.
+- **Speaker** — combo of the current provider's voices, plus a `▶` glyph
   button that plays a short line in the selected voice before committing (so
   picking a voice is try-before-you-set, not blind). No text label on the
   button — same convention as the Music Player transport row (self-evident
@@ -57,8 +54,8 @@ The Music Player is daemon-owned because its state is genuinely live —
 playback position changes on its own, and a click must reach the one process
 that owns the audio device. This panel has neither property: settings only
 change on a click, and every control here already has a CLI front door
-(`vox notify`, `vox speak`/`unmute`/`mute` — hmm, need mode names,
-`vox voice`/`vox voices`). Building it as a `voxd`-hosted scene would mean
+(`vox notify`, `vox speak`, `vox provider`, `vox model`,
+`vox voice`). Building it as a `voxd`-hosted scene would mean
 re-deriving the menu-registration, session-lease, and click-dispatch
 machinery `voxd`'s music-player legs already hand-rolled once
 (`lux_menu.py`, `composition.py`, `lux_scene_publisher.py`) — a second,
@@ -197,7 +194,7 @@ every frame unless its sender sets the `floating` frame flag; `PanelScene`
 sets it (`FrameFlags(floating=True)`), so the panel opens above the tiles
 instead of being tiled with them. A floating frame that declares no
 `frame_size` is fitted by Lux to its content, so the panel opens tight around
-its rows: the widest row (the Voice combo plus its inline preview button) sets
+its rows: the widest row sets
 the width, and the stack of controls sets the height.
 
 The panel sets neither `frame_size` nor `frame_flags.auto_resize`. Both are

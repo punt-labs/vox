@@ -212,9 +212,9 @@ def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) ->
         git(main, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-qm", "x")
         work = base / "agent-xyz"
         git(main, "worktree", "add", "-q", str(work), "-b", "feat")
-        assert "Notify:    y" in vox(work, "status")
+        assert "Notify:    On" in vox(work, "status")
         _write(main, "vox.local.md", _fields(notify="n"))
-        assert "Notify:    n" in vox(work, "status")
+        assert "Notify:    Off" in vox(work, "status")
         stop = json.dumps({"cwd": str(work), "stop_hook_active": False})
         assert vox(work, "hook", "stop", stdin=stop) == ""
 
@@ -383,7 +383,7 @@ class TestNotifyInAWorktree:
         main, work = trees
         _write(work, "vox.md", '---\nvoice: "x"\n---\n')  # no notify, no speak
         _write(main, "vox.local.md", _fields(speak="n"))
-        self._run(work, monkeypatch, "normal")
+        self._run(work, monkeypatch, "on")
         assert _store(work).read().speak == "n"
         assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
 
@@ -393,7 +393,7 @@ class TestNotifyInAWorktree:
         main, work = trees
         _write(work, "vox.md", '---\nvoice: "x"\n---\n')
         _write(main, "vox.local.md", _fields(notify="n"))
-        self._run(work, monkeypatch, "normal")
+        self._run(work, monkeypatch, "on")
         assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
 
     def test_continuous_preserves_inherited_mute(

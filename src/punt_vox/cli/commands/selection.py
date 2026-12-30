@@ -75,9 +75,9 @@ class SelectionReport:
         lines = [f"Error: {self._refusal()}"] if self.refused else []
         if reply.triple is not None:
             lines += [
-                f"provider: {reply.triple.provider}",
-                f"model: {reply.triple.model}",
-                f"voice: {reply.triple.voice}",
+                f"Provider: {reply.triple.provider}",
+                f"Model: {reply.triple.model}",
+                f"Speaker: {reply.triple.voice}",
             ]
         lines.append(f"result: {reply.result.value}")
         if reply.message and not self.refused:

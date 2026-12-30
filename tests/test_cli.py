@@ -1411,8 +1411,8 @@ class TestVibeCommand:
 @pytest.mark.parametrize(
     ("args", "filename"),
     [
-        (["notify", "normal", "--json"], "vox.local.md"),
-        (["--json", "speak", "n"], "vox.local.md"),
+        (["notify", "on", "--json"], "vox.local.md"),
+        (["--json", "speak", "off"], "vox.local.md"),
         (["--json", "vibe", "whispering"], "vox.local.md"),
     ],
 )
@@ -1438,7 +1438,7 @@ class TestUnreadableSettingsFile:
 
     _ARGV = (
         ["notify", "continuous"],
-        ["speak", "y"],
+        ["speak", "on"],
         ["vibe", "excited"],
     )
 
@@ -1504,7 +1504,7 @@ class TestUnreadableSettingsFile:
             "punt_vox.core.config.ConfigStore.refuse_unreadable", denied
         )
 
-        result = CliRunner().invoke(app, ["speak", "y"])
+        result = CliRunner().invoke(app, ["speak", "on"])
 
         assert result.exit_code == 1
         assert "Permission denied" in result.stderr
@@ -1645,47 +1645,54 @@ class TestUnreadableSettingsFile:
         tracked = self._config_in(tmp_path, monkeypatch)
         tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
 
-        result = CliRunner().invoke(app, ["--json", "speak", "y"])
+        result = CliRunner().invoke(app, ["--json", "speak", "on"])
 
         assert result.exit_code == 1
         assert json.loads(result.output) == {"error": f"{tracked}: no closing ---"}
 
 
 class TestNotifyCommand:
-    """`vox notify` sets the per-repo level (normal|continuous), not enablement.
+    """`vox notify` sets the per-repo level: off, on or continuous.
 
-    The y|n|c arm is retired: `n` (off) is now `vox disable`, and the level maps
-    to the stored config values (normal->y, continuous->c) so hooks read one
-    unchanged contract.
+    The level is stored as n, y or c, which is what the hooks read. It is not
+    enablement: `vox disable` turns all of Vox off.
     """
 
-    def test_notify_normal(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
-
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+    @pytest.mark.parametrize(
+        ("word", "code", "shown"),
+        [("off", "n", "Off"), ("on", "y", "On"), ("continuous", "c", "Continuous")],
+    )
+    def test_each_word_stores_its_code(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        word: str,
+        code: str,
+        shown: str,
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["notify", "normal"])
-        assert result.exit_code == 0
-        assert "normal" in result.output.lower()
-        assert 'notify: "y"' in (tmp_path / "vox.local.md").read_text()
+        result = CliRunner().invoke(app, ["notify", word])
 
-    def test_notify_continuous(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
+        assert result.exit_code == 0, result.output
+        assert result.output == f"Notify: {shown}.\n"
+        assert ConfigStore(tmp_path).read_field("notify") == code
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+    @pytest.mark.parametrize("word", ["normal", "y", "x", ""])
+    def test_any_other_word_is_refused_by_naming_the_three(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["notify", "continuous"])
-        assert result.exit_code == 0
-        assert "continuous" in result.output.lower()
-        assert 'notify: "c"' in (tmp_path / "vox.local.md").read_text()
+        result = CliRunner().invoke(app, ["notify", word])
+
+        assert result.exit_code == 2
+        assert "mode must be off, on or continuous" in result.output
+        assert not (tmp_path / "vox.local.md").exists()
 
     def test_notify_in_nested_repo_writes_inner_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1794,45 +1801,45 @@ class TestNotifyCommand:
         assert ConfigStore(tmp_path).read().speak == "n"
         assert 'notify: "c"' in text
 
-    def test_notify_invalid(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        monkeypatch.setattr(
-            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
-        )
-
-        runner = CliRunner()
-        result = runner.invoke(app, ["notify", "x"])
-        # A bad level is a usage error (BadParameter -> exit 2).
-        assert result.exit_code == 2
-
 
 class TestSpeakCommand:
-    def test_speak_y(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
+    """`vox speak` turns Voice off or on; the hooks read the stored n or y."""
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+    @pytest.mark.parametrize(
+        ("word", "code", "shown"),
+        [("off", "n", "Off (chimes still play)"), ("on", "y", "On")],
+    )
+    def test_each_word_stores_its_code(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        word: str,
+        code: str,
+        shown: str,
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["speak", "y"])
-        assert result.exit_code == 0
-        assert "voice on" in result.output.lower()
+        result = CliRunner().invoke(app, ["speak", word])
 
-    def test_speak_n(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.core.config as cfg
+        assert result.exit_code == 0, result.output
+        assert result.output == f"Voice: {shown}.\n"
+        assert ConfigStore(tmp_path).read_field("speak") == code
 
-        monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+    @pytest.mark.parametrize("word", ["y", "n", "continuous", ""])
+    def test_any_other_word_is_refused_by_naming_the_two(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
+    ) -> None:
         monkeypatch.setattr(
             "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
         )
 
-        runner = CliRunner()
-        result = runner.invoke(app, ["speak", "n"])
-        assert result.exit_code == 0
-        assert "chimes" in result.output.lower()
+        result = CliRunner().invoke(app, ["speak", word])
+
+        assert result.exit_code == 2
+        assert "mode must be off or on" in result.output
+        assert not (tmp_path / "vox.local.md").exists()
 
 
 class TestLogCommand:
@@ -1920,9 +1927,9 @@ class TestSelectionCommands:
 
         assert result.exit_code == 0, result.output
         assert result.stdout.splitlines() == [
-            "provider: elevenlabs",
-            "model: eleven_v3",
-            "voice: matilda",
+            "Provider: elevenlabs",
+            "Model: eleven_v3",
+            "Speaker: matilda",
             "result: ok",
         ]
         client.select_voice.assert_called_once_with(
@@ -2162,9 +2169,26 @@ class TestStatusCommand:
         assert result.exit_code == 0
         assert "Daemon:    not running\n" in result.output
         assert "Log level: unknown (daemon not reachable)\n" in result.output
+        assert "Speaker:   unknown\n" in result.output
         result = runner.invoke(app, ["status", "--json"])
         assert result.exit_code == 0
         assert json.loads(result.output)["log_level"] == "unknown"
+
+    @patch("punt_vox.cli.status.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
+    def test_status_tells_no_speaker_chosen_from_one_that_is_unknown(
+        self, health_client: MagicMock, choice_client: MagicMock
+    ) -> None:
+        health_client.return_value.health.return_value = HealthStatus.from_wire({})
+        choice_client.return_value.select_voice.return_value = VoiceSelection(
+            VoiceTriple("say", "", ""), SelectionResult.ok, False, ""
+        )
+
+        text = CliRunner().invoke(app, ["status"])
+        as_json = json.loads(CliRunner().invoke(app, ["status", "--json"]).output)
+
+        assert "Speaker:   (default)\n" in text.output
+        assert (as_json["provider"], as_json["voice"]) == ("say", "")
 
     @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_did_not_report_level(

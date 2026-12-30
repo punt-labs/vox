@@ -92,10 +92,9 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
     stitches, and plays without knowing which backend produced the
     audio.
   \item \textbf{No audio until opt-in.}  Vox is silent by default.
-    The \field{notify} config field defaults to \texttt{"n"}.  No
-    hooks produce sound, no chimes play, and no synthesis calls fire
-    until the user explicitly enables notifications via \cmd{unmute}
-    or \cmd{vox}.
+    In a repository where Vox is not enabled, no hooks produce
+    sound, no chimes play, and no synthesis calls fire.  The user
+    opts in with \texttt{vox enable} or \texttt{/vox enable}.
   \item \textbf{Settings live in the daemon.}  \texttt{voxd} holds
     the voice selection, notify and speak of each repository, and a
     record for each Claude Code session with the vibe it chose and
@@ -516,13 +515,13 @@ asynchronously.  The agent never blocks on synthesis or playback.
     invokes \texttt{vox hook stop} with JSON on stdin.
   \item Python hook handler asks \texttt{voxd} for the session's
     settings, checks \field{notify} and \field{speak} fields.
-  \item If \field{notify} is \texttt{"n"}: no-op, immediate return.
-  \item If \field{speak} is \texttt{"n"} (chime mode): asks
+  \item If \field{notify} is \texttt{"n"} (Notify off): no-op, immediate return.
+  \item If \field{speak} is \texttt{"n"} (Voice off): asks
     \texttt{voxd} to play the event's chime.
-  \item If \field{speak} is \texttt{"y"} (voice mode): selects a random
+  \item If \field{speak} is \texttt{"y"} (Voice on): selects a random
     phrase from the event's quip pool and asks \texttt{voxd} to
     synthesize and play it.
-  \item The Stop hook in voice mode instead asks the agent to speak a
+  \item With Voice on, the Stop hook instead asks the agent to speak a
     summary: it returns
     \texttt{\{"decision": "block", "reason": phrase\}} and
     plays nothing itself.
@@ -534,9 +533,9 @@ asynchronously.  The agent never blocks on synthesis or playback.
   \item \textbf{Session start.}  \hook{SessionStart} hook runs
     \texttt{session-start.sh}: deploys slash commands,
     auto-allows MCP tools.  No audio plays.
-  \item \textbf{User enables voice.}  \cmd{unmute} or \cmd{vox}
-    sets \field{notify} to \texttt{"y"} or \texttt{"c"}.  This
-    is the first moment audio becomes possible.
+  \item \textbf{User enables Vox.}  \texttt{vox enable} turns Vox on
+    for the repository, with Notify on until the user sets it.  This
+    is the first moment a hook can produce audio.
   \item \textbf{Vibe nudge.}  In \field{vibe\_mode}=auto, the
     \hook{UserPromptSubmit} hook \texttt{vibe-nudge.sh} asks
     \texttt{voxd} to count each prompt of the session
@@ -762,12 +761,12 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
 \tool{who}    & \texttt{(language?)} --- List available voices:
   6 random featured voices with personality blurbs, plus full
   roster.  Filters by language if provided. \\
-\tool{notify} & \texttt{(mode?, voice?)} --- Set notification
-  mode: \texttt{y} (on-demand), \texttt{n} (off), \texttt{c}
-  (continuous).  First enable auto-sets \field{speak} to
-  \texttt{"y"}. \\
-\tool{speak}  & \texttt{(mode?, voice?)} --- Set speech mode:
-  \texttt{y} (voiced) or \texttt{n} (chimes only). \\
+\tool{notify} & \texttt{(mode)} --- Set Notify:
+  \texttt{y} (On), \texttt{n} (Off) or \texttt{c}
+  (Continuous).  Off leaves Vox enabled and never changes
+  \field{speak}. \\
+\tool{speak}  & \texttt{(mode)} --- Set Voice:
+  \texttt{y} (On) or \texttt{n} (Off: chimes still play). \\
 \tool{status} & \texttt{()} --- Returns full session state:
   provider, voice, notify, speak, vibe\_mode, vibe, vibe\_tags,
   music\_mode.  Settings read as unknown when \texttt{voxd} is
@@ -1028,11 +1027,10 @@ ffmpeg is available.
 \texttt{vox music [on|off]} & Start/stop background music.
   \texttt{-{}-style} (e.g.\ \texttt{techno}), \texttt{-{}-name} to save
   or replay a track. \\
-\texttt{vox notify [y|n|c]} & Set notification mode.
-  \texttt{y} = on-demand, \texttt{n} = off, \texttt{c} = continuous.
-  Optional \texttt{-{}-voice}. \\
-\texttt{vox speak [y|n]}   & \texttt{y} = voiced, \texttt{n} = chimes
-  only. \\
+\texttt{vox notify MODE} & Set Notify: \texttt{off}, \texttt{on} or
+  \texttt{continuous}.  Off leaves Vox enabled. \\
+\texttt{vox speak [off|on]} & Turn Voice on or off.  Off still plays
+  chimes. \\
 \texttt{vox voice NAME}    & Set session voice. \\
 \texttt{vox status}        & Show session state (provider, voice,
   mood, signals). \\
@@ -1088,9 +1086,9 @@ vibe_tags: "[calm] [focused]"
 \textbf{Field} & \textbf{File} & \textbf{Values} & \textbf{Purpose} \\
 \midrule
 \field{notify}       & \texttt{vox.md} & \texttt{y}, \texttt{n}, \texttt{c} &
-  Notification mode \\
+  Notify: On, Off or Continuous \\
 \field{speak}        & \texttt{vox.md} & \texttt{y}, \texttt{n} &
-  Voice vs.\ chime mode \\
+  Voice: On or Off \\
 \field{voice}        & \texttt{vox.md} & string or null &
   Session voice name \\
 \field{provider}     & \texttt{vox.md} & string or null &
@@ -1248,8 +1246,9 @@ API key exposure & Provider keys in env vars visible to any
   logging of key values.  \texttt{doctor} reports presence, not
   content. \\
 Unintended audio & Audio plays without user consent, e.g.,
-  during a meeting. & Default \field{notify=n}.  No audio until
-  explicit opt-in.  \cmd{mute} immediately silences. \\
+  during a meeting. & No hook audio until
+  \texttt{vox enable}.  \texttt{vox notify off} silences
+  notifications; \cmd{mute} leaves only chimes. \\
 Cost accumulation & Rapid synthesis calls exhaust provider
   quotas. & No rate limiting in Vox.  Provider-side quotas are
   the only protection. \\
@@ -1265,19 +1264,18 @@ Pending file race & Concurrent processes write to
 This is the system's primary safety property.  On fresh install:
 
 \begin{itemize}
-  \item \texttt{.vox/config.md} does not exist.
-  \item \field{notify} defaults to \texttt{"n"}.
-  \item All hook handlers check \field{notify} first and return
-    immediately if \texttt{"n"}.
+  \item The repository has no Vox enablement marker, and without
+    one \field{notify} defaults to \texttt{"n"}.
+  \item The hook handlers produce no audio when \field{notify} is
+    \texttt{"n"}.
   \item The \hook{SessionStart} hook deploys commands but
     produces no audio.
   \item No MCP tool produces audio unless the agent explicitly
     calls \tool{unmute}.
 \end{itemize}
 
-The user must take an affirmative action (\cmd{unmute},
-\cmd{vox~y}, or the agent calling \tool{notify(mode="y")}) to
-enable any audio output.
+The user must take an affirmative action (\texttt{vox enable} or
+\texttt{/vox enable}) before any hook produces audio.
 
 \subsection{Credential Isolation}
 

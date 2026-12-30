@@ -63,27 +63,41 @@ class PanelNotice(LuxNotice):
     @classmethod
     def no_voice_selected(cls) -> Self:
         """Return the warning shown when a preview has no voice to play."""
-        return cls("⚠ pick a voice first -- there is nothing to preview yet")
+        return cls("⚠ pick a speaker first -- there is nothing to preview yet")
 
     @classmethod
-    def write_failed(cls, field: str) -> Self:
-        """Return the warning shown when persisting *field* could not be saved."""
-        return cls(f"⚠ couldn't save {field} -- reverted to the last saved value")
+    def write_failed(cls, field: str, reason: str) -> Self:
+        """Return the warning shown when *field* was not saved, and why.
+
+        The control visibly goes back by itself, so the line spends its room on
+        the reason, which the user cannot see anywhere else.
+        """
+        return cls(cls._unsaved(field, reason))
 
     @classmethod
-    def write_failed_and_voxd_unavailable(cls, field: str) -> Self:
+    def write_failed_and_voxd_unavailable(cls, field: str, reason: str) -> Self:
         """Return the warning when a failed *field* persist AND the resync.
 
         meant to confirm the reverted value both fail -- two unrelated
         subsystems (local disk, voxd), so neither message may be dropped.
         """
-        return cls(f"⚠ couldn't save {field}, and voxd is unreachable too")
+        return cls(f"{cls._unsaved(field, reason)} -- voxd is unreachable too")
 
     @classmethod
-    def write_failed_and_voxd_rejected(cls, field: str, detail: str) -> Self:
+    def write_failed_and_voxd_rejected(
+        cls, field: str, reason: str, detail: str
+    ) -> Self:
         """Return the warning when a failed *field* persist AND the resync.
 
         meant to confirm the reverted value hit a daemon refusal -- two
         unrelated failures (local disk, voxd rejection), neither dropped.
         """
-        return cls(f"⚠ couldn't save {field}, and voxd rejected the resync -- {detail}")
+        return cls(
+            f"{cls._unsaved(field, reason)}"
+            f" -- voxd also refused to say what is saved: {detail}"
+        )
+
+    @staticmethod
+    def _unsaved(field: str, reason: str) -> str:
+        """Say *field* was not saved, with *reason* joined into one line."""
+        return f"⚠ couldn't save {field}: {' '.join(reason.split())}"

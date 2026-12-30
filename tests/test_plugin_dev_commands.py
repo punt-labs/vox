@@ -59,6 +59,16 @@ def test_the_plugin_has_commands_and_skills_to_check() -> None:
     assert _PROD_SKILLS
 
 
+@pytest.mark.parametrize("name", ["mute", "unmute"])
+def test_a_voice_command_reports_an_error_instead_of_confirming(name: str) -> None:
+    text = " ".join((_COMMANDS / f"{name}.md").read_text().split())
+    assert (
+        "If the reply has an `error`, or the call fails, Voice did not change" in text
+    )
+    assert "tell the user the error" in text
+    assert "do not confirm" in text
+
+
 @dev_state_only
 @pytest.mark.parametrize("command", _PROD_COMMANDS, ids=lambda p: p.stem)
 def test_each_command_has_a_dev_copy_naming_the_dev_tools(command: Path) -> None:

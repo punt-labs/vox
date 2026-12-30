@@ -1,6 +1,6 @@
 """``RadioSpec``/``RadioControl`` -- a labeled radio group over a fixed code map.
 
-Notifications and Mic Mode are both "pick one of a few labeled choices, and
+Notify and Voice are both "pick one of a few labeled choices, and
 each choice writes one config code" -- the same shape with different labels
 and codes. ``RadioSpec`` is that fixed shape; ``RadioControl`` is a spec
 projected onto one current value, ready to render.
@@ -11,9 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, final
 
+from punt_vox.core.types.session_settings import NotifyLevel, SpeakMode
 from punt_vox.panel.topics import PanelTopic
 
-__all__ = ["MIC_MODE_SPEC", "NOTIFY_SPEC", "RadioControl", "RadioSpec"]
+__all__ = ["NOTIFY_SPEC", "SPEAK_SPEC", "RadioControl", "RadioSpec"]
 
 
 @final
@@ -50,17 +51,17 @@ class RadioSpec:
 
 NOTIFY_SPEC: Final = RadioSpec(
     element_id="vox.panel.notify",
-    label="Notifications",
-    items=("Off", "Normal", "Continuous"),
-    codes=("n", "y", "c"),
+    label="Notify",
+    items=tuple(level.label for level in NotifyLevel),
+    codes=tuple(NotifyLevel),
     topic=PanelTopic.NOTIFY,
 )
-MIC_MODE_SPEC: Final = RadioSpec(
-    element_id="vox.panel.mic_mode",
-    label="Mic Mode",
-    items=("Chimes only", "Voice"),
-    codes=("n", "y"),
-    topic=PanelTopic.MIC_MODE,
+SPEAK_SPEC: Final = RadioSpec(
+    element_id="vox.panel.speak",
+    label="Voice",
+    items=tuple(mode.label for mode in SpeakMode),
+    codes=tuple(SpeakMode),
+    topic=PanelTopic.SPEAK,
 )
 
 

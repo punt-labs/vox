@@ -117,7 +117,7 @@ class PanelSettings:
             return ControlPush.REFRESH
 
     def commit_speak(self, code: str) -> ControlPush:
-        """Have the daemon persist the mic mode; update the held state with it."""
+        """Have the daemon persist Voice on or off; update the held state with it."""
         # A refusal raises ConfigValueError, which the runner answers by reverting
         # the control and re-reading.
         reply = self._exchange.send("speak", code).checked()
@@ -127,7 +127,7 @@ class PanelSettings:
             return ControlPush.REFRESH
 
     def commit_notify(self, code: str) -> ControlPush:
-        """Have the daemon persist only the level, leaving Mic Mode to its control."""
+        """Have the daemon persist only the level, leaving Voice to its control."""
         reply = self._exchange.send("notify", code).checked()
         with self._lock:
             self._state = self._state.with_notify(code)

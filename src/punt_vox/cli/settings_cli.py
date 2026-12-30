@@ -122,7 +122,7 @@ class SettingsCli:
         formatter = self._output.formatter
         reply = SettingsExchange.local().send_vibe(change, ShellSettings().session)
         if reply.error is not None:
-            formatter.error(reply.error, f"Error: {reply.error}")
+            formatter.error(reply.error, f"Error: {reply.error}", warning=reply.warning)
             raise typer.Exit(code=1)
         data, text = (
             ({"vibe": mood, "vibe_mode": "manual"}, f"Vibe: {mood}")

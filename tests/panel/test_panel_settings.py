@@ -141,6 +141,14 @@ class TestCommits:
 
         assert settings.snapshot() is before
 
+    def test_a_refusal_raises_its_warning_too(self) -> None:
+        reply = SettingsReply(error="no closing ---", warning="speak not applied")
+        settings, _ = self._settings(reply)
+
+        with pytest.raises(ConfigValueError) as refused:
+            settings.commit_notify("c")
+        assert str(refused.value) == "no closing --- (warning: speak not applied)"
+
     def test_an_unreachable_daemon_keeps_the_choice_for_retry(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

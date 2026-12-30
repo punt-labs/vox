@@ -199,13 +199,13 @@ class PanelRunner:
                 return ControlPush.CORRECT
         try:
             changed = self._service.apply_event(topic, payload)
-        except (ConfigValueError, OSError):
+        except (ConfigValueError, OSError) as exc:
             control = PanelTopic(topic)
             self._logger.exception(
                 "vox-panel: the %s change did not stick; correcting the scene",
                 control.label,
             )
-            self._recover(control)
+            self._recover(control, str(exc))
             return ControlPush.CORRECT
         except (TypeError, ValueError):
             self._logger.exception(
@@ -219,8 +219,8 @@ class PanelRunner:
             return ControlPush.CORRECT
         return changed
 
-    def _recover(self, control: PanelTopic) -> None:
-        """Re-sync from the real settings after *control*'s config write failed.
+    def _recover(self, control: PanelTopic, reason: str) -> None:
+        """Re-sync after *control*'s config write failed for *reason*, and show both.
 
         Only a topic that commits a field has a field to revert to. A
         preview reaches here through its own fresh read of the store, so a
@@ -230,6 +230,6 @@ class PanelRunner:
         all.
         """
         if control.writes_field:
-            self._service.recover_from_write_failure(control.field_name)
+            self._service.recover_from_write_failure(control.label, reason)
         else:
             self._service.note_control_rejected(control.label)

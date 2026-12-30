@@ -222,7 +222,7 @@ def test_enable_makes_handle_stop_fire_in_enabled_repo(no_config_dir: Path) -> N
 
 def test_enable_preserves_a_continuous_level(tmp_path: Path) -> None:
     # The upgrade path must not downgrade a user's continuous choice back to
-    # normal: a re-enable over notify=c leaves it continuous.
+    # on: a re-enable over notify=c leaves it continuous.
     enablement = RepoEnablements(tmp_path, INSTALLERS).scoped("project")
     enablement.enable()
     _config_store(tmp_path).write_fields({"notify": "c"})
@@ -231,7 +231,7 @@ def test_enable_preserves_a_continuous_level(tmp_path: Path) -> None:
 
 
 def test_disable_closes_the_gate(tmp_path: Path) -> None:
-    # Silence is disable, not notify=n: after disable the marker is gone, so the
+    # Disable is not notify=n: after disable the marker is gone, so the
     # hook gate is closed regardless of the (dormant) notify value.
     enablement = RepoEnablements(tmp_path, INSTALLERS).scoped("project")
     enablement.enable()

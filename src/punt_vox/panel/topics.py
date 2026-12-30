@@ -24,16 +24,16 @@ __all__ = ["PanelTopic"]
 class PanelTopic(StrEnum):
     """Topics the ``vox.panel`` scene publishes, and the leg subscribes to.
 
-    ``NOTIFY``, ``MIC_MODE``, and ``VOICE`` mirror the config fields they
+    ``NOTIFY``, ``SPEAK``, and ``VOICE`` mirror the config fields they
     write -- ``notify``/``speak``/``voice`` in vox's own config store, the
     same fields the ``mic:notify``/``mic:speak`` MCP tools and the
-    ``vox voice``/``vox voices`` CLI commands already read and write.
+    ``vox voice`` CLI command already read and write.
     ``VOICE_PREVIEW`` has no config counterpart: it plays the held voice back
     without committing anything.
     """
 
     NOTIFY = "vox.notify"
-    MIC_MODE = "vox.speak"
+    SPEAK = "vox.speak"
     VOICE = "vox.voice"
     VOICE_PREVIEW = "vox.voice.preview"
     PROVIDER = "vox.provider"
@@ -79,17 +79,17 @@ class PanelTopic(StrEnum):
 
 _FIELD_NAMES: Final[dict[PanelTopic, str]] = {
     PanelTopic.NOTIFY: "notify",
-    PanelTopic.MIC_MODE: "speak",
+    PanelTopic.SPEAK: "speak",
     PanelTopic.VOICE: "voice",
     PanelTopic.PROVIDER: "provider",
     PanelTopic.MODEL: "model",
 }
 
 _LABELS: Final[dict[PanelTopic, str]] = {
-    PanelTopic.NOTIFY: "notification",
-    PanelTopic.MIC_MODE: "mic mode",
-    PanelTopic.VOICE: "voice",
-    PanelTopic.VOICE_PREVIEW: "voice preview",
-    PanelTopic.PROVIDER: "provider",
-    PanelTopic.MODEL: "model",
+    PanelTopic.NOTIFY: "Notify",
+    PanelTopic.SPEAK: "Voice",
+    PanelTopic.VOICE: "Speaker",
+    PanelTopic.VOICE_PREVIEW: "Speaker preview",
+    PanelTopic.PROVIDER: "Provider",
+    PanelTopic.MODEL: "Model",
 }

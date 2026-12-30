@@ -1016,32 +1016,34 @@ class TestNotifyTool:
         assert ConfigStore().read_field("speak") == "n"
 
 
-class TestNotifySchemaRejectsOff:
-    """The notify schema advertises y/c only — n is the retired vocabulary.
+class TestNotifySchema:
+    """The notify tool offers the three stored levels and no other word."""
 
-    Off is routed through ``mic:enablement action="disable"`` per
-    tool-enable-disable.md §2.3; the notify tool must not offer the LLM an
-    "n" input that would disable through the wrong channel.
-    """
-
-    @pytest.mark.asyncio
-    async def test_schema_enum_is_exactly_y_and_c(self) -> None:
-        """The advertised enum is exactly {y, c} — no third state, no n."""
+    async def test_schema_enum_is_the_three_levels(self) -> None:
         import punt_vox.mcp.server as srv
 
         tools = await srv.mcp.list_tools()
         schema = next(t for t in tools if t.name == "notify").parameters
-        assert schema["properties"]["mode"]["enum"] == ["y", "c"]
+        assert schema["properties"]["mode"]["enum"] == ["n", "y", "c"]
 
-    @pytest.mark.asyncio
-    async def test_dispatch_rejects_mode_n(self) -> None:
-        """FastMCP raises before the handler when the caller sends mode=n."""
+    async def test_mode_n_turns_only_notify_off(self) -> None:
+        import punt_vox.mcp.server as srv
+
+        ConfigStore().write_fields({"notify": "c", "speak": "y"})
+        reply = _text_of(await srv.mcp.call_tool("notify", {"mode": "n"}))
+        assert json.loads(reply) == {
+            "notify": {"notify": "n"},
+            "message": "♪ Notify: Off",
+        }
+        held = ConfigStore().read()
+        assert (held.notify, held.speak) == ("n", "y")
+
+    async def test_dispatch_rejects_any_other_mode(self) -> None:
         import punt_vox.mcp.server as srv
 
         with pytest.raises(Exception, match="literal_error") as exc:
-            await srv.mcp.call_tool("notify", {"mode": "n"})
-        # The failed validation names the offending input value.
-        assert "'n'" in str(exc.value)
+            await srv.mcp.call_tool("notify", {"mode": "normal"})
+        assert "'normal'" in str(exc.value)
 
 
 # ---------------------------------------------------------------------------

@@ -99,10 +99,10 @@ emit() {
 # terminal stop-narration directive instead.
 #
 # The other mic tools each back at least one flow that REQUIRES an agent reply
-# derived from the payload — record returns saved file paths, unmute drives
-# /vox model|provider ("Switched … to X"), speak drives /mute (a phrase reply),
-# notify drives /vox c (lists featured voices). Those keep the RESULT, exactly
-# like the query tools (status/who/music_list), so the flow has the data.
+# derived from the payload — rec returns store ids, unmute names the voice
+# that spoke, speak drives /mute (a phrase reply), notify answers a request to
+# set Notify. Those keep the RESULT, exactly like the query tools
+# (status/who/music_list), so the flow has the data.
 STOP_NARRATION="The audio panel has already shown this to the user. This tool call is the complete response — reply with no text, no summary, no narration. Stop."
 
 WARNING=$(printf '%s' "$RESULT" | jq -r 'objects | .warning // empty' 2>/dev/null)
@@ -118,9 +118,10 @@ fi
 # (record/unmute). Anything else non-empty is a FastMCP uncaught-exception error
 # string (e.g. "Error executing tool music: KeyError: 'style'"), which is bare
 # text — not our {"error":...} contract. Surface it; never let a success branch
-# turn it into a stay-silent directive.
+# turn it into a stay-silent directive. The panel has room for its first line;
+# the agent gets all of it.
 if [[ -n "$RESULT" ]] && ! printf '%s' "$RESULT" | jq -e 'type == "object" or type == "array"' >/dev/null 2>&1; then
-  emit "♪ error" "$RESULT"
+  emit "♪ error: ${RESULT%%$'\n'*}" "$RESULT"
   exit 0
 fi
 
@@ -225,40 +226,19 @@ if [[ "$TOOL_NAME" == "vibe" ]]; then
   exit 0
 fi
 
-if [[ "$TOOL_NAME" == "notify" ]]; then
-  MODE=$(printf '%s' "$RESULT" | jq -r '.notify.notify // empty' 2>/dev/null)
-  case "$MODE" in
-    y) MSG="♪ vox enabled" ;;
-    n) MSG="♪ vox disabled" ;;
-    c) MSG="♪ continuous mode on" ;;
-    *) MSG="♪ notify updated" ;;
-  esac
-  emit "$MSG" "$RESULT"
-  exit 0
-fi
-
-if [[ "$TOOL_NAME" == "speak" ]]; then
-  MODE=$(printf '%s' "$RESULT" | jq -r '.speak // empty' 2>/dev/null)
-  VOICE=$(printf '%s' "$RESULT" | jq -r '.voice // empty' 2>/dev/null)
-  case "$MODE" in
-    y)
-      if [[ -n "$VOICE" ]]; then
-        MSG="♪ ${VOICE} at the mic"
-      else
-        MSG="♪ voice on"
-      fi
-      ;;
-    n) MSG="♪ chimes only" ;;
-    *) MSG="♪ speak updated" ;;
-  esac
-  emit "$MSG" "$RESULT"
+# Each reply names its own setting and value ("♪ Notify: On"), as the CLI and the
+# control panel do.
+if [[ "$TOOL_NAME" =~ ^(notify|speak)$ ]]; then
+  emit "$(message_line "$RESULT")" "$RESULT"
   exit 0
 fi
 
 if [[ "$TOOL_NAME" == "status" ]]; then
   VOICE=$(printf '%s' "$RESULT" | jq -r '.voice // "unknown"' 2>/dev/null)
-  NOTIFY=$(printf '%s' "$RESULT" | jq -r '.notify // "?"' 2>/dev/null)
-  emit "♪ ${VOICE} · notify=${NOTIFY}" "$RESULT"
+  NOTIFY=$(printf '%s' "$RESULT" | jq -r '
+    (.notify // "?") as $code
+    | {"n": "Off", "y": "On", "c": "Continuous"}[$code] // $code' 2>/dev/null)
+  emit "♪ ${VOICE} · Notify: ${NOTIFY}" "$RESULT"
   exit 0
 fi
 

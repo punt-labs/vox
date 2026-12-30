@@ -1,4 +1,4 @@
-"""``VoiceControl`` -- the voice combo and its inline preview button.
+"""``VoiceControl`` -- the Speaker combo and its inline preview button.
 
 Per the confirmed layout (``docs/vox-control-panel-ui.md``): the combo and
 the glyph-only preview button sit side by side in one ``columns`` group, so
@@ -40,7 +40,7 @@ class VoiceControl:
     def to_dict(self, *, element_id: str) -> dict[str, object]:
         """Return the combo and its preview button as one ``columns`` group."""
         combo = self._choices().to_combo(
-            element_id=element_id, label="Voice", topic=PanelTopic.VOICE.value
+            element_id=element_id, label="Speaker", topic=PanelTopic.VOICE.value
         )
         return {
             "kind": "group",
