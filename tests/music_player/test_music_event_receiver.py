@@ -179,10 +179,11 @@ def test_a_skip_the_player_did_not_take_is_logged_for_that_reason(
     method: str,
 ) -> None:
     caplog.set_level(logging.INFO)
-    service.status.return_value.is_playing = True
+    refusal = "This track cannot be played; nothing moved."
+    service.status.return_value = Mock(is_playing=True, skip_refusal=refusal)
     getattr(service, method).return_value = False
     MusicEventReceiver(service, presenter).receive("music.control", {"value": command})
-    assert "ignoring transport control: The audio player is not ready" in caplog.text
+    assert f"ignoring transport control: {refusal}" in caplog.text
     assert "No next track." not in caplog.text
 
 

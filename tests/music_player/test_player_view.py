@@ -238,7 +238,7 @@ def test_while_mpv_may_come_back_the_controls_say_what_it_will_do(
 
 
 @pytest.mark.parametrize(
-    "fault", [None, PlaybackFault(2, "bad file", PlaybackFaultKind.TRACK_ERROR)]
+    "fault", [None, PlaybackFault(0, "no list", PlaybackFaultKind.ALBUM_UNREADABLE)]
 )
 def test_a_skip_works_while_mpv_is_there(
     album_of: AlbumFactory, playing_of: PlayingFactory, fault: PlaybackFault | None
@@ -254,11 +254,11 @@ def test_a_skip_works_while_mpv_is_there(
     ("kind", "paused", "can_skip"),
     [
         (PlaybackFaultKind.TRACK_ERROR, True, False),
-        (PlaybackFaultKind.TRACK_ERROR, False, True),  # the next track comes by itself
+        (PlaybackFaultKind.TRACK_ERROR, False, False),
         (PlaybackFaultKind.ALBUM_UNREADABLE, True, True),  # the track itself plays
     ],
 )
-def test_a_paused_track_that_cannot_be_played_has_nothing_to_skip_in(
+def test_a_track_that_cannot_be_played_has_nothing_to_skip_in(
     album_of: AlbumFactory,
     playing_of: PlayingFactory,
     kind: PlaybackFaultKind,

@@ -105,8 +105,8 @@ class PlayerView:
     # How what plays is played, and with nothing playing how the next album will be.
     settings: PlaybackSettings = field(default_factory=PlaybackSettings)
     has_next: bool = False  # True while next would move to another track
-    # False while a skip has nothing to move: mpv is not there, or the track that is
-    # paused cannot be played.
+    # False while a skip has nothing to move: mpv is not there, or the track cannot be
+    # played.
     can_skip: bool = True
 
     def __post_init__(self) -> None:
@@ -167,7 +167,7 @@ class PlayerView:
             position=status.position,
             settings=status.settings,
             has_next=status.has_next,
-            can_skip=self._can_skip(status),
+            can_skip=status.can_skip,
         )
 
     @staticmethod
@@ -181,18 +181,6 @@ class PlayerView:
         if fault is not None and fault.kind is PlaybackFaultKind.PLAYER_FAILED:
             return PlayerMode.STOPPED
         return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
-
-    @staticmethod
-    def _can_skip(status: ProgramStatus) -> bool:
-        """Return whether a track is open that a skip can move in.
-
-        A track that cannot be played gives way to the next one, unless it is paused.
-        """
-        fault = status.playback_error
-        if fault is None:
-            return True
-        is_stuck = status.paused and fault.kind is PlaybackFaultKind.TRACK_ERROR
-        return not (fault.kind.is_silent or is_stuck)
 
     @staticmethod
     def _trouble_of(status: ProgramStatus) -> str:

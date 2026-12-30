@@ -144,8 +144,8 @@ this one again.
 
 Call `music` with `subcommand="back"` or `subcommand="forward"`. Moves 10
 seconds within the track, stopping at its start or end. A paused track stays
-paused. Until the audio player has the track open, the reply is "The audio player is
-not ready; nothing moved."
+paused. When nothing could move, the reply says why: "The audio player is not
+ready; nothing moved." or "This track cannot be played; nothing moved."
 
 ### `pause`
 

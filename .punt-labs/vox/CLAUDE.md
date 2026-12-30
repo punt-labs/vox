@@ -137,7 +137,7 @@ saying so.
   one heard before), or start this one again if there is none.
 - `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
   the track. "The audio player is not ready; nothing moved." means try again in a
-  moment.
+  moment; "This track cannot be played; nothing moved." means go to another track.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="shuffle"` / `subcommand="repeat"` — pass `enabled` true
@@ -228,4 +228,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: cfca3afb1a84d5fdb94d08632b732d8ea52c41619a1df7a1af9ee88aa04be480 -->
+<!-- vox-guide-source-sha256: 132725eaea7115e1e3a965c247501c3126e8cae412fd454be36ff678a656dd89 -->

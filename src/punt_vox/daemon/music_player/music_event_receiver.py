@@ -122,12 +122,13 @@ class MusicEventReceiver:
 
     def _refusal(self, event: PlayerEvent) -> str:
         """Return why a click on a control did nothing."""
-        if not self._service.status(user_pause_only=True).is_playing:
+        status = self._service.status(user_pause_only=True)
+        if not status.is_playing:
             return "Nothing playing."
         # Besides next, only a skip is refused while something plays.
         if isinstance(event, Next):
             return "No next track."
-        return "The audio player is not ready."
+        return status.skip_refusal
 
     @staticmethod
     def _surface(present: Callable[[], None]) -> None:

@@ -65,13 +65,12 @@ control that works.
   current track that has left its album still has its place in the order: the track with
   the next higher number follows.
 - Next works again when a new track lands behind the last one.
-- `ProgramStatus.can_skip` says whether the ten-second skips can move. They cannot while
-  mpv is away or on a track that cannot be played.
 - Previous goes to the track before in the album, and with shuffle on to the track heard
   before. When there is none it starts the current track again.
-- The two skips are grey while mpv is down: it could not be started, or it crashed and
-  is being started again. They are grey too while the album is paused on a track that
-  cannot be played. A skip has nothing to move in then, and unlike a pause it is not
+- `ProgramStatus.can_skip` says whether the two skips can move; when not they are grey.
+  They cannot while mpv is down: it could not be started, or it crashed and is being
+  started again. Nor can they on a track that cannot be played, where an album stays
+  only while it is paused. A skip has nothing to move in then, and unlike a pause it is not
   made up for later. mpv also refuses a skip for the moment it takes to open a track;
   the skips are not grey then, and a click moves nothing.
 - There is no stop button. `vox music stop` and the `music` tool stop playback.
