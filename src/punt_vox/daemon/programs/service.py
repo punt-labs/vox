@@ -309,11 +309,11 @@ class ProgramService:
 
     def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
         """Turn shuffle on or off for programs of *kind*."""
-        return self._transport.choices.change(SettingsRequest(kind, shuffle=on))
+        return self._transport.change(SettingsRequest(kind, shuffle=on))
 
     def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
         """Turn repeat on or off for programs of *kind*."""
-        return self._transport.choices.change(SettingsRequest(kind, repeat=on))
+        return self._transport.change(SettingsRequest(kind, repeat=on))
 
     def set_speed(self, kind: Format, speed: float) -> SettingChange:
         """Play programs of *kind* at *speed* from now on.
@@ -321,7 +321,7 @@ class ProgramService:
         Raises:
             ValueError: If *speed* is not one a program can play at.
         """
-        return self._transport.choices.change(SettingsRequest(kind, speed=speed))
+        return self._transport.change(SettingsRequest(kind, speed=speed))
 
     @contextmanager
     def hold_music_for_call(self) -> Generator[None]:

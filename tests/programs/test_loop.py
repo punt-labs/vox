@@ -139,8 +139,8 @@ class _PausingPlayer:
     async def await_ready(self) -> None:
         await self._inner.await_ready()
 
-    async def play(self, part: Part, *, paused: bool) -> FakePlayHandle:
-        handle = await self._inner.play(part, paused=paused)
+    async def play(self, part: Part, *, paused: bool, speed: float) -> FakePlayHandle:
+        handle = await self._inner.play(part, paused=paused, speed=speed)
         if self.suspension is not None:
             self.suspension.pause()  # after the flag was passed, before play returns
         return handle
@@ -150,6 +150,9 @@ class _PausingPlayer:
 
     def resume(self) -> None:
         self._inner.resume()
+
+    def set_speed(self, speed: float) -> None:
+        self._inner.set_speed(speed)
 
     def skip(self, seconds: int) -> None:
         self._inner.skip(seconds)

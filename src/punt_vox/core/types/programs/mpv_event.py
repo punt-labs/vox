@@ -68,6 +68,11 @@ class MpvCommand:
         return cls(("set_property", "pause", paused))
 
     @classmethod
+    def set_speed(cls, speed: float) -> Self:
+        """Return a ``set_property speed`` command; mpv keeps the pitch."""
+        return cls(("set_property", "speed", speed))
+
+    @classmethod
     def skip(cls, seconds: int) -> Self:
         """Return a ``seek`` command that moves by *seconds* of the recording."""
         return cls(("seek", seconds, "relative+exact"))

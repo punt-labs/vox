@@ -62,10 +62,8 @@ async def test_a_skip_leaves_a_paused_part_paused(reader: PositionReader) -> Non
     reader.hold()
     reader.skip(10)
     shown = _shown(reader)
-    assert (shown.elapsed_ms, shown.advancing) == (
-        pytest.approx(70_000, abs=50),
-        False,
-    )
+    assert shown.elapsed_ms == pytest.approx(70_000, abs=50)
+    assert not shown.advancing
 
 
 async def test_a_skip_is_announced_at_once(reader: PositionReader) -> None:

@@ -17,6 +17,10 @@ from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs.playback_settings import (
+        SettingChange,
+        SettingsRequest,
+    )
     from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
     from punt_vox.daemon.programs.control_channel import ControlChannel
     from punt_vox.daemon.programs.playback_choices import PlaybackChoices
@@ -67,6 +71,24 @@ class Transport:
     def choices(self) -> PlaybackChoices:
         """Return how the user wants each kind of program played."""
         return self._choices
+
+    @property
+    def speed(self) -> float:
+        """Return the speed of the program that plays; 1.0 when none does."""
+        active = self._context.current
+        return 1.0 if active is None else self._choices.of(active.kind).speed
+
+    def change(self, request: SettingsRequest) -> SettingChange:
+        """Make the changes *request* names; what plays goes on, at its new speed.
+
+        Raises:
+            ValueError: If the speed is not one a program can play at.
+        """
+        before = self.speed
+        change = self._choices.change(request)
+        if self.speed != before:
+            self._player.set_speed(self.speed)
+        return change
 
     # A track of None starts at the first one.
     def play(self, active: ActiveSelection, track: TrackChoice | None) -> None:

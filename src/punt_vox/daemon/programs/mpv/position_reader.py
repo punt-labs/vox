@@ -80,6 +80,7 @@ class _Load:
         if (await self._ask("playlist-playing-pos")).number() < 0:
             return None
         length = await self._ask("duration")
+        speed = (await self._ask("speed")).number()
         is_idle = (await self._ask("core-idle")).flag()
         asked_at = time.monotonic()
         elapsed = (await self._ask("time-pos")).milliseconds()
@@ -92,6 +93,7 @@ class _Load:
             duration_ms=length.milliseconds() if length.ok else None,
             advancing=not is_idle,
             measured_at=now,
+            speed=speed,
         )
 
     async def _ask(self, name: str) -> MpvResponse:
@@ -165,6 +167,18 @@ class PositionReader:
         until it answers, and an answer from before the resume is dropped.
         """
         self._begin_stretch()
+
+    def set_speed(self, speed: float) -> None:
+        """Go on from here at *speed*, for a change of speed just sent to mpv.
+
+        An answer from before the change is dropped.
+        """
+        position = self._position
+        if position is None or position.speed == speed:
+            return
+        self._position = position.at_speed(speed, time.monotonic())
+        self._begin_stretch()
+        self._announce()
 
     # None is the documented "the place or the length is not known" contract.
     def skip(self, seconds: int) -> float | None:

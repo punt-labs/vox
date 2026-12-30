@@ -36,8 +36,7 @@ class SettingsHandler:
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
             request = SettingsRequest.from_wire(JsonObject(msg, _WIRE_TYPE))
-            transport = self._service.transport
-            change = transport.choices.change(request)
+            change = self._service.transport.change(request)
         except ValueError as exc:
             await reply.reject_or_fault(exc)
             return

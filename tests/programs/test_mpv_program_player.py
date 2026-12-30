@@ -325,12 +325,13 @@ def _part() -> Part:
     return _Part("id1", 1)
 
 
-async def test_play_sets_pause_false_then_loadfiles(
+async def test_play_sets_the_speed_and_the_pause_then_loads(
     make_player: _PlayerFactory, track: Path
 ) -> None:
     client = _RecordingClient()
-    await make_player(client).play(_part(), paused=False)
+    await make_player(client).play(_part(), paused=False, speed=1.0)
     assert client.commands == [
+        ("set_property", "speed", 1.0),
         ("set_property", "pause", False),
         ("loadfile", str(track), "replace"),
     ]
@@ -342,9 +343,9 @@ async def test_paused_play_sets_pause_true_before_loadfile(
     # I6 / Fork B: a reload while paused sets the global pause property before the
     # load, so recovery (crash-while-paused, prev/next-while-paused) stays paused.
     client = _RecordingClient()
-    await make_player(client).play(_part(), paused=True)
-    assert client.commands[0] == ("set_property", "pause", True)
-    assert client.commands[1] == ("loadfile", str(track), "replace")
+    await make_player(client).play(_part(), paused=True, speed=1.0)
+    assert client.commands[1] == ("set_property", "pause", True)
+    assert client.commands[2] == ("loadfile", str(track), "replace")
 
 
 async def test_pause_resume_stop_issue_their_commands(
@@ -375,7 +376,7 @@ async def test_play_when_not_ready_raises_so_the_loop_backs_off(
     make_player: _PlayerFactory,
 ) -> None:
     with pytest.raises(ConnectionError):
-        await make_player(None).play(_part(), paused=False)
+        await make_player(None).play(_part(), paused=False, speed=1.0)
 
 
 async def test_rejected_loadfile_raises_so_the_loop_backs_off(
@@ -386,7 +387,7 @@ async def test_rejected_loadfile_raises_so_the_loop_backs_off(
     # player raises ConnectionError so the loop routes into _back_off_load.
     client = _RecordingClient(reply_error="unknown command")
     with pytest.raises(ConnectionError, match="mpv rejected loadfile: unknown command"):
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
 
 
 async def test_transport_failure_raises_without_the_host_path(
@@ -396,7 +397,7 @@ async def test_transport_failure_raises_without_the_host_path(
     # the player strips every host path before raising.
     client = cast("_LiveClient", _BrokenPipeClient())
     with pytest.raises(ConnectionError) as caught:
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
     assert "Broken pipe" in str(caught.value)
     assert _HOST_SOCKET not in str(caught.value)
     assert "/home/someone" not in str(caught.value)
@@ -409,7 +410,7 @@ async def test_unresolvable_part_raises_without_the_host_path(
     # loop). That is a fault of the track, not of mpv, so it is a refusal.
     player = make_player(_RecordingClient(), _UnreadableDirectory())
     with pytest.raises(ValueError, match="cannot be opened") as caught:
-        await player.play(_part(), paused=False)
+        await player.play(_part(), paused=False, speed=1.0)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
 
@@ -424,7 +425,7 @@ async def test_a_file_without_read_permission_is_refused_before_loadfile(
     monkeypatch.setattr(mpv_program_player, "open_regular_file", denied)
     client = _RecordingClient()
     with pytest.raises(ValueError, match="cannot be opened") as caught:
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
     assert str(caught.value) == "the part file cannot be opened: Permission denied"
     assert client.commands == []
 
@@ -435,7 +436,7 @@ async def test_a_refused_part_raises_without_the_host_path(
     # The refusal's reason reaches status through the loop as well.
     player = make_player(_RecordingClient(), _RefusingDirectory())
     with pytest.raises(ValueError, match="no part name") as caught:
-        await player.play(_part(), paused=False)
+        await player.play(_part(), paused=False, speed=1.0)
     assert "/home/someone" not in str(caught.value)
     assert _HOST_SOCKET in str(caught.value.__cause__)
 
@@ -450,7 +451,7 @@ async def test_wordless_timeout_names_its_cause(make_player: _PlayerFactory) -> 
     # TimeoutError() has no message; status must still say what went wrong.
     client = cast("_LiveClient", _StuckClient())
     with pytest.raises(ConnectionError, match=r"^TimeoutError$"):
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
 
 
 async def test_rejection_reason_raises_without_the_host_path(
@@ -458,7 +459,7 @@ async def test_rejection_reason_raises_without_the_host_path(
 ) -> None:
     client = _RecordingClient(reply_error=f"cannot open {_HOST_SOCKET}")
     with pytest.raises(ConnectionError) as caught:
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
     assert str(caught.value) == "mpv rejected loadfile: cannot open <path>"
     # The raw reply rides the cause chain, which reaches only the host-local log.
     assert str(caught.value.__cause__) == (
@@ -476,7 +477,7 @@ async def test_stale_eof_during_loadfile_does_not_finish_the_new_track(
     # the new part as already ended and skips past it after a next/prev near end.
     client = _StaleEofClient()
     previous = client.arm_ended()  # the previous part's still-armed future
-    handle = await make_player(client).play(_part(), paused=False)
+    handle = await make_player(client).play(_part(), paused=False, speed=1.0)
 
     assert previous.done()  # the stale eof resolved the prior load, not the new one
     new_future = client.current
@@ -499,7 +500,7 @@ async def test_a_symlinked_part_plays_the_file_it_points_at(
     (album / "1.mp3").symlink_to(tmp_path / "outside.mp3")
     client = _RecordingClient()
     player = make_player(client, _FakeDirectory(album / "1.mp3"))
-    await player.play(_part(), paused=False)
+    await player.play(_part(), paused=False, speed=1.0)
     assert client.commands[-1][:2] == ("loadfile", str(tmp_path / "outside.mp3"))
 
 
@@ -510,7 +511,7 @@ async def test_a_name_escaping_the_album_is_refused_before_loadfile(
     client = _RecordingClient()
     escaping = _LocatedDirectory(PartLocation(tmp_path / "album", "../x.mp3"))
     with pytest.raises(ValueError, match="part name"):
-        await make_player(client, escaping).play(_part(), paused=False)
+        await make_player(client, escaping).play(_part(), paused=False, speed=1.0)
     assert client.commands == []
 
 
@@ -541,7 +542,7 @@ def test_a_pipe_swapped_in_after_the_check_is_refused_without_a_wait(
 
     def play() -> None:
         try:
-            asyncio.run(player.play(_part(), paused=False))
+            asyncio.run(player.play(_part(), paused=False, speed=1.0))
         except ValueError as exc:
             refusals.append(str(exc))
 
@@ -561,7 +562,7 @@ async def test_a_symlink_swapped_in_after_the_check_is_refused(
     _swap_after_the_check(monkeypatch, lambda path: path.symlink_to(outside))
     client = _RecordingClient()
     with pytest.raises(ValueError, match="the part file cannot be opened"):
-        await make_player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False, speed=1.0)
     assert track.is_symlink()
     assert client.commands == []
 
@@ -571,7 +572,7 @@ async def test_a_loaded_part_is_followed_and_a_stop_forgets_it(
 ) -> None:
     position = _PositionLog()
     player = make_player(_RecordingClient(), position=position)
-    await player.play(_part(), paused=False)
+    await player.play(_part(), paused=False, speed=1.0)
     player.pause()
     player.resume()
     player.stop()
@@ -582,7 +583,7 @@ async def test_a_part_mpv_refuses_is_not_followed(make_player: _PlayerFactory) -
     position = _PositionLog()
     player = make_player(_RecordingClient("invalid parameter"), position=position)
     with pytest.raises(ConnectionError):
-        await player.play(_part(), paused=False)
+        await player.play(_part(), paused=False, speed=1.0)
     assert position.told == ["forget"]
 
 

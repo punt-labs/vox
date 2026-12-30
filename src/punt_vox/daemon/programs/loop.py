@@ -147,8 +147,9 @@ class ProgramLoop:
         # Read once: a pause landing during mpv's reply must not change what the
         # log says this load was given.
         paused = self._suspension.is_paused
+        speed = self._transport.speed
         try:
-            handle = await self._player.play(target, paused=paused)
+            handle = await self._player.play(target, paused=paused, speed=speed)
         except OSError as exc:  # ConnectionError/TimeoutError are OSError subclasses
             await self._back_off_load(target, exc)
             return
