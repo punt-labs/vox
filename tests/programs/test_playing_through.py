@@ -53,7 +53,7 @@ class _Listener:
 
     @property
     def line(self) -> str:
-        return self.service.status().summary()
+        return self.service.status().summary().splitlines()[0]
 
     async def play(self, album: AlbumId | None = _ALBUM) -> None:
         self.service.replay_album(album)

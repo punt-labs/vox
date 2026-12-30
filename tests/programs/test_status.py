@@ -157,7 +157,7 @@ def test_the_way_out_of_a_held_track_follows_shuffle_and_repeat(
     now: NowPlaying, settings: PlaybackSettings, *, has_next: bool, way_out: str
 ) -> None:
     held = replace(_held(now, by_call=False), settings=settings, has_next=has_next)
-    assert held.summary().endswith(f"; {way_out}")
+    assert _headline(held).endswith(f"; {way_out}")
 
 
 @pytest.mark.parametrize(
