@@ -19,9 +19,10 @@ _OFF = {Format.PLAYLIST: PlaybackSettings()}
 
 @final
 class _Disk:
-    """A store that refuses a number of saves before it takes one."""
+    """A store that refuses a number of reads and saves before it takes one."""
 
-    __slots__ = ("refusals", "saved")
+    __slots__ = ("kept", "refusals", "saved")
+    kept: dict[Format, PlaybackSettings]  # what it holds before any save
     refusals: int
     saved: list[dict[Format, PlaybackSettings]]
 
@@ -29,16 +30,21 @@ class _Disk:
         self = super().__new__(cls)
         self.refusals = refusals
         self.saved = []
+        self.kept = {}
         return self
 
     def load(self) -> dict[Format, PlaybackSettings]:
-        return {}
+        self._refuse()
+        return dict(self.kept)
 
     def save(self, settings: Mapping[Format, PlaybackSettings]) -> None:
+        self._refuse()
+        self.saved.append(dict(settings))
+
+    def _refuse(self) -> None:
         if self.refusals:
             self.refusals -= 1
-            raise OSError(28, "No space left on device")
-        self.saved.append(dict(settings))
+            raise OSError(5, "Input/output error")
 
 
 @final
@@ -117,3 +123,16 @@ async def test_nothing_is_written_when_nothing_changed() -> None:
     await _run(SettingsSaver(disk, clock))
     assert disk.saved == []
     assert clock.waits == []
+
+
+async def test_kinds_not_read_through_an_outage_are_saved_and_taken_up() -> None:
+    disk, book = _Disk(refusals=4), PlaybackSettings(speed=1.5)
+    disk.kept = {Format.AUDIOBOOK: book, Format.PLAYLIST: PlaybackSettings(repeat=True)}
+    saver = SettingsSaver(disk, _Clock())
+    assert saver.load() == {}
+    chosen = dict(_ON)
+    saver.save(chosen)
+    assert disk.saved == []
+    await _run(saver)
+    assert disk.saved == [{**_ON, Format.AUDIOBOOK: book}]
+    assert chosen == disk.saved[0]

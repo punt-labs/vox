@@ -17,7 +17,11 @@ class SettingsStore(Protocol):
     """Read and write the settings of every kind of program."""
 
     def load(self) -> dict[Format, PlaybackSettings]:
-        """Return the kinds that have saved settings; one that cannot be read is out."""
+        """Return the kinds that have saved settings; a damaged one is left out.
+
+        Raises:
+            OSError: If they cannot be read now.
+        """
         ...
 
     def save(self, settings: Mapping[Format, PlaybackSettings]) -> None:

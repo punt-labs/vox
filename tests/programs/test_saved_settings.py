@@ -148,6 +148,24 @@ async def test_the_daemon_saves_at_its_stop_what_it_could_not_before(
     assert _voxd(tmp_path).service.playback_settings(Format.PLAYLIST).shuffle
 
 
+def test_settings_that_could_not_be_read_at_the_start_are_not_overwritten(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    before = _voxd(tmp_path).service
+    before.set_shuffle(Format.PLAYLIST, on=True)
+    before.set_speed(Format.AUDIOBOOK, 1.5)
+    _file().chmod(0)
+    with caplog.at_level(logging.WARNING):
+        service = _voxd(tmp_path).service
+    assert "cannot read the playback settings" in caplog.text
+    _file().chmod(0o600)
+
+    assert service.set_repeat(Format.PLAYLIST, on=True).warning is None
+    for voxd in (service, _voxd(tmp_path).service):
+        assert voxd.playback_settings(Format.PLAYLIST).repeat
+        assert voxd.playback_settings(Format.AUDIOBOOK).speed == 1.5
+
+
 @pytest.mark.parametrize("text", ["", "{", "[]", "\udcff"])
 def test_a_damaged_file_leaves_the_defaults_and_can_be_written_again(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str

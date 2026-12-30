@@ -265,7 +265,9 @@ the part just heard. A part finished while the last one plays is found here.
 each kind of program. `SettingsFile` saves them in `playback-settings.json`, next to
 voxd's other settings. A change takes effect before it is saved. When saving fails, the
 reply says that a restart may undo the change, and voxd tries again after 1 second,
-then after twice as long each time, up to 60 seconds, until it succeeds.
+then after twice as long each time, up to 60 seconds, until it succeeds. A file that
+could not be read at the start is read again before anything is written over it, so the
+settings of the other kinds are kept. A damaged file counts as empty.
 
 ### Pause and resume are direct calls
 
