@@ -10,11 +10,13 @@ permissions:
   contents: read
 
 env:
-  # ffmpeg (pydub's codec backend), espeak-ng (the Linux provider), and
+  # ffmpeg (pydub's codec backend), espeak-ng (the Linux provider),
   # ripgrep (the call agent's secret guard lists a directory grep's files
-  # with rg; its tests run the real guard against a real rg). The apt cache
-  # key hashes this string, so editing it starts a fresh cache.
-  VOX_APT_PACKAGES: ffmpeg espeak-ng ripgrep
+  # with rg; its tests run the real guard against a real rg), and mpv (the
+  # music player; the installed-command tests play through a real, silent
+  # one). The apt cache key hashes this string, so editing it starts a fresh
+  # cache.
+  VOX_APT_PACKAGES: ffmpeg espeak-ng ripgrep mpv
   # Runner-owned apt state (archives + package lists) that actions/cache can
   # tar and untar without root. The default /var/cache/apt/archives and
   # /var/lib/apt/lists hold root-only lock files and a 0700 _apt partial/
@@ -184,7 +186,7 @@ jobs:
           key: ${{ steps.apt-prepare.outputs.key }}
           restore-keys: ${{ steps.apt-prepare.outputs.restore-prefix }}
       - &apt-install
-        name: Install ffmpeg, espeak-ng, and ripgrep (cached, bounded, retried)
+        name: Install ffmpeg, espeak-ng, ripgrep, and mpv (cached, bounded, retried)
         # 12m = the 9 min (540 s) download worst case above + 3 min for the
         # local dpkg install, autoclean, and the binary checks (16-62 s on
         # healthy runs, download included).
@@ -345,7 +347,7 @@ jobs:
           sudo apt-get autoclean
           # The binaries the test suites call. The step name and these
           # checks follow VOX_APT_PACKAGES; edit all three together.
-          for check in "ffmpeg -version" "espeak-ng --version" "rg --version"; do
+          for check in "ffmpeg -version" "espeak-ng --version" "rg --version" "mpv --version"; do
             read -ra cmd <<<"$check"
             if ! out=$("${cmd[@]}" 2>&1); then
               echo "::error::'${check}' failed after install: ${out}"
