@@ -74,7 +74,7 @@ class FakeProgramGateway:
     # can prove a failed lookup is told apart from a genuine answer.
     _catalog_error: str | None
     _settings: dict[Format, PlaybackSettings]
-    # The warning every setting change returns; None models a save that worked.
+    # What a change and a read both warn of; None models a save that worked.
     _setting_warning: str | None
     calls: list[GatewayCall]
 
@@ -161,11 +161,11 @@ class FakeProgramGateway:
         self.calls.append(GatewayCall("skip_forward"))
         return self._outcome("skipped forward")
 
-    def playback_settings(self, kind: Format) -> PlaybackSettings:
+    def playback_settings(self, kind: Format) -> SettingChange:
         self.calls.append(
             GatewayCall("playback_settings", settings=SettingsRequest(kind))
         )
-        return self._settings[kind]
+        return SettingChange(self._settings[kind], self._setting_warning)
 
     def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
         return self._change("set_shuffle", SettingsRequest(kind, shuffle=on))

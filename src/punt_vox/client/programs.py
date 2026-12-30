@@ -25,7 +25,7 @@ from punt_vox.core.types.programs.playback_settings import SettingsRequest
 
 if TYPE_CHECKING:
     from punt_vox.client.command import CommandChannel
-    from punt_vox.core.types.programs import Format, PlaybackSettings
+    from punt_vox.core.types.programs import Format
     from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
 
 __all__ = ["ProgramClient"]
@@ -86,9 +86,9 @@ class ProgramClient:
         """Move ten seconds on in the playing track."""
         return self._outcome(await self._channel.send("program_skip_forward"))
 
-    async def playback_settings(self, kind: Format) -> PlaybackSettings:
-        """Return how the daemon plays programs of *kind*."""
-        return (await self._settings(SettingsRequest(kind))).settings
+    async def playback_settings(self, kind: Format) -> SettingChange:
+        """Return how programs of *kind* play, and a warning if that is not saved."""
+        return await self._settings(SettingsRequest(kind))
 
     async def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
         """Turn shuffle on or off for programs of *kind*."""
