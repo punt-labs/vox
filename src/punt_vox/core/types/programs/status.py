@@ -107,7 +107,9 @@ class ProgramStatus:
         return self.mode is Mode.PLAYING and has_part
 
     def summary(self) -> str:
-        """Return the human render of this status: one headline line.
+        """Return the human render of this status: a headline, then indented lines.
+
+        The settings come first under the headline, then the creation notes.
 
         Every surface that reports music state in prose -- the ``music`` MCP
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
@@ -117,7 +119,9 @@ class ProgramStatus:
         if self.name is not None:
             title = self.title or self.name.value
             headline = f"{title} [{self.format.label}] — {self._transport}"
-        return "\n".join([headline, *(f"  {note}" for note in self.creation)])
+        settings = " · ".join(self.settings.labels.values())
+        details = (settings, *self.creation)
+        return "\n".join([headline, *(f"  {detail}" for detail in details)])
 
     @property
     def _transport(self) -> str:

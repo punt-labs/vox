@@ -45,6 +45,20 @@ class PlaybackSettings:
         """Return the next slower speed, or this one when it is the slowest."""
         return max((s for s in self.SPEEDS if s < self.speed), default=self.speed)
 
+    @property
+    def speed_label(self) -> str:
+        """Return the speed worded for people: ``1.0x``, ``1.05x``, ``1.1x``."""
+        return f"{float(self.speed)}x"
+
+    @property
+    def labels(self) -> dict[str, str]:
+        """Return each setting by name, worded for people: ``Shuffle: On``."""
+        return {
+            "shuffle": f"Shuffle: {'On' if self.shuffle else 'Off'}",
+            "repeat": f"Repeat: {'On' if self.repeat else 'Off'}",
+            "speed": f"Speed: {self.speed_label}",
+        }
+
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form."""
         return {"shuffle": self.shuffle, "repeat": self.repeat, "speed": self.speed}

@@ -96,7 +96,7 @@ async def _settle() -> None:
 
 def _line(service: ProgramService) -> str:
     """Return the status line without the album's name."""
-    return service.status().summary().partition(" — ")[2]
+    return service.status().summary().splitlines()[0].partition(" — ")[2]
 
 
 @asynccontextmanager

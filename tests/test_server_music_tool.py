@@ -425,7 +425,7 @@ def test_status_routes_to_program_status() -> None:
     assert program.verbs() == ["status"]
     assert result["music_mode"] == "off"
     assert result["program"] == ProgramStatus.idle().to_dict()
-    assert result["message"] == "♪ Nothing playing."
+    assert result["message"].splitlines()[0] == "♪ Nothing playing."
 
 
 def test_status_reports_the_daemons_authoritative_state() -> None:

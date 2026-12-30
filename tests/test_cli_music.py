@@ -308,7 +308,7 @@ def test_status_idle() -> None:
     cli.status()
 
     _, text = _emitted(formatter)
-    assert text == "Nothing playing."
+    assert text.splitlines()[0] == "Nothing playing."
 
 
 # ---------------------------------------------------------------------------
