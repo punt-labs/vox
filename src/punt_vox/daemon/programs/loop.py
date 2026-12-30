@@ -49,8 +49,8 @@ logger = logging.getLogger(__name__)
 _LOAD_BACKOFF_SECONDS = 2.0
 """Bounded pause before retrying a load mpv would not accept (no CPU spin)."""
 
-_BAD_FILE: Final = "mpv could not play the part file"
-"""The reason recorded when mpv ends a part with ``error``; it gives no more."""
+_BAD_FILE: Final = "the track's file could not be played"
+"""The reason shown when mpv ends a part with ``error``; the log has mpv's own."""
 
 
 @final
@@ -175,26 +175,27 @@ class ProgramLoop:
 
         The file is absent, unreadable, a symlink, or outside the album. It is
         handled like a bad file, so one poisoned part can neither open a file
-        outside the album nor hot-spin the loop. mpv still holds the part before
-        it, which a resume would sound, so that is unloaded.
+        outside the album nor hot-spin the loop.
         """
-        self._player.stop()
         await self._skip_unplayable(cue, str(exc), exc)
 
     async def _skip_unplayable(
         self,
         cue: Cue,
         reason: str,
-        cause: ValueError | None = None,  # None: mpv gives no more than its reason
+        cause: ValueError | None = None,  # None: mpv's own error is already logged
     ) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 
         The player strips host paths from its reason, so it goes to status as
         given; the raw one rides *cause* to the log.
         A part the player refused before loadfile and one mpv reported as bad
-        both come here. The pause is read after the backoff, so one that lands
-        during it holds the cursor too.
+        both come here. In the first case mpv still holds the part before it, which
+        a resume would sound. Unloading also ends the position, so that a skip is
+        refused. The pause is read after the backoff, so one that lands during it
+        holds the cursor too.
         """
+        self._player.stop()
         self._health.record(cue.part, reason, PlaybackFaultKind.TRACK_ERROR)
         logger.warning(
             "%r cannot be played: %s", cue.part.identity, reason, exc_info=cause

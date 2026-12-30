@@ -2031,10 +2031,10 @@
   },
   "src/punt_vox/core/types/programs/status.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.46,
+    "avg_params": 0.4,
     "max_complexity": 7.0,
     "complexity_excess": 4.0,
-    "module_size": 155.0,
+    "module_size": 169.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4182,9 +4182,9 @@
   "src/punt_vox/daemon/programs/mpv/mpv_client.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.73,
-    "max_complexity": 6.0,
-    "complexity_excess": 1.0,
-    "module_size": 153.0,
+    "max_complexity": 8.0,
+    "complexity_excess": 3.0,
+    "module_size": 156.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4712,9 +4712,9 @@
   "src/punt_vox/daemon/programs/transport_handler.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.67,
-    "max_complexity": 3.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 50.0,
+    "module_size": 46.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

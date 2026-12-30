@@ -246,6 +246,9 @@ class MpvClient:
         if event.name != _END_FILE or event.reason is None or not event.reason.advances:
             return
         self._resolve_ended(event.reason)
+        if event.reason is EndFileReason.ERROR:
+            said = obj.opt_str("file_error") or "no reason given"
+            logger.warning("mpv could not play the file: %s", SafeText.of(said).text)
 
     def _resolve_ended(self, reason: EndFileReason) -> None:
         """Resolve the current ended-future once (consumed on resolution)."""

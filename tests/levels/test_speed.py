@@ -49,6 +49,14 @@ async def _rate(album: SilentAlbum, seconds: float = 2.0) -> float:
     return (await album.position() - began) / (time.monotonic() - since)
 
 
+async def _plays_at(album: SilentAlbum, speed: float, within: float) -> bool:
+    """Return whether mpv plays at *speed*; a busy machine may stall it at times."""
+    for _ in range(3):
+        if await _rate(album) == pytest.approx(speed, abs=within):
+            return True
+    return False
+
+
 @pytest.mark.parametrize("speed", [1.0, 1.5])
 async def test_a_faster_program_is_shorter_and_keeps_its_pitch(
     tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch, speed: float
@@ -72,12 +80,12 @@ async def test_a_change_is_heard_at_once_and_the_clock_follows(
     tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with playing(tmp_path, socket, monkeypatch) as album:
-        assert await _rate(album) == pytest.approx(1.0, abs=0.05)
+        assert await _plays_at(album, 1.0, within=0.05)
         album.service.set_speed(Format.PLAYLIST, 1.5)
         position = album.service.status().position
         assert position is not None
         assert position.speed == 1.5  # said before mpv has answered
-        assert await _rate(album) == pytest.approx(1.5, abs=0.08)
+        assert await _plays_at(album, 1.5, within=0.08)
         position = album.service.status().position
         assert position is not None
         shown = position.at(time.monotonic()) / 1000

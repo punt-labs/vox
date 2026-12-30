@@ -188,7 +188,7 @@ class MpvProgramPlayer:
             with open_regular_file(path):
                 return str(path)
         except OSError as exc:
-            msg = f"the part file cannot be opened: {exc.strerror or exc}"
+            msg = f"the track's file cannot be opened: {exc.strerror or exc}"
             raise ValueError(SafeText.scrub(msg)) from exc
         except ValueError as exc:
             raise ValueError(SafeText.scrub(str(exc))) from exc

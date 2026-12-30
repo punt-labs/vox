@@ -436,7 +436,7 @@ async def test_a_file_without_read_permission_is_refused_before_loadfile(
     client = _RecordingClient()
     with pytest.raises(ValueError, match="cannot be opened") as caught:
         await make_player(client).play(_part(), paused=False, speed=1.0)
-    assert str(caught.value) == "the part file cannot be opened: Permission denied"
+    assert str(caught.value) == "the track's file cannot be opened: Permission denied"
     assert client.commands == []
 
 
@@ -557,7 +557,7 @@ def test_a_pipe_swapped_in_after_the_check_is_refused_without_a_wait(
             refusals.append(str(exc))
 
     run_beside_a_pipe(play, track)
-    assert refusals == ["the part file cannot be opened: not a regular file"]
+    assert refusals == ["the track's file cannot be opened: not a regular file"]
     assert client.commands == []
 
 
@@ -571,7 +571,7 @@ async def test_a_symlink_swapped_in_after_the_check_is_refused(
     outside.write_bytes(b"outside")
     _swap_after_the_check(monkeypatch, lambda path: path.symlink_to(outside))
     client = _RecordingClient()
-    with pytest.raises(ValueError, match="the part file cannot be opened"):
+    with pytest.raises(ValueError, match="the track's file cannot be opened"):
         await make_player(client).play(_part(), paused=False, speed=1.0)
     assert track.is_symlink()
     assert client.commands == []

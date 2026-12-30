@@ -33,14 +33,14 @@ def test_records_a_track_error() -> None:
 
     health.record(
         Part("003.mp3", 3),
-        "mpv could not play the part file",
+        "the track's file could not be played",
         PlaybackFaultKind.TRACK_ERROR,
     )
 
     fault = health.fault
     assert fault is not None
     assert fault.part_index == 3
-    assert "could not play" in fault.reason
+    assert "could not be played" in fault.reason
     assert fault.kind is PlaybackFaultKind.TRACK_ERROR
 
 

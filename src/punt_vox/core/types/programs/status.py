@@ -110,6 +110,26 @@ class ProgramStatus:
         has_part = self.now_playing is not None or self.unlisted
         return self.mode is Mode.PLAYING and has_part
 
+    @property
+    def can_skip(self) -> bool:
+        """Return whether there is a track to move back or forward in.
+
+        There is none while the player is away, nor in a track that cannot be played.
+        """
+        fault = self.playback_error
+        heard = fault is None or not (
+            fault.kind.is_silent or fault.kind is _TRACK_ERROR
+        )
+        return self.is_playing and heard
+
+    @property
+    def skip_refusal(self) -> str:
+        """Return why a skip that was refused while something plays moved nothing."""
+        fault = self.playback_error
+        if fault is not None and fault.kind is _TRACK_ERROR:
+            return "This track cannot be played; nothing moved."
+        return "The audio player is not ready; nothing moved."
+
     def summary(self) -> str:
         """Return the human render of this status: a headline, then indented lines.
 
@@ -198,6 +218,7 @@ class ProgramStatus:
         An absent ``name``, ``title``, ``position`` or ``settings_warning`` is omitted,
         matching the codebase's omit-the-absent-optional convention; ``now_playing`` is
         an explicit ``null`` because a client branches on "playing vs not" every call.
+        ``can_skip`` is worked out from the other fields, here and by who reads them.
         """
         return {
             "format": self.format.value,
@@ -214,6 +235,7 @@ class ProgramStatus:
             "creation": list(self.creation),
             "settings": self.settings.to_dict(),
             "has_next": self.has_next,
+            "can_skip": self.can_skip,
             **self._present(),
         }
 

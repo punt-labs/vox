@@ -11,14 +11,17 @@ import contextlib
 import shutil
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Self, final
+from unittest.mock import AsyncMock
 
 import pytest
+from starlette.websockets import WebSocket
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.service import ProgramService
+from punt_vox.daemon.programs.transport_handler import TransportHandler
 
 from ._mpv_fakes import FakePlayer
 from .conftest import QuietProducer, make_creations, seed_album
@@ -317,3 +320,38 @@ class TestATrackThatLeftTheAlbum:
             assert (len(player.parts), player.stops) == (1, 1)
             assert not service.status().unlisted
             assert _line(service) == "stopped: no finished tracks are left to play"
+
+
+class TestSkipsOnATrackThatCannotPlay:
+    """There is nothing to move in: the skip is refused, and the status says so."""
+
+    async def test_one_whose_file_is_refused(self, tmp_path: Path) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
+            service,
+            player,
+        ):
+            service.pause()
+            await _next_onto_a_bad_track(service, player)
+            await self._assert_no_skip(service)
+
+    async def test_one_that_mpv_gave_up_on(self, tmp_path: Path) -> None:
+        async with _playing(tmp_path, 1, 2, 3, sleeper=_QuickSleeper()) as (
+            service,
+            player,
+        ):
+            service.pause()
+            player.handles[0].finish(EndFileReason.ERROR)
+            await _settle()
+            await self._assert_no_skip(service)
+
+    @staticmethod
+    async def _assert_no_skip(service: ProgramService) -> None:
+        assert not service.status().can_skip
+        for wire_type in ("program_skip_back", "program_skip_forward"):
+            websocket = AsyncMock(spec=WebSocket)
+            await TransportHandler.handlers(service)[wire_type]({"id": "1"}, websocket)
+            reply = websocket.send_json.await_args
+            assert reply is not None
+            assert reply.args[0]["message"] == (
+                "This track cannot be played; nothing moved."
+            )
