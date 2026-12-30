@@ -1,0 +1,36 @@
+mission_id: m-2026-12-28-020
+status: closed
+type: implement
+created_at: "2026-12-28T15:43:01Z"
+updated_at: "2026-12-29T01:46:59Z"
+closed_at: "2026-12-29T01:46:59Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-28T15:43:01Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1738
+write_set:
+    - src/punt_vox/core/types/programs/playback_position.py
+    - src/punt_vox/core/types/programs/status.py
+    - src/punt_vox/daemon/programs/mpv/
+    - src/punt_vox/daemon/programs/service.py
+    - src/punt_vox/daemon/programs/status_projection.py
+    - docs/vox-music-player-transport.tex
+    - tests/levels/
+success_criteria:
+    - voxd reads position and length from mpv every 10 seconds and at once on pause, resume, step and new part, without blocking, and drops a late answer for an earlier part
+    - vox music status, its JSON and the MCP status report position and length, and nothing when nothing plays
+    - The model covers the position's transitions, fuzz exits 0, and tests are named after its properties
+    - Real mpv tests cover pause, resume, step and an mpv killed while playing, with the error stated in milliseconds
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 150
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Brief: .tmp/claude-1000/s/991676035478/scratchpad/briefs/position.md and common.md. First commit within 30 minutes; the value type within 10. Pipeline: formal without design (DES-079 and PL-1738 settle the target).'

@@ -1,0 +1,196 @@
+results:
+    - mission: m-2026-12-28-006
+      round: 1
+      created_at: "2026-12-28T07:42:44Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 7
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 41
+          removed: 62
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 9
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 108
+          removed: 138
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 2
+          removed: 5
+        - path: docs/vox-music-player-transport.md
+          added: 133
+          removed: 122
+        - path: src/punt_vox/daemon/music_player/album_display.py
+          added: 0
+          removed: 77
+        - path: src/punt_vox/daemon/music_player/album_names.py
+          added: 14
+          removed: 15
+        - path: src/punt_vox/daemon/music_player/album_roster.py
+          added: 0
+          removed: 74
+        - path: src/punt_vox/daemon/music_player/album_table.py
+          added: 81
+          removed: 104
+        - path: src/punt_vox/daemon/music_player/command_ports.py
+          added: 2
+          removed: 6
+        - path: src/punt_vox/daemon/music_player/count_reader.py
+          added: 0
+          removed: 58
+        - path: src/punt_vox/daemon/music_player/count_store.py
+          added: 0
+          removed: 53
+        - path: src/punt_vox/daemon/music_player/deferred_refresh.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/landing_announcer.py
+          added: 6
+          removed: 6
+        - path: src/punt_vox/daemon/music_player/lux_scene_publisher.py
+          added: 81
+          removed: 13
+        - path: src/punt_vox/daemon/music_player/lux_subscription.py
+          added: 1
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/music_event_receiver.py
+          added: 20
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/now_playing_block.py
+          added: 106
+          removed: 87
+        - path: src/punt_vox/daemon/music_player/parts_cache.py
+          added: 304
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/playback_notice.py
+          added: 9
+          removed: 12
+        - path: src/punt_vox/daemon/music_player/player.py
+          added: 84
+          removed: 69
+        - path: src/punt_vox/daemon/music_player/player_event_codec.py
+          added: 37
+          removed: 20
+        - path: src/punt_vox/daemon/music_player/player_events.py
+          added: 9
+          removed: 27
+        - path: src/punt_vox/daemon/music_player/player_view.py
+          added: 120
+          removed: 81
+        - path: src/punt_vox/daemon/music_player/ports.py
+          added: 9
+          removed: 4
+        - path: src/punt_vox/daemon/music_player/presenter_ports.py
+          added: 10
+          removed: 5
+        - path: src/punt_vox/daemon/music_player/scene.py
+          added: 221
+          removed: 75
+        - path: src/punt_vox/daemon/music_player/scene_mailbox.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/single_flight.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/tab_bar.py
+          added: 91
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/track_count_cache.py
+          added: 0
+          removed: 298
+        - path: src/punt_vox/daemon/music_player/transport_row.py
+          added: 276
+          removed: 188
+        - path: src/punt_vox/daemon/music_player/wire.py
+          added: 42
+          removed: 16
+        - path: tests/music_player/conftest.py
+          added: 26
+          removed: 7
+        - path: tests/music_player/test_album_display.py
+          added: 0
+          removed: 49
+        - path: tests/music_player/test_album_roster.py
+          added: 0
+          removed: 76
+        - path: tests/music_player/test_album_table.py
+          added: 64
+          removed: 69
+        - path: tests/music_player/test_closed_window.py
+          added: 5
+          removed: 7
+        - path: tests/music_player/test_composition.py
+          added: 10
+          removed: 12
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 285
+          removed: 26
+        - path: tests/music_player/test_lux_subscription.py
+          added: 29
+          removed: 92
+        - path: tests/music_player/test_music_event_receiver.py
+          added: 57
+          removed: 13
+        - path: tests/music_player/test_now_playing_block.py
+          added: 33
+          removed: 0
+        - path: tests/music_player/test_parts_cache.py
+          added: 785
+          removed: 4
+        - path: tests/music_player/test_playback_notice.py
+          added: 20
+          removed: 8
+        - path: tests/music_player/test_player.py
+          added: 263
+          removed: 182
+        - path: tests/music_player/test_player_event_codec.py
+          added: 32
+          removed: 21
+        - path: tests/music_player/test_player_events.py
+          added: 2
+          removed: 29
+        - path: tests/music_player/test_player_view.py
+          added: 135
+          removed: 69
+        - path: tests/music_player/test_playing_tab.py
+          added: 87
+          removed: 0
+        - path: tests/music_player/test_presenter_ports.py
+          added: 5
+          removed: 4
+        - path: tests/music_player/test_scene.py
+          added: 299
+          removed: 239
+        - path: tests/music_player/test_scene_mailbox.py
+          added: 19
+          removed: 0
+        - path: tests/music_player/test_tab_bar.py
+          added: 51
+          removed: 0
+        - path: tests/music_player/test_track_count_cache.py
+          added: 0
+          removed: 787
+        - path: tests/music_player/test_transport_row.py
+          added: 172
+          removed: 101
+      evidence:
+        - name: whole default suite (nice -n 19 make test) at 6e17a1f5 - 16031 passed, 2 skipped
+          status: pass
+        - name: an earlier run at 6e17a1f5 under screenshot load had 1 timing failure in test_currency_linear_time.py; it passed 3 of 3 alone and in the full rerun
+          status: pass
+        - name: check-oo, check-coupling, check-suppressions, check-layers, check-design, check-design-rings and check-goal
+          status: pass
+        - name: real clicks on a private Lux - previous, pause, play, next, an album row, and the playing album's row 20 of 20
+          status: pass
+        - name: screenshots of every state and tab at two text sizes, measured against the approved pictures
+          status: pass
+      open_questions:
+        - Should the window show the stored album name instead of the title-cased one? That needs AlbumTags.display_title, outside the write set.
+      prose: |
+        The files outside the original write set were changed with the leader's agreement and are named in the commits.
+        Not verified: a real voxd and mpv behind the window (a stand-in service received the clicks), and a moved or minimized window (tests only).
+        The controls are centred only at the opening width and the design's text size: 65 px left of centre at 1100 px wide.

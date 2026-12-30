@@ -1,0 +1,90 @@
+results:
+    - mission: m-2026-12-28-004
+      round: 1
+      created_at: "2026-12-28T04:47:25Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: CHANGELOG.md
+          added: 4
+          removed: 0
+        - path: src/punt_vox/daemon/programs/control_channel.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/programs/control_signal.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/programs/idle_playback.py
+          added: 7
+          removed: 5
+        - path: src/punt_vox/daemon/programs/interrupt_race.py
+          added: 27
+          removed: 22
+        - path: src/punt_vox/daemon/programs/loop.py
+          added: 51
+          removed: 47
+        - path: src/punt_vox/daemon/programs/playback_signal.py
+          added: 22
+          removed: 11
+        - path: src/punt_vox/daemon/programs/playback_source.py
+          added: 29
+          removed: 8
+        - path: src/punt_vox/daemon/programs/selection_playback.py
+          added: 37
+          removed: 41
+        - path: src/punt_vox/daemon/programs/service.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/programs/suspension.py
+          added: 26
+          removed: 6
+        - path: tests/programs/test_control_channel.py
+          added: 14
+          removed: 8
+        - path: tests/programs/test_control_queue.py
+          added: 3
+          removed: 1
+        - path: tests/programs/test_control_signal.py
+          added: 17
+          removed: 6
+        - path: tests/programs/test_idle_playback.py
+          added: 2
+          removed: 2
+        - path: tests/programs/test_interrupt_race.py
+          added: 32
+          removed: 0
+        - path: tests/programs/test_loop.py
+          added: 221
+          removed: 3
+        - path: tests/programs/test_playback_source.py
+          added: 11
+          removed: 9
+        - path: tests/programs/test_selection_playback.py
+          added: 22
+          removed: 13
+        - path: tests/programs/test_service.py
+          added: 3
+          removed: 1
+        - path: tests/programs/test_suspension.py
+          added: 19
+          removed: 0
+      evidence:
+        - name: 'paused refused part, real loop, before the fix: position 1 != 2; after: holds'
+          status: pass
+        - name: 'paused bad file, before: reloaded (1, 2) != (1, 1); pause during the backoff, before: moved (2, 2) != (1, 1); after: both hold'
+          status: pass
+        - name: 'Previous on the first part, before: loads [1]; after: [1, 1], playing and paused'
+          status: pass
+        - name: 'restart race, before: loads [1, 2]; after: [1, 1]; fails again when parts are compared instead of cues'
+          status: pass
+        - name: 'Next on the last part does nothing: test_t5_next_at_last_part_is_a_no_op, test_next_at_last_slot_does_not_interrupt'
+          status: pass
+        - name: 'pytest tests/programs tests/music_player: all pass'
+          status: pass
+        - name: commit hook passed on 21a4858c and 7177ae48; make check-oo and check-coupling pass
+          status: pass
+      open_questions:
+        - 'Not run: make check, the full suite, a real mpv, an installed voxd.'
+        - The Lux panel disables Previous on the first track (music_player/transport_row.py), so the panel cannot restart it until that changes.
+        - 'Also changed outside the write set: the oo and coupling baselines and audit logs in .punt-labs/oo-ratchet, which the commit gates require.'

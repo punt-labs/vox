@@ -1,0 +1,59 @@
+results:
+    - mission: m-2026-12-28-002
+      round: 1
+      created_at: "2026-12-28T04:28:29Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.93
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 2
+          removed: 2
+        - path: pyproject.toml
+          added: 9
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/album_table.py
+          added: 10
+          removed: 8
+        - path: src/punt_vox/daemon/music_player/now_playing_block.py
+          added: 1
+          removed: 2
+        - path: tests/music_player/test_album_table.py
+          added: 36
+          removed: 0
+        - path: tests/music_player/test_scene.py
+          added: 22
+          removed: 5
+        - path: uv.lock
+          added: 4
+          removed: 16
+      evidence:
+        - name: 'two new flag tests failed before the fix; pytest tests/music_player at HEAD: 307 passed'
+          status: pass
+        - name: 'private Lux at a34096e7: real drag moved the Album border from x=759 to x=400; after a sort by Tracks, a click on row 2 resolved to album ee33ff'
+          status: pass
+        - name: uv.lock takes punt-lux, punt-lux-client and punt-service from a34096e7; uv lock --check passes
+          status: pass
+        - name: 'real tab clicks: the owner received tab_changed for the bar with a publish handler and nothing for the bar without one'
+          status: pass
+        - name: 'check-oo: now_playing_block max_complexity 4 to 3, no regressions; coupling, suppressions and layers unchanged'
+          status: pass
+      prose: |
+        Tab question: yes, if the tab_bar declares a publish handler for tab_changed
+        and the owner subscribes to that topic. Without the handler the owner is told
+        nothing, although the Display records the change. Owner's log:
+          EVENT probe.tab {"element_id": "loud", "kind": "tab_changed", "scene_id": "probe", "tab_id": "other"}
+          EVENT probe.tab {"element_id": "loud", "kind": "tab_changed", "scene_id": "probe", "tab_id": "albums"}
+        Display's log also holds {"element_id": "quiet", "event_kind": "tab_changed", "value": "q2"},
+        which the owner never received.
+
+        Lux pin: a wheel carries only the published range, so make install and the
+        packaging-e2e job get Lux 0.41.0 from PyPI, not the pinned commit.
+        The offline handoff runtime cannot sync this lock, and cannot sync main's
+        lock either (control run fails on punt-lux 0.41.0).
+
+        Not verified: the full suite, make check, CI, macOS, and the whole player
+        scene through voxd.

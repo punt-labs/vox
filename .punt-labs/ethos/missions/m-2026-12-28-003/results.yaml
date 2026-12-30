@@ -1,0 +1,50 @@
+results:
+    - mission: m-2026-12-28-003
+      round: 1
+      created_at: "2026-12-28T04:26:15Z"
+      author: jms
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/vox-music-player-transport.tex
+          added: 654
+          removed: 441
+      evidence:
+        - name: 'fuzz -t docs/vox-music-player-transport.tex: exit 0, no messages'
+          status: pass
+        - name: 'probcli -model_check, 2 albums, 3 parts: 2401 states, 49069 transitions, all operations covered, no invariant violation, no deadlock'
+          status: pass
+        - name: 'probcli -ltlformula: six guards and postconditions, including Previous restarts a part and an album click always plays, all TRUE'
+          status: pass
+        - name: Six mutants each break the invariant; variant with Music, Books and Podcasts tabs passes with 8401 states
+          status: pass
+      open_questions:
+        - Playback across several albums reads as idle in PlayerView.from_status, so there would be no Playing tab; the recommendation is to show the tab for any playing source.
+        - Statements about Lux 0.38 come from reading its source, not from running it.
+      prose: |
+        Commit 5a2170ba on spec/player-window. Rules 1, 2, 4, 5 and 6, and the enabled half of
+        rule 3, are state invariants. The restart half of rule 3 and rule 7 are
+        postconditions. The 17 findings are in the Findings section of the document.
+    - mission: m-2026-12-28-003
+      round: 2
+      created_at: "2026-12-28T04:57:05Z"
+      author: jms
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/vox-music-player-transport.tex
+          added: 847
+          removed: 452
+      evidence:
+        - name: 'fuzz -t docs/vox-music-player-transport.tex: exit 0'
+          status: pass
+        - name: 'probcli -model_check, 2 albums, 3 parts, 2 queued reports: 19265 states, 393849 transitions, all operations covered, no invariant violation, no deadlock'
+          status: pass
+        - name: 'probcli -ltlformula: seven guards and postconditions TRUE'
+          status: pass
+        - name: Eleven mutants fail; variants with three library tabs (15873 states) and three queued reports (3777 states) pass at 1 album and 2 parts
+          status: pass
+      prose: |
+        All nine evaluator points are addressed. On point 4 the learned tab is sent, not
+        only stored: the variant that withholds it loses a click. Rule: answer every report
+        by naming the known tab. The 19 findings are in the document.

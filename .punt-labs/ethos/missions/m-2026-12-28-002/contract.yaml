@@ -1,0 +1,34 @@
+mission_id: m-2026-12-28-002
+status: closed
+type: implement
+created_at: "2026-12-28T04:18:25Z"
+updated_at: "2026-12-28T05:03:42Z"
+closed_at: "2026-12-28T05:03:42Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-28T04:18:25Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-1920
+write_set:
+    - src/punt_vox/daemon/music_player/
+    - tests/music_player/
+    - pyproject.toml
+    - uv.lock
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'First commit: a test that fails on the current code, then the album table is resizable; both outputs are recorded in the commit'
+    - pyproject.toml takes punt-lux and its two workspace packages from Lux commit a34096e7 through uv sources, and the published dependency range still names a released version
+    - The result says, with the output of a run against a private Lux, whether the owner of a scene is told when the user changes tab
+    - No metric regresses and at least one improves; the commit hook passes on every commit
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'First slice of the new Vox player window (PL-2694): columns the user can resize, a build against a fixed commit of Lux main, and an answer to whether Lux tells the scene''s owner when the user changes tab. The window redesign itself comes after the model is updated and is not part of this mission.'

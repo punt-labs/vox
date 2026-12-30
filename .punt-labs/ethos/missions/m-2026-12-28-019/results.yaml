@@ -1,0 +1,77 @@
+results:
+    - mission: m-2026-12-28-019
+      round: 1
+      created_at: "2026-12-28T16:53:50Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/daemon/programs/creation/album_request.py
+          added: 44
+          removed: 21
+        - path: src/punt_vox/daemon/programs/creation/creations.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/programs/creation/part_attempts.py
+          added: 6
+          removed: 4
+        - path: src/punt_vox/daemon/programs/part_tags.py
+          added: 12
+          removed: 5
+        - path: src/punt_vox/daemon/programs/track_details.py
+          added: 31
+          removed: 0
+        - path: src/punt_vox/daemon/programs/track_naming.py
+          added: 123
+          removed: 0
+        - path: tests/programs/test_album_details.py
+          added: 24
+          removed: 0
+        - path: tests/programs/test_album_request.py
+          added: 59
+          removed: 8
+        - path: tests/programs/test_audio_file.py
+          added: 79
+          removed: 0
+        - path: tests/programs/test_creation_run.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_creations.py
+          added: 3
+          removed: 1
+        - path: tests/programs/test_library.py
+          added: 23
+          removed: 1
+        - path: tests/programs/test_musical_key.py
+          added: 68
+          removed: 0
+        - path: tests/programs/test_part_attempts.py
+          added: 29
+          removed: 11
+        - path: tests/programs/test_part_tags.py
+          added: 14
+          removed: 0
+        - path: tests/programs/test_track_details.py
+          added: 25
+          removed: 0
+        - path: tests/programs/test_track_naming.py
+          added: 97
+          removed: 0
+      evidence:
+        - name: 'pytest tests/music_player tests/programs tests/test_atomic_file.py tests/test_layer_policy.py: all pass'
+          status: pass
+        - name: 11 deliberate breaks of the reader, cover, store and naming code each fail a test
+          status: pass
+        - name: 'mypy src tests, pyright, ruff: clean; all oo-ratchet gates: exit 0'
+          status: pass
+        - name: '324 real prompts: tempo and key equal the hand-made list in every case; names distinct per album'
+          status: pass
+        - name: 'copies of two real albums read through PartsRefresher: details, lengths (3 checked with ffprobe) and covers'
+          status: pass
+      open_questions:
+        - tests/test_voxd_record_handler.py::test_cache_hit_record_survives_eviction_during_cancellation[False] failed once in a 6-worker run at load 40 and passed 9 of 9 reruns; cause not established
+      prose: |
+        Commits ecea88d2, 0d3049f3, a33e748f, d23f6b9f. The reader and cover shelf are in
+        daemon/music_player (track_reader.py, album_cover.py), not daemon/programs: a new
+        adapter in programs needs a layer-table PR. Other files outside the write set are
+        named in the commits. No track was made through ElevenLabs or an installed voxd.

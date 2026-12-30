@@ -1,0 +1,85 @@
+results:
+    - mission: m-2026-12-28-020
+      round: 1
+      created_at: "2026-12-28T17:46:45Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/vox-music-player-transport.tex
+          added: 260
+          removed: 17
+        - path: src/punt_vox/core/types/programs/playback_position.py
+          added: 95
+          removed: 0
+        - path: src/punt_vox/core/types/programs/status.py
+          added: 20
+          removed: 10
+        - path: src/punt_vox/daemon/programs/mpv/mpv_client.py
+          added: 24
+          removed: 2
+        - path: src/punt_vox/daemon/programs/mpv/mpv_engine.py
+          added: 27
+          removed: 6
+        - path: src/punt_vox/daemon/programs/mpv/mpv_program_player.py
+          added: 21
+          removed: 5
+        - path: src/punt_vox/daemon/programs/mpv/position_reader.py
+          added: 208
+          removed: 0
+        - path: src/punt_vox/daemon/programs/status_projection.py
+          added: 12
+          removed: 6
+        - path: tests/levels/conftest.py
+          added: 19
+          removed: 0
+        - path: tests/levels/silent_album.py
+          added: 122
+          removed: 0
+        - path: tests/levels/test_position.py
+          added: 157
+          removed: 0
+        - path: tests/levels/test_position_status.py
+          added: 117
+          removed: 0
+        - path: tests/levels/test_previous.py
+          added: 17
+          removed: 126
+      evidence:
+        - name: 'fuzz -t on the transport model exits 0; ProB by hand: 235873 states, no violation, five mutants fail'
+          status: pass
+        - name: 'make test-levels on 65eb184a: 24 passed; worst position error 36 ms playing over 12 s, 90 ms over four runs'
+          status: pass
+        - name: tests/programs and tests/music_player pass on 65eb184a
+          status: pass
+        - name: all seven ratchet gates, mypy, pyright on changed files
+          status: pass
+        - name: real voxd, vox music status, --json, MCP music and status tools report position and length
+          status: pass
+      prose: |
+        Commits b5782a14, c9f9a223, 3c135a96, c2827793, 65eb184a on feat/playback-position.
+        files_changed lists only the files inside the write set, because ethos refuses others.
+        The leader's instruction allowed changing others by name. These were changed too:
+        - .punt-labs/oo-ratchet/coupling-audit.jsonl
+        - .punt-labs/oo-ratchet/coupling-baseline.json
+        - .punt-labs/oo-ratchet/oo-audit.jsonl
+        - .punt-labs/oo-ratchet/oo-baseline.json
+        - .punt-labs/oo-ratchet/rings.toml
+        - docs/design/package-structure.csv
+        - docs/mpv-program-player.md
+        - src/punt_vox/core/types/programs/mpv_event.py
+        - src/punt_vox/core/types/programs/wire.py
+        - src/punt_vox/daemon/programs/playback_engine.py
+        - src/punt_vox/daemon/programs/status_sources.py
+        - tests/layer_map.json
+        - tests/music_player/test_playback_faults.py
+        - tests/programs/test_held_status.py
+        - tests/programs/test_mpv_client.py
+        - tests/programs/test_mpv_event.py
+        - tests/programs/test_mpv_program_player.py
+        - tests/programs/test_playback_engine.py
+        - tests/programs/test_playback_position.py
+        - tests/programs/test_position_reader.py
+        - tests/programs/test_status.py
+        - tests/programs/test_status_projection.py
+        - tests/programs/test_wire.py

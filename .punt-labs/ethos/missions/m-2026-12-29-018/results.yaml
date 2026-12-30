@@ -1,0 +1,274 @@
+results:
+    - mission: m-2026-12-29-018
+      round: 1
+      created_at: "2026-12-29T17:02:21Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 26
+          removed: 19
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 32
+          removed: 22
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 2
+          removed: 1
+        - path: docs/z-spec/lux-window-lifecycle.tex
+          added: 31
+          removed: 15
+        - path: src/punt_vox/core/lux_common/live_scene.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/core/lux_common/live_window.py
+          added: 212
+          removed: 0
+        - path: src/punt_vox/core/lux_common/scene_patch.py
+          added: 4
+          removed: 5
+        - path: src/punt_vox/core/lux_common/scene_push.py
+          added: 61
+          removed: 11
+        - path: src/punt_vox/daemon/music_player/lux_scene_publisher.py
+          added: 36
+          removed: 122
+        - path: src/punt_vox/daemon/music_player/parts_refresh.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/music_player/scene_mailbox.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/panel/panel_guard.py
+          added: 46
+          removed: 15
+        - path: src/punt_vox/panel/panel_push.py
+          added: 92
+          removed: 109
+        - path: src/punt_vox/panel/panel_runner.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/panel/panel_scene.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/panel/service.py
+          added: 15
+          removed: 3
+        - path: tests/music_player/test_retry_timer.py
+          added: 0
+          removed: 68
+        - path: tests/panel/doubles.py
+          added: 12
+          removed: 1
+        - path: tests/panel/lux_window.py
+          added: 196
+          removed: 0
+        - path: tests/panel/test_close_while_voxd_is_slow.py
+          added: 1
+          removed: 1
+        - path: tests/panel/test_panel_push.py
+          added: 30
+          removed: 20
+        - path: tests/panel/test_panel_recovery.py
+          added: 318
+          removed: 0
+        - path: tests/panel/test_runner_service_seam.py
+          added: 4
+          removed: 1
+        - path: tests/panel/test_service.py
+          added: 22
+          removed: 15
+        - path: tests/test_lux_common/manual_clock.py
+          added: 66
+          removed: 0
+        - path: tests/test_lux_common/test_live_window.py
+          added: 246
+          removed: 0
+        - path: tests/test_lux_common/test_retry_timer.py
+          added: 72
+          removed: 0
+      evidence:
+        - name: 'make check on d37d1239: exit 0; 17058 passed, 2 skipped; suppressions 48 = 48'
+          status: pass
+        - name: 'failure 1 (f0f06cf7): 2 tests failed on unfixed code, then passed'
+          status: pass
+        - name: 'failure 2 (302b95ef): 3 tests failed on unfixed code, then passed'
+          status: pass
+        - name: 'failure 3 (844745c5): 9 tests failed on unfixed code, then passed'
+          status: pass
+        - name: fuzz -t docs/z-spec/lux-window-lifecycle.tex
+          status: pass
+        - name: an earlier make check on the same commit hung in tests/remove_album and was aborted (exit 2)
+          status: fail
+      open_questions:
+        - Creations.cancel in src/punt_vox/daemon/programs/creation/creations.py line 191 can loop forever and block the event loop. It hung one make check run. The file is the same as on main and outside the write set. May it be fixed here?
+      prose: |
+        Three files outside the contract's write set were changed with the leader's
+        written extension, only for the retry timer's move and the new live_window.py:
+        tests/layer_map.json, docs/design/package-structure.csv and
+        docs/vox-music-player-transport.md. The layer tables in pyproject.toml are
+        unchanged and match the generator's output.
+
+        src/punt_vox/daemon/music_player/retry_timer.py moved unchanged to
+        src/punt_vox/core/lux_common/retry_timer.py.
+
+        The criterion that test_close_while_voxd_is_slow.py passes unchanged was
+        amended by the leader: one assertion now names the first three calls (ff21bbf2).
+
+        Known limit: the check and the whole scene are two requests. A Lux restart
+        between them could still create the window.
+
+        Not tested: the running voxd and Lux. ProB was not run; the model has no new
+        transition.
+    - mission: m-2026-12-29-018
+      round: 2
+      created_at: "2026-12-29T17:30:01Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 26
+          removed: 19
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 39
+          removed: 29
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 2
+          removed: 1
+        - path: docs/z-spec/lux-window-lifecycle.tex
+          added: 34
+          removed: 16
+        - path: src/punt_vox/core/lux_common/live_scene.py
+          added: 14
+          removed: 8
+        - path: src/punt_vox/core/lux_common/live_window.py
+          added: 219
+          removed: 0
+        - path: src/punt_vox/core/lux_common/scene_patch.py
+          added: 4
+          removed: 5
+        - path: src/punt_vox/core/lux_common/scene_push.py
+          added: 61
+          removed: 11
+        - path: src/punt_vox/daemon/music_player/lux_fault_boundary.py
+          added: 14
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/lux_scene_publisher.py
+          added: 59
+          removed: 147
+        - path: src/punt_vox/daemon/music_player/parts_refresh.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/music_player/scene_mailbox.py
+          added: 4
+          removed: 4
+        - path: src/punt_vox/panel/panel_guard.py
+          added: 72
+          removed: 16
+        - path: src/punt_vox/panel/panel_push.py
+          added: 101
+          removed: 115
+        - path: src/punt_vox/panel/panel_runner.py
+          added: 3
+          removed: 2
+        - path: src/punt_vox/panel/panel_scene.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/panel/service.py
+          added: 29
+          removed: 8
+        - path: tests/music_player/test_lux_fault_boundary.py
+          added: 13
+          removed: 0
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 140
+          removed: 19
+        - path: tests/music_player/test_retry_timer.py
+          added: 0
+          removed: 68
+        - path: tests/panel/doubles.py
+          added: 18
+          removed: 3
+        - path: tests/panel/lux_window.py
+          added: 211
+          removed: 0
+        - path: tests/panel/test_close_while_voxd_is_slow.py
+          added: 1
+          removed: 1
+        - path: tests/panel/test_panel_guard.py
+          added: 19
+          removed: 0
+        - path: tests/panel/test_panel_push.py
+          added: 33
+          removed: 24
+        - path: tests/panel/test_panel_recovery.py
+          added: 419
+          removed: 0
+        - path: tests/panel/test_runner_service_seam.py
+          added: 4
+          removed: 1
+        - path: tests/panel/test_service.py
+          added: 22
+          removed: 15
+        - path: tests/test_lux_common/manual_clock.py
+          added: 66
+          removed: 0
+        - path: tests/test_lux_common/test_live_scene.py
+          added: 1
+          removed: 1
+        - path: tests/test_lux_common/test_live_window.py
+          added: 381
+          removed: 0
+        - path: tests/test_lux_common/test_retry_timer.py
+          added: 72
+          removed: 0
+      evidence:
+        - name: 'make check on the final commit 7f9de388: exit 0; 17089 passed, 2 skipped; suppressions 48 = 48'
+          status: pass
+        - name: 'album-removal loop (607e47d9): 2 tests failed on unfixed code, then passed'
+          status: pass
+        - name: 'review items 1, 2 and 8 (6ffcc6bd): 14 tests failed on unfixed code, then passed'
+          status: pass
+        - name: 'review items 3, 4 and 7 in the player (8a70d30f): 5 tests failed on unfixed code, then passed'
+          status: pass
+        - name: 'review items 3 to 6 in the panel (7f9de388): 7 tests failed on unfixed code, then passed; one had its picks corrected after the failing run'
+          status: pass
+        - name: fuzz -t docs/z-spec/lux-window-lifecycle.tex, run for 6ffcc6bd, the last commit that changed it
+          status: pass
+      prose: |
+        The counts are for the whole branch against origin/main. Round 1 fixed the
+        three original failures; round 2 fixes the eight review findings and the
+        endless loop in Creations.cancel.
+
+        Five files outside the contract's write set were changed with the leader's
+        written extension: tests/layer_map.json, docs/design/package-structure.csv,
+        docs/vox-music-player-transport.md,
+        src/punt_vox/daemon/programs/creation/creations.py and
+        tests/programs/test_creations.py.
+
+        src/punt_vox/daemon/music_player/retry_timer.py moved unchanged to
+        src/punt_vox/core/lux_common/retry_timer.py.
+
+        The leader amended the criterion that test_close_while_voxd_is_slow.py passes
+        unchanged: one assertion now names the first three calls (ff21bbf2).
+
+        The player's behaviour is unchanged except for what the review findings asked.
+
+        Known limit: the check and the whole scene are two requests. A Lux restart
+        between them could still create the window.
+
+        Not tested: the running voxd and Lux. ProB was not run; the model has no new
+        transition.
