@@ -11,6 +11,7 @@ from punt_vox.core.types.programs.playback_fault import (
     PlaybackFault,
     PlaybackFaultKind,
 )
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.player_view import (
@@ -48,6 +49,26 @@ def test_an_album_that_plays_is_named_as_the_table_names_it(
 def test_nothing_that_plays_is_the_idle_view(album_of: AlbumFactory) -> None:
     assert _IDLE.following(ProgramStatus.idle(), (album_of("aa11bb"),)) == _IDLE
     assert _IDLE.album is None
+
+
+@pytest.mark.parametrize("has_next", [True, False])
+def test_the_view_has_the_settings_and_whether_a_track_follows(
+    album_of: AlbumFactory, playing_of: PlayingFactory, *, has_next: bool
+) -> None:
+    album = album_of("aa11bb")
+    chosen = PlaybackSettings(shuffle=True, repeat=False, speed=1.25)
+    status = replace(playing_of(album, 3, 3), settings=chosen, has_next=has_next)
+
+    view = _IDLE.following(status, (album,))
+
+    assert (view.settings, view.has_next) == (chosen, has_next)
+
+
+def test_the_settings_stay_when_nothing_plays() -> None:
+    chosen = PlaybackSettings(shuffle=True, repeat=True, speed=1.5)
+    view = _IDLE.following(replace(ProgramStatus.idle(), settings=chosen), ())
+
+    assert view == replace(_IDLE, settings=chosen)
 
 
 def test_a_paused_album_is_held_with_its_position(

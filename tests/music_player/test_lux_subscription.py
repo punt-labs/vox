@@ -153,6 +153,9 @@ class _FakeOpener:
             msg = "surface blew up"
             raise RuntimeError(msg)
 
+    def present_unsaved_setting(self, warning: str) -> None:  # pragma: no cover
+        raise NotImplementedError
+
     def present_resolve_failure(self, anchor: str) -> None:
         self.resolve_failures.append(anchor)
         if self._boom:

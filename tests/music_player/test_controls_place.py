@@ -64,16 +64,14 @@ class TestEveryTextSize:
     ) -> None:
         place = design.PLACE
         top = cast("int", _bar(scale)["height"]) + design.GAP
-        row = design.commands(
-            TransportRow(_PLAYING, WindowLook(WindowSize(scale))).to_dict()
-        )
-        shapes = [c for c in row if c["cmd"] != "text"]
+        row = TransportRow(_PLAYING, WindowLook(WindowSize(scale))).to_dict()
+        previous, play, following = design.transport(row, enlarged=scale)
 
         wider = _COLUMN[scale] - 4 - place.bar[2]
         for drawn, designed, shift in (
-            (shapes[:2], place.previous, 0),
-            (shapes[2:-2], place.play, wider / 2),
-            (shapes[-2:], place.following, wider),
+            (previous, place.previous, 0),
+            (play, place.play, wider / 2),
+            (following, place.following, wider),
         ):
             assert design.box(drawn, top, enlarged=scale) == pytest.approx(
                 _across(designed, shift), abs=0.5

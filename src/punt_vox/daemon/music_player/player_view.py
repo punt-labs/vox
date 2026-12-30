@@ -11,11 +11,12 @@ progressing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
@@ -74,14 +75,15 @@ class PlayingSource:
             return cls(handle, "Several albums", None)
         return cls(handle, AlbumNames(albums).friendly(album), album.id)
 
-    # ``known`` is None when nothing was known of the source before.
+    # ``known`` is None when nothing played before.
     def or_known(self, known: Self | None) -> Self:
-        """Return ``known`` if it is an album and this no longer finds it.
+        """Return ``known`` if it is this same album and this no longer finds it.
 
         An album that left the catalog has not left the speakers.
         """
-        lost = self.album is None and known is not None and known.album is not None
-        return known if known is not None and lost else self
+        if known is None or known.handle != self.handle:
+            return self
+        return known if self.album is None and known.album is not None else self
 
 
 @final
@@ -100,6 +102,9 @@ class PlayerView:
     trouble: str = ""
     # How far into the part playback is; None when idle or when nobody knows.
     position: PlaybackPosition | None = None
+    # How what plays is played, and with nothing playing how the next album will be.
+    settings: PlaybackSettings = field(default_factory=PlaybackSettings)
+    has_next: bool = False  # True while next would move to another track
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
@@ -147,18 +152,18 @@ class PlayerView:
         cursor, mode = status.now_playing, self._mode_of(status)
         trouble = self._trouble_of(status.playback_error)
         if status.name is None or (cursor is None and not status.unlisted):
-            return replace(self.idle(), trouble=trouble)
-        handle = status.name.value
-        same = self.source is not None and self.source.handle == handle
-        known = self.source if same else None
+            return replace(self.idle(), trouble=trouble, settings=status.settings)
+        source = PlayingSource.named(status.name.value, albums)
         return replace(
             self,
             mode=mode,
-            source=PlayingSource.named(handle, albums).or_known(known),
+            source=source.or_known(self.source),
             now_playing=cursor,
             unlisted=status.unlisted,
             trouble=trouble,
             position=status.position,
+            settings=status.settings,
+            has_next=status.has_next,
         )
 
     @staticmethod

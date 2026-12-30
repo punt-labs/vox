@@ -145,7 +145,7 @@ def _controls(elements: list[dict[str, object]]) -> list[object]:
     """Return the transport controls a click works on."""
     regions = _by_id(elements, "music.transport")["regions"]
     assert isinstance(regions, list)
-    return [region["id"] for region in regions]
+    return design.transport_controls(regions)
 
 
 def test_playing_and_paused_offer_opposite_controls(
@@ -423,7 +423,13 @@ class TestSuccessiveRendersArePatchable:
         assert _by_id(elements, "music.now.album")["content"] == "### Several albums"
         regions = _by_id(elements, "music.transport")["regions"]
         assert isinstance(regions, list)
-        assert [r["id"] for r in regions] == ["prev", "pause", "next"]
+        assert design.transport_controls(regions) == [
+            "prev",
+            "back",
+            "pause",
+            "forward",
+            "next",
+        ]
 
     def test_play_to_pause_patches_only_the_controls(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -600,7 +606,8 @@ def test_a_track_that_left_its_album_is_still_what_plays(
     assert _by_id(elements, "music.now.album")["content"] == "### Night Drive"
     position = _by_id(elements, "music.now.position")["content"]
     assert position == "A track no longer in the album"
-    assert _controls(elements) == ["prev", "resume" if paused else "pause", "next"]
+    toggle = "resume" if paused else "pause"
+    assert _controls(elements) == ["prev", "back", toggle, "forward", "next"]
 
 
 def test_a_track_that_left_its_album_marks_no_row(
@@ -610,7 +617,7 @@ def test_a_track_that_left_its_album_marks_no_row(
     album = album_of("aa11bb", name="Night Drive")
     status = playing_of(album, 2, 3)
     view = PlayerView.idle().following(status, (album,))
-    left = replace(status, now_playing=None, unlisted=True)
+    left = replace(status, now_playing=None, unlisted=True, has_next=True)
     gone = view.following(left, (album,))
     elements = _scene((album,), gone).render_request(design.LOOK).elements
 

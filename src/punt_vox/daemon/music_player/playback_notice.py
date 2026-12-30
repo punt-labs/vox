@@ -47,6 +47,15 @@ _ACTIONS: Final = {
     TransportControl.PAUSE: "pause",
     TransportControl.RESUME: "resume",
     TransportControl.NEXT: "go to the next track",
+    TransportControl.BACK: "go back 10 seconds",
+    TransportControl.FORWARD: "go forward 10 seconds",
+    TransportControl.SHUFFLE_ON: "turn shuffle on",
+    TransportControl.SHUFFLE_OFF: "turn shuffle off",
+    TransportControl.REPEAT_ON: "turn repeat on",
+    TransportControl.REPEAT_OFF: "turn repeat off",
+    TransportControl.SLOWER: "change the speed",
+    TransportControl.NORMAL_SPEED: "change the speed",
+    TransportControl.FASTER: "change the speed",
 }
 
 
@@ -73,6 +82,11 @@ class PlaybackNotice(LuxNotice):
     def control_failed(cls, control: TransportControl) -> Self:
         """Return the warning for a transport control that failed."""
         return cls.warning(f"⚠ couldn't {_ACTIONS[control]}")
+
+    @classmethod
+    def setting_unsaved(cls, warning: str) -> Self:
+        """Return voxd's ``warning`` that a restart may undo a changed setting."""
+        return cls.warning(f"⚠ {warning}")
 
     @classmethod
     def resolve_failed(cls, anchor: str) -> Self:

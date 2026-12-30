@@ -98,11 +98,30 @@ class Window:
 
     @property
     def controls(self) -> list[object]:
-        """Return the controls that a click works on, from left to right."""
-        if self._scene is None:
-            return []
+        """Return the working controls of the track, from left to right."""
+        return design.transport_controls(self._regions)
+
+    def press(self, control: str) -> None:
+        """Click ``control``, which has to be one that takes clicks now."""
+        assert control in [region["id"] for region in self._regions]
+        assert self._receiver is not None
+        self._receiver.receive("music.control", {"value": control})
+
+    @property
+    def switches(self) -> list[object]:
+        """Return what a click on shuffle, repeat or the speed would do now."""
+        ids = [region["id"] for region in self._regions]
+        return [control for control in ids if control not in self.controls]
+
+    def speed(self) -> object:
+        """Return the speed that is shown."""
+        texts = design.commands(self.element("music.transport"))
+        return [c["text"] for c in texts if c["cmd"] == "text"][-1]
+
+    @property
+    def _regions(self) -> list[dict[str, object]]:
         drawing = self.element("music.transport")
-        return [r["id"] for r in cast("list[dict[str, object]]", drawing["regions"])]
+        return cast("list[dict[str, object]]", drawing.get("regions", []))
 
     def element(self, *ids: str) -> dict[str, object]:
         """Return the first element with one of ids, or an empty one."""

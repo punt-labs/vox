@@ -95,6 +95,9 @@ class _FakePresenter:
     def present_resolve_failure(self, anchor: str) -> None:
         self.resolve_failures.append(anchor)
 
+    def present_unsaved_setting(self, warning: str) -> None:  # pragma: no cover
+        raise NotImplementedError
+
 
 def test_play_album_surfaces_its_own_play_failure() -> None:
     # Double dispatch: the event names its failure, no topic branch in the caller.
@@ -107,5 +110,5 @@ def test_transport_events_surface_a_transport_failure() -> None:
     presenter = _FakePresenter()
     for event in (Prev(), Pause(), Resume(), Next()):
         event.surface_failure(presenter)
-    assert presenter.transport_failures == list(TransportControl)
+    assert presenter.transport_failures == ["prev", "pause", "resume", "next"]
     assert presenter.play_failures == []

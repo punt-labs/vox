@@ -18,6 +18,8 @@ SIZE = WindowSize(ENLARGED)
 LOOK = WindowLook(SIZE)
 # Lux leaves this between two elements under each other, in drawing units.
 GAP = 6
+# In the controls' drawing the play button ends above this, and no setting does.
+_FIRST_LINE = 85
 
 type Drawing = dict[str, object]
 
@@ -76,6 +78,24 @@ def find(elements: list[Drawing], element_id: str) -> Drawing:
 def commands(drawing: Drawing) -> list[dict[str, object]]:
     """Return the shapes and texts of ``drawing``."""
     return cast("list[dict[str, object]]", drawing["commands"])
+
+
+def transport_controls(regions: list[dict[str, object]]) -> list[object]:
+    """Return which controls of the track can be clicked; the settings always can."""
+    of_the_track = {"prev", "back", "pause", "resume", "forward", "next"}
+    return [region["id"] for region in regions if region["id"] in of_the_track]
+
+
+def transport(
+    drawing: Drawing, *, enlarged: float = ENLARGED
+) -> tuple[list[Drawing], list[Drawing], list[Drawing]]:
+    """Return the shapes of Previous, of the play button and of Next.
+
+    The settings are on the lines under these, and the two skips are text.
+    """
+    shapes = [c for c in commands(drawing) if c["cmd"] != "text"]
+    first = [s for s in shapes if box([s], enlarged=enlarged)[3] < _FIRST_LINE]
+    return first[:2], first[2:-2], first[-2:]
 
 
 def box(

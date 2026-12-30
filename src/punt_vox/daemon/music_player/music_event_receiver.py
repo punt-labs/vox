@@ -6,6 +6,7 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.playback_settings import SettingChange
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
@@ -99,12 +100,12 @@ class MusicEventReceiver:
 
     def _apply(self, event: PlayerEvent) -> None:
         """Apply an event, and show in the scene that it did not happen, if so."""
-        accepted = True
+        outcome: object = None  # the daemon's answer to a click on an album
         with LuxFaultBoundary(
             logger, "music operation could not play; showing it in the scene"
         ) as fault:
             try:
-                accepted = event.apply(self._service) is not False
+                outcome = event.apply(self._service)
             except AlbumNotPlayableError as exc:
                 logger.warning("[lux] could not play what was clicked: %s", exc)
                 self._surface(
@@ -114,9 +115,17 @@ class MusicEventReceiver:
                 )
         if fault.failed():
             self._surface(partial(event.surface_failure, self._presenter))
-        elif not accepted:
+        elif isinstance(outcome, SettingChange):
+            self._confirm(outcome)
+        elif outcome is False:
             logger.info("[lux] ignoring transport control: Nothing playing.")
             self._surface(self._presenter.notify_changed)
+
+    def _confirm(self, change: SettingChange) -> None:
+        """Show that a changed setting could not be saved, if so."""
+        if change.warning is not None:
+            warn = self._presenter.present_unsaved_setting
+            self._surface(partial(warn, change.warning))
 
     @staticmethod
     def _surface(present: Callable[[], None]) -> None:

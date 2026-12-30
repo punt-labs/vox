@@ -60,7 +60,9 @@ async def test_a_missing_mpv_is_never_shown_as_playing(
 async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, _service):
-        await until(lambda: window.controls == ["prev", "pause", "next"])
+        await until(
+            lambda: window.controls == ["prev", "back", "pause", "forward", "next"]
+        )
 
         engine.faults.stand(
             PlaybackFault.process_level(
@@ -71,9 +73,9 @@ async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
 
         engine.faults.stand(None)
         after = window.status, window.controls
-        works = ["prev", "pause", "next"]
+        works = ["prev", "back", "pause", "forward", "next"]
         assert during == ("⚠ stopped: mpv crashed; restarting", works)
-        assert after == ("", ["prev", "pause", "next"])
+        assert after == ("", ["prev", "back", "pause", "forward", "next"])
 
 
 def _crash(engine: ScriptedEngine) -> None:
@@ -100,7 +102,7 @@ async def test_a_pause_while_mpv_is_down_holds_the_track_when_it_is_back(
         await settled()
 
         service.pause()
-        assert window.controls == ["prev", "resume", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", "next"]
         assert window.status == "⚠ stopped: mpv crashed; restarting"
 
         _come_back(engine)
@@ -120,7 +122,7 @@ async def test_a_resume_while_mpv_is_down_plays_the_track_when_it_is_back(
         await settled()
 
         service.resume()
-        assert window.controls == ["prev", "pause", "next"]
+        assert window.controls == ["prev", "back", "pause", "forward", "next"]
 
         _come_back(engine)
         await engine.speaker.wait_for(2)
@@ -206,7 +208,7 @@ async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) ->
         await until(lambda: window.heading != _track(1, 3) and window.status == "")
 
         assert "⚠ outside the album" in seen
-        assert window.controls[:2] == ["prev", "pause"]
+        assert window.controls[:3] == ["prev", "back", "pause"]
 
 
 async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
@@ -248,9 +250,9 @@ async def test_a_paused_track_that_left_its_album_can_be_resumed(
         lose(tmp_path, service)
 
         assert window.heading == ("### Night Drive", "A track no longer in the album")
-        assert window.controls == ["prev", "resume", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", "next"]
         service.resume()
-        assert window.controls == ["prev", "pause", "next"]
+        assert window.controls == ["prev", "back", "pause", "forward", "next"]
         assert engine.speaker.resumes == 1
 
 
@@ -286,7 +288,7 @@ async def test_a_step_from_outside_the_album_starts_its_first_track(
         # The file has no title, so it is named by the number in its file name.
         line = _track(1, 2)[1]
         await until(lambda: window.heading == ("### Track 2", line))
-        assert window.controls == ["prev", "resume", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", "next"]
 
 
 async def test_an_album_out_of_tracks_while_mpv_is_down_is_not_shown(

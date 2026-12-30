@@ -175,6 +175,12 @@ class MusicPlayer:
             self._service.catalog_albums(), PlaybackNotice.control_failed(control)
         )
 
+    def present_unsaved_setting(self, warning: str) -> None:
+        """Re-project the changed setting with voxd's ``warning`` that it is unsaved."""
+        self._submit(
+            self._service.catalog_albums(), PlaybackNotice.setting_unsaved(warning)
+        )
+
     def select_tab(self, tab: MusicTab) -> None:
         """Pass on that the user clicked ``tab``; the scene itself has not changed."""
         self._publisher.select_tab(tab)

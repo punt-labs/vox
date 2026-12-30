@@ -12,16 +12,20 @@ no-op; the subscription boundary logs and drops what it raises.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.music_player.album_names import AlbumNames
 from punt_vox.daemon.music_player.player_events import (
+    ChangeSetting,
     Next,
     Pause,
     PlayAlbum,
     PlayTrack,
     Prev,
     Resume,
+    SkipBack,
+    SkipForward,
 )
 from punt_vox.daemon.music_player.wire import (
     ANCHOR_KEY,
@@ -41,12 +45,15 @@ if TYPE_CHECKING:
 
 __all__ = ["AnchorUnresolvedError", "PlayerEventCodec"]
 
-# Each transport control with the event a click on it means.
+# Each control with the event a click on it means.
 _CONTROLS: Mapping[object, Callable[[], PlayerEvent]] = {
     TransportControl.PREV: Prev,
     TransportControl.NEXT: Next,
     TransportControl.PAUSE: Pause,
     TransportControl.RESUME: Resume,
+    TransportControl.BACK: SkipBack,
+    TransportControl.FORWARD: SkipForward,
+    **{c: partial(ChangeSetting, c) for c in ChangeSetting.SETTINGS},
 }
 
 
