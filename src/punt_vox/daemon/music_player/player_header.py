@@ -148,10 +148,11 @@ class PlayerHeader:
         """Return how far the track is, or its start until that has been read.
 
         The player has no file for a moment between two tracks. An empty bar with no
-        length there would blink at every track change.
+        length there would blink at every track change. It stays empty while no track
+        can be heard, as then nobody knows how far the track is.
         """
         view, track = self.view, self.track
-        if view.position is not None or track is None or view.trouble:
+        if view.position is not None or track is None or not view.can_skip:
             return view.position
         return PlaybackPosition(
             0, track.duration_ms, advancing=False, measured_at=self.now

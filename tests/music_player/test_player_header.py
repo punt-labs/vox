@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from punt_vox.core.types.programs.playback_fault import (
+    PlaybackFault,
+    PlaybackFaultKind,
+)
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.player_header import PlayerHeader
@@ -23,11 +27,24 @@ from punt_vox.daemon.programs.track_details import TrackDetails
 
 from . import design
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.core.types.programs import ProgramStatus
+    from punt_vox.daemon.programs.catalog import Album
+
+    type AlbumFactory = Callable[..., Album]
+    type PlayingFactory = Callable[[Album, int, int], ProgramStatus]
+
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _PLAYING = PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=2, of=3))
 _COVER = Path("/covers/night-drive.png")
 _TRACK = TrackDetails("Dreamwave", duration_ms=195_000)
 _ROWS = ["music.now.album", "music.now.position", "music.progress", "music.transport"]
+
+
+def _fault(kind: PlaybackFaultKind) -> PlaybackFault:
+    return PlaybackFault(part_index=2, reason="no sound", kind=kind)
 
 
 def _header(
@@ -112,10 +129,40 @@ def test_a_track_whose_position_is_not_read_yet_shows_its_length() -> None:
     assert _times(_PLAYING) == [("0:00", "#9A9A9A"), ("3:15", "#9A9A9A")]
 
 
-def test_with_mpv_broken_the_times_stay_dim() -> None:
+@pytest.mark.parametrize(
+    ("warning", "fault"),
+    [
+        ("Settings not saved; a restart may undo the change.", None),
+        (None, _fault(PlaybackFaultKind.ALBUM_UNREADABLE)),
+    ],
+    ids=["settings-not-saved", "album-unreadable"],
+)
+def test_a_warning_that_leaves_the_track_alone_leaves_the_bar_alone(
+    playing_of: PlayingFactory,
+    album_of: AlbumFactory,
+    warning: str | None,
+    fault: PlaybackFault | None,
+) -> None:
+    album = album_of("aa11bb")
+    status = replace(
+        playing_of(album, 2, 3), settings_warning=warning, playback_error=fault
+    )
+    view = PlayerView.idle().following(status, (album,))
+    assert view.trouble
+    assert _times(view) == [("0:00", "#9A9A9A"), ("3:15", "#9A9A9A")]
+
+
+@pytest.mark.parametrize(
+    "kind", [PlaybackFaultKind.PLAYER_CRASH, PlaybackFaultKind.TRACK_ERROR]
+)
+def test_with_nothing_to_play_the_track_the_times_stay_dim(
+    playing_of: PlayingFactory, album_of: AlbumFactory, kind: PlaybackFaultKind
+) -> None:
     # Nobody knows then how far the track is.
-    broken = replace(_PLAYING, trouble="mpv stopped")
-    assert _times(broken) == [("0:00", "#4A4A4A")] * 2
+    album = album_of("aa11bb")
+    status = replace(playing_of(album, 2, 3), playback_error=_fault(kind))
+    view = PlayerView.idle().following(status, (album,))
+    assert _times(view) == [("0:00", "#4A4A4A")] * 2
 
 
 def test_a_position_that_was_read_is_shown() -> None:
