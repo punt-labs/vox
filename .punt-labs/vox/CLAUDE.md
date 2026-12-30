@@ -133,8 +133,8 @@ saying so.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
   advances on its own). After the last track it is refused with "No next track."
   unless repeat is on.
-- `mic:music subcommand="prev"` — step to the track heard before, or start this
-  one again if there is none.
+- `mic:music subcommand="prev"` — go to the previous track (with shuffle on, the
+  one heard before), or start this one again if there is none.
 - `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
   the track.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
@@ -227,4 +227,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: 134dc12ddca76c3da69f6e4af822f5b06ad648ff9b1d7c68f7f414d06b9d22de -->
+<!-- vox-guide-source-sha256: d2df773078896cac272c6e37bac121d1c03541fa347fde880d04cf3a6153cb89 -->

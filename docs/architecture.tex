@@ -777,7 +777,8 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   creation that makes its twelve instrumental tracks, three at a time by
   default, and returns at once; it plays nothing and is refused without
   prompts.  \texttt{"play"} plays an album's finished tracks only,
-  in the album's order and then from the first again, at zero credits;
+  in the album's order, at zero credits, and stops after the last one unless
+  repeat is on;
   \texttt{part} starts at a chosen track;
   \texttt{"next"}, \texttt{"prev"}, \texttt{"pause"}, \texttt{"resume"}
   and \texttt{"stop"} move the playback only and make nothing;
@@ -940,8 +941,9 @@ the speech playback queue:
     \texttt{SelectionPlayback}.  It reads each album's finished tracks
     at every pick and never caches them, so a track a creation
     finishes while the album plays joins at the next pick.  Playback
-    goes to the next track in the album's order as each one ends, and to
-    the first after the last. A selection of several albums plays them one
+    goes to the next track in the album's order as each one ends, and stops
+    after the last. With repeat on it goes on from the first, and with
+    shuffle on the order is random. A selection of several albums plays them one
     after the other. It costs no credits and starts no creation.
     The reported mode is \texttt{off} or \texttt{playing}; a status
     carries no creation progress.

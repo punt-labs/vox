@@ -60,7 +60,7 @@ write the prompts. Without the skill, two rules still hold:
 - `/music play` -- with no argument, play the last-played album (errors and lists the catalog if nothing has played yet)
 - `/music stop` -- stop playback; a creation in progress carries on
 - `/music next` -- step to the next finished track now; refused with "No next track." after the last one (playback also advances on its own)
-- `/music prev` -- step back to the track heard before, or start this one again if there is none
+- `/music prev` -- go to the previous track (with shuffle on, the one heard before), or start this one again if there is none
 - `/music back` -- go back 10 seconds in the track
 - `/music forward` -- go forward 10 seconds in the track
 - `/music pause` -- suspend the playing album in place
@@ -136,8 +136,9 @@ track." unless repeat is on. It makes nothing.
 
 ### `prev`
 
-Call `music` with `subcommand="prev"`. Steps back to the track heard before, or
-starts this one again if there is none.
+Call `music` with `subcommand="prev"`. Goes to the previous track of the
+album, or with shuffle on to the track heard before. If there is none, it starts
+this one again.
 
 ### `back` and `forward`
 

@@ -57,7 +57,10 @@ class TransportVerbs:
         return self._run(self._gateway_factory().advance, self._marquee.skip())
 
     def prev(self) -> str:
-        """Go back to the track heard before, or start this one again if none was."""
+        """Go to the previous track, or start this one again if there is none.
+
+        With shuffle on, the previous track is the one heard before.
+        """
         return self._run(self._gateway_factory().prev, "Previous.")
 
     def back(self) -> str:

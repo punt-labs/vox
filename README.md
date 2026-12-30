@@ -126,7 +126,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/music on style techno` | Start music with a style; the style persists across calls |
 | `/music on --title focus-beats` | Generate and save under a title, or replay it if it exists |
 | `/music next` | Go to the next track now; refused after the last one unless repeat is on |
-| `/music prev` | Go back to the track heard before, or start this one again if there is none |
+| `/music prev` | Go to the previous track (with shuffle on, the one heard before), or start this one again if there is none |
 | `/music back` | Go back 10 seconds in the track |
 | `/music forward` | Go forward 10 seconds in the track |
 | `/music pause` | Pause playback |
@@ -215,7 +215,7 @@ failure cases and a script that reads partial results.
 | `cat pool.json \| vox music on --style techno` | Start music from a 12-track pool you write (`{base_prompt, variations}`) |
 | `vox music new "warm analog pads, D minor" --title night-pads` | Generate one track from your exact prompt into a new album |
 | `vox music next` | Go to the next track; refused after the last one unless repeat is on |
-| `vox music prev` | Go back to the track heard before, or start this one again if there is none |
+| `vox music prev` | Go to the previous track (with shuffle on, the one heard before), or start this one again if there is none |
 | `vox music back` | Go back 10 seconds in the track |
 | `vox music forward` | Go forward 10 seconds in the track |
 | `vox music pause` | Pause playback |

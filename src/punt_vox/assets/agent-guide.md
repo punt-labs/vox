@@ -133,8 +133,8 @@ saying so.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
   advances on its own). After the last track it is refused with "No next track."
   unless repeat is on.
-- `mic:music subcommand="prev"` — step to the track heard before, or start this
-  one again if there is none.
+- `mic:music subcommand="prev"` — go to the previous track (with shuffle on, the
+  one heard before), or start this one again if there is none.
 - `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
   the track.
 - `mic:music subcommand="pause"` — suspend the playing album in place.

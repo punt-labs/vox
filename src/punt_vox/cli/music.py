@@ -299,7 +299,10 @@ class MusicCli:
     def prev(
         self,
     ) -> None:
-        """Go back to the track heard before, or start this one again if none was."""
+        """Go to the previous track, or start this one again if there is none.
+
+        With shuffle on, the previous track is the one heard before.
+        """
         self._control.command(PREV, lambda g: g.prev())
 
     def back(self) -> None:
