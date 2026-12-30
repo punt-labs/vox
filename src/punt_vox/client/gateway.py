@@ -29,10 +29,7 @@ if TYPE_CHECKING:
         StartRequest,
     )
     from punt_vox.core.types.programs.format import Format
-    from punt_vox.core.types.programs.playback_settings import (
-        PlaybackSettings,
-        SettingChange,
-    )
+    from punt_vox.core.types.programs.playback_settings import SettingChange
     from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ClientProgramGateway"]
@@ -92,8 +89,8 @@ class ClientProgramGateway:
         """Move ten seconds on in the playing track."""
         return self._driver.drive(lambda c: self._programs(c).skip_forward())
 
-    def playback_settings(self, kind: Format) -> PlaybackSettings:
-        """Return how the daemon plays programs of *kind*."""
+    def playback_settings(self, kind: Format) -> SettingChange:
+        """Return how programs of *kind* play, and a warning if that is not saved."""
         return self._driver.drive(lambda c: self._programs(c).playback_settings(kind))
 
     def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:

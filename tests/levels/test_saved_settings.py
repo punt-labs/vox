@@ -46,14 +46,14 @@ def test_the_settings_survive_a_restart_both_on_and_off(
         programs.set_speed(_BOOK, 1.5)
     with _voxd(silent_env) as programs:
         both = PlaybackSettings(shuffle=True, repeat=True)
-        assert programs.playback_settings(_MUSIC) == both
-        assert programs.playback_settings(_BOOK) == PlaybackSettings(speed=1.5)
+        assert programs.playback_settings(_MUSIC).settings == both
+        assert programs.playback_settings(_BOOK).settings == PlaybackSettings(speed=1.5)
         programs.set_shuffle(_MUSIC, on=False)
         programs.set_repeat(_MUSIC, on=False)
         programs.set_speed(_BOOK, 1.0)
     with _voxd(silent_env) as programs:
-        assert programs.playback_settings(_MUSIC) == PlaybackSettings()
-        assert programs.playback_settings(_BOOK) == PlaybackSettings()
+        assert programs.playback_settings(_MUSIC).settings == PlaybackSettings()
+        assert programs.playback_settings(_BOOK).settings == PlaybackSettings()
 
 
 def test_a_saved_speed_is_the_one_the_next_daemon_plays_at(
@@ -79,7 +79,9 @@ def test_a_failed_save_takes_effect_warns_and_is_tried_again(
         change = programs.set_shuffle(_MUSIC, on=True)
         assert change.settings.shuffle
         assert "restart may undo" in (change.warning or "")
-        assert programs.playback_settings(_MUSIC).shuffle
+        kept = programs.playback_settings(_MUSIC)
+        assert kept.settings.shuffle
+        assert kept.warning == change.warning
 
         file.rmdir()
         deadline = time.monotonic() + 30
@@ -88,4 +90,4 @@ def test_a_failed_save_takes_effect_warns_and_is_tried_again(
             time.sleep(0.1)
         assert programs.set_shuffle(_MUSIC, on=True).warning is None
     with _voxd(silent_env) as programs:
-        assert programs.playback_settings(_MUSIC).shuffle
+        assert programs.playback_settings(_MUSIC).settings.shuffle

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.core.music_catalog_view import SavedAlbums
-from punt_vox.core.types.programs import Format, SettingChange
+from punt_vox.core.types.programs import Format
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from punt_vox.cli.music_control_verb import ControlVerb
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs import SettingChange
     from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
 
 __all__ = ["ProgramControl"]
@@ -84,14 +85,10 @@ class ProgramControl:
     ) -> None:
         """Make a *change* to how music plays, or report the setting *name*.
 
-        A change that took effect but was not saved carries a warning, which goes
+        Settings that took effect but are not saved carry a warning, which goes
         to stderr beside the text and into the JSON record.
         """
-
-        def report(gateway: ProgramGateway) -> SettingChange:
-            return SettingChange(gateway.playback_settings(Format.PLAYLIST))
-
-        done = self.read(change or report)
+        done = self.read(change or (lambda g: g.playback_settings(Format.PLAYLIST)))
         line = done.settings.labels[name]
         record = {"music": name, "message": line, **done.to_dict()}
         self._formatter.emit(record, line, warning=done.warning)

@@ -129,13 +129,15 @@ def test_each_setting_changes_only_its_own_and_can_be_turned_off_again() -> None
 
     for words in (("shuffle", "on"), ("repeat", "on"), ("speed", "1.5")):
         _music(gateway, *words)
-    music = gateway.playback_settings(Format.PLAYLIST)
+    music = gateway.playback_settings(Format.PLAYLIST).settings
     assert music == PlaybackSettings(shuffle=True, repeat=True, speed=1.5)
-    assert gateway.playback_settings(Format.AUDIOBOOK) == PlaybackSettings()
+    book = gateway.playback_settings(Format.AUDIOBOOK).settings
+    assert book == PlaybackSettings()
 
     for words in (("shuffle", "off"), ("repeat", "off"), ("speed", "1")):
         _music(gateway, *words)
-    assert gateway.playback_settings(Format.PLAYLIST) == PlaybackSettings()
+    music = gateway.playback_settings(Format.PLAYLIST).settings
+    assert music == PlaybackSettings()
 
 
 @pytest.mark.parametrize(
@@ -156,14 +158,18 @@ def test_a_speed_that_is_not_one_is_told_the_steps() -> None:
     assert "1.00 to 1.50 in steps of 0.05" in words
 
 
-def test_a_setting_that_was_not_saved_warns_on_stderr_and_in_json() -> None:
+@pytest.mark.parametrize("words", [("shuffle", "on"), ("shuffle",)])
+def test_a_setting_that_is_not_saved_warns_when_changed_and_when_read(
+    words: tuple[str, ...],
+) -> None:
     gateway = FakeProgramGateway(setting_warning=_WARNING)
+    gateway.set_shuffle(Format.PLAYLIST, on=True)
 
-    plain = _music(gateway, "shuffle", "on")
+    plain = _music(gateway, *words)
     assert (plain.exit_code, plain.stdout) == (0, "Shuffle: On\n")
     assert _WARNING in plain.stderr
 
-    reply = json.loads(_music(gateway, "shuffle", "on", "--json").stdout)
+    reply = json.loads(_music(gateway, *words, "--json").stdout)
     assert reply == {
         "music": "shuffle",
         "message": "Shuffle: On",

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.core.types.programs import Format, PlaybackSettings
+    from punt_vox.core.types.programs import Format, SettingChange
     from punt_vox.core.types.programs.control import CommandOutcome
 
 
@@ -53,7 +53,7 @@ class _BrokenGateway:
     def skip_forward(self) -> CommandOutcome:
         raise VoxdConnectionError(self._msg())
 
-    def playback_settings(self, kind: Format) -> PlaybackSettings:
+    def playback_settings(self, kind: Format) -> SettingChange:
         raise VoxdConnectionError(self._msg())
 
     def _msg(self) -> str:
@@ -189,9 +189,13 @@ class TestSettings:
         reply = _verbs(FakeProgramGateway()).speed(MusicArgs("speed", speed=2.0))
         assert "1.00 to 1.50 in steps of 0.05" in json.loads(reply)["error"]
 
-    def test_a_change_that_was_not_saved_carries_the_warning(self) -> None:
+    # None reads the setting.
+    @pytest.mark.parametrize("on", [True, None])
+    def test_a_setting_that_is_not_saved_carries_the_warning(
+        self, on: bool | None
+    ) -> None:
         gateway = FakeProgramGateway(setting_warning="a restart may undo this")
-        reply = _verbs(gateway).shuffle(MusicArgs("shuffle", enabled=True))
+        reply = _verbs(gateway).shuffle(MusicArgs("shuffle", enabled=on))
         assert json.loads(reply)["warning"] == "a restart may undo this"
 
     def test_a_daemon_fault_is_the_error_envelope(self) -> None:

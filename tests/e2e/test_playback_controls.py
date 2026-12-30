@@ -6,11 +6,14 @@ import json
 import tempfile
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
 from .private_vox import PrivateVox
 from .test_installed_mcp import _installed_binary
@@ -22,20 +25,41 @@ _SHORT = "short-tones"
 _SHORT_S = 2.0
 
 
-@pytest.fixture
-def vox() -> Iterator[PrivateVox]:
-    """Run a private daemon with a long album and a short one."""
-    binary = _installed_binary()
+@contextmanager
+def _private_vox() -> Iterator[PrivateVox]:
+    """Yield an installed vox with a home of its own; stop its daemon at the end."""
     # A Unix socket path holds about 100 bytes, so the home must be short.
     with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
-        private = PrivateVox(binary, Path(home))
-        private.album(_LONG, tracks=3, seconds=60)
-        private.album(_SHORT, tracks=2, seconds=_SHORT_S)
+        private = PrivateVox(_installed_binary(), Path(home))
         try:
-            private.start()
             yield private
         finally:
             private.stop()
+
+
+@pytest.fixture(scope="module")
+def shared_vox() -> Iterator[PrivateVox]:
+    """Run one daemon for the file, with a long album and a short one."""
+    with _private_vox() as private:
+        private.album(_LONG, tracks=3, seconds=60)
+        private.album(_SHORT, tracks=2, seconds=_SHORT_S)
+        private.start()
+        yield private
+
+
+@pytest.fixture
+def vox(shared_vox: PrivateVox) -> PrivateVox:
+    """Return the shared daemon, silent and with every setting at its default."""
+    shared_vox.silence()
+    return shared_vox
+
+
+@pytest.fixture
+def own_vox() -> Iterator[PrivateVox]:
+    """Run a daemon for one test that restarts it or breaks its files."""
+    with _private_vox() as private:
+        private.start()
+        yield private
 
 
 def _settings(vox: PrivateVox) -> tuple[object, object, object]:
@@ -64,7 +88,8 @@ def test_the_settings_are_read_and_changed_with_nothing_playing(
     ]
 
 
-def test_the_settings_survive_a_restart_both_on_and_off(vox: PrivateVox) -> None:
+def test_the_settings_survive_a_restart_both_on_and_off(own_vox: PrivateVox) -> None:
+    vox = own_vox
     vox.music("shuffle", "on")
     vox.music("repeat", "on")
     vox.music("speed", "1.5")
@@ -78,6 +103,20 @@ def test_the_settings_survive_a_restart_both_on_and_off(vox: PrivateVox) -> None
     vox.stop()
     vox.start()
     assert _settings(vox) == (False, False, 1.0)
+
+
+def test_a_setting_that_cannot_be_saved_warns_when_changed_and_when_read(
+    own_vox: PrivateVox,
+) -> None:
+    # A folder in place of the settings file: no save can land.
+    (own_vox.home / DEFAULT_CONFIG_DIR / "playback-settings.json").mkdir()
+
+    changed = own_vox.music("shuffle", "on")
+    read = own_vox.music("shuffle")
+
+    assert (changed["shuffle"], read["shuffle"]) == (True, True)
+    assert "restart may undo" in str(changed["warning"])
+    assert read["warning"] == changed["warning"]
 
 
 @pytest.mark.parametrize("words", [("shuffle", "maybe"), ("speed", "1.22")])

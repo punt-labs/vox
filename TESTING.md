@@ -281,28 +281,28 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 16,049 |
-| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 772 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,374 |
+| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 789 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
-| `e2e` | Installed-wheel CLI and MCP packaging smoke, not live audio | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 11 |
+| `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, and playback controls on a private daemon with a silent, real mpv | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 25 |
 | `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 47 |
 | `live_call` | An installed `voxd` places a scripted `vox call` to the real ElevenLabs agent with the real research tools; judged on the call's final transcript and tool results (greeting, `read_docs`, `search_web`, plain words, silence, clean end); needs credentials, `say`, `ffmpeg`; spends credits and plays audio | `make verify-call` after `make install` and `vox daemon restart` | No: run by the leader before every real-call demo | 6 expectations |
 | `roundtrip` | Real TTS → Whisper/Scribe WER, cloud credential rejection, and agent speech | See [Integration Tests](#integration-tests) | Offline PR/push; live nightly/manual | 41 |
 | `playback` | Real daemon → virtual device monitor → Whisper, including live chunk seam | `make test-playback-capture` / `make test-playback-capture-live` | Nightly/manual | 3 |
-| `levels` | Chime/music loudness, silence, track change via ffmpeg + mpv; Previous on the first track via a private, silent mpv; live music also `integration` | `make test-levels` / `make test-levels-live` | Nightly/manual | 22 |
+| `levels` | Chime/music loudness, silence, track change via ffmpeg + mpv; Previous, position, speed, skips and saved settings via a private, silent mpv; live music also `integration` | `make test-levels` / `make test-levels-live` | Nightly/manual | 42 |
 | `integration` | Live provider speech and credential rejection, music levels, and playback capture | See [Integration Tests](#integration-tests) | Nightly/manual | 37 |
 | `agent` | Paid headless Claude Code → vox plugin → recorded speech → Whisper (also `roundtrip`) | `make test-agent` | Nightly/manual | 1 |
 | `sdk` | Real paid Claude Agent SDK session; reserved/empty | `uv run pytest -m sdk` | No | 0 |
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-16,049 default / 16,955 collected across all markers. Cross-cutting markers
+17,374 default / 18,323 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (16,049 of 16,955 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (17,374 of 18,323 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test_tts_client.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
@@ -393,12 +393,17 @@ The current `slow` test exercises concurrent logging-process rotation in
 `test_logging_config.py`. Ratchet implementation tests now live in
 `python-oo-ratchet`, not in this suite.
 
-### `e2e` -- installed-wheel packaging
+### `e2e` -- the installed wheel
 
 Run `make install` then `make test-e2e` to drive the installed `vox` CLI
-and `vox mcp` over stdio. This checks packaging and startup, not human-judged
-audio quality. It runs in the combined coverage job and its own packaging CI
-job, and is excluded from the default tier.
+and `vox mcp` over stdio. It checks packaging and startup, and the playback
+controls: shuffle, repeat, speed, the skips, the end of an album, and settings
+that survive a restart. `test_playback_controls.py` runs the installed `voxd`
+on a free port in a temporary home, with the real mpv on a null audio device,
+so it needs `mpv` and `ffmpeg` and never touches your own daemon or music. Its
+tests share one daemon; a test that restarts the daemon or breaks its files has
+its own. The tier does not judge audio quality. It runs in the combined coverage
+job and its own CI job, and is excluded from the default tier.
 
 ## Suite Runtime
 
@@ -670,7 +675,7 @@ invocation.** CI runs `make install` before
 `tools/run_coverage.py --workers auto`, so packaging tests do not silently skip
 for lack of an installed binary, and the coverage run uses one worker per core
 rather than the local default of four. The separate
-packaging-e2e job remains as a fast packaging diagnostic.
+`packaging-e2e` job runs the installed-wheel tests alone.
 The separate `roundtrip` job enforces offline speech WER on PRs. The shared
 `roundtrip-live.yml` suite runs espeak-ng, cloud providers, playback capture,
 signal levels, and the Claude agent on Linux, and Say on macOS. The scheduled caller

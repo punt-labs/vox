@@ -20,10 +20,7 @@ from punt_vox.core.types.programs.control import (
     StartRequest,
 )
 from punt_vox.core.types.programs.format import Format
-from punt_vox.core.types.programs.playback_settings import (
-    PlaybackSettings,
-    SettingChange,
-)
+from punt_vox.core.types.programs.playback_settings import SettingChange
 from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ProgramGateway"]
@@ -73,8 +70,8 @@ class ProgramGateway(Protocol):
         """Move ten seconds on in the playing track."""
         ...
 
-    def playback_settings(self, kind: Format) -> PlaybackSettings:
-        """Return how programs of *kind* are played, whether or not one plays."""
+    def playback_settings(self, kind: Format) -> SettingChange:
+        """Return how programs of *kind* play, and a warning if that is not saved."""
         ...
 
     def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:

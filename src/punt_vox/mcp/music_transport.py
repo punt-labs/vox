@@ -14,13 +14,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.types.programs import Format, SettingChange
+from punt_vox.core.types.programs import Format
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs import SettingChange
     from punt_vox.core.types.programs.control import CommandOutcome
     from punt_vox.mcp.music_args import MusicArgs
     from punt_vox.mcp.music_phrases import MusicMarquee
@@ -106,12 +107,9 @@ class TransportVerbs:
         change: Callable[[ProgramGateway], SettingChange] | None,
     ) -> str:
         """Make a *change* to how music plays, or report the setting *name*."""
-
-        def report(gateway: ProgramGateway) -> SettingChange:
-            return SettingChange(gateway.playback_settings(Format.PLAYLIST))
-
+        read = change or (lambda g: g.playback_settings(Format.PLAYLIST))
         try:
-            done = (change or report)(self._gateway_factory())
+            done = read(self._gateway_factory())
         except (ValueError, *DAEMON_ERRORS) as exc:  # no such speed, or a fault
             return MusicFault.of(exc)
         return json.dumps(

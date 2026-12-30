@@ -245,11 +245,20 @@ def _settings_reply(warning: str | None = None) -> dict[str, object]:
 async def test_asking_for_the_settings_changes_none() -> None:
     transport = _Transport(_settings_reply())
 
-    settings = await transport.client().playback_settings(Format.AUDIOBOOK)
+    kept = await transport.client().playback_settings(Format.AUDIOBOOK)
 
-    assert settings == PlaybackSettings(shuffle=True, repeat=False, speed=1.25)
+    assert kept.settings == PlaybackSettings(shuffle=True, repeat=False, speed=1.25)
+    assert kept.warning is None
     assert set(transport.sent[0]) == {"type", "id", "kind"}
     assert transport.sent[0]["kind"] == "audiobook"
+
+
+async def test_reading_settings_that_are_not_saved_carries_the_warning() -> None:
+    transport = _Transport(_settings_reply("a restart may undo this"))
+
+    kept = await transport.client().playback_settings(Format.AUDIOBOOK)
+
+    assert kept.warning == "a restart may undo this"
 
 
 type _Setter = Callable[[ProgramClient], Coroutine[object, object, SettingChange]]
