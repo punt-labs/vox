@@ -268,3 +268,15 @@ def test_summary_shows_the_settings_under_the_headline(status: ProgramStatus) ->
         "  Shuffle: Off · Repeat: On · Speed: 1.25x",
         "  making calm-1",
     ]
+
+
+@pytest.mark.parametrize("status", [ProgramStatus.idle(), _playing()])
+def test_a_warning_about_the_settings_is_shown_and_crosses_the_wire(
+    status: ProgramStatus,
+) -> None:
+    assert "settings_warning" not in status.to_dict()
+    warned = replace(status, settings_warning="Not saved.", creation=("making calm-1",))
+
+    assert warned.summary().splitlines()[2:] == ["  Not saved.", "  making calm-1"]
+    record = JsonObject.coerce(warned.to_dict(), "status")
+    assert ProgramStatus.from_wire(record).settings_warning == "Not saved."

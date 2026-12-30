@@ -278,6 +278,11 @@ Settings that arrive late are in force at once: the program that plays goes on a
 saved speed. The change signal is fired when the read works, and when the save does, once
 if both do in the same try, so a window shows the settings and removes the warning.
 
+`ProgramStatus.settings_warning` says what is still to be done, whatever plays:
+"Settings not saved; a restart may undo the change." or, with nothing to save, "Saved
+settings could not be read; trying again." It is absent once both work. `vox music
+status` and the `music` tool show it on a line under the settings, and in their JSON.
+
 ### Pause and resume are direct calls
 
 `ProgramService.pause()`/`resume()` call `PlaybackSuspension` directly; they

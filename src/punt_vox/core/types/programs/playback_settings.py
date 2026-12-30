@@ -84,7 +84,8 @@ class SettingChange:
     """The settings after a change, and what the user should know about it."""
 
     settings: PlaybackSettings
-    # The sentence saying a restart may undo the change; None once it is saved.
+    # The sentence saying that the settings are not saved, or not read yet; None once
+    # they are.
     warning: str | None = None
 
     def to_dict(self) -> dict[str, object]:

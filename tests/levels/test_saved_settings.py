@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from test_voice_selection_subprocess import running_voxd
 
-from levels.test_position_status import silent_env
+from levels.test_position_status import _vox, silent_env
 from punt_vox.client.driver import SyncDriver
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.core.types.programs import Format
@@ -82,13 +82,15 @@ def test_a_failed_save_takes_effect_warns_and_is_tried_again(
         kept = programs.playback_settings(_MUSIC)
         assert kept.settings.shuffle
         assert kept.warning == change.warning
+        assert programs.status().settings_warning == change.warning
+        assert f"  {change.warning}\n" in _vox(silent_env, "music", "status")
 
         file.rmdir()
         deadline = time.monotonic() + 30
         while not file.is_file():
             assert time.monotonic() < deadline, "never saved"
             time.sleep(0.1)
-        assert programs.set_shuffle(_MUSIC, on=True).warning is None
+        assert programs.status().settings_warning is None
     with _voxd(silent_env) as programs:
         assert programs.playback_settings(_MUSIC).settings.shuffle
 
@@ -105,10 +107,13 @@ def test_settings_not_readable_at_the_start_come_back_by_themselves(
         assert programs.playback_settings(_MUSIC).settings == PlaybackSettings()
         programs.select(SelectionRequest(id="a3f1c9"))
         _wait_for_speed(programs, 1.0)
+        unread = "Saved settings could not be read; trying again."
+        assert programs.status().settings_warning == unread
         file.chmod(0o600)
         _wait_for_speed(programs, 1.25)
         kept = PlaybackSettings(shuffle=True, speed=1.25)
         assert programs.playback_settings(_MUSIC).settings == kept
+        assert programs.status().settings_warning is None
 
 
 def _wait_for_speed(programs: ClientProgramGateway, speed: float) -> None:

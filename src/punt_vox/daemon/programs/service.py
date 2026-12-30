@@ -172,13 +172,14 @@ class ProgramService:
         The pause flag normally includes an active call hold. The music panel
         opts into just the user pause so its toggle remains an intent control.
         """
-        active = self._context.current
+        active, choices = self._context.current, self._transport.choices
         if active is None:
             idle = ProgramStatus.idle()
             return replace(
                 idle,
                 playback_error=self._context.ended_by,
-                settings=self._transport.choices.of(idle.format),
+                settings=choices.of(idle.format),
+                settings_warning=choices.warning,
             )
         base = self._projection.of(active)
         suspension = self._transport.suspension
@@ -188,7 +189,8 @@ class ProgramService:
             base,
             paused=has_part and paused,
             call_held=has_part and suspension.call_held,
-            settings=self._transport.choices.of(base.format),
+            settings=choices.of(base.format),
+            settings_warning=choices.warning,
         )
 
     def catalog_albums(self) -> tuple[Album, ...]:

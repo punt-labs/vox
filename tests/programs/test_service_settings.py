@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.programs.album_tags import TagQuery
+from punt_vox.daemon.programs.settings_file import SettingsFile
 
 from ._live_service import QuickSleeper, live_service, settle
 from .conftest import make_service, seed_album
@@ -59,3 +60,23 @@ async def test_a_skip_is_taken_while_something_plays(tmp_path: Path) -> None:
 
         assert (service.skip_back(), service.skip_forward()) == (True, True)
         assert player.skips == [-10, 10]
+
+
+async def test_the_status_warns_until_the_settings_are_saved(tmp_path: Path) -> None:
+    seed_album(tmp_path, 1, 2)
+    folder = tmp_path / "settings"
+    folder.write_text("")  # a file where the folder has to be, so no save works
+    service = make_service(tmp_path)
+    choices = service.transport.choices
+    choices.keep_in(SettingsFile(folder / "playback-settings.json"), QuickSleeper())
+    change = service.set_shuffle(Format.PLAYLIST, on=True)
+    assert change.warning is not None
+    assert service.status().settings_warning == change.warning
+
+    service.replay(TagQuery(style="techno"))
+    await service.run_once()
+    assert service.status().settings_warning == change.warning
+
+    folder.unlink()
+    service.set_repeat(Format.PLAYLIST, on=True)
+    assert service.status().settings_warning is None
