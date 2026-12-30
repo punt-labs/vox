@@ -52,7 +52,7 @@ class _Listener:
         return [part.index for part in self._player.parts]
 
     @property
-    def line(self) -> str:
+    def headline(self) -> str:
         return self.service.status().summary().splitlines()[0]
 
     async def play(self, album: AlbumId | None = _ALBUM) -> None:
@@ -95,7 +95,7 @@ class TestTheEnd:
             await listener.play()
             await listener.part_ends(3)
             assert listener.heard == [1, 2, 3]
-            assert listener.line == "Nothing playing."
+            assert listener.headline == "Nothing playing."
             assert listener.service.status().is_idle
 
     async def test_a_bare_play_then_starts_the_album_again(
@@ -281,6 +281,43 @@ class TestNext:
             assert listener.service.status().has_next
             assert await listener.next()
             assert listener.heard == [1, 2, 1]
+
+    @pytest.mark.parametrize(
+        ("left", "repeat", "follows"),
+        [
+            ((1, 3, 4), False, [3]),
+            ((1,), False, []),
+            ((1,), True, [1]),
+            ((), True, []),
+        ],
+    )
+    async def test_a_part_that_left_its_album_is_followed_by_the_next_higher(
+        self, tmp_path: Path, left: tuple[int, ...], *, repeat: bool, follows: list[int]
+    ) -> None:
+        locator = seed_album(tmp_path, 1, 2)
+        async with _listening(tmp_path) as listener:
+            listener.service.set_repeat(Format.PLAYLIST, on=repeat)
+            await listener.play()
+            await listener.next()
+            shutil.rmtree(tmp_path / locator)
+            if left:
+                seed_album(tmp_path, *left)
+            assert listener.service.status().has_next is bool(follows)
+            assert await listener.next() is bool(follows)
+            assert listener.heard == [1, 2, *follows]
+
+    async def test_before_a_part_that_left_its_album_is_the_next_lower(
+        self, tmp_path: Path
+    ) -> None:
+        locator = seed_album(tmp_path, 1, 2, 3)
+        async with _listening(tmp_path) as listener:
+            await listener.play()
+            await listener.next()
+            await listener.next()
+            shutil.rmtree(tmp_path / locator)
+            seed_album(tmp_path, 1, 2)
+            assert await listener.previous()
+            assert listener.heard == [1, 2, 3, 2]
 
     async def test_a_part_ending_at_the_same_moment_does_not_end_the_album(
         self, tmp_path: Path

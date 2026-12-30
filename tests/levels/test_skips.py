@@ -100,5 +100,5 @@ async def test_the_album_stops_after_its_last_track(
                 await asyncio.sleep(0.01)
         await asyncio.sleep(0.5)
         assert await album.position() == math.inf  # mpv holds no file
-        assert album.service.status().summary().splitlines()[0] == "Nothing playing."
+        assert album.service.status().is_idle
         assert album.service.skip_forward() is False

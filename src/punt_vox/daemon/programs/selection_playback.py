@@ -54,7 +54,7 @@ class SelectionPlayback:
         """
         self = super().__new__(cls)
         self._selection = selection
-        self._order = PlayOrder(settings)
+        self._order = PlayOrder(settings, selection.place_of)
         self._cue = None
         first = start or next(iter(selection.playable_pool()), None)
         if first is not None:
