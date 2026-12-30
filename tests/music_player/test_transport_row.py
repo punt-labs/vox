@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import replace
-from typing import TYPE_CHECKING, Literal, cast
+from typing import Literal, cast
 
 import pytest
 
@@ -27,9 +27,6 @@ from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
 from . import design
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _ICONS = TransportIcons(DesignCanvas(design.ENLARGED), PALETTES["dark"], middle=100)
@@ -116,11 +113,15 @@ def test_previous_works_on_the_first_track(view: PlayerView) -> None:
     assert "prev" in _controls(view)
 
 
-@pytest.mark.parametrize("make", [_playing, _paused])
-def test_next_works_until_the_last_track(
-    make: Callable[[int, int], PlayerView],
+@pytest.mark.parametrize("view", [_playing(1, 3), _paused(1, 3)])
+@pytest.mark.parametrize("index", [1, 2, 3])
+@pytest.mark.parametrize("has_next", [True, False])
+def test_next_works_exactly_when_voxd_says_a_track_follows(
+    view: PlayerView, index: int, *, has_next: bool
 ) -> None:
-    assert ["next" in _controls(make(i, 3)) for i in (1, 2, 3)] == [True, True, False]
+    # Shuffle and repeat decide that, so the place in the album does not.
+    placed = replace(view, now_playing=NowPlaying(index, 3), has_next=has_next)
+    assert ("next" in _controls(placed)) == has_next
 
 
 def test_only_the_settings_work_while_nothing_plays() -> None:

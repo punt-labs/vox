@@ -11,7 +11,7 @@ What each control shows, and whether it can be clicked, is a pure function of th
 * the play button shows pause while playing and play while paused;
 * previous and the two skips work whenever something plays, the first track included,
   where previous starts the track again;
-* next works until the last track of the album;
+* next works while voxd says that another track follows;
 * with nothing playing none of these work, and an album row starts playback. With mpv
   gone for good none does either. While mpv is only being started again they all do,
   and it does what they say once it is back;
@@ -370,8 +370,7 @@ class TransportRow:
 
     @property
     def _has_next(self) -> bool:
-        now, unlisted = self.view.now_playing, self.view.unlisted
-        return self._active and (unlisted or (now is not None and now.index < now.of))
+        return self._active and self.view.has_next
 
     @property
     def _can_slow(self) -> bool:

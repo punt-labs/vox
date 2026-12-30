@@ -239,9 +239,11 @@ def _drop_first_track(root: Path, service: ProgramService) -> None:
     service.changes.emit()
 
 
-@pytest.mark.parametrize("lose", [_delete, _drop_first_track])
+@pytest.mark.parametrize(
+    ("lose", "following"), [(_delete, []), (_drop_first_track, ["next"])]
+)
 async def test_a_paused_track_that_left_its_album_can_be_resumed(
-    tmp_path: Path, lose: Callable[[Path, ProgramService], None]
+    tmp_path: Path, lose: Callable[[Path, ProgramService], None], following: list[str]
 ) -> None:
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, service):
@@ -250,9 +252,9 @@ async def test_a_paused_track_that_left_its_album_can_be_resumed(
         lose(tmp_path, service)
 
         assert window.heading == ("### Night Drive", "A track no longer in the album")
-        assert window.controls == ["prev", "back", "resume", "forward", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", *following]
         service.resume()
-        assert window.controls == ["prev", "back", "pause", "forward", "next"]
+        assert window.controls == ["prev", "back", "pause", "forward", *following]
         assert engine.speaker.resumes == 1
 
 
