@@ -8,6 +8,7 @@ from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.programs.album_tags import TagQuery
 
+from ._live_service import QuickSleeper, live_service, settle
 from .conftest import make_service, seed_album
 
 if TYPE_CHECKING:
@@ -52,8 +53,9 @@ def test_nothing_playing_has_no_next_and_refuses_a_skip(tmp_path: Path) -> None:
 
 async def test_a_skip_is_taken_while_something_plays(tmp_path: Path) -> None:
     seed_album(tmp_path, 1, 2)
-    service = make_service(tmp_path)
-    service.replay(TagQuery(style="techno"))
-    await service.run_once()
+    async with live_service(tmp_path, QuickSleeper()) as (service, player):
+        service.replay(TagQuery(style="techno"))
+        await settle()
 
-    assert (service.skip_back(), service.skip_forward()) == (True, True)
+        assert (service.skip_back(), service.skip_forward()) == (True, True)
+        assert player.skips == [-10, 10]

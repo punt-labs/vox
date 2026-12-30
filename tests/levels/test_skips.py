@@ -63,6 +63,21 @@ async def test_a_skip_back_stops_at_the_start(
         assert _track(album) == 1
 
 
+async def test_a_skip_is_refused_until_a_restarted_mpv_has_the_track_again(
+    tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with playing(tmp_path, socket, monkeypatch) as album:
+        await album.command("quit")
+        async with asyncio.timeout(5):
+            while album.service.skip_forward():
+                await asyncio.sleep(0.001)
+        async with asyncio.timeout(15):
+            while not album.service.skip_forward():
+                await asyncio.sleep(0.01)
+        await _until_at(album, 10.0)
+        assert _track(album) == 1
+
+
 async def test_a_skip_in_the_last_second_lets_the_track_end(
     tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

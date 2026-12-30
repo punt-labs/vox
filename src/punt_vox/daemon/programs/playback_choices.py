@@ -32,63 +32,63 @@ _WARNING: Final = "Settings not saved; a restart may undo the change."
 
 @final
 class SettingsSaver:
-    """Hold the settings that are not saved yet, and save them when it can."""
+    """Read the settings and save the changes, again and again until each works."""
 
     __slots__ = (
         "_asked",
-        "_failing",
         "_is_unread",
-        "_on_recovery",
+        "_is_unsaved",
+        "_on_news",
+        "_pending",
+        "_settings",
         "_sleeper",
         "_store",
-        "_unsaved",
     )
     _store: SettingsStore
     _sleeper: Sleeper
-    _unsaved: dict[Format, PlaybackSettings]  # empty once all is saved
-    _failing: asyncio.Event
+    _settings: dict[Format, PlaybackSettings]  # those in force, for all to see
     _is_unread: bool  # the store may hold settings that nobody here knows of
     _asked: dict[Format, SettingsRequest]  # what was changed while it is unread
-    _on_recovery: Callable[[], None]
+    _is_unsaved: bool
+    _pending: asyncio.Event  # set while something is unread or unsaved
+    _on_news: Callable[[], None]
 
     def __new__(
-        cls, store: SettingsStore, sleeper: Sleeper, on_recovery: Callable[[], None]
+        cls,
+        store: SettingsStore,
+        sleeper: Sleeper,
+        settings: dict[Format, PlaybackSettings],
+        on_news: Callable[[], None],
     ) -> Self:
-        """Create a saver that writes to *store* and waits between tries.
+        """Create a saver of *settings*, which it brings up to date with *store*.
 
         Args:
             store: Where the settings are kept.
             sleeper: What waits between two tries.
-            on_recovery: Called when a later try of :meth:`run` saves what could
-                not be saved. A :meth:`save` that works is its caller's to announce.
+            settings: The settings in force. A kind left out has the defaults.
+            on_news: Called when a later try of :meth:`run` reads the settings or
+                saves them. What :meth:`save` does is its caller's to announce.
         """
         self = super().__new__(cls)
         self._store = store
         self._sleeper = sleeper
-        self._unsaved = {}
-        self._failing = asyncio.Event()
-        self._is_unread = False
+        self._settings = settings
+        self._is_unread = True
         self._asked = {}
-        self._on_recovery = on_recovery
+        self._is_unsaved = False
+        self._pending = asyncio.Event()
+        self._on_news = on_news
         return self
 
     # None is the documented "everything is saved" answer.
     @property
     def warning(self) -> str | None:
         """Return the sentence saying a restart may undo a change."""
-        return _WARNING if self._failing.is_set() else None
+        return _WARNING if self._is_unsaved else None
 
-    def load(self) -> dict[Format, PlaybackSettings]:
-        """Return the saved settings, or none if they cannot be read now.
-
-        They are read again before anything is saved over them.
-        """
-        try:
-            return self._store.load()
-        except OSError as exc:
-            logger.warning("cannot read the playback settings, using defaults: %r", exc)
-            self._is_unread = True
-            return {}
+    def load(self) -> None:
+        """Put the saved settings in force; if they cannot be read, :meth:`run` does."""
+        self._catch_up()
 
     def note(self, request: SettingsRequest) -> bool:
         """Keep *request* for the settings not read yet, and return whether it did.
@@ -102,62 +102,74 @@ class SettingsSaver:
         self._asked[request.kind] = earlier.followed_by(request)
         return True
 
-    def save(self, settings: dict[Format, PlaybackSettings]) -> None:
-        """Save *settings* now; when that fails, :meth:`run` tries again.
+    def save(self) -> None:
+        """Save the settings now; when that fails, :meth:`run` tries again.
 
-        Settings that could not be read before are read first, and *settings*
-        becomes what they are with the noted requests applied.
+        Settings that could not be read before are read first, and the noted
+        requests applied to them.
         """
-        self._unsaved = settings
-        self._try_to_save()
+        self._is_unsaved = True
+        self._catch_up()
 
     async def run(self) -> None:
-        """Try again for as long as a save fails, and once more at the end."""
+        """Try again for as long as a read or a save fails, and once at the end."""
         wait = _FIRST_RETRY_SECONDS
         try:
             while True:
-                await self._failing.wait()
+                await self._pending.wait()
                 await self._sleeper.sleep(wait)
-                if self._try_to_save():
-                    self._on_recovery()
+                if self._catch_up():
+                    self._on_news()
                 wait = min(wait * 2, _LONGEST_RETRY_SECONDS)
-                if not self._failing.is_set():
+                if not self._pending.is_set():
                     wait = _FIRST_RETRY_SECONDS
         finally:
-            self._try_to_save()
+            self._catch_up()
 
-    def _try_to_save(self) -> bool:
-        """Write what is unsaved, and return whether that ended a failure."""
-        if not self._unsaved:
-            return False
+    def _catch_up(self) -> bool:
+        """Read what is unread, save what is unsaved; return whether either worked."""
+        was_unread, was_unsaved = self._is_unread, self._is_unsaved
         try:
             if self._is_unread:
-                self._unsaved.update(self._store.load())
-                for kind, asked in self._asked.items():
-                    kept = self._unsaved.get(kind, PlaybackSettings())
-                    self._unsaved[kind] = asked.applied_to(kept)
-                self._asked = {}
-                self._is_unread = False
-            self._store.save(self._unsaved)
+                self._read()
+            if self._is_unsaved:
+                self._store.save(self._settings)
+                self._is_unsaved = False
         except OSError as exc:
-            if not self._failing.is_set():
-                logger.warning("cannot save the playback settings, retrying: %r", exc)
-            self._failing.set()
-            return False
-        self._unsaved = {}
-        has_recovered = self._failing.is_set()
-        if has_recovered:
-            logger.info("saved the playback settings after an earlier failure")
-        self._failing.clear()
-        return has_recovered
+            if not self._pending.is_set():
+                deed = "read" if self._is_unread else "save"
+                logger.warning(
+                    "cannot %s the playback settings, retrying: %r", deed, exc
+                )
+            self._pending.set()
+        else:
+            if self._pending.is_set():
+                logger.info("the playback settings are read and saved again")
+            self._pending.clear()
+        return (was_unread, was_unsaved) != (self._is_unread, self._is_unsaved)
+
+    def _read(self) -> None:
+        """Put the saved settings in force, with the noted requests applied.
+
+        Raises:
+            OSError: If they cannot be read now. Nothing changes then.
+        """
+        self._settings.update(self._store.load())
+        for kind, asked in self._asked.items():
+            kept = self._settings.get(kind, PlaybackSettings())
+            self._settings[kind] = asked.applied_to(kept)
+        self._asked = {}
+        self._is_unread = False
 
 
 @final
 class PlaybackChoices:
     """Hold the settings of every kind of program, whatever plays."""
 
-    __slots__ = ("_changes", "_saver", "_settings")
+    __slots__ = ("_changes", "_on_speed", "_saver", "_settings", "_speeds")
     _settings: dict[Format, PlaybackSettings]  # a kind left out has the defaults
+    _speeds: dict[Format, float]  # as last announced, for every kind
+    _on_speed: Callable[[Format], None] | None  # None until a player follows it
     _changes: ChangeSignal | None  # None until the service attaches its signal
     _saver: SettingsSaver | None  # None while the choices are kept in memory only
 
@@ -165,6 +177,8 @@ class PlaybackChoices:
         """Create choices with every kind at the defaults."""
         self = super().__new__(cls)
         self._settings = {}
+        self._speeds = self._current_speeds()
+        self._on_speed = None
         self._changes = None
         self._saver = None
         return self
@@ -173,16 +187,22 @@ class PlaybackChoices:
         """Wire the signal fired when a setting changes, or is saved late."""
         self._changes = changes
 
+    def on_speed_change(self, callback: Callable[[Format], None]) -> None:
+        """Call *callback* with each kind whose speed changes, whatever changed it."""
+        self._on_speed = callback
+
     def keep_in(
         self, store: SettingsStore, sleeper: Sleeper
     ) -> Callable[[], Coroutine[object, object, None]]:
         """Take up the settings in *store*, and save every change there.
 
         Returns:
-            The job that saves again what could not be saved, for the daemon to run.
+            The job that reads and saves again what could not be read or saved, for
+            the daemon to run.
         """
-        self._saver = SettingsSaver(store, sleeper, self._announce)
-        self._settings.update(self._saver.load())
+        self._saver = SettingsSaver(store, sleeper, self._settings, self._announce)
+        self._saver.load()
+        self._speeds = self._current_speeds()
         return self._saver.run
 
     def of(self, kind: Format) -> PlaybackSettings:
@@ -201,12 +221,20 @@ class PlaybackChoices:
         if after != before or is_noted:
             self._settings[request.kind] = after
             if self._saver is not None:
-                self._saver.save(self._settings)
+                self._saver.save()
             self._announce()
         warning = None if self._saver is None else self._saver.warning
         return SettingChange(self.of(request.kind), warning)
 
     def _announce(self) -> None:
-        """Tell the listeners that a setting or its warning is not what it was."""
+        """Pass on each new speed, then say that a setting or its warning changed."""
+        before, self._speeds = self._speeds, self._current_speeds()
+        for kind, speed in self._speeds.items():
+            if speed != before[kind] and self._on_speed is not None:
+                self._on_speed(kind)
         if self._changes is not None:
             self._changes.emit()
+
+    def _current_speeds(self) -> dict[Format, float]:
+        """Return the speed each kind plays at."""
+        return {kind: self.of(kind).speed for kind in Format}

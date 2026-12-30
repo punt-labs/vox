@@ -145,3 +145,24 @@ async def test_an_album_ends_after_its_last_track_and_plays_again_from_the_first
 
         assert "Nothing playing" in _vox(silent_env, "music", "status")
         _vox(silent_env, "music", "stop")
+
+
+async def test_the_command_and_the_tool_say_that_a_skip_moved_nothing(
+    silent_env: dict[str, str], tmp_path: Path
+) -> None:
+    repo = vox_repo(tmp_path, "repo", silent_env)
+    Path(str(shutil.which("mpv", path=silent_env["PATH"]))).write_text(
+        "#!/bin/sh\nexit 1\n"
+    )
+    refusal = "The audio player is not ready; nothing moved."
+    with running_voxd(silent_env):
+        _vox(silent_env, "music", "play", _ALBUM)
+        assert _vox(silent_env, "music", "forward").strip() == refusal
+        async with (
+            stdio_client(mcp_server(silent_env, repo)) as (rx, tx),
+            ClientSession(rx, tx) as session,
+        ):
+            await session.initialize()
+            reply = await _call(session, "music", {"subcommand": "back"})
+        assert reply["applied"] is False
+        assert reply["message"] == f"♪ {refusal}"

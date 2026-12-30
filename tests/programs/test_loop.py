@@ -154,8 +154,8 @@ class _PausingPlayer:
     def set_speed(self, speed: float) -> None:
         self._inner.set_speed(speed)
 
-    def skip(self, seconds: int) -> None:
-        self._inner.skip(seconds)
+    def skip(self, seconds: int) -> bool:
+        return self._inner.skip(seconds)
 
     def stop(self) -> None:
         self._inner.stop()

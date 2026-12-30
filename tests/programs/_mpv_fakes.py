@@ -119,9 +119,12 @@ class FakePlayer:
         """Record a change of speed."""
         self.speeds.append(speed)
 
-    def skip(self, seconds: int) -> None:
-        """Record a skip and how far it goes."""
+    def skip(self, seconds: int) -> bool:
+        """Record a skip and how far it goes; refuse it in a crash gap."""
+        if not self._ready.is_set():
+            return False
         self.skips.append(seconds)
+        return True
 
     def stop(self) -> None:
         """Record a stop control command."""

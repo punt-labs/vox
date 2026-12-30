@@ -12,6 +12,7 @@ from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
     PlayerEventCodec,
 )
+from punt_vox.daemon.music_player.player_events import Next
 from punt_vox.daemon.music_player.wire import (
     CONTROL_KEY,
     MusicTopic,
@@ -118,11 +119,18 @@ class MusicEventReceiver:
         elif isinstance(outcome, SettingChange):
             self._confirm(outcome)
         elif outcome is False:
-            # Only next is refused while something plays.
-            playing = self._service.status(user_pause_only=True).is_playing
-            reason = "No next track." if playing else "Nothing playing."
+            reason = self._refusal(event)
             logger.info("[lux] ignoring transport control: %s", reason)
             self._surface(self._presenter.notify_changed)
+
+    def _refusal(self, event: PlayerEvent) -> str:
+        """Return why a click on a control did nothing."""
+        if not self._service.status(user_pause_only=True).is_playing:
+            return "Nothing playing."
+        # Besides next, only a skip is refused while something plays.
+        if isinstance(event, Next):
+            return "No next track."
+        return "The audio player is not ready."
 
     def _confirm(self, change: SettingChange) -> None:
         """Show that a changed setting could not be saved, if so."""

@@ -64,10 +64,11 @@ class Player(Protocol):
         """Go on at *speed* with the same pitch; dropped when mpv is not ready."""
         ...
 
-    def skip(self, seconds: int) -> None:
-        """Move by *seconds* of the recording, back if negative; dropped if not ready.
+    def skip(self, seconds: int) -> bool:
+        """Move by *seconds* of the recording, back if negative.
 
-        The speed and the pause stay as they are.
+        The speed and the pause stay as they are. Return whether the player took
+        it: unlike a pause, a skip that is dropped is not made up for later.
         """
         ...
 

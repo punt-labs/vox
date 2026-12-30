@@ -150,6 +150,14 @@ class PositionReader:
         self._load = _Load(part, client)
         self._wake.set()
 
+    def can_skip_on(self, client: MpvClient) -> bool:
+        """Return whether the mpv behind *client* has the part open.
+
+        It ignores a jump until then, and has a place to tell only from then on.
+        """
+        load = self._load
+        return load is not None and load.client is client and self._position is not None
+
     def hold(self) -> None:
         """Stop the position where it is, for a pause just sent to mpv.
 
@@ -185,8 +193,8 @@ class PositionReader:
         """Move the position by *seconds* within the part; return the command for it.
 
         A skip forward from beyond the last place a skip can reach would go back, so
-        it moves nothing. Where the place or the length is not known, mpv works out
-        the jump by itself. It is not asked for a moment: until it has made the jump
+        it moves nothing. Where the length is not known, mpv works out the jump by
+        itself. It is not asked for a moment: until it has made the jump
         it answers for where it was.
         """
         load, position = self._load, self._position

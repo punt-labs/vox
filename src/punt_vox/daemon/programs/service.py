@@ -298,11 +298,11 @@ class ProgramService:
         return self._transport.resume()
 
     def skip_back(self) -> bool:
-        """Move ten seconds back in the playing track, or return False when off."""
+        """Move ten seconds back in the track; return False if nothing could move."""
         return self._transport.skip(-_SKIP_SECONDS)
 
     def skip_forward(self) -> bool:
-        """Move ten seconds on in the playing track, or return False when off."""
+        """Move ten seconds on in the track; return False if nothing could move."""
         return self._transport.skip(_SKIP_SECONDS)
 
     # -- settings (kept per kind, whatever plays) --------------------------

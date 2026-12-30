@@ -13,6 +13,7 @@ import errno
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, Self, cast, final
+from unittest.mock import Mock
 
 import pytest
 
@@ -269,14 +270,16 @@ class _UnreadableDirectory:
 class _PositionLog:
     """Records what the player tells the position reader."""
 
-    __slots__ = ("answer", "told")
+    __slots__ = ("answer", "is_loaded", "told")
     told: list[str]
     answer: MpvCommand | None  # what a skip sends to mpv, if anything
+    is_loaded: bool
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
         self.told = []
         self.answer = None
+        self.is_loaded = True
         return self
 
     def follow(self, part: Part, client: MpvClient) -> None:
@@ -287,6 +290,9 @@ class _PositionLog:
 
     def release(self) -> None:
         self.told.append("release")
+
+    def can_skip_on(self, client: MpvClient) -> bool:
+        return self.is_loaded
 
     def skip(self, seconds: int) -> MpvCommand | None:
         self.told.append(f"skip {seconds}")
@@ -608,15 +614,32 @@ def test_a_skip_sends_what_the_position_answers(
     position = _PositionLog()
     position.answer = answer
 
-    make_player(client, position=position).skip(-10)
+    assert make_player(client, position=position).skip(-10)
 
     assert client.commands == sent
     assert position.told == ["skip -10"]
 
 
-def test_a_skip_while_mpv_restarts_leaves_the_position_alone(
+def test_a_skip_while_mpv_restarts_is_refused_and_moves_no_position(
     make_player: _PlayerFactory,
 ) -> None:
     position = _PositionLog()
-    make_player(None, position=position).skip(10)
+    assert not make_player(None, position=position).skip(10)
     assert position.told == []
+
+
+def test_a_skip_before_mpv_plays_the_part_is_refused(
+    make_player: _PlayerFactory,
+) -> None:
+    client, position = _RecordingClient(), _PositionLog()
+    position.is_loaded = False
+    assert not make_player(client, position=position).skip(10)
+    assert client.commands == []
+    assert position.told == []
+
+
+def test_a_skip_that_mpv_cannot_be_sent_is_refused(make_player: _PlayerFactory) -> None:
+    client, position = Mock(), _PositionLog()
+    client.write_command.side_effect = ConnectionError("mpv is gone")
+    position.answer = MpvCommand.seek(50.5)
+    assert not make_player(client, position=position).skip(10)
