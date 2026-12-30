@@ -73,7 +73,8 @@ async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
 
         engine.faults.stand(None)
         after = window.status, window.controls
-        works = ["prev", "back", "pause", "forward", "next"]
+        # A skip has no mpv to move; the others say what it does once it is back.
+        works = ["prev", "pause", "next"]
         assert during == ("⚠ stopped: mpv crashed; restarting", works)
         assert after == ("", ["prev", "back", "pause", "forward", "next"])
 
@@ -102,7 +103,7 @@ async def test_a_pause_while_mpv_is_down_holds_the_track_when_it_is_back(
         await settled()
 
         service.pause()
-        assert window.controls == ["prev", "back", "resume", "forward", "next"]
+        assert window.controls == ["prev", "resume", "next"]
         assert window.status == "⚠ stopped: mpv crashed; restarting"
 
         _come_back(engine)
@@ -122,7 +123,7 @@ async def test_a_resume_while_mpv_is_down_plays_the_track_when_it_is_back(
         await settled()
 
         service.resume()
-        assert window.controls == ["prev", "back", "pause", "forward", "next"]
+        assert window.controls == ["prev", "pause", "next"]
 
         _come_back(engine)
         await engine.speaker.wait_for(2)

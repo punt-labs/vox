@@ -105,6 +105,8 @@ class PlayerView:
     # How what plays is played, and with nothing playing how the next album will be.
     settings: PlaybackSettings = field(default_factory=PlaybackSettings)
     has_next: bool = False  # True while next would move to another track
+    # False while mpv is started again: a skip has nothing to move then.
+    can_skip: bool = True
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
@@ -150,7 +152,8 @@ class PlayerView:
         view keeps the name it last knew of that source.
         """
         cursor, mode = status.now_playing, self._mode_of(status)
-        trouble = self._trouble_of(status.playback_error)
+        fault = status.playback_error
+        trouble = self._trouble_of(fault)
         if status.name is None or (cursor is None and not status.unlisted):
             return replace(self.idle(), trouble=trouble, settings=status.settings)
         source = PlayingSource.named(status.name.value, albums)
@@ -164,6 +167,7 @@ class PlayerView:
             position=status.position,
             settings=status.settings,
             has_next=status.has_next,
+            can_skip=fault is None or not fault.kind.is_silent,
         )
 
     @staticmethod

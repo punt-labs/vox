@@ -234,6 +234,20 @@ def test_while_mpv_may_come_back_the_controls_say_what_it_will_do(
 
     assert view.mode is mode
     assert view.trouble == "stopped: no sound"
+    assert not view.can_skip
+
+
+@pytest.mark.parametrize(
+    "fault", [None, PlaybackFault(2, "bad file", PlaybackFaultKind.TRACK_ERROR)]
+)
+def test_a_skip_works_while_mpv_is_there(
+    album_of: AlbumFactory, playing_of: PlayingFactory, fault: PlaybackFault | None
+) -> None:
+    album = album_of("aa11bb")
+    down = replace(playing_of(album, 2, 3), playback_error=_CRASH)
+    status = replace(down, playback_error=fault)
+
+    assert _IDLE.following(down, (album,)).following(status, (album,)).can_skip
 
 
 _CRASH = PlaybackFault(0, "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH)

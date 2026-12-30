@@ -9,12 +9,14 @@ What each control shows, and whether it can be clicked, is a pure function of th
 :class:`PlayerView`:
 
 * the play button shows pause while playing and play while paused;
-* previous and the two skips work whenever something plays, the first track included,
-  where previous starts the track again;
+* previous works whenever something plays, the first track included, where it starts
+  the track again;
 * next works while voxd says that another track follows;
 * with nothing playing none of these work, and an album row starts playback. With mpv
-  gone for good none does either. While mpv is only being started again they all do,
-  and it does what they say once it is back;
+  gone for good none does either. While mpv is only being started again they do, and
+  it does what they say once it is back;
+* the two skips work whenever something plays, but not while mpv is being started
+  again: there is nothing for them to move, and a click would be lost;
 * shuffle, repeat and the speed work in every state. A click on the speed itself makes
   it the normal one, and the sign for a speed that there is not does nothing.
 """
@@ -267,7 +269,7 @@ class TransportRow:
     def _transport(self) -> list[DrawCommand]:
         """Return previous, play, next and the two skips."""
         place, icons = self._place, self._icons
-        color = self.look.palette.ink if self._active else self.look.palette.off
+        color = self.look.palette.ink if self._can_skip else self.look.palette.off
         skips = zip((place.back, place.forward), self._SKIPS, strict=True)
         return [
             *icons.previous(place.previous, enabled=self._active),
@@ -337,9 +339,9 @@ class TransportRow:
         play = place.play + self._icons.button / 2
         return [
             _Spot(TransportControl.PREV, (place.previous + half_step, middle), active),
-            _Spot(TransportControl.BACK, place.back, active),
+            _Spot(TransportControl.BACK, place.back, self._can_skip),
             _Spot(toggle, (play, middle), active),
-            _Spot(TransportControl.FORWARD, place.forward, active),
+            _Spot(TransportControl.FORWARD, place.forward, self._can_skip),
             _Spot(TransportControl.NEXT, (after, middle), self._has_next),
             _Spot(shuffle, SwitchIcons.shuffle_middle(place.shuffle)),
             _Spot(repeat, SwitchIcons.repeat_middle(place.repeat)),
@@ -367,6 +369,10 @@ class TransportRow:
     def _active(self) -> bool:
         """Return whether the transport works: something plays or is paused."""
         return self.view.mode.takes_controls
+
+    @property
+    def _can_skip(self) -> bool:
+        return self._active and self.view.can_skip
 
     @property
     def _has_next(self) -> bool:

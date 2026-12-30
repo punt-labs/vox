@@ -199,6 +199,7 @@ class TestSettings:
         PlayerView.idle(),
         *(make(i, 3) for make in (_playing, _paused) for i in (1, 2, 3)),
         PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True, has_next=True),
+        *(replace(make(2, 3), can_skip=False) for make in (_playing, _paused)),
     ],
 )
 def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) -> None:
@@ -404,11 +405,19 @@ def test_the_texts_stand_where_the_design_has_them(state: str) -> None:
 
 
 def test_every_control_works_for_a_track_that_left_its_album() -> None:
-    # Next then starts the album's first track, wherever the track once stood.
+    # Next then goes to the track after the place where the lost one stood.
     view = PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True, has_next=True)
     transport = ["prev", "back", "pause", "forward", "next"]
 
     assert _controls(view) == [*transport, *_SETTINGS]
+
+
+def test_only_the_skips_stop_working_while_mpv_is_started_again() -> None:
+    playing, paused = (
+        replace(make(2, 3), can_skip=False) for make in (_playing, _paused)
+    )
+    assert _controls(playing) == ["prev", "pause", "next", *_SETTINGS]
+    assert _controls(paused) == ["prev", "resume", "next", *_SETTINGS]
 
 
 def test_a_source_mpv_cannot_sound_has_the_controls_of_the_idle_window() -> None:
