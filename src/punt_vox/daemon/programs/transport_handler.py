@@ -18,15 +18,7 @@ _NEXT: Final = "program_next"
 _SKIP_BACK: Final = "program_skip_back"
 _SKIP_FORWARD: Final = "program_skip_forward"
 _NOTHING_PLAYING: Final = CommandOutcome.rejected("Nothing playing.")
-_NOT_READY: Final = CommandOutcome.rejected(
-    "The audio player is not ready; nothing moved."
-)
-# Why each control that can be refused while something plays, or is about to, was.
-_WHILE_PLAYING: Final = {
-    _NEXT: CommandOutcome.rejected("No next track."),
-    _SKIP_BACK: _NOT_READY,
-    _SKIP_FORWARD: _NOT_READY,
-}
+_NO_NEXT: Final = CommandOutcome.rejected("No next track.")
 
 
 @final
@@ -65,6 +57,10 @@ class TransportHandler(ProgramCommandHandler):
         """Issue the bound transport command."""
         if self._action():
             return None
+        # Next and the skips alone are refused while something plays, or is about to.
         if self._service.transport.will_play:
-            return _WHILE_PLAYING.get(self._wire_type, _NOTHING_PLAYING)
+            if self._wire_type == _NEXT:
+                return _NO_NEXT
+            if self._wire_type in (_SKIP_BACK, _SKIP_FORWARD):
+                return CommandOutcome.rejected(self._service.status().skip_refusal)
         return _NOTHING_PLAYING

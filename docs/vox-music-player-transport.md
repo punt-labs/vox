@@ -61,6 +61,8 @@ control that works.
   current track that has left its album still has its place in the order: the track with
   the next higher number follows.
 - Next works again when a new track lands behind the last one.
+- `ProgramStatus.can_skip` says whether the ten-second skips can move. They cannot while
+  mpv is away or on a track that cannot be played.
 - Previous goes to the track before in the album, and with shuffle on to the track heard
   before. When there is none it starts the current track again.
 - There is no stop button. `vox music stop` and the `music` tool stop playback.

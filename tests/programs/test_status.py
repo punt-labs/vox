@@ -280,3 +280,17 @@ def test_a_warning_about_the_settings_is_shown_and_crosses_the_wire(
     assert warned.summary().splitlines()[2:] == ["  Not saved.", "  making calm-1"]
     record = JsonObject.coerce(warned.to_dict(), "status")
     assert ProgramStatus.from_wire(record).settings_warning == "Not saved."
+
+
+@pytest.mark.parametrize("kind", [None, *PlaybackFaultKind])
+def test_a_skip_is_possible_unless_the_track_cannot_be_heard(
+    kind: PlaybackFaultKind | None,  # None: all is well
+) -> None:
+    fault = None if kind is None else PlaybackFault(1, "a reason", kind)
+    status = replace(_playing(), playback_error=fault)
+    can_skip = kind in {None, PlaybackFaultKind.ALBUM_UNREADABLE}
+    assert (status.can_skip, status.to_dict()["can_skip"]) == (can_skip, can_skip)
+
+
+def test_no_skip_is_possible_when_nothing_plays() -> None:
+    assert not ProgramStatus.idle().can_skip

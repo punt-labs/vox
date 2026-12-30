@@ -175,10 +175,8 @@ class ProgramLoop:
 
         The file is absent, unreadable, a symlink, or outside the album. It is
         handled like a bad file, so one poisoned part can neither open a file
-        outside the album nor hot-spin the loop. mpv still holds the part before
-        it, which a resume would sound, so that is unloaded.
+        outside the album nor hot-spin the loop.
         """
-        self._player.stop()
         await self._skip_unplayable(cue, str(exc), exc)
 
     async def _skip_unplayable(
@@ -192,9 +190,12 @@ class ProgramLoop:
         The player strips host paths from its reason, so it goes to status as
         given; the raw one rides *cause* to the log.
         A part the player refused before loadfile and one mpv reported as bad
-        both come here. The pause is read after the backoff, so one that lands
-        during it holds the cursor too.
+        both come here. In the first case mpv still holds the part before it, which
+        a resume would sound. Unloading also ends the position, so that a skip is
+        refused. The pause is read after the backoff, so one that lands during it
+        holds the cursor too.
         """
+        self._player.stop()
         self._health.record(cue.part, reason, PlaybackFaultKind.TRACK_ERROR)
         logger.warning(
             "%r cannot be played: %s", cue.part.identity, reason, exc_info=cause
