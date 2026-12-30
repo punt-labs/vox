@@ -1,7 +1,7 @@
 """``ControlVerb`` -- a music control command and how it reports itself.
 
-The seven verbs that drive the running Program (``on``, ``stop``, ``play``, and
-the four transport steps) differ only in their name and the line to print when
+The verbs that drive the running Program (``on``, ``stop``, ``play``, and the
+transport steps) differ only in their name and the line to print when
 the daemon acks without a reason of its own. Pairing the two here, with the
 payload each builds, keeps that pair from being threaded through the surface as
 two loose arguments and keeps a new verb to one constant.
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.control import CommandOutcome
 
 __all__ = [
+    "BACK",
+    "FORWARD",
     "ON",
     "PAUSE",
     "PLAY",
@@ -62,5 +64,7 @@ STOP = ControlVerb("stop", "Music stopped.")
 PLAY = ControlVerb("play", "Playing selection.")
 STEP = ControlVerb("next", "Advancing to another part.")
 PREV = ControlVerb("prev", "Previous.")
+BACK = ControlVerb("back", "Back 10 seconds.")
+FORWARD = ControlVerb("forward", "Forward 10 seconds.")
 PAUSE = ControlVerb("pause", "Paused.")
 RESUME = ControlVerb("resume", "Resumed.")

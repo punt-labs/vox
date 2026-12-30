@@ -23,8 +23,13 @@ MusicSubcommand = Literal[
     "play",
     "next",
     "prev",
+    "back",
+    "forward",
     "pause",
     "resume",
+    "shuffle",
+    "repeat",
+    "speed",
     "new",
     "list",
     "status",
@@ -55,9 +60,15 @@ class MusicArgs:
     album's tracks and returns at once; it plays nothing, so tell the user
     the album is being made. Once ``list`` shows a finished track in that
     album, call ``play`` with its ``album_id``. Tracks play in the album's
-    order, then from the first again; one finished later takes its place in
-    that order by itself. ``status`` reports playback only; failed
-    tracks, which are never made again, show in ``list``.
+    order, and playback stops after the last one unless repeat is on; one
+    finished later takes its place in that order by itself. ``status``
+    reports playback only; failed tracks, which are never made again, show
+    in ``list``.
+
+    ``shuffle``, ``repeat`` and ``speed`` are the user's saved choices for
+    all music: they work with nothing playing, never interrupt what plays,
+    and last through other albums and restarts. Change one only when the
+    user asks, and say the new setting in one line.
 
     vox never interprets a genre -- YOU, the calling agent, author the
     prompts. On ``on`` (and on any style/vibe change) supply ``base_prompt``
@@ -73,6 +84,9 @@ class MusicArgs:
     Args:
         subcommand: The verb -- ``on`` makes an album; ``play``/``stop``/
             ``next``/``prev``/``pause``/``resume`` drive playback;
+            ``back``/``forward`` move 10 seconds within the track;
+            ``shuffle``/``repeat``/``speed`` set how music plays, or report
+            the setting when their value is left out;
             ``new``/``get``/``remove`` mutate the saved catalog; ``list``
             shows it and ``status`` reports what is playing.
         style: Style tag the album ``on`` makes is filed under, and the
@@ -91,9 +105,13 @@ class MusicArgs:
         variations: The 12 ``on`` track variations; requires ``base_prompt``.
         dest: Destination directory ``get`` exports the album into.
         part: The track ``play`` starts at, from its beginning; tracks go on
-            in order from there. It is the track's number among the album's
+            from there. It is the track's number among the album's
             finished tracks, from 1, as the window's Playing tab lists them.
             Omit it to start at the first.
+        enabled: True or false turns ``shuffle`` or ``repeat`` on or off.
+            Omit it to read the setting.
+        speed: The speed ``speed`` sets, 1.0 to 1.5 in steps of 0.05, at the
+            same pitch. Omit it to read the speed.
 
     Returns:
         JSON string: ``{"message", "applied", "started"}`` for ``on`` --
@@ -107,6 +125,9 @@ class MusicArgs:
         will follow); ``{"message", "programs"}`` for ``list``, each album carrying
         ``making`` and the ``unmade`` track count;
         ``{"message", "program", "music_mode"}`` for ``status``;
+        ``{"message", "shuffle", "repeat", "speed", "warning"}`` for the
+        settings, where a ``warning`` that is not null says the change was
+        not saved: tell the user;
         ``{"album_id"}``/``{"album_id", "path"}``/``{"removed"}`` for the
         catalog verbs; and an ``{"error": ...}`` envelope on a daemon fault
         or malformed prompt. The playback verbs emit no agent prose; ``on``
@@ -127,6 +148,8 @@ class MusicArgs:
     variations: list[str] | None = None
     dest: str | None = None
     part: int | None = None  # None: ``play`` starts at the first track
+    enabled: bool | None = None  # None: ``shuffle``/``repeat`` report
+    speed: float | None = None  # None: ``speed`` reports
 
     @property
     def canonical_style(self) -> str | None:

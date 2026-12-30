@@ -1,8 +1,9 @@
 """The ``vox music`` CLI -- make albums, play them, and author the catalog.
 
 ``on`` starts a creation and plays nothing; the playback verbs (play, stop,
-next, prev, pause, resume, status) drive what plays; the catalog verbs (list,
-new, get, remove) read and mutate the saved albums.
+next, prev, back, forward, pause, resume, status) drive what plays; shuffle,
+repeat and speed choose how it plays; the catalog verbs (list, new, get, remove)
+read and mutate the saved albums.
 :class:`MusicCli` is a humble object -- every read and command crosses to
 ``voxd`` via a gateway; the daemon owns the catalog, the CLI never touches it.
 """
@@ -12,29 +13,65 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Annotated, Final, Self, cast, final
+from typing import TYPE_CHECKING, Annotated, Final, Literal, Self, cast, final
 
 import typer
 
 from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.music_control import ProgramControl
-from punt_vox.cli.music_control_verb import ON, PAUSE, PLAY, PREV, RESUME, STEP, STOP
+from punt_vox.cli.music_control_verb import (
+    BACK,
+    FORWARD,
+    ON,
+    PAUSE,
+    PLAY,
+    PREV,
+    RESUME,
+    STEP,
+    STOP,
+)
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.program_gateway import ProgramGateway
-from punt_vox.core.types.programs.control import (
+from punt_vox.core.types.programs import (
+    Format,
+    PlaybackSettings,
+    PromptSet,
     SelectionRequest,
     StartRequest,
 )
-from punt_vox.core.types.programs.prompts import PromptSet
 
 if TYPE_CHECKING:
     from punt_vox.cli.io import OutputFlags
 
 __all__ = ["MusicCli"]
+
+
+def _playable_speed(speed: float | None) -> float | None:
+    """Return *speed* (None: the user gave none), or refuse it as a usage error."""
+    if speed is None:
+        return None
+    try:
+        return PlaybackSettings(speed=speed).speed
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+# None: the user gave no value and asks what the setting is.
+_Switch = Annotated[
+    Literal["on", "off"] | None,
+    typer.Argument(help="'on' or 'off'; leave it out to see the setting."),
+]
+_Speed = Annotated[
+    float | None,
+    typer.Argument(
+        help="1.0 to 1.5 in steps of 0.05; leave it out to see the speed.",
+        callback=_playable_speed,
+    ),
+]
 
 
 @final
@@ -70,7 +107,11 @@ class MusicCli:
         return ClientProgramGateway.to_daemon()
 
     @staticmethod
-    def build_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
+    def build_app(
+        formatter: OutputFormatter,
+        flags: OutputFlags,
+        gateway_factory: Callable[[], ProgramGateway] | None = None,
+    ) -> typer.Typer:
         """Return the ``vox music`` Typer group with bound methods (no wrappers).
 
         The playback verbs come from :class:`MusicCli` and the authoring verbs
@@ -78,7 +119,7 @@ class MusicCli:
         set must match the MCP tool's subcommands exactly -- asserted in the
         parity tests.
         """
-        cli = MusicCli(formatter)
+        cli = MusicCli(formatter, gateway_factory)
         catalog = CatalogCli(formatter)
         app = typer.Typer(
             help="Make albums of background music, and play them.",
@@ -95,8 +136,13 @@ class MusicCli:
             ("remove", catalog.remove),
             ("next", cli.advance),
             ("prev", cli.prev),
+            ("back", cli.back),
+            ("forward", cli.forward),
             ("pause", cli.pause),
             ("resume", cli.resume),
+            ("shuffle", cli.shuffle),
+            ("repeat", cli.repeat),
+            ("speed", cli.speed),
             ("status", cli.status),
         ):
             app.command(name, cls=OutputCommand, context_settings=settings)(verb)
@@ -247,14 +293,22 @@ class MusicCli:
     def advance(
         self,
     ) -> None:
-        """Step the active source forward one part (transport next)."""
+        """Go to the next track; refused after the last one unless repeat is on."""
         self._control.command(STEP, lambda g: g.advance())
 
     def prev(
         self,
     ) -> None:
-        """Step back one part, or start this one again if it is the first."""
+        """Go back to the track heard before, or start this one again if none was."""
         self._control.command(PREV, lambda g: g.prev())
+
+    def back(self) -> None:
+        """Go back 10 seconds in the track, at most to its start."""
+        self._control.command(BACK, lambda g: g.skip_back())
+
+    def forward(self) -> None:
+        """Go forward 10 seconds in the track, at most to its end."""
+        self._control.command(FORWARD, lambda g: g.skip_forward())
 
     def pause(
         self,
@@ -267,6 +321,47 @@ class MusicCli:
     ) -> None:
         """Continue a suspended source (transport resume)."""
         self._control.command(RESUME, lambda g: g.resume())
+
+    def shuffle(self, state: _Switch = None) -> None:
+        """Play tracks in random order, or in the album's order.
+
+        The choice is saved and never interrupts what plays. With repeat off,
+        each track plays once and then the music stops.
+
+        Example: vox music shuffle on
+        """
+        self._control.setting(
+            "shuffle",
+            None
+            if state is None
+            else lambda g: g.set_shuffle(Format.PLAYLIST, on=state == "on"),
+        )
+
+    def repeat(self, state: _Switch = None) -> None:
+        """Start the album again after its last track, or stop there.
+
+        The choice is saved and never interrupts what plays.
+
+        Example: vox music repeat on
+        """
+        self._control.setting(
+            "repeat",
+            None
+            if state is None
+            else lambda g: g.set_repeat(Format.PLAYLIST, on=state == "on"),
+        )
+
+    def speed(self, speed: _Speed = None) -> None:
+        """Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05.
+
+        The choice is saved and never interrupts what plays.
+
+        Example: vox music speed 1.25
+        """
+        self._control.setting(
+            "speed",
+            None if speed is None else lambda g: g.set_speed(Format.PLAYLIST, speed),
+        )
 
     def status(
         self,
