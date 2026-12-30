@@ -357,10 +357,12 @@ def seed_album(
     name: str | None = None,
     album_id: str = "a3f1c9",
     fingerprint: PromptFingerprint = _FINGERPRINT,
+    fmt: Format = Format.PLAYLIST,
 ) -> str:
     """Create a saved album on disk and return its locator (``<slug>-<id>``)."""
     draft = ManifestDraft(
         album_id=AlbumId(album_id),
+        fmt=fmt,
         tags=AlbumTags(style=style, vibe=vibe, name=name),
         fingerprint=fingerprint,
         parts=tuple(ready_entry(i) for i in indices),

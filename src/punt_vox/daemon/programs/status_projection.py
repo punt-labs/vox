@@ -13,7 +13,11 @@ from punt_vox.daemon.programs.status_sources import SelectionStatus
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.active_context import ActiveSelection
     from punt_vox.daemon.programs.source_slot import SourceSlot
-    from punt_vox.daemon.programs.status_sources import EngineStatus, TrackFaultSource
+    from punt_vox.daemon.programs.status_sources import (
+        EngineStatus,
+        Place,
+        TrackFaultSource,
+    )
 
 __all__ = ["StatusProjection"]
 
@@ -56,15 +60,17 @@ class StatusProjection:
         source = self._slot.source
         if not isinstance(source, SelectionStatus):
             return ProgramStatus.idle()
-        now = self._now_playing(source)
+        place = source.place()
+        now = self._now_playing(place)
         status = ProgramStatus.radio(active.name, now, self._fault(source))
         is_unlisted = now is None and source.stopped_reason is None
         return replace(
             status,
+            format=active.kind,
             unlisted=is_unlisted,
             title=active.title,
             position=self._process.position_for(source.playing),
-            has_next=now is not None and now.index < now.of,
+            has_next=place.has_next,
         )
 
     def _fault(self, source: SelectionStatus) -> PlaybackFault | None:
@@ -91,11 +97,12 @@ class StatusProjection:
         )
 
     @staticmethod
-    def _now_playing(source: SelectionStatus) -> NowPlaying | None:
-        """Return the cursor's "Part N of M" view, or ``None`` when nothing plays.
+    def _now_playing(place: Place) -> NowPlaying | None:
+        """Return the "Part N of M" view of *place*, or ``None`` with no number.
 
         ``N`` is the playing track's 1-based position in the selection and ``M``
         is the selection's size, so ``N <= M`` always holds.
         """
-        place = source.place()
-        return None if place is None else NowPlaying(index=place[0], of=place[1])
+        if place.number is None:
+            return None
+        return NowPlaying(index=place.number, of=place.of)

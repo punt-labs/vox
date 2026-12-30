@@ -1,11 +1,12 @@
 """The playback loop -- play the current Part, auto-advance, race controls.
 
 ``ProgramLoop`` owns the mpv player and nothing else: it waits for mpv to be
-ready, loads the part of ``source.cue``, and when the part ends *posts a Rotate
-message* (never mutating the source directly) so the single
-:class:`ControlChannel` writer advances the cursor, then loads the new one. It
-never makes a track and never reads creation. A skip, a step, a switch or a stop
-interrupts the current part at once (the channel's ``interrupt`` event).
+ready, loads the part of ``source.cue``, and when the part ends asks the
+:class:`Transport` to move on (never mutating the source directly) so the single
+:class:`ControlChannel` writer advances the cursor or goes idle after the last
+part, then plays what the source holds. It never makes a track and never reads
+creation. A step, a switch or a stop interrupts the current part at once (the
+channel's ``interrupt`` event).
 
 The blocking point is the mpv-``ready`` gate (:meth:`Player.await_ready`), the
 loop's single wait step. On the synthetic ``crashed`` reason the loop does not
@@ -29,7 +30,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs.interrupt_race import InterruptRace
-from punt_vox.daemon.programs.playback_signal import Rotate
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.suspension import PlaybackSuspension
     from punt_vox.daemon.programs.track_end import TrackEnd
+    from punt_vox.daemon.programs.transport import Transport
 
 __all__ = ["ProgramLoop"]
 
@@ -63,6 +64,7 @@ class ProgramLoop:
         "_race",
         "_sleeper",
         "_suspension",
+        "_transport",
     )
     _channel: ControlChannel
     _player: Player
@@ -70,6 +72,7 @@ class ProgramLoop:
     _sleeper: Sleeper
     _health: PlaybackHealth
     _suspension: PlaybackSuspension
+    _transport: Transport
 
     def __new__(
         cls,
@@ -77,7 +80,7 @@ class ProgramLoop:
         player: Player,
         sleeper: Sleeper,
         health: PlaybackHealth,
-        suspension: PlaybackSuspension,
+        transport: Transport,
     ) -> Self:
         """Create a program loop."""
         self = super().__new__(cls)
@@ -86,7 +89,8 @@ class ProgramLoop:
         self._race = InterruptRace(channel.interrupt)
         self._sleeper = sleeper
         self._health = health
-        self._suspension = suspension
+        self._suspension = transport.suspension
+        self._transport = transport
         return self
 
     async def run(self) -> None:
@@ -257,7 +261,7 @@ class ProgramLoop:
     async def _advance_after(self, cue: Cue) -> None:
         """After a natural part end, post the advance unless the cursor moved.
 
-        If ``cue`` is still the source's current one, post a Rotate that names it
+        If ``cue`` is still the source's current one, ask to move on from it
         and wait for the single writer; the loop then plays what the source holds.
         If a step, a switch or a restart already replaced the cue, the loop
         re-reads and plays the new one -- no advance. One applied after this check
@@ -266,5 +270,5 @@ class ProgramLoop:
         """
         if self._channel.source.cue is cue:
             self._channel.changed.clear()
-            self._channel.post(Rotate(cue, self._suspension))
+            self._transport.end_part(cue)
             await self._channel.changed.wait()

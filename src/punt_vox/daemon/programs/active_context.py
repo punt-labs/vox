@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.daemon.programs.part_location import PartLocation
 
@@ -30,21 +31,32 @@ class ActiveSelection:
     finished after ``play`` is found like the rest.
     """
 
-    __slots__ = ("_label", "_selection", "_title")
+    __slots__ = ("_kind", "_label", "_selection", "_title")
     _selection: Selection
     _label: str
     _title: str | None
+    _kind: Format
 
     # ``title`` is None when the replay has no name but its label.
     def __new__(
-        cls, selection: Selection, label: str, title: str | None = None
+        cls,
+        selection: Selection,
+        label: str,
+        title: str | None = None,
+        kind: Format = Format.PLAYLIST,
     ) -> Self:
         """Create an active selection."""
         self = super().__new__(cls)
         self._selection = selection
         self._label = label
         self._title = title
+        self._kind = kind
         return self
+
+    @property
+    def kind(self) -> Format:
+        """Return the kind of program this is, whose settings it plays with."""
+        return self._kind
 
     @property
     def selection(self) -> Selection:

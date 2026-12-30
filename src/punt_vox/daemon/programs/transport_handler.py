@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 
 __all__ = ["TransportHandler"]
 
+_NEXT: Final = "program_next"
 _NOTHING_PLAYING: Final = CommandOutcome.rejected("Nothing playing.")
+_NO_NEXT: Final = CommandOutcome.rejected("No next track.")
 
 
 @final
@@ -39,7 +41,7 @@ class TransportHandler(ProgramCommandHandler):
         return {
             wire_type: cls(service, wire_type=wire_type, action=action)
             for wire_type, action in (
-                ("program_next", service.advance),
+                (_NEXT, service.advance),
                 ("program_prev", service.prev),
                 ("program_pause", service.pause),
                 ("program_resume", service.resume),
@@ -51,4 +53,9 @@ class TransportHandler(ProgramCommandHandler):
     # None preserves the bare wire acknowledgement for an accepted command.
     def _run(self, _msg: dict[str, object], /) -> CommandOutcome | None:
         """Issue the bound transport command."""
-        return None if self._action() else _NOTHING_PLAYING
+        if self._action():
+            return None
+        # Only next is refused while something plays, or is about to.
+        if self._wire_type == _NEXT and self._service.transport.will_play:
+            return _NO_NEXT
+        return _NOTHING_PLAYING

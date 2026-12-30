@@ -894,6 +894,7 @@ src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/pr
 src/punt_vox/daemon/programs/track_naming.py,daemon,domain,src/punt_vox/daemon/programs/track_naming.py
 src/punt_vox/daemon/music_player/window_look.py,daemon,adapters,src/punt_vox/daemon/music_player/window_look.py
 src/punt_vox/daemon/music_player/window_size.py,daemon,adapters,src/punt_vox/daemon/music_player/window_size.py
+src/punt_vox/daemon/programs/play_order.py,daemon,domain,src/punt_vox/daemon/programs/play_order.py
 src/punt_vox/daemon/programs/playback_choices.py,daemon,domain,src/punt_vox/daemon/programs/playback_choices.py
 src/punt_vox/daemon/programs/settings_handler.py,daemon,adapters,src/punt_vox/daemon/programs/settings_handler.py
 src/punt_vox/core/types/programs/playback_settings.py,core,domain,src/punt_vox/core/types/programs/playback_settings.py

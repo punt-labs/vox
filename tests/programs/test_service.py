@@ -38,7 +38,6 @@ from punt_vox.daemon.programs.nothing_to_play import (
     AlbumNotPlayableError,
     PlayRefusal,
 )
-from punt_vox.daemon.programs.playback_signal import Rotate
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
 from .creation_fakes import GatedProducer
@@ -593,14 +592,13 @@ class TestTransport:
         await service.run_once()
         assert _now(service).index == 1
 
-    async def test_next_at_last_part_stalls(self, tmp_path: Path) -> None:
+    async def test_next_at_the_last_part_is_refused(self, tmp_path: Path) -> None:
         service = await self._play_three(tmp_path)
         for _ in range(2):
             service.advance()
             await service.run_once()
         assert _now(service).index == 3  # last part
-        service.advance()  # next at M is a no-op (stalls, does not wrap)
-        await service.run_once()
+        assert not service.advance()
         assert _now(service).index == 3
 
     async def test_pause_only_from_active_then_resume(self, tmp_path: Path) -> None:
@@ -661,9 +659,7 @@ class TestPlaybackThatRanOut:
         shutil.rmtree(tmp_path / "programs" / locator)
         cue = service._channel.source.cue
         assert cue is not None
-        service._channel.post(
-            Rotate(cue, service._transport.suspension)
-        )  # the loop's end-of-part advance
+        service._transport.end_part(cue)
         await service.run_once()
         return service, locator
 

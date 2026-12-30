@@ -118,7 +118,7 @@ class ProgramService:
         self._transport = Transport(self._channel, self._context, player, choices)
         health = PlaybackHealth()
         self._loop = ProgramLoop(
-            self._channel, player, sleeper, health, self._transport.suspension
+            self._channel, player, sleeper, health, self._transport
         )
         # One change signal drives the scene re-push: the single-writer fires it
         # after each applied command, the catalog after each new/remove, and the
@@ -218,7 +218,8 @@ class ProgramService:
                 selection.read_fault()
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
-        active = ActiveSelection(selection, _RADIO_LABEL, _RADIO_TITLE)
+        kind = self._catalog.by_tags(query)[0].manifest.format
+        active = ActiveSelection(selection, _RADIO_LABEL, _RADIO_TITLE, kind)
         self._transport.play(active, track)
 
     # An album_id of None is the bare ``play``: replay the album played last.
@@ -256,7 +257,7 @@ class ProgramService:
             being_made = album.id in self._creator.making()
             raise NothingToPlay.for_album(album, selection, being_made=being_made)
         title = album.manifest.tags.display_title()
-        active = ActiveSelection(selection, album.locator, title)
+        active = ActiveSelection(selection, album.locator, title, album.manifest.format)
         try:
             self._transport.play(active, track)
         except ValueError as exc:
@@ -265,11 +266,15 @@ class ProgramService:
         self._last_played.remember(album_id)
         return album
 
-    def advance(self) -> bool:
-        """User transport next: step the cursor forward, stalling at the last part.
+    @property
+    def transport(self) -> Transport:
+        """Return the controls of what plays."""
+        return self._transport
 
-        Distinct from the loop's end-of-part advance (its own ``Rotate``), which
-        wraps. Return False if the queue tail is off.
+    def advance(self) -> bool:
+        """Go to the track that would follow the playing one.
+
+        Return False when nothing plays, or when no track would follow.
         """
         return self._transport.step_forward()
 
@@ -301,14 +306,6 @@ class ProgramService:
     def playback_settings(self, kind: Format) -> PlaybackSettings:
         """Return how programs of *kind* are played."""
         return self._transport.choices.of(kind)
-
-    def change_settings(self, request: SettingsRequest) -> SettingChange:
-        """Make the changes *request* names; nothing that plays is interrupted.
-
-        Raises:
-            ValueError: If the speed is not one a program can play at.
-        """
-        return self._transport.choices.change(request)
 
     def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
         """Turn shuffle on or off for programs of *kind*."""

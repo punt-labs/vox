@@ -143,6 +143,7 @@ domain = [
     "punt_vox.daemon.programs.part_location",
     "punt_vox.daemon.programs.part_sizes",
     "punt_vox.daemon.programs.part_tags",
+    "punt_vox.daemon.programs.play_order",
     "punt_vox.daemon.programs.playback_choices",
     "punt_vox.daemon.programs.playback_engine",
     "punt_vox.daemon.programs.playback_health",

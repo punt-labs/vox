@@ -435,6 +435,7 @@
   "punt_vox.daemon.programs.part_location": "daemon_domain",
   "punt_vox.daemon.programs.part_sizes": "daemon_domain",
   "punt_vox.daemon.programs.part_tags": "daemon_domain",
+  "punt_vox.daemon.programs.play_order": "daemon_domain",
   "punt_vox.daemon.programs.playback_choices": "daemon_domain",
   "punt_vox.daemon.programs.playback_engine": "daemon_domain",
   "punt_vox.daemon.programs.playback_health": "daemon_domain",
