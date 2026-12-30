@@ -35,9 +35,9 @@ class _Listener:
         self.pool = _ALBUM
         self.heard = [start]
         if takes_last:
-            self.order = PlayOrder(lambda: self._settings, _last)
+            self.order = PlayOrder(lambda: self._settings, _place, _last)
         else:
-            self.order = PlayOrder(lambda: self._settings)
+            self.order = PlayOrder(lambda: self._settings, _place)
         self.order.start(start)
         return self
 
@@ -55,6 +55,10 @@ class _Listener:
     def back(self) -> Part | None:
         self.heard.append(self.order.go_back(self.pool))
         return self.heard[-1]
+
+
+def _place(part: Part) -> tuple[int, int]:
+    return 0, part.index
 
 
 def _last(parts: Sequence[Part]) -> Part:
@@ -91,10 +95,36 @@ class TestInOrder:
     def test_nothing_is_before_the_first_part_so_it_starts_again(self) -> None:
         assert _Listener(_ONE).back() == _ONE
 
-    def test_a_part_that_left_the_album_is_followed_by_the_first(self) -> None:
+    def test_a_part_that_left_the_album_is_followed_by_the_next_higher(self) -> None:
         listener = _Listener(_TWO)
-        listener.pool = (_ONE, _THREE)
+        listener.pool = (_ONE, _FOUR)
+        assert listener.next() == _FOUR
+
+    def test_the_last_part_ends_the_album_after_it_left_it(self) -> None:
+        listener = _Listener(_FOUR)
+        listener.pool = (_ONE, _TWO)
+        assert not listener.order.has_next(listener.pool)
+        assert listener.next() is None
+
+    def test_repeat_then_starts_the_album_again(self) -> None:
+        listener = _Listener(_FOUR)
+        listener.repeat(on=True)
+        listener.pool = (_ONE, _TWO)
         assert listener.next() == _ONE
+
+    def test_before_a_part_that_left_the_album_is_the_next_lower(self) -> None:
+        listener = _Listener(_FOUR)
+        listener.pool = (_ONE, _TWO)
+        assert listener.back() == _TWO
+
+    def test_a_file_that_took_its_number_neither_follows_nor_comes_before(self) -> None:
+        remade = Part("a/remade.mp3", 2)
+        listener = _Listener(_TWO)
+        listener.pool = (_ONE, remade, _THREE)
+        assert listener.next() == _THREE
+        listener = _Listener(_TWO)
+        listener.pool = (_ONE, remade, _THREE)
+        assert listener.back() == _ONE
 
 
 class TestHasNext:

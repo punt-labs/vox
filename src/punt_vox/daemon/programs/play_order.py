@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
@@ -23,11 +24,13 @@ class PlayOrder:
     too, so that the way back does not end where repeat began again.
 
     Every method takes the parts that can be played now. They change while a program
-    plays: a part is finished, or an album is deleted.
+    plays: a part is finished, or an album is deleted. In order, a part that has left
+    the program still has its place in it, so what follows is what followed it before.
     """
 
-    __slots__ = ("_before", "_choose", "_round", "_settings")
+    __slots__ = ("_before", "_choose", "_place", "_round", "_settings")
     _settings: Callable[[], PlaybackSettings]
+    _place: Callable[[Part], tuple[int, int]]
     _choose: Callable[[Sequence[Part]], Part]
     _round: list[Part]  # each once, the playing part last
     _before: list[Part]
@@ -35,11 +38,16 @@ class PlayOrder:
     def __new__(
         cls,
         settings: Callable[[], PlaybackSettings],
+        place: Callable[[Part], tuple[int, int]],
         choose: Callable[[Sequence[Part]], Part] = random.choice,
     ) -> Self:
-        """Create an order that has not started."""
+        """Create an order that has not started.
+
+        ``place`` gives a part's place in the program, also once it has left it.
+        """
         self = super().__new__(cls)
         self._settings = settings
+        self._place = place
         self._choose = choose
         self._round = []
         self._before = []
@@ -71,22 +79,30 @@ class PlayOrder:
             return None
         left = self._round.pop()
         if self._settings().shuffle:
-            part = self._heard_before(pool) or (left if left in pool else pool[0])
+            before = self._heard_before(pool)
         else:
-            index = pool.index(left) if left in pool else 0
-            part = pool[max(index - 1, 0)]
+            before = next(reversed(self._around(left, pool)[0]), None)
+        part = before or (left if left in pool else pool[0])
         self._enter(part)
         return part
 
     def _ahead(self, pool: tuple[Part, ...]) -> tuple[Part, ...]:
-        """Return the parts of this round still to come, in the program's order.
-
-        In order, a playing part that has left the program is followed by the first.
-        """
+        """Return the parts of this round still to come, in the program's order."""
         if self._settings().shuffle:
             return tuple(part for part in pool if part not in self._round)
-        playing = self._round[-1]
-        return pool[pool.index(playing) + 1 :] if playing in pool else pool
+        return self._around(self._round[-1], pool)[1]
+
+    def _around(
+        self, part: Part, pool: tuple[Part, ...]
+    ) -> tuple[tuple[Part, ...], tuple[Part, ...]]:
+        """Return the parts that come before *part* in the program, and after it."""
+        if part in pool:
+            index = pool.index(part)
+            return pool[:index], pool[index + 1 :]
+        place = self._place(part)
+        before = bisect_left(pool, place, key=self._place)
+        after = bisect_right(pool, place, key=self._place)
+        return pool[:before], pool[after:]
 
     def _begin_round(self, pool: tuple[Part, ...]) -> tuple[Part, ...]:
         """Start again, and return the parts that may come first.

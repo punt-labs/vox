@@ -64,13 +64,12 @@ class TestRotate:
         source = SelectionPlayback(Selection.from_albums([]))
         assert source.rotate()
 
-    def test_a_part_that_left_the_album_is_followed_by_the_first(self) -> None:
+    def test_the_last_part_ends_the_program_after_it_left_the_album(self) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1), Part("002.mp3", 2)])
         source = SelectionPlayback(Selection((shelf,)))
         source.rotate()
         del shelf.parts[1]
-        source.rotate()
-        assert source.playing == Part("album-a/001.mp3", 1)
+        assert source.rotate() is False
 
     def test_singleton_selection_replays_on_repeat(self) -> None:
         selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
@@ -215,8 +214,36 @@ class TestDeterministicStep:
         assert source.playing is None
 
 
+class TestStepAfterAnAlbumOfSeveralWasDeleted:
+    """The place of the album still says what comes before and after its parts."""
+
+    @staticmethod
+    def _orphaned() -> SelectionPlayback:
+        """Return playback in the second of three albums, just emptied."""
+        shelves = [
+            GrowingShelf(name, [Part("001.mp3", 1), Part("002.mp3", 2)])
+            for name in ("z-first", "a-second", "m-third")
+        ]
+        source = SelectionPlayback(Selection(tuple(shelves)))
+        source.rotate()
+        source.rotate()
+        shelves[1].parts.clear()
+        return source
+
+    def test_next_is_the_first_part_of_the_album_after_it(self) -> None:
+        source = self._orphaned()
+        assert source.has_next
+        assert source.step_forward()
+        assert source.playing == Part("m-third/001.mp3", 1)
+
+    def test_previous_is_the_last_part_of_the_album_before_it(self) -> None:
+        source = self._orphaned()
+        assert source.step_back()
+        assert source.playing == Part("z-first/002.mp3", 2)
+
+
 class TestStepAfterThePartLeftTheAlbum:
-    """The playing part is no longer in the album: a step starts its first part."""
+    """The playing part is no longer in the album, whose other parts are later."""
 
     @staticmethod
     def _orphaned(remaining: list[Part]) -> SelectionPlayback:

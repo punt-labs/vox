@@ -57,8 +57,9 @@ control that works.
   one command its picture shows, never a "toggle".
 - `ProgramStatus.has_next` says whether a track follows. After the last track none does,
   and playback stops there, as after a stop. With repeat on a track
-  always follows. With shuffle on one follows until every track has been heard. When the
-  current track has left its album, the album's first track follows.
+  always follows. With shuffle on one follows until every track has been heard. A
+  current track that has left its album still has its place in the order: the track with
+  the next higher number follows.
 - Next works again when a new track lands behind the last one.
 - Previous goes to the track before in the album, and with shuffle on to the track heard
   before. When there is none it starts the current track again.
@@ -160,8 +161,10 @@ When only the current track has left its album, it too sounds on or stays paused
 
 In both cases the second line says "A track no longer in the album", because the track
 has no place there any more, and no row of the Playing tab is highlighted. The controls
-work and the tab stays. Next and Previous start the album's first track, or do nothing
-when it has none left.
+work and the tab stays. Next plays the track with the next higher number and Previous the
+one with the next lower number, or the first one left when there is no lower. When no
+higher one is left, Next is refused, and playback stops at the track's end. With repeat
+on it goes on from the first. With no track left at all, neither does anything.
 
 ## Where the code is
 
