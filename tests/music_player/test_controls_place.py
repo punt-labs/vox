@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import cast
 
 import pytest
@@ -14,8 +15,8 @@ from punt_vox.daemon.music_player.player_view import (
     PlayingSource,
 )
 from punt_vox.daemon.music_player.progress_bar import ProgressBar
-from punt_vox.daemon.music_player.transport_row import TransportRow
-from punt_vox.daemon.music_player.window_look import WindowLook
+from punt_vox.daemon.music_player.transport_row import SwitchIcons, TransportRow
+from punt_vox.daemon.music_player.window_look import PALETTES, WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -99,3 +100,81 @@ def test_in_the_narrowest_window_the_controls_and_the_speed_stay_in_it(
     end = place.following + 22 * place.icons
     assert 0 <= place.previous < place.play < place.following < end <= place.width
     assert half_speed <= middle <= place.width - half_speed
+
+
+class TestTheDesign:
+    """Each new control stands where the approved picture has it."""
+
+    _PLACE = ControlsPlace(design.SIZE)
+    _ABOVE = _PLACE.bar_height + design.GAP
+    _ICONS = SwitchIcons(_PLACE.controls_canvas, PALETTES["dark"])
+
+    def test_the_skips_are_between_play_and_the_steps(self) -> None:
+        assert self._PLACE.back == pytest.approx(design.PLACE.back, abs=0.5)
+        assert self._PLACE.forward == pytest.approx(design.PLACE.forward, abs=0.5)
+
+    @pytest.mark.parametrize("on", [True, False])
+    def test_shuffle_and_repeat(self, *, on: bool) -> None:
+        shuffle = self._ICONS.shuffle(self._PLACE.shuffle, on=on)
+        repeat = self._ICONS.repeat(self._PLACE.repeat, on=on)
+
+        assert design.box(shuffle, self._ABOVE) == pytest.approx(
+            design.PLACE.shuffle, abs=0.5
+        )
+        assert design.box(repeat, self._ABOVE) == pytest.approx(
+            design.PLACE.repeat, abs=0.5
+        )
+
+    def test_minus_and_plus(self) -> None:
+        minus = self._ICONS.minus(self._PLACE.slower, enabled=True)
+        plus = self._ICONS.plus(self._PLACE.faster, enabled=True)
+
+        assert design.box(minus, self._ABOVE) == pytest.approx(
+            design.PLACE.slower, abs=0.5
+        )
+        assert design.box(plus, self._ABOVE) == pytest.approx(
+            design.PLACE.faster, abs=0.5
+        )
+
+
+@pytest.mark.parametrize("text_scale", [1.0, design.ENLARGED, 2.0, 3.0])
+@pytest.mark.parametrize("width", [0, 320, 400, 507, 688, 1100, 2000])
+def test_no_control_touches_another_or_leaves_the_drawing(
+    text_scale: float, width: int
+) -> None:
+    place = ControlsPlace(WindowSize(text_scale, width))
+    canvas = place.controls_canvas
+
+    def around(at: tuple[float, float], half: float) -> tuple[float, ...]:
+        x, y = at
+        line = 7 * text_scale
+        return x - half, y - line, x + half, y + line
+
+    step, button = 22 * place.icons, 52 * place.icons
+    boxes = [
+        (place.previous, place.middle - 10, place.previous + step, place.middle + 10),
+        (place.play, place.middle - 26, place.play + button, place.middle + 26),
+        (place.following, place.middle - 10, place.following + step, place.middle + 10),
+        around(place.back, canvas.width_of("-10s") / 2),
+        around(place.forward, canvas.width_of("+10s") / 2),
+        (place.shuffle[0], place.shuffle[1] - 13, place.shuffle[0] + 36, 0),
+        (place.repeat[0], place.repeat[1] - 13, place.repeat[0] + 32, 0),
+        around(place.slower, 5),
+        around(place.speed, canvas.width_of("1.25x") / 2),
+        around(place.faster, 5),
+    ]
+    boxes[5:7] = [(left, top, right, top + 26) for left, top, right, _ in boxes[5:7]]
+
+    bottom = (place.bar_height + design.GAP + place.controls_height) * text_scale
+    # Large text does not fit the narrowest windows at all.
+    if place.width >= 50 * text_scale:
+        assert min(left for left, *_ in boxes) >= 0
+        assert max(right for _, _, right, _ in boxes) <= place.width + 1
+        assert all(
+            one[2] <= other[0]
+            or other[2] <= one[0]
+            or one[3] <= other[1]
+            or other[3] <= one[1]
+            for one, other in itertools.combinations(boxes, 2)
+        )
+    assert max(low for *_, low in boxes) <= bottom

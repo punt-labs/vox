@@ -26,6 +26,8 @@ class Palette:
     ink: str  # the icons, the square of the play button and the played part of the bar
     sign: str  # the sign on the play button
     off: str  # an icon that does nothing, and the times when no one knows them
+    quiet: str  # shuffle or repeat that is off, and the signs beside the speed
+    faint: str  # such a sign at the end of the speeds
     off_square: str  # the play button when it does nothing
     off_sign: str
     rest: str  # of the bar, which is still to be played
@@ -48,6 +50,8 @@ PALETTES: Final[dict[ThemeName, Palette]] = {
         ink="#FFFFFF",
         sign="#1C1C1C",
         off="#4A4A4A",
+        quiet="#7A7A7A",
+        faint="#3A3A3A",
         off_square="#3A3A3A",
         off_sign="#7A7A7A",
         rest="#3A3A3A",
@@ -63,6 +67,8 @@ PALETTES: Final[dict[ThemeName, Palette]] = {
         ink="#1C1C1C",
         sign="#FFFFFF",
         off="#BDBDBD",
+        quiet="#858585",
+        faint="#D4D4D4",
         off_square="#E0E0E0",
         off_sign="#A8A8A8",
         rest="#D4D4D4",

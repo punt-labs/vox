@@ -8,7 +8,10 @@ design, whatever text size the user chose. Only the texts follow the user's choi
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, final
+from typing import TYPE_CHECKING, ClassVar, final
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 __all__ = ["DesignCanvas", "DrawCommand"]
 
@@ -25,13 +28,16 @@ class DesignCanvas:
     ``text_scale`` is the user's text size as a multiple of lux's default one.
     """
 
-    # How wide each letter of a time or a speed is, over the height of its line.
+    # How wide each letter of a time, a skip or a speed is, over the height of its line.
     _ADVANCES: ClassVar[dict[str, float]] = {
         **dict(zip("01234", (0.522, 0.335, 0.503, 0.51, 0.534), strict=True)),
         **dict(zip("56789", (0.503, 0.513, 0.467, 0.512, 0.513), strict=True)),
         ":": 0.238,
         ".": 0.238,
         "x": 0.451,
+        "+": 0.547,
+        "-": 0.38,
+        "s": 0.436,
     }
     # How high a line of text is at the default size, and how far down its middle is.
     _LINE: ClassVar[float] = 14
@@ -68,6 +74,17 @@ class DesignCanvas:
             "filled": True,
         }
 
+    def line(
+        self, through: Sequence[_Point], thickness: float, color: str
+    ) -> DrawCommand:
+        """Return a line ``through`` two or more points."""
+        return {
+            "cmd": "polyline",
+            "points": [self.point(at) for at in through],
+            "color": color,
+            "thickness": round(thickness / self.text_scale, 3),
+        }
+
     def triangle(
         self, base: float, tip: float, middle: float, half: float, color: str
     ) -> DrawCommand:
@@ -86,12 +103,12 @@ class DesignCanvas:
         return {"cmd": "text", "pos": self.point(at), "text": words, "color": color}
 
     def text_around(self, middle: _Point, digits: str, color: str) -> DrawCommand:
-        """Return a time or a speed with its middle at ``middle``."""
+        """Return a time, a skip or a speed with its middle at ``middle``."""
         x, y = middle
         left = x - self.width_of(digits) / 2
         return self.text((left, y - self._LINE_MIDDLE * self.text_scale), digits, color)
 
     def width_of(self, digits: str) -> float:
-        """Return how wide a time or a speed is drawn, in pixels."""
+        """Return how wide a time, a skip or a speed is drawn, in pixels."""
         advance = sum(self._ADVANCES[letter] for letter in digits)
         return self._LINE * self.text_scale * advance

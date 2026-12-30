@@ -34,6 +34,12 @@ class Place:
     following: tuple[float, float, float, float]
     speed: tuple[float, float]  # its middle and its top
     height: float
+    back: tuple[float, float]  # the middles of the two skips
+    forward: tuple[float, float]
+    shuffle: tuple[float, float, float, float]
+    repeat: tuple[float, float, float, float]
+    slower: tuple[float, float, float, float]
+    faster: tuple[float, float, float, float]
 
 
 PLACE = Place(
@@ -45,6 +51,12 @@ PLACE = Place(
     following=(282, 98, 304, 118),
     speed=(264, 171),
     height=210,
+    back=(83, 108),
+    forward=(229, 108),
+    shuffle=(0, 169, 36, 195),
+    repeat=(57, 169, 89, 195),
+    slower=(217, 182, 227, 182),
+    faster=(301, 177, 311, 187),
 )
 
 
@@ -77,6 +89,7 @@ def box(
         if key in shape
     ]
     for shape in shapes:
+        points += cast("list[list[float]]", shape.get("points", []))
         if "radius" in shape:
             x, y = cast("list[float]", shape["center"])
             radius = cast("float", shape["radius"])

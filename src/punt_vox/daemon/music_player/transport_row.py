@@ -33,7 +33,9 @@ if TYPE_CHECKING:
     from punt_vox.daemon.music_player.design_canvas import DesignCanvas, DrawCommand
     from punt_vox.daemon.music_player.window_look import Palette, WindowLook
 
-__all__ = ["TransportIcons", "TransportRow"]
+__all__ = ["SwitchIcons", "TransportIcons", "TransportRow"]
+
+type _Point = tuple[float, float]
 
 _ROW_ID: Final = "music.transport"
 _BACKGROUND: Final = "#00000000"
@@ -122,6 +124,78 @@ class TransportIcons:
         """Return a triangle from its base to its tip, ``half`` of it above."""
         base, tip = (left + end * self.scale for end in ends)
         return self.canvas.triangle(base, tip, self.middle, half * self.scale, color)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class SwitchIcons:
+    """Draw shuffle, repeat and the signs beside the speed, in the design's pixels.
+
+    They are lines rather than filled shapes, so that they step back behind the
+    transport. A switch is in the full text colour exactly while it is on.
+    """
+
+    _ARROW: ClassVar[tuple[float, float]] = (9, 6)  # its length and half its height
+    _APART: ClassVar[float] = 7  # each of the two lines of a switch from its middle
+    _STROKE: ClassVar[float] = 2
+    _SIGN: ClassVar[float] = 5  # half of a minus or a plus
+    _HAIRLINE: ClassVar[float] = 1
+
+    canvas: DesignCanvas
+    palette: Palette
+
+    def shuffle(self, at: _Point, *, on: bool) -> list[DrawCommand]:
+        """Return two lines that cross, with an arrow at the end of each."""
+        left, middle = at
+        color = self._switch(on=on)
+        drawn: list[DrawCommand] = []
+        for start, end in ((-self._APART, self._APART), (self._APART, -self._APART)):
+            path = [(0, start), (8.5, start), (19.5, end), (27, end)]
+            points = [(left + x, middle + y) for x, y in path]
+            drawn += self._arrow_line(points, 1, color)
+        return drawn
+
+    def repeat(self, at: _Point, *, on: bool) -> list[DrawCommand]:
+        """Return two arrows that chase each other around a rectangle."""
+        left, middle = at
+        color = self._switch(on=on)
+        ahead = [(1, 0), (1, -self._APART), (23, -self._APART)]
+        back = [(31, 0), (31, self._APART), (9, self._APART)]
+        return [
+            *self._arrow_line([(left + x, middle + y) for x, y in ahead], 1, color),
+            *self._arrow_line([(left + x, middle + y) for x, y in back], -1, color),
+        ]
+
+    def minus(self, at: _Point, *, enabled: bool) -> list[DrawCommand]:
+        """Return the sign that lowers the speed, around ``at``."""
+        x, y = at
+        ends = [(x - self._SIGN, y), (x + self._SIGN, y)]
+        return [self.canvas.line(ends, self._HAIRLINE, self._sign(enabled=enabled))]
+
+    def plus(self, at: _Point, *, enabled: bool) -> list[DrawCommand]:
+        """Return the sign that raises the speed, around ``at``."""
+        x, y = at
+        ends = [(x, y - self._SIGN), (x, y + self._SIGN)]
+        upright = self.canvas.line(ends, self._HAIRLINE, self._sign(enabled=enabled))
+        return [*self.minus(at, enabled=enabled), upright]
+
+    def _arrow_line(
+        self, points: list[_Point], ahead: int, color: str
+    ) -> list[DrawCommand]:
+        """Return a line with an arrow at its end, pointing right or, for -1, left."""
+        base, middle = points[-1]
+        length, half = self._ARROW
+        tip = base + ahead * length
+        return [
+            self.canvas.line(points, self._STROKE, color),
+            self.canvas.triangle(base, tip, middle, half, color),
+        ]
+
+    def _switch(self, *, on: bool) -> str:
+        return self.palette.ink if on else self.palette.quiet
+
+    def _sign(self, *, enabled: bool) -> str:
+        return self.palette.quiet if enabled else self.palette.faint
 
 
 @final

@@ -37,8 +37,20 @@ def test_a_triangle_points_from_its_upright_side_to_its_tip() -> None:
     }
 
 
+def test_a_line_goes_through_its_points_as_thick_as_in_the_design() -> None:
+    assert _LOWER.line([(0, 20), (40, 60)], 2, _COLOR) == {
+        "cmd": "polyline",
+        "points": [[0, 0], [20, 20]],
+        "color": _COLOR,
+        "thickness": 1,
+    }
+
+
 # How wide lux draws them at the text size of the design, in pixels.
-@pytest.mark.parametrize(("digits", "width"), [("0:00", 37), ("1.0x", 31.7)])
+@pytest.mark.parametrize(
+    ("digits", "width"),
+    [("0:00", 37), ("1.0x", 31.7), ("1.25x", 41.7), ("-10s", 34.3), ("+10s", 37.8)],
+)
 def test_a_text_has_its_middle_where_it_is_asked_for(digits: str, width: float) -> None:
     canvas = DesignCanvas(design.ENLARGED)
     text = canvas.text_around((100, 50), digits, _COLOR)

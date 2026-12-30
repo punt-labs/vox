@@ -3,13 +3,11 @@
 They stand in the column beside the cover. All numbers are pixels on the screen, from
 the top left corner of the area under the two lines of text. At the text size of the
 design they are the design's. At any other the heights stay the same, and the bar and
-the controls spread over the room that the margins of lux leave in the window. In a
-window made narrower the three controls move together, so that Next stays in it, and
-they shrink before they would touch.
+the controls spread over the room that the margins of lux leave in the window.
 
-The design also has controls that vox does not have yet: shuffle, repeat, back and
-ahead ten seconds, and the two that change the speed. Their places stay empty here,
-so that nothing moves on the day they arrive.
+The design has two lines of controls. A window too narrow for the skips beside the play
+button has four: the skips, the two switches and the speed each have one of their own.
+In a still narrower one Previous, play and Next shrink before they would touch.
 """
 
 from __future__ import annotations
@@ -40,10 +38,17 @@ class ControlsPlace:
     middle: ClassVar[float] = 108  # the line through the middle of the controls
     _BAR_ROOM: ClassVar[float] = 62  # how high the drawing of the bar is
     _CONTROLS_ROOM: ClassVar[float] = 137  # the same of the controls
+    _LOWER: ClassVar[float] = 182  # the line under the play button
+    _LINE: ClassVar[float] = 52  # from there to the next one, in a narrow window
     _GAP: ClassVar[int] = 6  # what lux leaves between two elements, in its own units
     # The least width that holds the controls at full size: 8 to each edge, two steps
     # of 22, the play button of 52, and 12 on either side of it.
     _CONTROLS: ClassVar[float] = 136
+    _SKIP: ClassVar[float] = 26  # the width of "+10s" at lux's default text size
+    _SWITCHES: ClassVar[float] = 89  # the width of shuffle and repeat together
+    _REPEAT: ClassVar[float] = 57  # from the left of shuffle to that of repeat
+    _SPEED: ClassVar[float] = 14.5  # half of "1.25x" at lux's default text size
+    _SIGN: ClassVar[float] = 5  # half of the sign on either side of the speed
 
     size: WindowSize
 
@@ -81,9 +86,66 @@ class ControlsPlace:
         return self.width - 30 * self.icons
 
     @property
+    def back(self) -> tuple[float, float]:
+        """Return the middle of the skip back."""
+        return self._skip(-1)
+
+    @property
+    def forward(self) -> tuple[float, float]:
+        """Return the middle of the skip forward."""
+        return self._skip(1)
+
+    @property
+    def shuffle(self) -> tuple[float, float]:
+        """Return the left edge of shuffle, and the height of its middle."""
+        if self._is_wide:
+            return 0, self._LOWER
+        return (self.width - self._SWITCHES) / 2, self._LOWER + self._LINE
+
+    @property
+    def repeat(self) -> tuple[float, float]:
+        """Return the left edge of repeat, and the height of its middle."""
+        left, middle = self.shuffle
+        return left + self._REPEAT, middle
+
+    @property
+    def slower(self) -> tuple[float, float]:
+        """Return the middle of the sign that lowers the speed."""
+        across, middle = self.speed
+        return across - self._to_sign, middle
+
+    @property
     def speed(self) -> tuple[float, float]:
         """Return the middle of the speed."""
-        return self.width - 48, 182
+        if self._is_wide:
+            return self.width - self._to_sign - self._SIGN - 1, self._LOWER
+        return self.width / 2, self._LOWER + 2 * self._LINE
+
+    @property
+    def faster(self) -> tuple[float, float]:
+        """Return the middle of the sign that raises the speed."""
+        across, middle = self.speed
+        return across + self._to_sign, middle
+
+    @property
+    def _to_sign(self) -> float:
+        """Return how far each sign is from the middle of the speed."""
+        return max(42, self._SPEED * self.size.text_scale + self._SIGN + 8)
+
+    @property
+    def _is_wide(self) -> bool:
+        """Return whether a skip fits between play and the step on either side of it."""
+        between = self.play - self.previous - 22 * self.icons
+        return between >= self._SKIP * self.size.text_scale + 16
+
+    def _skip(self, side: int) -> tuple[float, float]:
+        """Return the middle of the skip to one ``side`` of play, -1 or 1."""
+        play = self.width / 2
+        if self._is_wide:
+            # In the design play is 137 from the step, and 73 from the skip.
+            step = play - self.previous - 11 * self.icons
+            return play + side * step * 73 / 137, self.middle
+        return play + side * play / 2, self._LOWER
 
     @property
     def drawing_width(self) -> int:
@@ -98,7 +160,8 @@ class ControlsPlace:
     @property
     def controls_height(self) -> int:
         """Return the height of the controls' drawing."""
-        return self.size.units(self._CONTROLS_ROOM)
+        lines = 0 if self._is_wide else 2
+        return self.size.units(self._CONTROLS_ROOM + lines * self._LINE)
 
     @property
     def bar_canvas(self) -> DesignCanvas:
