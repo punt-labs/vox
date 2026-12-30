@@ -34,21 +34,39 @@ _WARNING: Final = "Settings not saved; a restart may undo the change."
 class SettingsSaver:
     """Hold the settings that are not saved yet, and save them when it can."""
 
-    __slots__ = ("_failing", "_is_unread", "_sleeper", "_store", "_unsaved")
+    __slots__ = (
+        "_failing",
+        "_is_unread",
+        "_on_recovery",
+        "_sleeper",
+        "_store",
+        "_unsaved",
+    )
     _store: SettingsStore
     _sleeper: Sleeper
     _unsaved: dict[Format, PlaybackSettings]  # empty once all is saved
     _failing: asyncio.Event
     _is_unread: bool  # the store may hold kinds that nobody here knows of
+    _on_recovery: Callable[[], None]
 
-    def __new__(cls, store: SettingsStore, sleeper: Sleeper) -> Self:
-        """Create a saver that writes to *store* and waits between tries."""
+    def __new__(
+        cls, store: SettingsStore, sleeper: Sleeper, on_recovery: Callable[[], None]
+    ) -> Self:
+        """Create a saver that writes to *store* and waits between tries.
+
+        Args:
+            store: Where the settings are kept.
+            sleeper: What waits between two tries.
+            on_recovery: Called when a later try of :meth:`run` saves what could
+                not be saved. A :meth:`save` that works is its caller's to announce.
+        """
         self = super().__new__(cls)
         self._store = store
         self._sleeper = sleeper
         self._unsaved = {}
         self._failing = asyncio.Event()
         self._is_unread = False
+        self._on_recovery = on_recovery
         return self
 
     # None is the documented "everything is saved" answer.
@@ -85,17 +103,18 @@ class SettingsSaver:
             while True:
                 await self._failing.wait()
                 await self._sleeper.sleep(wait)
-                self._try_to_save()
+                if self._try_to_save():
+                    self._on_recovery()
                 wait = min(wait * 2, _LONGEST_RETRY_SECONDS)
                 if not self._failing.is_set():
                     wait = _FIRST_RETRY_SECONDS
         finally:
             self._try_to_save()
 
-    def _try_to_save(self) -> None:
-        """Write what is unsaved; log when saving stops working and works again."""
+    def _try_to_save(self) -> bool:
+        """Write what is unsaved, and return whether that ended a failure."""
         if not self._unsaved:
-            return
+            return False
         try:
             if self._is_unread:
                 for kind, kept in self._store.load().items():
@@ -106,11 +125,13 @@ class SettingsSaver:
             if not self._failing.is_set():
                 logger.warning("cannot save the playback settings, retrying: %r", exc)
             self._failing.set()
-            return
+            return False
         self._unsaved = {}
-        if self._failing.is_set():
+        has_recovered = self._failing.is_set()
+        if has_recovered:
             logger.info("saved the playback settings after an earlier failure")
         self._failing.clear()
+        return has_recovered
 
 
 @final
@@ -131,7 +152,7 @@ class PlaybackChoices:
         return self
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
-        """Wire the signal fired when a setting changes."""
+        """Wire the signal fired when a setting changes, or is saved late."""
         self._changes = changes
 
     def keep_in(
@@ -142,7 +163,7 @@ class PlaybackChoices:
         Returns:
             The job that saves again what could not be saved, for the daemon to run.
         """
-        self._saver = SettingsSaver(store, sleeper)
+        self._saver = SettingsSaver(store, sleeper, self._announce)
         self._settings.update(self._saver.load())
         return self._saver.run
 
@@ -162,7 +183,11 @@ class PlaybackChoices:
             self._settings[request.kind] = after
             if self._saver is not None:
                 self._saver.save(self._settings)
-            if self._changes is not None:
-                self._changes.emit()
+            self._announce()
         warning = None if self._saver is None else self._saver.warning
         return SettingChange(after, warning)
+
+    def _announce(self) -> None:
+        """Tell the listeners that a setting or its warning is not what it was."""
+        if self._changes is not None:
+            self._changes.emit()
