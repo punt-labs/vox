@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.core.music_catalog_view import SavedAlbums
+from punt_vox.core.types.programs import Format, SettingChange
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -68,12 +69,32 @@ class ProgramControl:
     ) -> None:
         """Run control verb *op* against the daemon and report its outcome.
 
-        The one body every control verb shares -- on, stop, play, and the four
+        The one body every control verb shares -- on, stop, play, and the
         transport steps -- so a new verb is a two-line method rather than another
         copy of the guard-and-render shape. *notes* are the request's advisories,
         reported beside the outcome.
         """
         self._formatter.emit(*verb.payload(self.read(op), notes))
+
+    def setting(
+        self,
+        name: str,
+        # None when the user gave no value and only asks what the setting is.
+        change: Callable[[ProgramGateway], SettingChange] | None,
+    ) -> None:
+        """Make a *change* to how music plays, or report the setting *name*.
+
+        A change that took effect but was not saved carries a warning, which goes
+        to stderr beside the text and into the JSON record.
+        """
+
+        def report(gateway: ProgramGateway) -> SettingChange:
+            return SettingChange(gateway.playback_settings(Format.PLAYLIST))
+
+        done = self.read(change or report)
+        line = done.settings.labels[name]
+        record = {"music": name, "message": line, **done.to_dict()}
+        self._formatter.emit(record, line, warning=done.warning)
 
     def replay_last(self, verb: ControlVerb, request: SelectionRequest) -> None:
         """Replay the last-played album; with no history, list the catalog and fail.

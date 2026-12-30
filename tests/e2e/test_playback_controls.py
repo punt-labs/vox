@@ -1,0 +1,204 @@
+"""Shuffle, repeat, speed and the skips through the installed command."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from .private_vox import PrivateVox
+from .test_installed_mcp import _installed_binary
+
+pytestmark = pytest.mark.e2e
+
+_LONG = "long-tones"
+_SHORT = "short-tones"
+_SHORT_S = 2.0
+
+
+@pytest.fixture
+def vox() -> Iterator[PrivateVox]:
+    """Run a private daemon with a long album and a short one."""
+    binary = _installed_binary()
+    # A Unix socket path holds about 100 bytes, so the home must be short.
+    with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
+        private = PrivateVox(binary, Path(home))
+        private.album(_LONG, tracks=3, seconds=60)
+        private.album(_SHORT, tracks=2, seconds=_SHORT_S)
+        try:
+            private.start()
+            yield private
+        finally:
+            private.stop()
+
+
+def _settings(vox: PrivateVox) -> tuple[object, object, object]:
+    """Return shuffle, repeat and speed, each read with its own command."""
+    return (
+        vox.music("shuffle")["shuffle"],
+        vox.music("repeat")["repeat"],
+        vox.music("speed")["speed"],
+    )
+
+
+def test_the_settings_are_read_and_changed_with_nothing_playing(
+    vox: PrivateVox,
+) -> None:
+    assert _settings(vox) == (False, False, 1.0)
+
+    assert vox.run("shuffle", "on").stdout.strip() == "Shuffle: On"
+    assert vox.run("repeat", "on").stdout.strip() == "Repeat: On"
+    assert vox.run("speed", "1.25").stdout.strip() == "Speed: 1.25x"
+
+    assert _settings(vox) == (True, True, 1.25)
+    shown = vox.run("status").stdout.splitlines()
+    assert shown[:2] == [
+        "Nothing playing.",
+        "  Shuffle: On · Repeat: On · Speed: 1.25x",
+    ]
+
+
+def test_the_settings_survive_a_restart_both_on_and_off(vox: PrivateVox) -> None:
+    vox.music("shuffle", "on")
+    vox.music("repeat", "on")
+    vox.music("speed", "1.5")
+    vox.stop()
+    vox.start()
+    assert _settings(vox) == (True, True, 1.5)
+
+    vox.music("shuffle", "off")
+    vox.music("repeat", "off")
+    vox.music("speed", "1")
+    vox.stop()
+    vox.start()
+    assert _settings(vox) == (False, False, 1.0)
+
+
+@pytest.mark.parametrize("words", [("shuffle", "maybe"), ("speed", "1.22")])
+def test_a_value_that_is_not_one_is_a_usage_error(
+    vox: PrivateVox, words: tuple[str, str]
+) -> None:
+    assert vox.run(*words).returncode == 2
+    assert _settings(vox) == (False, False, 1.0)
+
+
+@pytest.mark.parametrize("skip", ["back", "forward"])
+def test_a_skip_with_nothing_playing_says_so(vox: PrivateVox, skip: str) -> None:
+    reply = vox.music(skip)
+
+    assert (reply["applied"], reply["message"]) == (False, "Nothing playing.")
+
+
+def test_the_skips_move_ten_seconds_and_keep_the_pause(vox: PrivateVox) -> None:
+    vox.play(_LONG)
+    vox.music("pause")
+    vox.wait_for(lambda: vox.program()["paused"] is True, "the pause")
+    before = vox.elapsed()
+
+    assert vox.music("forward")["applied"] is True
+    vox.wait_for(lambda: vox.elapsed() > before + 9, "the skip forward")
+    assert vox.elapsed() == pytest.approx(before + 10, abs=1)
+
+    assert vox.music("back")["applied"] is True
+    vox.wait_for(lambda: vox.elapsed() < before + 1, "the skip back")
+    assert vox.elapsed() == pytest.approx(before, abs=1)
+    assert (vox.track(), vox.program()["paused"]) == (1, True)
+
+
+def test_a_speed_changes_what_plays_without_interrupting_it(vox: PrivateVox) -> None:
+    vox.play(_LONG)
+
+    vox.music("speed", "1.5")
+    time.sleep(1)  # a buffer filled at the old speed plays out first
+    started, before = time.monotonic(), vox.elapsed()
+    time.sleep(6)
+    played, passed = vox.elapsed() - before, time.monotonic() - started
+
+    assert played / passed == pytest.approx(1.5, abs=0.2)
+    assert vox.track() == 1
+
+
+def test_an_album_stops_after_its_last_track(vox: PrivateVox) -> None:
+    vox.play(_SHORT)
+
+    vox.wait_for(lambda: vox.track() is None, "the album to end")
+
+    assert vox.run("status").stdout.splitlines()[0] == "Nothing playing."
+
+
+def test_repeat_starts_the_album_again(vox: PrivateVox) -> None:
+    vox.music("repeat", "on")
+    vox.play(_SHORT)
+
+    vox.wait_for(lambda: vox.track() == 2, "the last track")
+    vox.wait_for(lambda: vox.track() == 1, "the first track again")
+
+
+def test_next_is_refused_after_the_last_track_until_repeat_is_on(
+    vox: PrivateVox,
+) -> None:
+    vox.play(_LONG)
+    vox.music("next")
+    vox.music("next")
+    vox.wait_for(lambda: vox.track() == 3, "the last track")
+
+    refused = vox.music("next")
+    assert (refused["applied"], refused["message"]) == (False, "No next track.")
+
+    vox.music("repeat", "on")
+    assert vox.track() == 3
+    assert vox.music("next")["applied"] is True
+    vox.wait_for(lambda: vox.track() == 1, "the first track")
+
+
+def test_shuffle_plays_every_track_once_and_leaves_the_playing_one_alone(
+    vox: PrivateVox,
+) -> None:
+    vox.play(_LONG)
+    vox.music("shuffle", "on")
+    heard = [vox.track()]
+
+    for _ in range(2):
+        assert vox.music("next")["applied"] is True
+        vox.wait_for(lambda: vox.track() not in heard, "another track")
+        heard.append(vox.track())
+
+    assert heard[0] == 1
+    assert sorted(track or 0 for track in heard) == [1, 2, 3]
+    assert vox.music("next")["message"] == "No next track."
+
+
+async def test_the_agent_tool_changes_the_same_settings(vox: PrivateVox) -> None:
+    server = StdioServerParameters(
+        command=str(_installed_binary()),
+        args=["mcp", "--sessionless"],
+        env=vox.env,
+        cwd=vox.home,
+    )
+    calls: tuple[dict[str, object], ...] = (
+        {"subcommand": "shuffle", "enabled": True},
+        {"subcommand": "repeat", "enabled": True},
+        {"subcommand": "speed", "speed": 1.25},
+        {"subcommand": "back"},
+    )
+    messages: list[str] = []
+    async with stdio_client(server) as (rx, tx), ClientSession(rx, tx) as client:
+        await client.initialize()
+        for call in calls:
+            reply = (await client.call_tool("music", call)).content[0]
+            assert reply.type == "text"
+            messages.append(json.loads(reply.text)["message"])
+
+    assert messages == [
+        "♪ Shuffle: On",
+        "♪ Repeat: On",
+        "♪ Speed: 1.25x",
+        "♪ Nothing playing.",
+    ]
+    assert _settings(vox) == (True, True, 1.25)

@@ -115,22 +115,61 @@ def test_summary_of_a_named_source_with_no_cursor_reports_stopped() -> None:
 
 # None: the track has left its album, so it has no place there.
 def _held(now: NowPlaying | None, *, by_call: bool) -> ProgramStatus:
-    """Return a program held on a track whose file cannot be played."""
+    """Return an album played in order, held on a track that cannot be played."""
     fault = PlaybackFault(1, "no such file", PlaybackFaultKind.TRACK_ERROR)
     status = ProgramStatus.radio(ProgramName("x"), now, fault)
-    return replace(status, paused=True, call_held=by_call, unlisted=now is None)
+    has_next = now is None or now.index < now.of
+    return replace(
+        status, paused=True, call_held=by_call, unlisted=now is None, has_next=has_next
+    )
+
+
+@pytest.mark.parametrize(
+    ("now", "settings", "has_next", "way_out"),
+    [
+        (
+            NowPlaying(1, 1),
+            PlaybackSettings(repeat=True),
+            True,
+            "resume tries it again",
+        ),
+        (
+            NowPlaying(3, 3),
+            PlaybackSettings(repeat=True),
+            True,
+            "resume, next or previous moves on",
+        ),
+        (
+            NowPlaying(3, 3),
+            PlaybackSettings(shuffle=True),
+            True,
+            "resume or next moves on",
+        ),
+        (
+            NowPlaying(1, 3),
+            PlaybackSettings(shuffle=True),
+            False,
+            "resume stops playback",
+        ),
+    ],
+)
+def test_the_way_out_of_a_held_track_follows_shuffle_and_repeat(
+    now: NowPlaying, settings: PlaybackSettings, *, has_next: bool, way_out: str
+) -> None:
+    held = replace(_held(now, by_call=False), settings=settings, has_next=has_next)
+    assert _headline(held).endswith(f"; {way_out}")
 
 
 @pytest.mark.parametrize(
     ("now", "by_call", "way_out"),
     [
-        (NowPlaying(1, 1), False, "; resume tries it again"),
+        (NowPlaying(1, 1), False, "; resume stops playback"),
         (NowPlaying(1, 1), True, ""),
         (NowPlaying(1, 3), False, "; resume or next moves on"),
         (NowPlaying(1, 3), True, "; next moves on"),
         (NowPlaying(2, 3), False, "; resume, next or previous moves on"),
         (NowPlaying(2, 3), True, "; next or previous moves on"),
-        (NowPlaying(3, 3), False, "; resume or previous moves on"),
+        (NowPlaying(3, 3), False, "; previous moves on"),
         (NowPlaying(3, 3), True, "; previous moves on"),
         (None, False, ""),
         (None, True, ""),

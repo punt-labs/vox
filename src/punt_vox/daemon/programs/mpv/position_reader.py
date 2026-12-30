@@ -3,12 +3,12 @@
 mpv is asked every few seconds, and at once when a part is loaded, on a pause, on a
 resume and whenever mpv says that it began or stopped sounding, then once more soon
 after. In between a reader carries the last answer forward with
-:meth:`PlaybackPosition.at`.
+:meth:`PlaybackPosition.at`. A skip is worked out here, and checked a little later.
 
 The questions run in a task of their own, so no control waits for them. The rules are
 ``P1``--``P5`` of ``docs/vox-music-player-transport.tex``. The one that matters most is
-that an answer belongs to the load it was asked for: every load, pause and resume makes
-a new :class:`_Load`, and an answer for any but the present one is dropped.
+that an answer belongs to the load it was asked for: every load, pause, resume and skip
+makes a new :class:`_Load`, and an answer for any but the present one is dropped.
 """
 
 from __future__ import annotations
@@ -46,14 +46,25 @@ much until the next one.
 _SLOW_ANSWER_SECONDS = 0.25
 """The longest wait for an answer whose moment of measurement is still known."""
 
+_END_MARGIN_MS = 1000
+"""How far before the end a skip stops.
+
+mpv ends a file as soon as the rest of it is in the buffer of the audio device, even
+while it is paused, and the part would then start again from its beginning. The buffer
+holds 0.2 seconds by default, and a device may ask for more.
+"""
+
+_MS_PER_SECOND = 1000
+
 
 @final
 @dataclass(frozen=True, slots=True, eq=False)
 class _Load:
-    """One stretch of playback, between loads, pauses and resumes; equal to itself."""
+    """One stretch of playback, between two controls; equal only to itself."""
 
     part: Part
     client: MpvClient
+    ask_from: float = 0.0  # before this moment mpv may answer for where it was
 
     # None is the documented "mpv holds no file" contract.
     async def measure(self) -> PlaybackPosition | None:
@@ -69,6 +80,7 @@ class _Load:
         if (await self._ask("playlist-playing-pos")).number() < 0:
             return None
         length = await self._ask("duration")
+        speed = (await self._ask("speed")).number()
         is_idle = (await self._ask("core-idle")).flag()
         asked_at = time.monotonic()
         elapsed = (await self._ask("time-pos")).milliseconds()
@@ -81,6 +93,7 @@ class _Load:
             duration_ms=length.milliseconds() if length.ok else None,
             advancing=not is_idle,
             measured_at=now,
+            speed=speed,
         )
 
     async def _ask(self, name: str) -> MpvResponse:
@@ -155,6 +168,38 @@ class PositionReader:
         """
         self._begin_stretch()
 
+    def set_speed(self, speed: float) -> None:
+        """Go on from here at *speed*, for a change of speed just sent to mpv.
+
+        An answer from before the change is dropped.
+        """
+        position = self._position
+        if position is None or position.speed == speed:
+            return
+        self._position = position.at_speed(speed, time.monotonic())
+        self._begin_stretch()
+        self._announce()
+
+    # None is the documented "the place or the length is not known" contract.
+    def skip(self, seconds: int) -> float | None:
+        """Move the position by *seconds* within the part and return the new place.
+
+        The place is in seconds from the start. mpv is not asked for a moment: until
+        it has made the jump it answers for where it was.
+        """
+        load, position = self._load, self._position
+        if load is None or position is None or position.duration_ms is None:
+            return None
+        now = time.monotonic()
+        last = max(0, position.duration_ms - _END_MARGIN_MS)
+        moved = position.moved(seconds * _MS_PER_SECOND, last, now)
+        self._load = replace(load, ask_from=now + _SETTLE_SECONDS)
+        self._position = moved
+        self._changed_at = now
+        self._wake.set()
+        self._announce()
+        return moved.elapsed_ms / _MS_PER_SECOND
+
     def forget(self) -> None:
         """Drop the part and its position: mpv is about to let go of it."""
         self._load = None
@@ -170,7 +215,7 @@ class PositionReader:
         """Drop the answers still to come; ask at once, and again a little later."""
         if self._load is None:
             return
-        self._load = replace(self._load)
+        self._load = replace(self._load, ask_from=0.0)
         self._changed_at = time.monotonic()
         self._wake.set()
 
@@ -179,7 +224,8 @@ class PositionReader:
         while True:
             await self._wait()
             self._wake.clear()
-            if (load := self._load) is None:
+            load = self._load
+            if load is None or time.monotonic() < load.ask_from:
                 continue
             try:
                 await self._measure(load)

@@ -51,11 +51,17 @@ control that works.
 | Previous | while something is playing or paused, on the first track too | `music.control`, `prev` | `ProgramService.prev()` |
 | Pause | while playing | `music.control`, `pause` | `ProgramService.pause()` |
 | Play | while paused | `music.control`, `resume` | `ProgramService.resume()` |
-| Next | while a track follows the current one, or the current one has left its album | `music.control`, `next` | `ProgramService.advance()` |
+| Next | while a track follows the current one | `music.control`, `next` | `ProgramService.advance()` |
 
 - Play and pause share one place, and it is the only bold shape. A click sends the
   one command its picture shows, never a "toggle".
+- `ProgramStatus.has_next` says whether a track follows. After the last track none does,
+  and playback stops there, as after a stop. With repeat on a track
+  always follows. With shuffle on one follows until every track has been heard. When the
+  current track has left its album, the album's first track follows.
 - Next works again when a new track lands behind the last one.
+- Previous goes to the track before in the album, and with shuffle on to the track heard
+  before. When there is none it starts the current track again.
 - There is no stop button. `vox music stop` and the `music` tool stop playback.
 
 ## Tabs
@@ -87,8 +93,9 @@ columns sort and resize, and the playing album's row is highlighted.
 - For several albums it says so in one line, because the daemon's status does not
   list their tracks.
 - A click on a row publishes `music.track` with the row's key, and `voxd` plays that
-  track from its beginning and goes on in order from there. It does so while paused
-  too, and starts the track again when it is the one playing.
+  track from its beginning and goes on from there: in order to the last track, or as
+  shuffle and repeat say. It does so while paused too, and starts the track again when
+  it is the one playing.
 - The key is the number that shows, then, hidden in the same way, the count of clicks,
   the album's id and the track's file name (`TrackRow`). So a click on a row that has
   changed since plays the track the user saw. When that track has gone, the line

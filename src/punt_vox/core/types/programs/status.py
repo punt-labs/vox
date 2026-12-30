@@ -156,24 +156,32 @@ class ProgramStatus:
     def _way_out(self) -> str | None:
         """Return what leaves a held track that cannot be played, if anything does.
 
-        Next does nothing on the last track, previous only starts the first one
-        again, and a resume cannot end the hold of a call. What a track off the
-        album would move to is not known here.
+        A resume with nowhere to move on to tries a lone track on repeat again, and
+        otherwise ends the program. What a track off the album would move to is not
+        known here.
         """
         now = self.now_playing
         if now is None:
             return None
-        if now.of == 1:
-            return None if self.call_held else "resume tries it again"
-        works = {
-            "resume": not self.call_held,
-            "next": now.index < now.of,
-            "previous": now.index > 1,
-        }
-        # With two tracks or more, next or previous always works.
-        *others, last = (name for name, moves in works.items() if moves)
-        ways = f"{', '.join(others)} or {last}" if others else last
-        return f"{ways} moves on"
+        if ways := self._ways_on(now):
+            named = " or ".join(", ".join(ways).rsplit(", ", 1))
+            return f"{named} moves on"
+        if self.call_held:
+            return None
+        return "resume tries it again" if self.has_next else "resume stops playback"
+
+    def _ways_on(self, now: NowPlaying) -> list[str]:
+        """Return the commands that go from *now* to another track.
+
+        A resume cannot end the hold of a call. On shuffle, which track came before
+        is not known here, so previous is not promised.
+        """
+        ways: list[str] = []
+        if self.has_next and now.of > 1:
+            ways = ["next"] if self.call_held else ["resume", "next"]
+        if now.index > 1 and not self.settings.shuffle:
+            ways.append("previous")
+        return ways
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.

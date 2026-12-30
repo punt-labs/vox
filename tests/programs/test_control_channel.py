@@ -55,7 +55,9 @@ def _switch_to(channel: ControlChannel, playback: SelectionPlayback) -> SwitchSe
 def _advance(playback: SelectionPlayback) -> Rotate:
     """Return the advance the loop posts when the playing part ends."""
     assert playback.cue is not None
-    return Rotate(playback.cue, PlaybackSuspension(FakePlayer()))
+    channel = ControlChannel(IdlePlayback())
+    off = TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback())
+    return Rotate(playback.cue, PlaybackSuspension(FakePlayer()), off)
 
 
 class TestSingleWriter:

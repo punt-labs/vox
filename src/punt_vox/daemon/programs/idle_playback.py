@@ -32,8 +32,14 @@ class IdlePlayback:
         """Return ``None``: nothing was started, so nothing can end."""
         return None
 
-    def rotate(self) -> None:
-        """Do nothing: there is no cursor to move."""
+    @property
+    def has_next(self) -> bool:
+        """Return ``False``: there is no program to go on with."""
+        return False
+
+    def rotate(self) -> bool:
+        """Return ``False``: no program goes on."""
+        return False
 
     def step_forward(self) -> bool:
         """Refuse a forward step: there is nothing to step through."""

@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.service import ProgramService
 from punt_vox.daemon.programs.transport_handler import TransportHandler
+
+from .conftest import make_service, seed_album
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(
@@ -35,3 +42,30 @@ async def test_dispatches_the_wire_type_to_its_bound_operation(
 
     action.assert_called_once_with()
     websocket.send_json.assert_awaited_once_with({"type": wire_type, "id": "1"})
+
+
+@pytest.mark.parametrize(
+    ("wire_type", "plays", "message"),
+    [
+        ("program_next", True, "No next track."),
+        ("program_next", False, "Nothing playing."),
+        ("program_prev", False, "Nothing playing."),
+        ("program_skip_forward", False, "Nothing playing."),
+    ],
+)
+async def test_a_refusal_says_why(
+    tmp_path: Path, wire_type: str, *, plays: bool, message: str
+) -> None:
+    seed_album(tmp_path, 1)
+    service = make_service(tmp_path)
+    if plays:
+        service.replay_album(AlbumId("a3f1c9"))
+        await service.run_once()
+    websocket = AsyncMock(spec=WebSocket)
+
+    await TransportHandler.handlers(service)[wire_type]({"id": "1"}, websocket)
+
+    reply = websocket.send_json.await_args
+    assert reply is not None
+    assert reply.args[0]["applied"] is False
+    assert reply.args[0]["message"] == message

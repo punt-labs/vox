@@ -48,8 +48,13 @@ class PlaybackSource(Protocol):
         """Return the current start of the playing Part, or ``None``."""
         ...
 
-    def rotate(self) -> None:
-        """Advance the cursor to another Part (the end-of-part advance)."""
+    @property
+    def has_next(self) -> bool:
+        """Return whether :meth:`step_forward` would move the cursor."""
+        ...
+
+    def rotate(self) -> bool:
+        """Move on after the end of a part; ``False`` once the program is over."""
         ...
 
     def step_forward(self) -> bool:
@@ -57,7 +62,7 @@ class PlaybackSource(Protocol):
         ...
 
     def step_back(self) -> bool:
-        """Move the cursor to the previous part, or start the first one again.
+        """Move the cursor to the part before, or start the playing one again.
 
         Return whether a part was started.
         """

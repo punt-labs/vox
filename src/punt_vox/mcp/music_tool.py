@@ -71,7 +71,7 @@ class MusicTool:
         catalog = CatalogVerbs(catalog_factory)
         transport = TransportVerbs(program_factory, self._marquee)
         replay = ReplayVerbs(program_factory, pref_provider, self._marquee)
-        # The transport verbs and ``list`` take no arguments; each adapter
+        # The verbs that move what plays, and ``list``, take no arguments; each adapter
         # drops the parsed call so every route has one signature.
         self._routes = MappingProxyType(
             {
@@ -82,8 +82,13 @@ class MusicTool:
                 "list": lambda _args: replay.saved(),
                 "next": lambda _args: transport.advance(),
                 "prev": lambda _args: transport.prev(),
+                "back": lambda _args: transport.back(),
+                "forward": lambda _args: transport.forward(),
                 "pause": lambda _args: transport.pause(),
                 "resume": lambda _args: transport.resume(),
+                "shuffle": transport.shuffle,
+                "repeat": transport.repeat,
+                "speed": transport.speed,
                 "new": catalog.new,
                 "get": catalog.get,
                 "remove": catalog.remove,
@@ -138,10 +143,10 @@ class MusicTool:
         :class:`MusicStateView` fields the ``status`` tool reports, plus the
         one-line summary :class:`ProgramStatus` renders for every surface --
         the album, the format and the position, or why playback stopped.
-        Status leads with playback, then lists creation notes: albums being
-        made and albums with failed, unmade or unrecorded tracks. A daemon
-        fault returns the ``{"error": ...}`` envelope instead, carrying no
-        ``message``.
+        Status leads with playback and its settings, then lists creation
+        notes: albums being made and albums with failed, unmade or unrecorded
+        tracks. A daemon fault returns the ``{"error": ...}`` envelope instead,
+        carrying no ``message``.
         """
         try:
             report = self._program_factory().status()

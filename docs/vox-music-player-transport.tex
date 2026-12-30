@@ -49,7 +49,8 @@ these.
     tab that exists.
   \item Previous is enabled whenever something is playing or paused. On
     the first part it starts that part again.
-  \item Next is disabled on the last part.
+  \item Next is disabled when no part follows. In the model that is the last
+    part (Section~\ref{sec:choices}).
   \item No control appears, disappears or moves between modes. Controls
     are only enabled or disabled.
   \item The window has no Stop button. The stop command remains.
@@ -63,6 +64,30 @@ Opening, closing, docking and updating the window are the subject of
 to be open, and the lifecycle appears only as the two occasions on which
 \texttt{voxd} sends a whole scene. The mechanism of playback is the
 subject of \texttt{docs/mpv-program-player.tex}.
+
+\subsection{Shuffle, repeat, speed and skips}
+\label{sec:choices}
+
+The model describes a program played with shuffle and repeat off. The user can
+turn on either and choose a speed, for each kind of program, also while nothing
+plays. None of these changes the mode, the source or the current part. They
+change the following.
+
+\begin{description}
+  \item[Repeat.] After the last part the first follows, so $PlaybackEnds$ does
+    not happen while a part is left. $Next$ on the last part moves to the first,
+    and the button is enabled there.
+  \item[Shuffle.] The next part is any that has not been heard since the program
+    started, and playback ends when all have been. With repeat on, it then starts
+    over, and no part follows itself if there are two or more. $Next$ goes where
+    the end of the part would, and is enabled whenever there is such a part, the
+    last in the album's order or not. $Prev$ goes back to the part heard before,
+    and starts the current one again if there is none.
+  \item[Speed.] The position moves faster (Section~\ref{sec:position}). The
+    speed holds for every part that follows.
+  \item[Skips.] The user moves ten seconds back or forward within the part. The
+    part, the mode and the speed stay (Section~\ref{sec:position}).
+\end{description}
 
 % ===================================================================
 \section{Types and Constants}
@@ -126,8 +151,8 @@ and sends \emph{resume}.
 
 \texttt{voxd} asks \texttt{mpv} for the position and gets the answer some
 time later. A question, and the answer to it, belong to one stretch of
-playback: from the load of a part, or from a pause of it, to the next load or
-pause. $thisLoad$ is the present stretch and $earlierLoad$ any that is over.
+playback: from a load of a part, a pause, a resume, a skip or a change of speed,
+to the next of them. $thisLoad$ is the present stretch and $earlierLoad$ any that is over.
 
 \begin{zed}
   Load ::= thisLoad | earlierLoad
@@ -315,7 +340,7 @@ follows.
     0$ for a part that has left its album.
   \item[\texttt{T3}, a paused source does not advance.] This constrains
     steps, not states. $Elapse$, $PartEnds$, $AutoAdvance$, $SkipRefused$
-    and $SourceLost$, which happen by themselves, require $mode = playing$.
+    and $PlaybackEnds$, which happen by themselves, require $mode = playing$.
   \item[\texttt{T4}, guards.] Each operation states the modes it is
     enabled in. $PlayAlbum$ and $PlayTrack$ are enabled in all of them, which is
     rule~7.
@@ -639,7 +664,7 @@ first one. On the last part, or when no part is left, $Next$ changes nothing,
 not even $place$. On the
 last part the button is disabled, but the operation is still defined: the \texttt{next}
 command can be given at any time, and a press can arrive after the last
-part has begun.
+part has begun. The command is answered \texttt{No next track.}
 
 \subsection{The end of a part}
 
@@ -667,18 +692,17 @@ is noticed.
   place' = place \land end' = endCurrent
 \end{schema}
 
-If nothing intervenes, the next part begins, and after the last part the first.
-Playback does not stop there. A sole part is played again. A part that has left
-its album has $index = 0$, and the first part follows it.
+If nothing intervenes, the next part begins. After the last part, or the sole
+one, playback ends ($PlaybackEnds$ below). A part that has left its album has
+$index = 0$, and the first part follows it.
 
 \begin{schema}{Another}
   PlayerStep \\
   PositionLost \\
   SameSource
 \where
-  of' = of \land of \geq 1 \\
-  (index < of \land index' = index + 1) \lor
-    (index = of \land index' = 1) \\
+  index < of \\
+  index' = index + 1 \land of' = of \\
   place' = atStart
 \end{schema}
 
@@ -729,7 +753,7 @@ A part whose file cannot be played never starts. It is passed over.
 The guard on $mode$ matters here. Previous and Next can move a paused source
 to such a part. It stays there, paused, until the user resumes or moves on.
 
-\subsection{PartRemoved, AlbumDeleted and SourceLost}
+\subsection{PartRemoved, AlbumDeleted and PlaybackEnds}
 
 The current part can be removed from its album, or all of the album's files
 be deleted, underneath the player. The part that is loaded goes on sounding,
@@ -758,13 +782,14 @@ or stays paused, but it has no place any more.
   ~~(source \cap catalogued' \neq \emptyset \land index' = index \land of' = of)
 \end{schema}
 
-Playback ends when another part is wanted and there is none.
+Playback ends when another part is wanted and there is none: the last part has
+ended or cannot be played, or no part is left, and then $index = of = 0$.
 
-\begin{schema}{SourceLost}
+\begin{schema}{PlaybackEnds}
   PlayerStep \\
   PositionLost
 \where
-  mode = playing \land of = 0 \\
+  mode = playing \land index = of \\
   end = endCurrent \lor place = atStart \\
   catalogued' = catalogued \\
   mode' = idle \land source' = \emptyset \\
@@ -772,6 +797,10 @@ Playback ends when another part is wanted and there is none.
   (end = endStale \land end' = endStale) \lor
     (end \neq endStale \land end' = noEnd)
 \end{schema}
+
+The number of parts is read when this happens and not when the last part ends,
+so a part finished in between is played ($TrackLands$, then $AutoAdvance$). One
+finished later does not start by itself.
 
 The Playing tab goes here, as it does after $Stop$, and not when the files
 are deleted. When only some of a source's albums are deleted, $of$ would
@@ -833,7 +862,9 @@ for ProB.
 An admitted step is acknowledged when it is queued. The acknowledgement
 does not promise that the part changes: $Prev$ or $Next$ applies when the
 step is taken from the queue. A refused step is not queued and is answered
-\texttt{Nothing playing.}
+\texttt{Nothing playing.} A $Next$ is also refused when no part follows in the
+source as it is when the command is given, or in the one last queued to start.
+The answer is then \texttt{No next track.}
 
 % ===================================================================
 \section{Position Operations}
@@ -940,13 +971,28 @@ say that there is no position yet. What is shown then stays.
 
 \subsection{The number}
 
-An answer is a time $e$ into the part, the length $d$ of the part, and the
-moment $m$ at which it came. At a later moment $n$ a reader is given $e + (n -
-m)$ while the position is $moving$, and $e$ while it is $still$; in both cases
+An answer is a time $e$ into the part, the length $d$ of the part, the speed
+$s$, and the moment $m$ at which it came. At a later moment $n$ a reader is
+given $e + s \cdot (n - m)$ while the position is $moving$, and $e$ while it is
+$still$; in both cases
 no less than $0$ and no more than $d$. \texttt{mpv} reports a part loaded
 paused at slightly less than zero, and a part that has ended may be shown for a
 moment before the next is loaded, so both limits matter. If \texttt{mpv} knows
 no length, there is no upper limit.
+
+A change of speed goes on from the place reached, and an answer from before it is
+dropped.
+
+\subsection{A skip}
+
+A skip moves the position by ten seconds of the recording, whatever the speed,
+and keeps $shown$, $mode$ and $place$. It stops at the start of the part, and one
+second before its end, so that a skip never ends a part. The new place is shown
+at once. \texttt{voxd} then tells \texttt{mpv} to go to that place, and does not
+ask for the position for a moment, because until \texttt{mpv} has moved it answers
+for where it was. An answer to an earlier question is dropped. When the place or
+the length is not known, \texttt{mpv} is told to move by ten seconds from where it
+is.
 
 % ===================================================================
 \section{Window Operations}
@@ -1087,12 +1133,13 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p DEFAULT_SETSIZE 2 -p MAXINT 3 -p MAX_INITIALISATIONS 50 \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
-The results in this section are for the model without $PlayTrack$, and with an
-arbitrary part in $Another$. ProB has not yet checked those two as they stand
-here.
+The first result below is for the model as it stands here. The two variants, the
+formulas and the mutants were checked on a model without $PlayTrack$ in which any
+part could follow in $Another$. The formulas about $AutoAdvance$, $SkipRefused$ and
+$PlaybackEnds$ were checked again here, with one album and three parts.
 
 With two albums, three parts and two reports on their way it visits all 235873
-reachable states and 6675197 transitions, covers every operation, and finds no
+reachable states and 8549069 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album
 and two parts, and pass as well: one with Music, Books and Podcasts as library
 tabs (197409 states), and one with three reports on their way (46965 states).
@@ -1106,8 +1153,9 @@ G([Prev] => X({place = atStart or of = 0}))
 G({catalogued /= {}} => e(PlayAlbum))
 G([PlayAlbum] => X({mode = playing & index = 1 & place = atStart}))
 G({mode = paused} => not(e(Elapse)) & not(e(PartEnds)) &
-  not(e(AutoAdvance)) & not(e(SkipRefused)) & not(e(SourceLost)))
+  not(e(AutoAdvance)) & not(e(SkipRefused)) & not(e(PlaybackEnds)))
 G({place = atStart} => not(e(AutoAdvance)))
+G([PlaybackEnds] => X({mode = idle}))
 G({screenTabs /= tabs} => e(TabsChanged))
 G({loaded = ztrue} => e(AskPosition))
 G({mode = playing} => e(Pause))
@@ -1243,7 +1291,8 @@ click on a running Lux.
     being made, the last part may cease to be the last. The window must be
     updated then, not only when the part changes.
   \item \textbf{a next that arrives on the last part does nothing.} The button
-    may have been pressed before the window showed it disabled.
+    may have been pressed before the window showed it disabled. The \texttt{next}
+    command is refused there with \texttt{No next track.}
   \item \textbf{adding or removing the tab never opens, raises or undocks the
     window.} A whole scene is sent each time playback starts or ends, not only
     after a menu click. A closed window must be sent nothing.
@@ -1273,6 +1322,11 @@ click on a running Lux.
     task of their own (\texttt{P4}).
   \item \textbf{an answer that took too long is not shown.} \texttt{mpv} measured
     at some moment of the wait, and nobody knows which (\texttt{P3}).
+  \item \textbf{the last part ends the program.} The mode is then $idle$, as
+    after a stop, unless repeat is on, a part has landed meanwhile or, with
+    shuffle on, a part has not been heard.
+  \item \textbf{a skip shows its place at once, also while paused.} An answer to a
+    question asked before the skip is of the place that was left (\texttt{P3}).
 \end{enumerate}
 
 \end{document}

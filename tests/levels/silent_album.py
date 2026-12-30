@@ -28,9 +28,9 @@ from punt_vox.daemon.programs.sleeper import RealSleeper
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-__all__ = ["PLAYED_S", "TRACK_S", "SilentAlbum", "playing"]
+__all__ = ["ALBUM", "PLAYED_S", "TRACK_S", "SilentAlbum", "playing", "serving"]
 
-_ALBUM = "a3f1c9"
+ALBUM = AlbumId("a3f1c9")
 
 TRACK_S = 30.0
 """The length of each track."""
@@ -89,18 +89,18 @@ class SilentAlbum:
 
 
 @asynccontextmanager
-async def playing(
-    root: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[SilentAlbum]:
-    """Play a real two-track album through the service, mpv and the null device."""
+async def serving(
+    root: Path, socket: Path, monkeypatch: pytest.MonkeyPatch, *output: str
+) -> AsyncGenerator[ProgramService]:
+    """Run the service over the album, its mpv started with the *output* flags."""
     meter.require("mpv")
-    locator = seed_album(root, 1, 2, album_id=_ALBUM)
+    locator = seed_album(root, 1, 2, album_id=ALBUM.value)
     for track in (root / locator).rglob("*.mp3"):
         meter.tone(track, TRACK_S, -12)
     flags = MpvLauncher._flags
 
     def silent(launcher: MpvLauncher) -> list[str]:
-        return [*flags(launcher), "--ao=null"]
+        return [*flags(launcher), *output]
 
     monkeypatch.setattr(MpvLauncher, "_flags", silent)
     service = ProgramService(
@@ -112,15 +112,24 @@ async def playing(
     )
     jobs = [asyncio.ensure_future(job()) for job in service.lifetime_jobs()]
     try:
-        service.replay_album(AlbumId(_ALBUM))
+        yield service
+    finally:
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
+        await asyncio.sleep(0.2)  # let the loop reap the mpv it just ended
+
+
+@asynccontextmanager
+async def playing(
+    root: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[SilentAlbum]:
+    """Play a real two-track album through the service, mpv and the null device."""
+    async with serving(root, socket, monkeypatch, "--ao=null") as service:
+        service.replay_album(ALBUM)
         async with asyncio.timeout(20):
             while service.status().now_playing is None or not socket.exists():
                 await asyncio.sleep(0.05)
         album = SilentAlbum(service, socket)
         await album.play_past(PLAYED_S)
         yield album
-    finally:
-        for job in jobs:
-            job.cancel()
-        await asyncio.gather(*jobs, return_exceptions=True)
-        await asyncio.sleep(0.2)  # let the loop reap the mpv it just ended

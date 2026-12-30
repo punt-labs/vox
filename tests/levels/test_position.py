@@ -96,7 +96,7 @@ async def test_the_position_keeps_up_between_two_readings(
         assert position.duration_ms is not None
         assert abs(position.duration_ms - TRACK_S * 1000) < 100
         assert abs(await _worst_error_ms(album, 12.0, "playing")) < _MAX_ERROR_MS
-        line = album.service.status().summary().partition(" — ")[2]
+        line = album.service.status().summary().splitlines()[0].partition(" — ")[2]
         assert re.fullmatch(r"playing 1 of 2, 0:1\d of 0:30", line)
 
 

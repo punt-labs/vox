@@ -43,8 +43,8 @@ class Player(Protocol):
         """Block until mpv is ready to accept commands (the loop's ``WaitReady``)."""
         ...
 
-    async def play(self, part: Part, *, paused: bool) -> PlayHandle:
-        """Load ``part`` (paused per the flag) and return its ended-future handle.
+    async def play(self, part: Part, *, paused: bool, speed: float) -> PlayHandle:
+        """Load ``part``, paused or not, at ``speed``, and return its handle.
 
         It raises ``OSError`` for a fault in transport, which a retry may mend, and
         ``ValueError`` for a part file it refuses or cannot open. Neither carries a
@@ -58,6 +58,10 @@ class Player(Protocol):
 
     def resume(self) -> None:
         """Continue playback from the exact position; dropped when not ready."""
+        ...
+
+    def set_speed(self, speed: float) -> None:
+        """Go on at *speed* with the same pitch; dropped when mpv is not ready."""
         ...
 
     def skip(self, seconds: int) -> None:
