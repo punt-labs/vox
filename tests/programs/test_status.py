@@ -19,6 +19,11 @@ def _playing(name: str = "ambient_techno", of: int = 12) -> ProgramStatus:
     return ProgramStatus.radio(ProgramName(name), NowPlaying(index=1, of=of))
 
 
+def _headline(status: ProgramStatus) -> str:
+    """Return the first line of the summary, above the settings."""
+    return status.summary().splitlines()[0]
+
+
 def test_idle_has_no_name() -> None:
     status = ProgramStatus.idle()
     assert (status.name, status.mode, status.now_playing) == (None, Mode.OFF, None)
@@ -81,30 +86,30 @@ def test_now_playing_renders_its_own_transport_phrase() -> None:
 
 
 def test_summary_of_an_idle_daemon_says_nothing_is_playing() -> None:
-    assert ProgramStatus.idle().summary() == "Nothing playing."
+    assert _headline(ProgramStatus.idle()) == "Nothing playing."
 
 
 def test_summary_names_the_program_and_its_position() -> None:
-    summary = _playing(of=1).summary()
+    summary = _headline(_playing(of=1))
     assert summary == "ambient_techno [music] — playing 1 of 1"
 
 
 def test_summary_calls_the_program_by_its_title() -> None:
     """The handle finds the album; a person reads the title."""
     titled = replace(_playing(of=1), title="Hard-Won Calm")
-    assert titled.summary() == "Hard-Won Calm [music] — playing 1 of 1"
+    assert _headline(titled) == "Hard-Won Calm [music] — playing 1 of 1"
     assert ProgramStatus.from_wire(JsonObject(titled.to_dict(), "program")) == titled
     assert titled.to_dict()["name"] == "ambient_techno"
 
 
 def test_summary_says_paused_for_a_suspended_source() -> None:
     """A held source must not read as "playing" -- it has stopped advancing."""
-    summary = replace(_playing(), paused=True).summary()
+    summary = _headline(replace(_playing(), paused=True))
     assert "paused 1 of 12" in summary
 
 
 def test_summary_of_a_named_source_with_no_cursor_reports_stopped() -> None:
-    summary = ProgramStatus.radio(ProgramName("saved"), None).summary()
+    summary = _headline(ProgramStatus.radio(ProgramName("saved"), None))
     assert summary.endswith("stopped")
 
 
@@ -139,7 +144,7 @@ def test_summary_of_a_held_unplayable_track_says_why_and_the_way_out(
         if now is None
         else f"{now.index} of {now.of}"
     )
-    assert _held(now, by_call=by_call).summary() == (
+    assert _headline(_held(now, by_call=by_call)) == (
         f"x [music] — paused {place}: "
         f"this track cannot be played (no such file){way_out}"
     )
@@ -150,7 +155,7 @@ def test_summary_of_a_playing_program_names_a_standing_fault() -> None:
         "the manifest is torn", PlaybackFaultKind.ALBUM_UNREADABLE
     )
     status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
-    assert status.summary() == "x [music] — playing 2 of 12: the manifest is torn"
+    assert _headline(status) == "x [music] — playing 2 of 12: the manifest is torn"
 
 
 @pytest.mark.parametrize("paused", [False, True])
@@ -167,7 +172,7 @@ def test_summary_never_says_playing_without_a_player(
 ) -> None:
     fault = PlaybackFault.process_level("mpv is gone", kind)
     status = ProgramStatus.radio(ProgramName("x"), NowPlaying(2, 12), fault)
-    assert replace(status, paused=paused).summary() == (
+    assert _headline(replace(status, paused=paused)) == (
         "x [music] — stopped: mpv is gone"
     )
 
@@ -178,15 +183,15 @@ def _at(elapsed_ms: int, *, advancing: bool = False) -> PlaybackPosition:
 
 def test_summary_says_how_far_into_the_track_playback_is() -> None:
     status = replace(_playing(), position=_at(72_000))
-    assert status.summary().endswith("playing 1 of 12, 1:12 of 3:15")
+    assert _headline(status).endswith("playing 1 of 12, 1:12 of 3:15")
     paused = replace(status, paused=True)
-    assert paused.summary().endswith("paused 1 of 12, 1:12 of 3:15")
+    assert _headline(paused).endswith("paused 1 of 12, 1:12 of 3:15")
 
 
 def test_summary_times_a_track_off_the_album_too() -> None:
     status = ProgramStatus.radio(ProgramName("saved"), None)
     unlisted = replace(status, unlisted=True, position=_at(72_000))
-    assert unlisted.summary().endswith("no longer in the album, 1:12 of 3:15")
+    assert _headline(unlisted).endswith("no longer in the album, 1:12 of 3:15")
 
 
 def test_the_position_crosses_the_wire() -> None:
@@ -198,7 +203,7 @@ def test_the_position_crosses_the_wire() -> None:
         "speed": 1.0,
     }
     arrived = ProgramStatus.from_wire(JsonObject(record, "program"))
-    assert arrived.summary().endswith("playing 1 of 12, 1:12 of 3:15")
+    assert _headline(arrived).endswith("playing 1 of 12, 1:12 of 3:15")
 
 
 def test_nothing_playing_has_no_position() -> None:
@@ -213,3 +218,14 @@ def test_the_settings_and_the_next_track_cross_the_wire() -> None:
     restored = ProgramStatus.from_wire(JsonObject.coerce(original.to_dict(), "status"))
 
     assert (restored.settings, restored.has_next) == (settings, True)
+
+
+@pytest.mark.parametrize("status", [ProgramStatus.idle(), _playing()])
+def test_summary_shows_the_settings_under_the_headline(status: ProgramStatus) -> None:
+    settings = PlaybackSettings(repeat=True, speed=1.25)
+    noted = replace(status, settings=settings, creation=("making calm-1",))
+
+    assert noted.summary().splitlines()[1:] == [
+        "  Shuffle: Off · Repeat: On · Speed: 1.25x",
+        "  making calm-1",
+    ]

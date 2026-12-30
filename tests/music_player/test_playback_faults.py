@@ -184,14 +184,14 @@ async def test_the_status_command_says_what_the_window_says(tmp_path: Path) -> N
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, service):
         await engine.speaker.wait_for(1)
-        healthy = service.status().summary()
+        healthy = service.status().summary().splitlines()[0]
 
         engine.faults.stand_process(
             "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
         )
 
         assert healthy == "Night Drive [music] — playing 1 of 3"
-        said = service.status().summary()
+        said = service.status().summary().splitlines()[0]
         assert said == "Night Drive [music] — stopped: mpv crashed; restarting"
         assert window.heading[0] == "### Night Drive"
         assert window.status == "⚠ stopped: mpv crashed; restarting"
@@ -266,7 +266,7 @@ async def test_the_window_agrees_with_the_status_command_in_a_call(
             _drop_first_track(tmp_path, service)
 
             assert window.heading[1] == "A track no longer in the album"
-            said = service.status().summary()
+            said = service.status().summary().splitlines()[0]
             assert said.endswith("paused on a track no longer in the album")
 
 
