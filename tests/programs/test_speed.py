@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs import Format
@@ -87,6 +88,27 @@ async def test_a_change_that_brings_the_saved_speed_plays_at_it_at_once(
         await settle()
         change = service.set_repeat(Format.PLAYLIST, on=True)
         assert change.settings == PlaybackSettings(repeat=True, speed=1.25)
+        assert player.speeds == [1.0, 1.25]
+
+
+async def test_a_saved_speed_read_late_reaches_what_plays_by_itself(
+    tmp_path: Path,
+) -> None:
+    seed_album(tmp_path, 1)
+    path = tmp_path / "settings" / "playback-settings.json"
+    SettingsFile(path).save({Format.PLAYLIST: PlaybackSettings(speed=1.25)})
+    path.chmod(0)
+    async with live_service(tmp_path, QuickSleeper()) as (service, player):
+        read_again = service.transport.choices.keep_in(
+            SettingsFile(path), QuickSleeper()
+        )
+        service.replay_album(_ALBUM)
+        await settle()
+        path.chmod(0o600)
+        async with asyncio.TaskGroup() as jobs:
+            retrying = jobs.create_task(read_again())
+            await settle()
+            retrying.cancel()
         assert player.speeds == [1.0, 1.25]
 
 

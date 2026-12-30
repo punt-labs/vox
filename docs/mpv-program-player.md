@@ -264,15 +264,19 @@ the part just heard. A part finished while the last one plays is found here.
 `PlaybackChoices` (`programs/playback_choices.py`) holds shuffle, repeat and speed for
 each kind of program. `SettingsFile` saves them in `playback-settings.json`, next to
 voxd's other settings. A change takes effect before it is saved. When saving fails, the
-reply says that a restart may undo the change, and voxd tries again after 1 second,
-then after twice as long each time, up to 60 seconds, until it succeeds. It then fires
-the change signal once, so a window that shows the warning removes it. A file that
-could not be read at the start is read again at the first change, before anything is
-written over it, and then at every try. Until a read works, voxd keeps only the settings
-the user named. It then applies them to what it read, so all the others are kept, and
-one the user set back to its default stays there. When a change brings a saved speed for
-the program that plays, it takes effect at once; when a later try brings it, at the next
-part. A damaged file counts as empty.
+reply says that a restart may undo the change. A file that cannot be read at the start
+leaves the defaults in force. voxd tries again to read and to save after 1 second, then
+after twice as long each time, up to 60 seconds, until both work, and once more when it
+stops. A change is itself a try.
+
+Nothing is written over a file that has not been read. Until a read works, voxd keeps
+only the settings the user named. It then applies them to what it read, so all the
+others are kept, and one the user set back to its default stays there. A damaged file
+counts as empty.
+
+Settings that arrive late are in force at once: the program that plays goes on at its
+saved speed. The change signal is fired when the read works, and when the save does, once
+if both do in the same try, so a window shows the settings and removes the warning.
 
 ### Pause and resume are direct calls
 

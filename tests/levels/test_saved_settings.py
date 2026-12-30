@@ -91,3 +91,29 @@ def test_a_failed_save_takes_effect_warns_and_is_tried_again(
         assert programs.set_shuffle(_MUSIC, on=True).warning is None
     with _voxd(silent_env) as programs:
         assert programs.playback_settings(_MUSIC).settings.shuffle
+
+
+def test_settings_not_readable_at_the_start_come_back_by_themselves(
+    silent_env: dict[str, str],
+) -> None:
+    file = Path(silent_env["HOME"], ".punt-labs", "vox", "playback-settings.json")
+    with _voxd(silent_env) as programs:
+        programs.set_shuffle(_MUSIC, on=True)
+        programs.set_speed(_MUSIC, 1.25)
+    file.chmod(0)
+    with _voxd(silent_env) as programs:
+        assert programs.playback_settings(_MUSIC).settings == PlaybackSettings()
+        programs.select(SelectionRequest(id="a3f1c9"))
+        _wait_for_speed(programs, 1.0)
+        file.chmod(0o600)
+        _wait_for_speed(programs, 1.25)
+        kept = PlaybackSettings(shuffle=True, speed=1.25)
+        assert programs.playback_settings(_MUSIC).settings == kept
+
+
+def _wait_for_speed(programs: ClientProgramGateway, speed: float) -> None:
+    """Wait until mpv plays at *speed*; the longest wait between tries is a minute."""
+    deadline = time.monotonic() + 70
+    while (position := programs.status().position) is None or position.speed != speed:
+        assert time.monotonic() < deadline, f"never played at {speed}: {position}"
+        time.sleep(0.1)

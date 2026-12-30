@@ -14,27 +14,36 @@ from punt_vox.core.types.programs.playback_settings import (
     SettingsRequest,
 )
 from punt_vox.daemon.programs.change_signal import ChangeSignal
-from punt_vox.daemon.programs.playback_choices import PlaybackChoices, SettingsSaver
+from punt_vox.daemon.programs.playback_choices import PlaybackChoices
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Coroutine, Mapping
 
 _ON = {Format.PLAYLIST: PlaybackSettings(shuffle=True)}
 _OFF = {Format.PLAYLIST: PlaybackSettings()}
+_KEPT = PlaybackSettings(shuffle=True, speed=1.25)
+_BOOK = PlaybackSettings(speed=1.5)
+_SHUFFLE_ON = SettingsRequest(Format.PLAYLIST, shuffle=True)
+_SHUFFLE_OFF = SettingsRequest(Format.PLAYLIST, shuffle=False)
+_REPEAT_ON = SettingsRequest(Format.PLAYLIST, repeat=True)
+
+type _Job = Callable[[], Coroutine[object, object, None]]
 
 
 @final
 class _Disk:
     """A store that refuses a number of reads and saves before it takes one."""
 
-    __slots__ = ("kept", "refusals", "saved")
+    __slots__ = ("kept", "refusals", "saved", "write_refusals")
     kept: dict[Format, PlaybackSettings]  # what it holds before any save
-    refusals: int
+    refusals: int  # of reads and saves alike
+    write_refusals: int  # of saves only, after those
     saved: list[dict[Format, PlaybackSettings]]
 
     def __new__(cls, refusals: int) -> Self:
         self = super().__new__(cls)
         self.refusals = refusals
+        self.write_refusals = 0
         self.saved = []
         self.kept = {}
         return self
@@ -45,6 +54,9 @@ class _Disk:
 
     def save(self, settings: Mapping[Format, PlaybackSettings]) -> None:
         self._refuse()
+        if self.write_refusals:
+            self.write_refusals -= 1
+            raise OSError(28, "No space left on device")
         self.saved.append(dict(settings))
 
     def _refuse(self) -> None:
@@ -84,13 +96,17 @@ class _Window:
         self.warnings = []
         return self
 
+    @classmethod
+    def on(cls, choices: PlaybackChoices) -> Self:
+        """Open a window that hears every change of *choices* from now on."""
+        window, changes = cls(choices), ChangeSignal()
+        changes.subscribe(window)
+        choices.attach_change_signal(changes)
+        return window
+
     def notify_changed(self) -> None:
         question = SettingsRequest(Format.PLAYLIST)
         self.warnings.append(self._choices.change(question).warning)
-
-
-def _ignore() -> None:
-    """Hear that a late save landed, and do nothing."""
 
 
 async def _pass_time() -> None:
@@ -105,33 +121,39 @@ async def _stop(task: asyncio.Task[None]) -> None:
         await task
 
 
-async def _run(saver: SettingsSaver) -> None:
+async def _run(retry: _Job) -> None:
     """Run the retries to their end, then stop them."""
-    task = asyncio.create_task(saver.run())
+    task = asyncio.create_task(retry())
     await _pass_time()
     await _stop(task)
 
 
+def _is_warned(choices: PlaybackChoices) -> bool:
+    return choices.change(SettingsRequest(Format.PLAYLIST)).warning is not None
+
+
 async def test_it_tries_again_ever_more_slowly_until_the_save_lands() -> None:
-    disk, clock = _Disk(refusals=9), _Clock()
-    saver = SettingsSaver(disk, clock, _ignore)
-    saver.save(_ON)
-    warned = [saver.warning is not None]
-    await _run(saver)
-    warned.append(saver.warning is not None)
+    disk, clock, choices = _Disk(refusals=0), _Clock(), PlaybackChoices()
+    retry = choices.keep_in(disk, clock)
+    disk.refusals = 9
+    choices.change(_SHUFFLE_ON)
+    warned = [_is_warned(choices)]
+    await _run(retry)
+    warned.append(_is_warned(choices))
     assert warned == [True, False]
     assert disk.saved == [_ON]
     assert clock.waits == [1, 2, 4, 8, 16, 32, 60, 60, 60]
 
 
 async def test_a_later_outage_starts_with_a_short_wait_again() -> None:
-    disk, clock = _Disk(refusals=3), _Clock()
-    saver = SettingsSaver(disk, clock, _ignore)
-    saver.save(_ON)
-    task = asyncio.create_task(saver.run())
+    disk, clock, choices = _Disk(refusals=0), _Clock(), PlaybackChoices()
+    retry = choices.keep_in(disk, clock)
+    disk.refusals = 3
+    choices.change(_SHUFFLE_ON)
+    task = asyncio.create_task(retry())
     await _pass_time()
     disk.refusals = 1
-    saver.save(_OFF)
+    choices.change(_SHUFFLE_OFF)
     await _pass_time()
     await _stop(task)
     assert clock.waits == [1, 2, 4, 1]
@@ -139,25 +161,46 @@ async def test_a_later_outage_starts_with_a_short_wait_again() -> None:
 
 
 async def test_only_the_latest_choice_is_saved() -> None:
-    disk = _Disk(refusals=2)
-    saver = SettingsSaver(disk, _Clock(), _ignore)
-    saver.save(_ON)
-    saver.save(_OFF)
-    await _run(saver)
+    disk, choices = _Disk(refusals=0), PlaybackChoices()
+    retry = choices.keep_in(disk, _Clock())
+    disk.refusals = 2
+    choices.change(_SHUFFLE_ON)
+    choices.change(_SHUFFLE_OFF)
+    await _run(retry)
     assert disk.saved == [_OFF]
 
 
 async def test_nothing_is_written_when_nothing_changed() -> None:
     disk, clock = _Disk(refusals=0), _Clock()
-    await _run(SettingsSaver(disk, clock, _ignore))
+    await _run(PlaybackChoices().keep_in(disk, clock))
     assert disk.saved == []
     assert clock.waits == []
 
 
-_KEPT = PlaybackSettings(shuffle=True, speed=1.25)
-_BOOK = PlaybackSettings(speed=1.5)
-_REPEAT_ON = SettingsRequest(Format.PLAYLIST, repeat=True)
-_SHUFFLE_OFF = SettingsRequest(Format.PLAYLIST, shuffle=False)
+async def test_settings_not_read_at_the_start_are_read_again_without_a_change() -> None:
+    disk, clock, choices = _Disk(refusals=3), _Clock(), PlaybackChoices()
+    disk.kept = {Format.PLAYLIST: _KEPT, Format.AUDIOBOOK: _BOOK}
+    window = _Window.on(choices)
+    await _run(choices.keep_in(disk, clock))
+    assert choices.of(Format.PLAYLIST) == _KEPT
+    assert choices.of(Format.AUDIOBOOK) == _BOOK
+    assert window.warnings == [None]
+    assert clock.waits == [1, 2, 4]
+    assert disk.saved == []
+
+
+async def test_settings_read_late_are_signalled_though_they_cannot_be_saved() -> None:
+    disk, choices = _Disk(refusals=2), PlaybackChoices()
+    disk.kept = {Format.PLAYLIST: _KEPT}
+    disk.write_refusals = 1
+    retry = choices.keep_in(disk, _Clock())
+    choices.change(_REPEAT_ON)
+    window = _Window.on(choices)
+    await _run(retry)
+    # One signal for the settings, and one for the end of the warning.
+    assert [warning is None for warning in window.warnings] == [False, True]
+    assert choices.of(Format.PLAYLIST) == disk.saved[0][Format.PLAYLIST]
+    assert choices.of(Format.PLAYLIST).shuffle
 
 
 @pytest.mark.parametrize("refused_later", [0, 3], ids=["read at change", "read later"])
@@ -167,7 +210,7 @@ _SHUFFLE_OFF = SettingsRequest(Format.PLAYLIST, shuffle=False)
         ([_REPEAT_ON], PlaybackSettings(shuffle=True, repeat=True, speed=1.25)),
         ([_SHUFFLE_OFF], PlaybackSettings(speed=1.25)),
         (
-            [SettingsRequest(Format.PLAYLIST, shuffle=True), _REPEAT_ON, _SHUFFLE_OFF],
+            [_SHUFFLE_ON, _REPEAT_ON, _SHUFFLE_OFF],
             PlaybackSettings(repeat=True, speed=1.25),
         ),
     ],
@@ -203,14 +246,12 @@ def test_a_question_does_not_read_or_save_settings_not_read_yet() -> None:
 
 async def _warnings_after_a_refused_save(*, change_again: bool) -> list[str | None]:
     """Refuse one save, let the retry run, and return what each signal brought."""
-    disk, choices, changes = _Disk(refusals=0), PlaybackChoices(), ChangeSignal()
-    choices.attach_change_signal(changes)
+    disk, choices = _Disk(refusals=0), PlaybackChoices()
     retry = choices.keep_in(disk, _Clock())
     disk.refusals = 1
     refused = choices.change(SettingsRequest(Format.PLAYLIST, shuffle=True))
     assert refused.warning is not None
-    window = _Window(choices)
-    changes.subscribe(window)
+    window = _Window.on(choices)
     task = asyncio.create_task(retry())
     await asyncio.sleep(0)
     if change_again:

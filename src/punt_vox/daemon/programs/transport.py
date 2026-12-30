@@ -17,6 +17,7 @@ from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs.format import Format
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_settings import (
         SettingChange,
@@ -61,6 +62,7 @@ class Transport:
         self._context = context
         self._player = player
         self._suspension = PlaybackSuspension(player)
+        choices.on_speed_change(self._take_speed)
         return self
 
     @property
@@ -85,11 +87,13 @@ class Transport:
         Raises:
             ValueError: If the speed is not one a program can play at.
         """
-        before = self.speed
-        change = self._choices.change(request)
-        if self.speed != before:
+        return self._choices.change(request)
+
+    def _take_speed(self, kind: Format) -> None:
+        """Go on at the new speed of *kind*, if a program of that kind plays."""
+        active = self._context.current
+        if active is not None and active.kind is kind:
             self._player.set_speed(self.speed)
-        return change
 
     # A track of None starts at the first one.
     def play(self, active: ActiveSelection, track: TrackChoice | None) -> None:
