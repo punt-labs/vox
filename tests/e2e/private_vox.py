@@ -158,6 +158,17 @@ class PrivateVox:
         assert self.music("play", album)["applied"] is True
         self.wait_for(lambda: self.elapsed() > 0, f"{album} to begin")
 
+    def silence(self) -> None:
+        """Stop what plays and put every music setting back to its default."""
+        program = self.program()
+        if program["mode"] != "off":
+            self.music("stop")
+            self.wait_for(lambda: self.program()["mode"] == "off", "the silence")
+        if program["settings"] != {"shuffle": False, "repeat": False, "speed": 1.0}:
+            self.music("shuffle", "off")
+            self.music("repeat", "off")
+            self.music("speed", "1")
+
     def wait_for(self, ready: Callable[[], bool], what: str) -> None:
         """Wait until ``ready`` answers true; fail naming ``what`` if it never does."""
         deadline = time.monotonic() + _TIMEOUT

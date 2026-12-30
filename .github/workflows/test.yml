@@ -108,7 +108,7 @@ jobs:
       #    use the local .debs and fails at once on any gap. If the restore
       #    step failed, timed out, or restored nothing (cache-hit unset),
       #    whatever is in the cache directories is discarded first. The step
-      #    then checks that ffmpeg, espeak-ng, and rg run.
+      #    then checks that ffmpeg, espeak-ng, rg, and mpv run.
       # 4. apt-save: on any non-exact hit, save the refreshed lists + .debs
       #    under the exact key right away, so a later failing test step does
       #    not cost the next run its cache. When test and packaging-e2e both
@@ -505,10 +505,11 @@ jobs:
   # mask a unit-test failure and vice versa.
   packaging-e2e:
     runs-on: ubuntu-latest
-    # 20m = 17m of apt step ceilings (1m prepare + 2m restore + 12m install
-    # + 2m save) + 3m for the rest of the job; healthy runs take under 1.5
-    # min end to end (October 2026: 37-75 s, apt included).
-    timeout-minutes: 20
+    # 27m = 17m of apt step ceilings (1m prepare + 2m restore + 12m install
+    # + 2m save) + 10m for the rest of the job: 5m for `make test-e2e`, twice
+    # the 2.5 min it takes on a workstation because the playback tests play
+    # real tracks, and 5m for the checkout, `uv sync`, and `make install`.
+    timeout-minutes: 27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
