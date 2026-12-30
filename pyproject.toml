@@ -558,6 +558,7 @@ prefixes = [
     "daemon.programs.music_producer",
     "daemon.programs.on_handler",
     "daemon.programs.select_handler",
+    "daemon.programs.settings_file",
     "daemon.programs.settings_handler",
     "daemon.programs.status_handler",
     "daemon.programs.stop_handler",

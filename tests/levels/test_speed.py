@@ -120,3 +120,19 @@ async def test_a_paused_track_stays_paused_through_a_change(
         assert await album.read("pause") is True
         assert await _rate(album, 1.0) == pytest.approx(0.0, abs=0.02)
         assert await album.read("speed") == 1.3
+
+
+async def test_a_call_holds_the_music_through_a_skip_and_a_change(
+    tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with playing(tmp_path, socket, monkeypatch) as album:
+        with album.service.hold_music_for_call():
+            await asyncio.sleep(0.3)
+            held = await album.position()
+            assert album.service.skip_forward()
+            album.service.set_speed(Format.PLAYLIST, 1.5)
+            await asyncio.sleep(1.0)
+            assert await album.read("pause") is True
+            # A paused mpv reports up to 0.3 s less than the place it was sent to.
+            assert await album.position() == pytest.approx(held + 10, abs=0.4)
+        assert await _rate(album) == pytest.approx(1.5, abs=0.08)
