@@ -5,10 +5,12 @@ The service and the window are real; only the audio process is a stand-in.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from programs.conftest import FakeSleeper
 
 from punt_vox.core.types.programs import (
     Format,
@@ -20,8 +22,9 @@ from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 from punt_vox.daemon.music_player.wire import TransportControl
+from punt_vox.daemon.programs.settings_file import SettingsFile
 
-from .live_window import ScriptedEngine, playing, settled
+from .live_window import ScriptedEngine, playing, settled, until
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -81,6 +84,31 @@ async def test_a_change_made_elsewhere_shows_straight_away(tmp_path: Path) -> No
 
         assert window.speed() == "1.5x"
         assert window.switches == ["shuffle_on", "repeat_off", "slower", "normal_speed"]
+
+
+async def test_the_warning_goes_once_a_later_try_has_saved_the_setting(
+    tmp_path: Path,
+) -> None:
+    albums, folder = tmp_path / "albums", tmp_path / "settings"
+    albums.mkdir()
+    folder.write_text("")  # a file where the folder has to be, so no save works
+    store = SettingsFile(folder / "playback-settings.json")
+    async with playing(albums, ScriptedEngine()) as (window, service):
+        await settled()
+        try_again = service.transport.choices.keep_in(store, FakeSleeper())
+
+        window.press("shuffle_on")
+        unsaved = "⚠ Settings not saved; a restart may undo the change."
+        assert (window.status, window.switches[0]) == (unsaved, "shuffle_off")
+
+        folder.unlink()
+        retries = asyncio.ensure_future(try_again())
+        try:
+            await until(lambda: window.status == "")
+        finally:
+            retries.cancel()
+        assert window.switches[0] == "shuffle_off"
+    assert store.load()[Format.PLAYLIST].shuffle
 
 
 @pytest.fixture
