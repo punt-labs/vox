@@ -310,7 +310,9 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 
 After a failed load the loop waits 2 seconds before the next one. A step, a
 switch or a stop ends that wait. Status shows a `TRACK_ERROR` only while the
-cursor is on the track it is about.
+cursor is on the track it is about. When that track was the last one, playback ends
+and the idle status keeps the fault until the next play or stop: "Nothing playing.
+The last track could not be played: mpv could not play the part file".
 
 A supervisor fault outranks a per-part fault in status, and both outrank
 `NOTHING_TO_PLAY`.

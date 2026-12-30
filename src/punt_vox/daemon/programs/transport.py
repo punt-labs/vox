@@ -17,6 +17,7 @@ from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_settings import (
         SettingChange,
         SettingsRequest,
@@ -125,20 +126,21 @@ class Transport:
         exactly as from a playing one.
         """
         self._suspension.reset()
-        self._channel.post(self._turn_off())
+        self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
 
     @property
     def will_play(self) -> bool:
         """Return whether something plays once every posted command has run."""
         return not self._channel.upcoming.is_off
 
-    def end_part(self, cue: Cue) -> None:
-        """Post the move on from *cue*, whose part has ended or cannot play."""
-        self._channel.post(Rotate(cue, self._suspension, self._turn_off()))
+    # A fault of None is a part that was played to its end.
+    def end_part(self, cue: Cue, fault: PlaybackFault | None) -> None:
+        """Post the move on from *cue*, whose part has ended or cannot play.
 
-    def _turn_off(self) -> TurnOff:
-        """Return the command that leaves nothing playing."""
-        return TurnOff(self._channel, self._context, IdlePlayback())
+        When it was the last one, *fault* stays on show until the next play or stop.
+        """
+        off = TurnOff(self._channel, self._context, IdlePlayback(), fault)
+        self._channel.post(Rotate(cue, self._suspension, off))
 
     def step_forward(self) -> bool:
         """Post the user's next, unless there is no track for it to go to."""

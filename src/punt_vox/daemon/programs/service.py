@@ -175,7 +175,11 @@ class ProgramService:
         active = self._context.current
         if active is None:
             idle = ProgramStatus.idle()
-            return replace(idle, settings=self._transport.choices.of(idle.format))
+            return replace(
+                idle,
+                playback_error=self._context.ended_by,
+                settings=self._transport.choices.of(idle.format),
+            )
         base = self._projection.of(active)
         suspension = self._transport.suspension
         paused = suspension.user_paused if user_pause_only else suspension.is_paused

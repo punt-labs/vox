@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.daemon.programs.active_context import ActiveContext
     from punt_vox.daemon.programs.idle_playback import IdlePlayback
     from punt_vox.daemon.programs.playback_source import PlaybackSource
@@ -26,6 +27,7 @@ class TurnOff:
     channel: SourceSlot
     context: ActiveContext
     idle: IdlePlayback
+    fault: PlaybackFault | None = None  # why the last track did not play; else None
 
     @property
     def interrupts(self) -> bool:
@@ -40,5 +42,5 @@ class TurnOff:
     def apply(self, _source: PlaybackSource, /) -> bool:
         """Retarget the channel to idle and clear the active context."""
         self.channel.retarget(self.idle)
-        self.context.clear()
+        self.context.clear(self.fault)
         return True
