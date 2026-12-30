@@ -125,10 +125,15 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/music on` | Start generated background music in the current style |
 | `/music on style techno` | Start music with a style; the style persists across calls |
 | `/music on --title focus-beats` | Generate and save under a title, or replay it if it exists |
-| `/music next` | Go to the next track now |
-| `/music prev` | Step back one track, or start this one again if it is the first |
+| `/music next` | Go to the next track now; refused after the last one unless repeat is on |
+| `/music prev` | Go back to the track heard before, or start this one again if there is none |
+| `/music back` | Go back 10 seconds in the track |
+| `/music forward` | Go forward 10 seconds in the track |
 | `/music pause` | Pause playback |
 | `/music resume` | Resume playback |
+| `/music shuffle on` | Play tracks in random order; `off` returns to the album order, no value shows the setting |
+| `/music repeat on` | Start the album again after its last track; `off` stops there, no value shows the setting |
+| `/music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
 | `/music play <name>` | Replay a saved album by name (zero credits) |
 | `/music play` | Replay the last-played album |
 | `/music list` | List saved albums |
@@ -209,10 +214,15 @@ failure cases and a script that reads partial results.
 | `vox music play` | Replay the last-played album |
 | `cat pool.json \| vox music on --style techno` | Start music from a 12-track pool you write (`{base_prompt, variations}`) |
 | `vox music new "warm analog pads, D minor" --title night-pads` | Generate one track from your exact prompt into a new album |
-| `vox music next` | Go to the next track |
-| `vox music prev` | Step back one track, or start this one again if it is the first |
+| `vox music next` | Go to the next track; refused after the last one unless repeat is on |
+| `vox music prev` | Go back to the track heard before, or start this one again if there is none |
+| `vox music back` | Go back 10 seconds in the track |
+| `vox music forward` | Go forward 10 seconds in the track |
 | `vox music pause` | Pause playback |
 | `vox music resume` | Resume playback |
+| `vox music shuffle on` | Play tracks in random order; `off` returns to the album order, no value shows the setting |
+| `vox music repeat on` | Start the album again after its last track; `off` stops there, no value shows the setting |
+| `vox music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
 | `vox music status` | Show what is playing |
 | `vox music list` | List saved albums |
 | `vox music get 7f3a91` | Copy an album into the current directory |
@@ -517,7 +527,7 @@ You can run Claude Code on a headless server or cloud VM and hear the audio on y
 
 ## Background Music
 
-`/music on` makes an album of instrumental music, up to 12 tracks in one style, and plays nothing itself. `/music play` plays the album as soon as its first track is finished. Tracks play in the album's order, and after the last one the first plays again. A track that is finished while the album plays takes its place in that order. Playing costs **zero credits**.
+`/music on` makes an album of instrumental music, up to 12 tracks in one style, and plays nothing itself. `/music play` plays the album as soon as its first track is finished. Tracks play in the album's order, and playback stops after the last one. Turn repeat on to start the album again, or shuffle on for a random order. Shuffle, repeat and speed are saved and survive a restart. A track that is finished while the album plays takes its place in the order. Playing costs **zero credits**.
 
 vox passes prompts to the ElevenLabs Music API; it does not decide what a genre sounds like. On `/music on` the agent writes a base prompt for the genre plus 12 variations, so the pool holds 12 different tracks in one style.
 
