@@ -190,10 +190,12 @@ async def test_settings_not_read_at_the_start_are_read_again_without_a_change() 
     assert disk.saved == []
 
 
-async def test_settings_read_late_are_signalled_though_they_cannot_be_saved() -> None:
+async def test_settings_read_late_are_signalled_though_they_cannot_be_saved(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     disk, choices = _Disk(refusals=2), PlaybackChoices()
     disk.kept = {Format.PLAYLIST: _KEPT}
-    disk.write_refusals = 1
+    disk.write_refusals = 2
     retry = choices.keep_in(disk, _Clock())
     choices.change(_REPEAT_ON)
     window = _Window.on(choices)
@@ -202,6 +204,9 @@ async def test_settings_read_late_are_signalled_though_they_cannot_be_saved() ->
     assert [warning is None for warning in window.warnings] == [False, True]
     assert choices.of(Format.PLAYLIST) == disk.saved[0][Format.PLAYLIST]
     assert choices.of(Format.PLAYLIST).shuffle
+    # Each step says once why it fails, however often it is tried.
+    assert caplog.text.count("cannot read the playback settings") == 1
+    assert caplog.text.count("cannot save the playback settings") == 1
 
 
 async def test_the_warning_names_what_is_still_to_be_done() -> None:

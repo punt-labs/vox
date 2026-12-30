@@ -142,7 +142,8 @@ class SettingsSaver:
                 self._store.save(self._settings)
                 self._is_unsaved = False
         except OSError as exc:
-            if not self._pending.is_set():
+            # A save that fails right after the read worked has a reason of its own.
+            if not self._pending.is_set() or was_unread != self._is_unread:
                 deed = "read" if self._is_unread else "save"
                 logger.warning(
                     "cannot %s the playback settings, retrying: %r", deed, exc

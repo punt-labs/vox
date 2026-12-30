@@ -4382,8 +4382,8 @@
   "src/punt_vox/daemon/programs/playback_choices.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.65,
-    "max_complexity": 7.0,
-    "complexity_excess": 2.0,
+    "max_complexity": 8.0,
+    "complexity_excess": 3.0,
     "module_size": 165.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
