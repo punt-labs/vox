@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.mpv import position_reader
 
@@ -43,9 +44,23 @@ async def test_a_skip_lands_within_the_part(
 ) -> None:
     mpv = await _playing(reader, elapsed)
     mpv.fall_silent()
-    target = reader.skip(seconds)
-    assert target == pytest.approx(lands, abs=0.05)
+    command = reader.skip(seconds)
+    assert command is not None
+    verb, place, how = command.args
+    assert (verb, how) == ("seek", "absolute+exact")
+    assert place == pytest.approx(lands, abs=0.05)
     assert _shown(reader).elapsed_ms == pytest.approx(lands * 1000, abs=50)
+
+
+async def test_a_skip_forward_near_the_end_never_goes_back(
+    reader: PositionReader,
+) -> None:
+    mpv = await _playing(reader, 194.5)  # of 195 seconds
+    mpv.fall_silent()
+    assert reader.skip(10) is None  # mpv is told nothing
+    assert _shown(reader).elapsed_ms == 194_500
+    assert reader.skip(-10) is not None
+    assert _shown(reader).elapsed_ms == pytest.approx(184_500, abs=50)
 
 
 async def test_three_quick_skips_add_up(reader: PositionReader) -> None:
@@ -117,10 +132,13 @@ async def test_a_resume_after_a_skip_is_asked_about_at_once(
     assert _shown(reader).advancing
 
 
-async def test_a_place_that_is_not_known_has_no_target(reader: PositionReader) -> None:
-    assert reader.skip(10) is None  # nothing is loaded
+async def test_mpv_works_out_a_skip_from_a_place_that_is_not_known(
+    reader: PositionReader,
+) -> None:
+    by_mpv = MpvCommand.skip(10)
+    assert reader.skip(10) == by_mpv  # nothing is loaded
     mpv = _Mpv()
     del mpv.properties["duration"]
     _follow(reader, _FIRST, mpv)
     await _settle()
-    assert reader.skip(10) is None  # nobody knows where the part ends
+    assert reader.skip(10) == by_mpv  # nobody knows where the part ends

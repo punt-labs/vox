@@ -7,8 +7,12 @@ import contextlib
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs import Format
-from punt_vox.core.types.programs.playback_settings import PlaybackSettings
-from punt_vox.daemon.programs.playback_choices import SettingsSaver
+from punt_vox.core.types.programs.playback_settings import (
+    PlaybackSettings,
+    SettingsRequest,
+)
+from punt_vox.daemon.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.playback_choices import PlaybackChoices, SettingsSaver
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -19,9 +23,10 @@ _OFF = {Format.PLAYLIST: PlaybackSettings()}
 
 @final
 class _Disk:
-    """A store that refuses a number of saves before it takes one."""
+    """A store that refuses a number of reads and saves before it takes one."""
 
-    __slots__ = ("refusals", "saved")
+    __slots__ = ("kept", "refusals", "saved")
+    kept: dict[Format, PlaybackSettings]  # what it holds before any save
     refusals: int
     saved: list[dict[Format, PlaybackSettings]]
 
@@ -29,16 +34,21 @@ class _Disk:
         self = super().__new__(cls)
         self.refusals = refusals
         self.saved = []
+        self.kept = {}
         return self
 
     def load(self) -> dict[Format, PlaybackSettings]:
-        return {}
+        self._refuse()
+        return dict(self.kept)
 
     def save(self, settings: Mapping[Format, PlaybackSettings]) -> None:
+        self._refuse()
+        self.saved.append(dict(settings))
+
+    def _refuse(self) -> None:
         if self.refusals:
             self.refusals -= 1
-            raise OSError(28, "No space left on device")
-        self.saved.append(dict(settings))
+            raise OSError(5, "Input/output error")
 
 
 @final
@@ -56,6 +66,29 @@ class _Clock:
     async def sleep(self, seconds: float) -> None:
         self.waits.append(seconds)
         await asyncio.sleep(0)
+
+
+@final
+class _Window:
+    """A client that asks for the settings each time it hears of a change."""
+
+    __slots__ = ("_choices", "warnings")
+    _choices: PlaybackChoices
+    warnings: list[str | None]  # one for each signal; None when all is saved
+
+    def __new__(cls, choices: PlaybackChoices) -> Self:
+        self = super().__new__(cls)
+        self._choices = choices
+        self.warnings = []
+        return self
+
+    def notify_changed(self) -> None:
+        question = SettingsRequest(Format.PLAYLIST)
+        self.warnings.append(self._choices.change(question).warning)
+
+
+def _ignore() -> None:
+    """Hear that a late save landed, and do nothing."""
 
 
 async def _pass_time() -> None:
@@ -79,7 +112,7 @@ async def _run(saver: SettingsSaver) -> None:
 
 async def test_it_tries_again_ever_more_slowly_until_the_save_lands() -> None:
     disk, clock = _Disk(refusals=9), _Clock()
-    saver = SettingsSaver(disk, clock)
+    saver = SettingsSaver(disk, clock, _ignore)
     saver.save(_ON)
     warned = [saver.warning is not None]
     await _run(saver)
@@ -91,7 +124,7 @@ async def test_it_tries_again_ever_more_slowly_until_the_save_lands() -> None:
 
 async def test_a_later_outage_starts_with_a_short_wait_again() -> None:
     disk, clock = _Disk(refusals=3), _Clock()
-    saver = SettingsSaver(disk, clock)
+    saver = SettingsSaver(disk, clock, _ignore)
     saver.save(_ON)
     task = asyncio.create_task(saver.run())
     await _pass_time()
@@ -105,7 +138,7 @@ async def test_a_later_outage_starts_with_a_short_wait_again() -> None:
 
 async def test_only_the_latest_choice_is_saved() -> None:
     disk = _Disk(refusals=2)
-    saver = SettingsSaver(disk, _Clock())
+    saver = SettingsSaver(disk, _Clock(), _ignore)
     saver.save(_ON)
     saver.save(_OFF)
     await _run(saver)
@@ -114,6 +147,46 @@ async def test_only_the_latest_choice_is_saved() -> None:
 
 async def test_nothing_is_written_when_nothing_changed() -> None:
     disk, clock = _Disk(refusals=0), _Clock()
-    await _run(SettingsSaver(disk, clock))
+    await _run(SettingsSaver(disk, clock, _ignore))
     assert disk.saved == []
     assert clock.waits == []
+
+
+async def test_kinds_not_read_through_an_outage_are_saved_and_taken_up() -> None:
+    disk, book = _Disk(refusals=4), PlaybackSettings(speed=1.5)
+    disk.kept = {Format.AUDIOBOOK: book, Format.PLAYLIST: PlaybackSettings(repeat=True)}
+    saver = SettingsSaver(disk, _Clock(), _ignore)
+    assert saver.load() == {}
+    chosen = dict(_ON)
+    saver.save(chosen)
+    assert disk.saved == []
+    await _run(saver)
+    assert disk.saved == [{**_ON, Format.AUDIOBOOK: book}]
+    assert chosen == disk.saved[0]
+
+
+async def _warnings_after_a_refused_save(*, change_again: bool) -> list[str | None]:
+    """Refuse one save, let the retry run, and return what each signal brought."""
+    disk, choices, changes = _Disk(refusals=0), PlaybackChoices(), ChangeSignal()
+    choices.attach_change_signal(changes)
+    retry = choices.keep_in(disk, _Clock())
+    disk.refusals = 1
+    refused = choices.change(SettingsRequest(Format.PLAYLIST, shuffle=True))
+    assert refused.warning is not None
+    window = _Window(choices)
+    changes.subscribe(window)
+    task = asyncio.create_task(retry())
+    await asyncio.sleep(0)
+    if change_again:
+        choices.change(SettingsRequest(Format.PLAYLIST, repeat=True))
+    await _pass_time()
+    await _stop(task)
+    return window.warnings
+
+
+async def test_a_retry_that_saves_is_signalled_once_with_the_warning_gone() -> None:
+    assert await _warnings_after_a_refused_save(change_again=False) == [None]
+
+
+async def test_a_change_that_saves_after_a_failure_is_signalled_only_once() -> None:
+    assert await _warnings_after_a_refused_save(change_again=True) == [None]

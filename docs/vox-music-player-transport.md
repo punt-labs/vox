@@ -149,6 +149,7 @@ next change.
 | mpv is missing, failed, or is being restarted | "stopped: mpv could not be started", "stopped: mpv could not be kept running", "stopped: mpv crashed; restarting" |
 | No track of the album is left | "stopped: no finished tracks are left to play" |
 | One track cannot be played, or the album cannot be read again | the reason alone, as playback goes on |
+| The last track cannot be played | the reason alone; playback has ended, and the line stays until the next play or stop |
 
 The daemon says which it is: `ProgramService.replay_album` raises
 `AlbumNotPlayableError` with a `PlayRefusal`. The cause is in the log. A control that

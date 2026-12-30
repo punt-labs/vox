@@ -44,15 +44,17 @@ class SettingsFile:
     def load(self) -> dict[Format, PlaybackSettings]:
         """Return the kinds that have saved settings.
 
-        Settings that cannot be read are logged and left out, since music must play
-        without them.
+        Damaged settings are logged and left out, since music must play without them.
+
+        Raises:
+            OSError: If the file is there and cannot be read now.
         """
         path = self._file.path
         try:
             saved = JsonObject.parse(path.read_text(encoding="utf-8"), path.name)
         except FileNotFoundError:
             return {}
-        except (OSError, ValueError) as exc:
+        except ValueError as exc:
             logger.warning("cannot read the playback settings, using defaults: %r", exc)
             return {}
         settings: dict[Format, PlaybackSettings] = {}

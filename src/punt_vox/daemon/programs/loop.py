@@ -113,13 +113,15 @@ class ProgramLoop:
         (while paused or between parts) plays the newly-cursored Part. When
         nothing is playable -- idle, or a selection whose tracks are gone --
         the loop stops mpv (returning it to idle) and blocks on
-        ``channel.changed``.
+        ``channel.changed``. A fault of the program before is over then; one that
+        ended it is kept by the active context.
         """
         cue = self._channel.source.cue
         if cue is not None:
             await self._play(cue)
             return
         self._player.stop()
+        self._health.clear()
         await self._wait_for_playable()
 
     async def _wait_for_playable(self) -> None:
@@ -271,5 +273,5 @@ class ProgramLoop:
         """
         if self._channel.source.cue is cue:
             self._channel.changed.clear()
-            self._transport.end_part(cue)
+            self._transport.end_part(cue, self._health.fault_for(cue.part))
             await self._channel.changed.wait()

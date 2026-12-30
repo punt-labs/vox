@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 
 from punt_vox.core.types.programs import Format
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
@@ -152,6 +153,71 @@ class TestTheEnd:
             player.fail_next_load(ValueError("no such file"))
             await listener.part_ends()
             assert service.status().is_idle
+
+
+class TestAnEndThatCouldNotPlay:
+    """The idle status says why, until the next play or stop."""
+
+    _WORDS = "Nothing playing. The last track could not be played: no such file"
+
+    @staticmethod
+    async def _ended(service: ProgramService, player: FakePlayer) -> _Listener:
+        """Play an album whose first part cannot play, to its end."""
+        listener = _Listener(service, player)
+        player.fail_next_load(ValueError("no such file"))
+        await listener.play()
+        return listener
+
+    async def test_the_status_says_what_went_wrong(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1)
+        async with live_service(tmp_path, QuickSleeper()) as (service, player):
+            listener = await self._ended(service, player)
+            status = service.status()
+            assert status.is_idle
+            fault = status.playback_error
+            assert fault is not None
+            assert (fault.kind, fault.reason) == (
+                PlaybackFaultKind.TRACK_ERROR,
+                "no such file",
+            )
+            assert listener.headline == self._WORDS
+
+    async def test_a_last_part_alone_is_enough(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, 2)
+        async with live_service(tmp_path, QuickSleeper()) as (service, player):
+            listener = _Listener(service, player)
+            await listener.play()
+            player.fail_next_load(ValueError("no such file"))
+            await listener.part_ends()
+            assert listener.headline == self._WORDS
+
+    async def test_an_earlier_part_is_not_the_end(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, 2)
+        async with live_service(tmp_path, QuickSleeper()) as (service, player):
+            listener = await self._ended(service, player)
+            await listener.part_ends()
+            assert service.status().is_idle
+            assert service.status().playback_error is None
+
+    async def test_a_stop_ends_the_words(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1)
+        async with live_service(tmp_path, QuickSleeper()) as (service, player):
+            listener = await self._ended(service, player)
+            service.stop()
+            await settle()
+            assert service.status().playback_error is None
+            assert listener.headline == "Nothing playing."
+
+    async def test_a_play_ends_them_before_mpv_takes_the_part(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path, 1)
+        async with live_service(tmp_path, QuickSleeper()) as (service, player):
+            listener = await self._ended(service, player)
+            player.become_not_ready()
+            await listener.play()
+            assert service.status().is_playing
+            assert service.status().playback_error is None
 
 
 class TestRepeat:

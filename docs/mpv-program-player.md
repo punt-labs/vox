@@ -248,7 +248,7 @@ switches to a source with a part.
 | **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part that follows. When none does, `Rotate` applies the `TurnOff` it carries, and mpv gets `stop`. An emptied selection stops the cursor instead, and the loop idles |
 | **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next goes where the end of the part would and is refused when no part follows, and prev with no part before starts the current one again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
-| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part |
+| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part. In that last second a skip forward does nothing |
 | **speed** | `Transport.change`, a direct call on `Player.set_speed` | `set_property speed`, and again before every `loadfile` |
 | **shuffle / repeat** | `Transport.change`, which changes `PlaybackChoices` | none; `PlayOrder` reads them at the next move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
@@ -265,7 +265,10 @@ the part just heard. A part finished while the last one plays is found here.
 each kind of program. `SettingsFile` saves them in `playback-settings.json`, next to
 voxd's other settings. A change takes effect before it is saved. When saving fails, the
 reply says that a restart may undo the change, and voxd tries again after 1 second,
-then after twice as long each time, up to 60 seconds, until it succeeds.
+then after twice as long each time, up to 60 seconds, until it succeeds. It then fires
+the change signal once, so a window that shows the warning removes it. A file that
+could not be read at the start is read again before anything is written over it, so the
+settings of the other kinds are kept. A damaged file counts as empty.
 
 ### Pause and resume are direct calls
 
@@ -310,7 +313,9 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 
 After a failed load the loop waits 2 seconds before the next one. A step, a
 switch or a stop ends that wait. Status shows a `TRACK_ERROR` only while the
-cursor is on the track it is about.
+cursor is on the track it is about. When that track was the last one, playback ends
+and the idle status keeps the fault until the next play or stop: "Nothing playing.
+The last track could not be played: mpv could not play the part file".
 
 A supervisor fault outranks a per-part fault in status, and both outrank
 `NOTHING_TO_PLAY`.

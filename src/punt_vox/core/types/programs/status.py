@@ -31,7 +31,8 @@ _TRACK_ERROR: Final = PlaybackFaultKind.TRACK_ERROR
 class ProgramStatus:
     """What the daemon is playing right now, regardless of format.
 
-    ``name is None`` means the daemon is idle: nothing plays.
+    ``name is None`` means the daemon is idle: nothing plays. A ``playback_error``
+    then says why the last track of the program before could not be played.
     """
 
     format: Format
@@ -116,6 +117,9 @@ class ProgramStatus:
         caller who reads one is never told a different story by the other.
         """
         headline = "Nothing playing."
+        if self.name is None and self.playback_error is not None:
+            reason = self.playback_error.reason
+            headline = f"{headline} The last track could not be played: {reason}"
         if self.name is not None:
             title = self.title or self.name.value
             headline = f"{title} [{self.format.label}] — {self._transport}"

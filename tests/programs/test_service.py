@@ -659,7 +659,7 @@ class TestPlaybackThatRanOut:
         shutil.rmtree(tmp_path / "programs" / locator)
         cue = service._channel.source.cue
         assert cue is not None
-        service._transport.end_part(cue)
+        service._transport.end_part(cue, None)
         await service.run_once()
         return service, locator
 

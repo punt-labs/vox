@@ -154,15 +154,14 @@ class MpvProgramPlayer:
     def skip(self, seconds: int) -> None:
         """Move by *seconds* of the recording, back if negative; dropped if not ready.
 
-        It stops at the start and just before the end of the part. Where neither the
-        place nor the end is known yet, mpv works out the jump by itself.
+        It stops at the start and just before the end of the part. Beyond that last
+        place a skip forward does nothing, and the part ends by itself.
         """
         if self._supervisor.current_client() is None:
             return
-        target = self._position.skip(seconds)
-        self._send_control(
-            MpvCommand.skip(seconds) if target is None else MpvCommand.seek(target)
-        )
+        command = self._position.skip(seconds)
+        if command is not None:
+            self._send_control(command)
 
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""

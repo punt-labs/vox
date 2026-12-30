@@ -202,6 +202,7 @@ The components come first, with no constraint beyond their types.
   mode : PlayerMode \\
   source : \power ALBUM \\
   index : 0 \upto maxPart \\
+  listed : ZBOOL \\
   of : 0 \upto maxPart \\
   place : Place \\
   end : End
@@ -210,9 +211,9 @@ The components come first, with no constraint beyond their types.
 $source$ holds the albums being played, whether playing or paused, and is
 empty when there are none. $index$ is the current part and $of$ the number
 of parts in the whole source; both are zero when there is no source. A part
-can leave its album while it is loaded. It goes on sounding, or stays paused,
-but has no place among the parts any more: $index$ is then zero while $mode
-\neq idle$.
+can leave its album while it is loaded. It goes on sounding, or stays paused.
+$listed$ is then $zfalse$, and $index$ the number of parts that come before the
+place it had. In both cases $index + 1$ is the part that follows, if there is one.
 
 \begin{schema}{Scene}
   bar : \seq Control \\
@@ -275,6 +276,8 @@ The invariants follow, first those of the player alone.
   mode \neq idle \iff source \neq \emptyset \\
   index \leq of \\
   mode = idle \implies index = 0 \land of = 0 \land place = atStart \\
+  mode = idle \implies listed = zfalse \\
+  listed = ztrue \implies index \geq 1 \\
   end = endCurrent \implies mode \neq idle \land place = underway
 \end{schema}
 
@@ -286,8 +289,7 @@ The invariants follow, first those of the player alone.
   enabled \subseteq \ran bar \\
   prevButton \in enabled \iff mode \neq idle \\
   playPauseButton \in enabled \iff mode \neq idle \\
-  nextButton \in enabled \iff mode \neq idle \land
-    (index < of \lor index = 0) \\
+  nextButton \in enabled \iff mode \neq idle \land index < of \\
   face = pauseFace \iff mode = playing \\
   playingTab \in \ran tabs \iff mode \neq idle \\
   playingTab \in \ran tabs \implies tabs~(\# tabs) = playingTab \\
@@ -336,8 +338,8 @@ follows.
     modes other than $idle$. It is one source, though it may span several
     albums: starting another replaces it.
   \item[\texttt{T2}, a position only while active.] $index = of = 0$ when
-    there is no source. When there is one, $1 \leq index \leq of$, or $index =
-    0$ for a part that has left its album.
+    there is no source. When there is one, $1 \leq index \leq of$ for a part in
+    its album, and $0 \leq index \leq of$ for one that has left it.
   \item[\texttt{T3}, a paused source does not advance.] This constrains
     steps, not states. $Elapse$, $PartEnds$, $AutoAdvance$, $SkipRefused$
     and $PlaybackEnds$, which happen by themselves, require $mode = playing$.
@@ -345,8 +347,8 @@ follows.
     enabled in. $PlayAlbum$ and $PlayTrack$ are enabled in all of them, which is
     rule~7.
   \item[\texttt{T5}, bounds.] $index$ stays in $0 \upto of$. Next is
-    enabled exactly when the current part is not the last (rule~4), so also
-    when it has left its album, and Previous exactly while there is a source
+    enabled exactly when a part comes after the place of the current one
+    (rule~4), and Previous exactly while there is a source
     (rule~3).
   \item[\texttt{T6}, controls reflect the mode.] The face of the
     play/pause button is $pauseFace$ exactly while $playing$. The bar is
@@ -388,7 +390,8 @@ follows.
   Parts~'
 \where
   mode' = idle \land source' = \emptyset \\
-  index' = 0 \land of' = 0 \land place' = atStart \land end' = noEnd \\
+  index' = 0 \land of' = 0 \land listed' = zfalse \\
+  place' = atStart \land end' = noEnd \\
   bar' = transportBar \land enabled' = \emptyset \land face' = playFace \\
   tabs' = libraryTabs \land screenTabs' = libraryTabs \\
   selected' = homeTab \land known' = homeTab \\
@@ -417,9 +420,9 @@ state.
 \where
   bar' = transportBar \\
   (mode' = idle \land enabled' = \emptyset) \lor \\
-  ~~(mode' \neq idle \land (index' < of' \lor index' = 0) \land
+  ~~(mode' \neq idle \land index' < of' \land
     enabled' = \{ prevButton, playPauseButton, nextButton \}) \lor \\
-  ~~(mode' \neq idle \land index' \geq of' \land index' \neq 0 \land
+  ~~(mode' \neq idle \land index' \geq of' \land
     enabled' = \{ prevButton, playPauseButton \}) \\
   (mode' = playing \land face' = pauseFace) \lor
     (mode' \neq playing \land face' = playFace) \\
@@ -504,7 +507,7 @@ of finished parts.
   target? \in catalogued \\
   catalogued' = catalogued \\
   mode' = playing \land source' = \{ target? \} \\
-  index' = 1 \land of' = count?
+  index' = 1 \land of' = count? \land listed' = ztrue
 \end{schema}
 
 There is no condition on $mode$ or on $source$. From $idle$ the album
@@ -524,7 +527,7 @@ its beginning, and playback goes on in order from there.
   target? \in catalogued \land part? \leq count? \\
   catalogued' = catalogued \\
   mode' = playing \land source' = \{ target? \} \\
-  index' = part? \land of' = count?
+  index' = part? \land of' = count? \land listed' = ztrue
 \end{schema}
 
 As for $PlayAlbum$, there is no condition on $mode$ or on $source$: a paused
@@ -544,7 +547,7 @@ A client can also play every album that matches some tags.
     count? \geq 2 \\
   catalogued' = catalogued \\
   mode' = playing \land source' = targets? \\
-  index' = 1 \land of' = count?
+  index' = 1 \land of' = count? \land listed' = ztrue
 \end{schema}
 
 From here on nothing depends on the number of albums. The window treats
@@ -558,7 +561,7 @@ the two alike.
 \where
   mode = playing \land mode' = paused \\
   catalogued' = catalogued \land source' = source \\
-  index' = index \land of' = of \\
+  index' = index \land of' = of \land listed' = listed \\
   engine' = engine \land loaded' = loaded \land about' = about \\
   (shown = nowhere \land shown' = nowhere) \lor
     (shown \neq nowhere \land shown' = still) \\
@@ -576,7 +579,7 @@ again, so it is dropped.
 \where
   mode = paused \land mode' = playing \\
   catalogued' = catalogued \land source' = source \\
-  index' = index \land of' = of \\
+  index' = index \land of' = of \land listed' = listed \\
   engine' = engine \land loaded' = loaded \\
   shown' = shown \land about' = about \\
   (asked = \emptyset \land asked' = \emptyset) \lor
@@ -598,7 +601,7 @@ window.
 \where
   mode \neq idle \land mode' = idle \\
   catalogued' = catalogued \land source' = \emptyset \\
-  index' = 0 \land of' = 0
+  index' = 0 \land of' = 0 \land listed' = zfalse
 \end{schema}
 
 \subsection{Prev}
@@ -609,9 +612,10 @@ window.
   Afresh
 \where
   mode \neq idle \land of \geq 1 \\
-  of' = of \\
-  (index > 1 \land index' = index - 1) \lor
-    (index \leq 1 \land index' = 1)
+  of' = of \land listed' = ztrue \\
+  (listed = ztrue \land index > 1 \land index' = index - 1) \lor \\
+  ~~(listed = zfalse \land index \geq 1 \land index' = index) \lor \\
+  ~~(index = 0 \land index' = 1) \lor (listed = ztrue \land index = 1 \land index' = 1)
 \end{schema}
 
 \begin{schema}{PrevStays}
@@ -621,7 +625,7 @@ window.
   SamePlace
 \where
   mode \neq idle \land of = 0 \\
-  index' = index \land of' = of
+  index' = index \land of' = of \land listed' = listed
 \end{schema}
 
 \begin{zed}
@@ -631,8 +635,8 @@ window.
 On the first part, $index' = 1$ and $place' = atStart$: the part starts
 again. This is rule~3. The mode is held, so on a paused source Previous
 moves to the start of a part and stays paused there. From a part that has
-left its album it moves to the first one, and does nothing when no part is
-left.
+left its album it moves to the last one before its place, or to the first one if
+there is none before, and does nothing when no part is left.
 
 \subsection{Next}
 
@@ -642,7 +646,7 @@ left.
   Afresh
 \where
   mode \neq idle \land index < of \\
-  index' = index + 1 \land of' = of
+  index' = index + 1 \land of' = of \land listed' = ztrue
 \end{schema}
 
 \begin{schema}{NextStays}
@@ -652,17 +656,16 @@ left.
   SamePlace
 \where
   mode \neq idle \land index = of \\
-  index' = index \land of' = of
+  index' = index \land of' = of \land listed' = listed
 \end{schema}
 
 \begin{zed}
   Next \defs NextMoves \lor NextStays
 \end{zed}
 
-From a part that has left its album, $index = 0$, and $Next$ moves to the
-first one. On the last part, or when no part is left, $Next$ changes nothing,
-not even $place$. On the
-last part the button is disabled, but the operation is still defined: the \texttt{next}
+From a part that has left its album $Next$ moves to the first one after its
+place. When none comes after, $Next$ changes nothing, not even $place$. The
+button is disabled then, but the operation is still defined: the \texttt{next}
 command can be given at any time, and a press can arrive after the last
 part has begun. The command is answered \texttt{No next track.}
 
@@ -677,7 +680,7 @@ is noticed.
   SameSource
 \where
   mode = playing \land place = atStart \land loaded = ztrue \\
-  index' = index \land of' = of \\
+  index' = index \land of' = of \land listed' = listed \\
   place' = underway \land end' = end
 \end{schema}
 
@@ -688,13 +691,13 @@ is noticed.
 \where
   mode = playing \land place = underway \land end = noEnd \\
   loaded = ztrue \\
-  index' = index \land of' = of \\
+  index' = index \land of' = of \land listed' = listed \\
   place' = place \land end' = endCurrent
 \end{schema}
 
 If nothing intervenes, the next part begins. After the last part, or the sole
-one, playback ends ($PlaybackEnds$ below). A part that has left its album has
-$index = 0$, and the first part follows it.
+one, playback ends ($PlaybackEnds$ below). A part that has left its album is
+followed by the first one after its place.
 
 \begin{schema}{Another}
   PlayerStep \\
@@ -702,7 +705,7 @@ $index = 0$, and the first part follows it.
   SameSource
 \where
   index < of \\
-  index' = index + 1 \land of' = of \\
+  index' = index + 1 \land of' = of \land listed' = ztrue \\
   place' = atStart
 \end{schema}
 
@@ -724,7 +727,8 @@ before, so comparing them does not reveal that anything has happened.
   SameSource
 \where
   end = endStale \land end' = noEnd \\
-  index' = index \land of' = of \land place' = place
+  index' = index \land of' = of \land listed' = listed \\
+  place' = place
 \end{schema}
 
 If they pause, the source must not advance. There is nothing left of the part
@@ -736,7 +740,8 @@ to resume, so it is made ready again from its beginning.
   SameSource
 \where
   mode = paused \land end = endCurrent \land end' = noEnd \\
-  index' = index \land of' = of \land place' = atStart
+  index' = index \land of' = of \land listed' = listed \\
+  place' = atStart
 \end{schema}
 
 \subsection{SkipRefused}
@@ -757,7 +762,7 @@ to such a part. It stays there, paused, until the user resumes or moves on.
 
 The current part can be removed from its album, or all of the album's files
 be deleted, underneath the player. The part that is loaded goes on sounding,
-or stays paused, but it has no place any more.
+or stays paused, and what comes before and after it stays the same.
 
 \begin{schema}{PartRemoved}
   PlayerStep \\
@@ -765,8 +770,8 @@ or stays paused, but it has no place any more.
   SameSource \\
   SamePlace
 \where
-  mode \neq idle \land index \geq 1 \\
-  index' = 0 \land of' = of - 1
+  mode \neq idle \land listed = ztrue \\
+  index' = index - 1 \land of' = of - 1 \land listed' = zfalse
 \end{schema}
 
 \begin{schema}{AlbumDeleted}
@@ -778,12 +783,13 @@ or stays paused, but it has no place any more.
   gone? \in catalogued \\
   catalogued' = catalogued \setminus \{ gone? \} \\
   mode' = mode \land source' = source \\
-  (source \cap catalogued' = \emptyset \land index' = 0 \land of' = 0) \lor \\
-  ~~(source \cap catalogued' \neq \emptyset \land index' = index \land of' = of)
+  (source \cap catalogued' = \emptyset \land index' = 0 \land of' = 0 \land
+    listed' = zfalse) \lor \\
+  ~~(source \cap catalogued' \neq \emptyset \land index' = index \land of' = of \land listed' = listed)
 \end{schema}
 
 Playback ends when another part is wanted and there is none: the last part has
-ended or cannot be played, or no part is left, and then $index = of = 0$.
+ended or cannot be played, whether or not it is still in its album.
 
 \begin{schema}{PlaybackEnds}
   PlayerStep \\
@@ -793,7 +799,7 @@ ended or cannot be played, or no part is left, and then $index = of = 0$.
   end = endCurrent \lor place = atStart \\
   catalogued' = catalogued \\
   mode' = idle \land source' = \emptyset \\
-  index' = 0 \land of' = 0 \land place' = atStart \\
+  index' = 0 \land of' = 0 \land listed' = zfalse \land place' = atStart \\
   (end = endStale \land end' = endStale) \lor
     (end \neq endStale \land end' = noEnd)
 \end{schema}
@@ -820,8 +826,8 @@ may be renumbered. The part itself, and the place in it, do not change.
 \where
   mode \neq idle \land source \cap catalogued \neq \emptyset \land
     of < maxPart \\
-  of' = of + 1 \\
-  index' = index \lor (index \geq 1 \land index' = index + 1)
+  of' = of + 1 \land listed' = listed \\
+  index' = index \lor index' = index + 1
 \end{schema}
 
 If the current part was the last, Next becomes enabled with no action by the
@@ -905,7 +911,8 @@ from its beginning and still paused if it was, once \texttt{mpv} is back.
 \where
   engine = mpvUp \land engine' = mpvDown \\
   catalogued' = catalogued \land source' = source \land mode' = mode \\
-  index' = index \land of' = of \land place' = atStart \\
+  index' = index \land of' = of \land listed' = listed \\
+  place' = atStart \\
   (end = noEnd \land end' = noEnd) \lor
     (end \neq noEnd \land end' = endStale) \\
   loaded' = zfalse \land asked' = \emptyset \\
@@ -987,7 +994,8 @@ dropped.
 
 A skip moves the position by ten seconds of the recording, whatever the speed,
 and keeps $shown$, $mode$ and $place$. It stops at the start of the part, and one
-second before its end, so that a skip never ends a part. The new place is shown
+second before its end, so that a skip never ends a part. In that last second a skip
+forward does nothing, since it would go back. The new place is shown
 at once. \texttt{voxd} then tells \texttt{mpv} to go to that place, and does not
 ask for the position for a moment, because until \texttt{mpv} has moved it answers
 for where it was. An answer to an earlier question is dropped. When the place or
@@ -1134,12 +1142,13 @@ probcli docs/vox-music-player-transport.tex -model_check \
   -p MAX_OPERATIONS 200 -p TIME_OUT 30000 -coverage
 \end{verbatim}
 The first result below is for the model as it stands here. The two variants, the
-formulas and the mutants were checked on a model without $PlayTrack$ in which any
-part could follow in $Another$. The formulas about $AutoAdvance$, $SkipRefused$ and
-$PlaybackEnds$ were checked again here, with one album and three parts.
+formulas and the mutants were checked on a model without $PlayTrack$ and $listed$,
+in which any part could follow in $Another$. The formulas about $AutoAdvance$,
+$SkipRefused$ and $PlaybackEnds$ were checked again here, with one album and three
+parts, and so were the last two in the list, which are about $listed$ and the end.
 
-With two albums, three parts and two reports on their way it visits all 235873
-reachable states and 8549069 transitions, covers every operation, and finds no
+With two albums, three parts and two reports on their way it visits all 367585
+reachable states and 13438877 transitions, covers every operation, and finds no
 invariant violation and no deadlock. Two variants were checked with one album
 and two parts, and pass as well: one with Music, Books and Podcasts as library
 tabs (197409 states), and one with three reports on their way (46965 states).
@@ -1166,6 +1175,8 @@ G([PlayAlbum] => X({shown = nowhere}))
 G([MpvDies] => X({shown = nowhere}))
 G([Resume] => X({thisLoad /: asked}))
 G([AnswerNoFile] => X({shown = nowhere}))
+G([Prev] => X({(listed = ztrue & place = atStart) or of = 0}))
+G({index < of} => not(e(PlaybackEnds)))
 \end{verbatim}
 
 Mutants show that the check is not vacuous. Each fails. The first eleven were
@@ -1327,6 +1338,9 @@ click on a running Lux.
     shuffle on, a part has not been heard.
   \item \textbf{a skip shows its place at once, also while paused.} An answer to a
     question asked before the skip is of the place that was left (\texttt{P3}).
+  \item \textbf{a part that left its album keeps its place in the order.} The one
+    that follows is the next higher, not the first, and Previous goes to the next
+    lower. When none is higher, Next is refused and playback ends with the part.
 \end{enumerate}
 
 \end{document}

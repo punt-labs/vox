@@ -180,25 +180,29 @@ class PositionReader:
         self._begin_stretch()
         self._announce()
 
-    # None is the documented "the place or the length is not known" contract.
-    def skip(self, seconds: int) -> float | None:
-        """Move the position by *seconds* within the part and return the new place.
+    # None is the documented "stay here, so that the part ends" contract.
+    def skip(self, seconds: int) -> MpvCommand | None:
+        """Move the position by *seconds* within the part; return the command for it.
 
-        The place is in seconds from the start. mpv is not asked for a moment: until
-        it has made the jump it answers for where it was.
+        A skip forward from beyond the last place a skip can reach would go back, so
+        it moves nothing. Where the place or the length is not known, mpv works out
+        the jump by itself. It is not asked for a moment: until it has made the jump
+        it answers for where it was.
         """
         load, position = self._load, self._position
         if load is None or position is None or position.duration_ms is None:
-            return None
+            return MpvCommand.skip(seconds)
         now = time.monotonic()
         last = max(0, position.duration_ms - _END_MARGIN_MS)
+        if seconds > 0 and position.at(now) >= last:
+            return None
         moved = position.moved(seconds * _MS_PER_SECOND, last, now)
         self._load = replace(load, ask_from=now + _SETTLE_SECONDS)
         self._position = moved
         self._changed_at = now
         self._wake.set()
         self._announce()
-        return moved.elapsed_ms / _MS_PER_SECOND
+        return MpvCommand.seek(moved.elapsed_ms / _MS_PER_SECOND)
 
     def forget(self) -> None:
         """Drop the part and its position: mpv is about to let go of it."""

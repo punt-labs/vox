@@ -135,4 +135,6 @@ async def test_a_call_holds_the_music_through_a_skip_and_a_change(
             assert await album.read("pause") is True
             # A paused mpv reports up to 0.3 s less than the place it was sent to.
             assert await album.position() == pytest.approx(held + 10, abs=0.4)
+        # The first moves after a hold make up for that, and are not its speed.
+        await album.play_past(held + 10.5)
         assert await _rate(album) == pytest.approx(1.5, abs=0.08)

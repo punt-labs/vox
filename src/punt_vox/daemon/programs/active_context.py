@@ -17,6 +17,7 @@ from punt_vox.daemon.programs.part_location import PartLocation
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.selection import SelectedPart, Selection
 
@@ -96,14 +97,16 @@ class ActiveContext:
     :meth:`find` between the writer's serialised commands, never mid-swap.
     """
 
-    __slots__ = ("_current", "_root")
+    __slots__ = ("_current", "_ended_by", "_root")
     _current: ActiveSelection | None
+    _ended_by: PlaybackFault | None  # None while a program plays or when it ended well
     _root: Path
 
     def __new__(cls, root: Path) -> Self:
         """Create an idle context over the albums in the folder *root*."""
         self = super().__new__(cls)
         self._current = None
+        self._ended_by = None
         self._root = root
         return self
 
@@ -115,10 +118,18 @@ class ActiveContext:
     def switch(self, active: ActiveSelection) -> None:
         """Make ``active`` the backing context of the one animated source."""
         self._current = active
+        self._ended_by = None
 
-    def clear(self) -> None:
-        """Drop the active context back to idle (a replay Selection's ``off``)."""
+    # None is the documented "nothing went wrong" contract, here and in ``ended_by``.
+    def clear(self, fault: PlaybackFault | None = None) -> None:
+        """Drop the context back to idle; *fault* is why its last track did not play."""
         self._current = None
+        self._ended_by = fault
+
+    @property
+    def ended_by(self) -> PlaybackFault | None:
+        """Return the fault that ended the last program, while nothing plays."""
+        return self._ended_by
 
     def find(self, part: Part) -> SelectedPart:
         """Return the track of the active source that plays as ``part``.
