@@ -59,6 +59,7 @@ class FakePlayer:
         "pauses",
         "resumes",
         "skips",
+        "speeds",
         "stops",
     )
     parts: list[Part]
@@ -67,6 +68,7 @@ class FakePlayer:
     pauses: int
     resumes: int
     skips: list[int]
+    speeds: list[float]  # one for each load, and one for each change
     stops: int
     _ready: asyncio.Event
     _spawned: asyncio.Event
@@ -80,6 +82,7 @@ class FakePlayer:
         self.pauses = 0
         self.resumes = 0
         self.skips = []
+        self.speeds = []
         self.stops = 0
         self._ready = asyncio.Event()
         self._ready.set()  # ready by default; a test clears it to model a crash gap
@@ -91,10 +94,11 @@ class FakePlayer:
         """Park until ready -- a test clears readiness to model the WaitReady gate."""
         await self._ready.wait()
 
-    async def play(self, part: Part, *, paused: bool) -> FakePlayHandle:
-        """Record the load (part + paused flag) and return a controllable handle."""
+    async def play(self, part: Part, *, paused: bool, speed: float) -> FakePlayHandle:
+        """Record the load and return a controllable handle."""
         if self._pending_errors:
             raise self._pending_errors.pop(0)
+        self.speeds.append(speed)
         loop = asyncio.get_running_loop()
         handle = FakePlayHandle(loop.create_future())
         self.parts.append(part)
@@ -110,6 +114,10 @@ class FakePlayer:
     def resume(self) -> None:
         """Record a resume control command."""
         self.resumes += 1
+
+    def set_speed(self, speed: float) -> None:
+        """Record a change of speed."""
+        self.speeds.append(speed)
 
     def skip(self, seconds: int) -> None:
         """Record a skip and how far it goes."""

@@ -1,8 +1,10 @@
-"""``PlaybackChoices`` -- how the user wants each kind of program played."""
+"""``PlaybackChoices`` -- how the user wants each kind of program played, and kept."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.playback_settings import (
@@ -11,30 +13,118 @@ from punt_vox.core.types.programs.playback_settings import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine, Mapping
+
     from punt_vox.core.types.programs.playback_settings import SettingsRequest
     from punt_vox.daemon.programs.change_signal import ChangeSignal
+    from punt_vox.daemon.programs.settings_store import SettingsStore
+    from punt_vox.daemon.programs.sleeper import Sleeper
 
-__all__ = ["PlaybackChoices"]
+__all__ = ["PlaybackChoices", "SettingsSaver"]
+
+logger = logging.getLogger(__name__)
+
+_FIRST_RETRY_SECONDS: Final = 1.0
+_LONGEST_RETRY_SECONDS: Final = 60.0
+_WARNING: Final = (
+    "The playback settings could not be saved, so a restart may undo the change. "
+    "Vox keeps trying to save them."
+)
+
+
+@final
+class SettingsSaver:
+    """Hold the settings that are not saved yet, and save them when it can."""
+
+    __slots__ = ("_failing", "_sleeper", "_store", "_unsaved")
+    _store: SettingsStore
+    _sleeper: Sleeper
+    _unsaved: Mapping[Format, PlaybackSettings]  # empty once all is saved
+    _failing: asyncio.Event
+
+    def __new__(cls, store: SettingsStore, sleeper: Sleeper) -> Self:
+        """Create a saver that writes to *store* and waits between tries."""
+        self = super().__new__(cls)
+        self._store = store
+        self._sleeper = sleeper
+        self._unsaved = {}
+        self._failing = asyncio.Event()
+        return self
+
+    # None is the documented "everything is saved" answer.
+    @property
+    def warning(self) -> str | None:
+        """Return the sentence saying a restart may undo a change."""
+        return _WARNING if self._failing.is_set() else None
+
+    def save(self, settings: Mapping[Format, PlaybackSettings]) -> None:
+        """Save *settings* now; when that fails, :meth:`run` tries again."""
+        self._unsaved = dict(settings)
+        self._try_to_save()
+
+    async def run(self) -> None:
+        """Try again for as long as a save fails, and once more at the end."""
+        wait = _FIRST_RETRY_SECONDS
+        try:
+            while True:
+                await self._failing.wait()
+                await self._sleeper.sleep(wait)
+                self._try_to_save()
+                wait = min(wait * 2, _LONGEST_RETRY_SECONDS)
+                if not self._failing.is_set():
+                    wait = _FIRST_RETRY_SECONDS
+        finally:
+            self._try_to_save()
+
+    def _try_to_save(self) -> None:
+        """Write what is unsaved; log when saving stops working and works again."""
+        if not self._unsaved:
+            return
+        try:
+            self._store.save(self._unsaved)
+        except OSError as exc:
+            if not self._failing.is_set():
+                logger.warning("cannot save the playback settings, retrying: %r", exc)
+            self._failing.set()
+            return
+        self._unsaved = {}
+        if self._failing.is_set():
+            logger.info("saved the playback settings after an earlier failure")
+        self._failing.clear()
 
 
 @final
 class PlaybackChoices:
     """Hold the settings of every kind of program, whatever plays."""
 
-    __slots__ = ("_changes", "_settings")
+    __slots__ = ("_changes", "_saver", "_settings")
     _settings: dict[Format, PlaybackSettings]
     _changes: ChangeSignal | None  # None until the service attaches its signal
+    _saver: SettingsSaver | None  # None while the choices are kept in memory only
 
     def __new__(cls) -> Self:
         """Create choices with every kind at the defaults."""
         self = super().__new__(cls)
         self._settings = dict.fromkeys(Format, PlaybackSettings())
         self._changes = None
+        self._saver = None
         return self
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
         """Wire the signal fired when a setting changes."""
         self._changes = changes
+
+    def keep_in(
+        self, store: SettingsStore, sleeper: Sleeper
+    ) -> Callable[[], Coroutine[object, object, None]]:
+        """Take up the settings in *store*, and save every change there.
+
+        Returns:
+            The job that saves again what could not be saved, for the daemon to run.
+        """
+        self._settings.update(store.load())
+        self._saver = SettingsSaver(store, sleeper)
+        return self._saver.run
 
     def of(self, kind: Format) -> PlaybackSettings:
         """Return the settings programs of *kind* play with."""
@@ -52,4 +142,7 @@ class PlaybackChoices:
             self._settings[request.kind] = after
             if self._changes is not None:
                 self._changes.emit()
-        return SettingChange(after)
+            if self._saver is not None:
+                self._saver.save(self._settings)
+        warning = None if self._saver is None else self._saver.warning
+        return SettingChange(after, warning)

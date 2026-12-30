@@ -65,15 +65,13 @@ async def test_the_clicked_track_plays_and_the_next_ones_follow(
         await engine.speaker.wait_for(2)
         await until(lambda: _marked(window) == [2])
 
-        for loads in (3, 4):
-            engine.speaker.handles[-1].finish(EndFileReason.EOF)
-            await engine.speaker.wait_for(loads)
+        engine.speaker.handles[-1].finish(EndFileReason.EOF)
+        await engine.speaker.wait_for(3)
 
     assert _loaded(engine) == [
         "a3f1c9/001.mp3",
         "a3f1c9/002.mp3",
         "a3f1c9/003.mp3",
-        "a3f1c9/001.mp3",
     ]
 
 

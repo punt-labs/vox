@@ -114,7 +114,7 @@ async def test_a_measured_position_fires_the_change_signal(
     changes.subscribe(heard)
     engine.attach_change_signal(changes)
     task = asyncio.create_task(engine.run())
-    await engine.player(_Album(album)).play(part, paused=False)
+    await engine.player(_Album(album)).play(part, paused=False, speed=1.0)
     try:
         await asyncio.wait_for(heard.wait(), 2)
         position = engine.position_for(part)

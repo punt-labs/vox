@@ -87,11 +87,12 @@ class MpvProgramPlayer:
         """Park until mpv is ready -- the loop's ``WaitReady`` step (I1)."""
         await self._supervisor.wait_ready()
 
-    async def play(self, part: Part, *, paused: bool) -> MpvPlayHandle:
-        """Load ``part`` (paused per the flag) and return its ended-future handle.
+    async def play(self, part: Part, *, paused: bool, speed: float) -> MpvPlayHandle:
+        """Load ``part``, paused or not, at ``speed``, and return its handle.
 
-        The ``pause`` property is set before the load so a reload while paused --
-        after a crash or a prev/next -- stays paused (I6). ``loadfile`` is
+        The ``pause`` and ``speed`` properties are set before the load so a reload
+        after a crash or a prev/next stays paused (I6), and a new mpv, which starts
+        at the normal speed, sounds none of the part at it. ``loadfile`` is
         awaited and its reply is checked: a command-level rejection (``error !=
         "success"``) emits no ``end-file``, so discarding the reply would wedge
         the loop on an ended-future that never resolves while ``status`` reports
@@ -125,7 +126,8 @@ class MpvProgramPlayer:
         self._position.forget()
         client = self._require_client()
         path = self._part_path(part)
-        response = await self._load(client, path, paused=paused)
+        state = (MpvCommand.set_speed(speed), MpvCommand.set_pause(paused=paused))
+        response = await self._load(client, path, state)
         if not response.ok:
             # The raw reply rides the cause, which only the host-local log shows.
             raw = ConnectionError(f"mpv rejected loadfile: {response.error}")
@@ -144,13 +146,23 @@ class MpvProgramPlayer:
         self._send_control(MpvCommand.set_pause(paused=False))
         self._position.release()
 
+    def set_speed(self, speed: float) -> None:
+        """Go on at *speed* with the same pitch; dropped when mpv is not ready."""
+        self._send_control(MpvCommand.set_speed(speed))
+        self._position.set_speed(speed)
+
     def skip(self, seconds: int) -> None:
         """Move by *seconds* of the recording, back if negative; dropped if not ready.
 
-        The position stands until mpv says where it has landed.
+        It stops at the start and just before the end of the part. Where neither the
+        place nor the end is known yet, mpv works out the jump by itself.
         """
-        self._send_control(MpvCommand.skip(seconds))
-        self._position.release()
+        if self._supervisor.current_client() is None:
+            return
+        target = self._position.skip(seconds)
+        self._send_control(
+            MpvCommand.skip(seconds) if target is None else MpvCommand.seek(target)
+        )
 
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
@@ -181,15 +193,18 @@ class MpvProgramPlayer:
             raise ValueError(SafeText.scrub(str(exc))) from exc
 
     @staticmethod
-    async def _load(client: MpvClient, path: str, *, paused: bool) -> MpvResponse:
-        """Set the pause state and send ``loadfile``.
+    async def _load(
+        client: MpvClient, path: str, state: tuple[MpvCommand, ...]
+    ) -> MpvResponse:
+        """Send the commands of *state*, then ``loadfile``.
 
         Any ``OSError`` in talking to mpv is raised as ``ConnectionError`` with
         every host path stripped. ``TimeoutError()`` from a stuck mpv carries no
         message, and status must still say what went wrong, so its type stands in.
         """
         try:
-            client.write_command(MpvCommand.set_pause(paused=paused))
+            for command in state:
+                client.write_command(command)
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
             reason = SafeText.scrub(str(exc) or type(exc).__name__)

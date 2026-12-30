@@ -6,19 +6,25 @@ that leave the cursor alone at once, in place.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
-from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
+from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs.playback_settings import (
+        SettingChange,
+        SettingsRequest,
+    )
     from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
     from punt_vox.daemon.programs.control_channel import ControlChannel
     from punt_vox.daemon.programs.playback_choices import PlaybackChoices
+    from punt_vox.daemon.programs.playback_source import Cue
     from punt_vox.daemon.programs.player import Player
     from punt_vox.daemon.programs.selection import TrackChoice
 
@@ -66,6 +72,24 @@ class Transport:
         """Return how the user wants each kind of program played."""
         return self._choices
 
+    @property
+    def speed(self) -> float:
+        """Return the speed of the program that plays; 1.0 when none does."""
+        active = self._context.current
+        return 1.0 if active is None else self._choices.of(active.kind).speed
+
+    def change(self, request: SettingsRequest) -> SettingChange:
+        """Make the changes *request* names; what plays goes on, at its new speed.
+
+        Raises:
+            ValueError: If the speed is not one a program can play at.
+        """
+        before = self.speed
+        change = self._choices.change(request)
+        if self.speed != before:
+            self._player.set_speed(self.speed)
+        return change
+
     # A track of None starts at the first one.
     def play(self, active: ActiveSelection, track: TrackChoice | None) -> None:
         """Post the switch to ``active``, whose selection must hold a track.
@@ -87,7 +111,8 @@ class Transport:
                 msg = f"cannot play {track}: its audio file is missing"
                 raise ValueError(msg)
             start = chosen.playable
-        playback = SelectionPlayback(active.selection, start)
+        settings = partial(self._choices.of, active.kind)
+        playback = SelectionPlayback(active.selection, start, settings)
         self._suspension.reset()
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)
@@ -100,10 +125,25 @@ class Transport:
         exactly as from a playing one.
         """
         self._suspension.reset()
-        self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
+        self._channel.post(self._turn_off())
+
+    @property
+    def will_play(self) -> bool:
+        """Return whether something plays once every posted command has run."""
+        return not self._channel.upcoming.is_off
+
+    def end_part(self, cue: Cue) -> None:
+        """Post the move on from *cue*, whose part has ended or cannot play."""
+        self._channel.post(Rotate(cue, self._suspension, self._turn_off()))
+
+    def _turn_off(self) -> TurnOff:
+        """Return the command that leaves nothing playing."""
+        return TurnOff(self._channel, self._context, IdlePlayback())
 
     def step_forward(self) -> bool:
-        """Post the user's next."""
+        """Post the user's next, unless there is no track for it to go to."""
+        if not self._channel.upcoming.has_next:
+            return False
         return self._channel.post(StepForward())
 
     def step_back(self) -> bool:

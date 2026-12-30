@@ -60,6 +60,7 @@ class _Mpv:
             "duration": 195.0,
             "core-idle": False,
             "time-pos": elapsed,
+            "speed": 1.0,
         }
         self.asked = []
         self.alive = True
