@@ -61,6 +61,9 @@ class ProgramStatus:
     position: PlaybackPosition | None = None
     # How the kind of program that plays is played; music's when nothing plays.
     settings: PlaybackSettings = field(default_factory=PlaybackSettings)
+    # Why a restart may change how programs are played: the settings of some kind are
+    # not saved, or not read yet. None when they are, as nearly always.
+    settings_warning: str | None = None
     # True while next would move to another track.
     has_next: bool = False
 
@@ -110,7 +113,8 @@ class ProgramStatus:
     def summary(self) -> str:
         """Return the human render of this status: a headline, then indented lines.
 
-        The settings come first under the headline, then the creation notes.
+        The settings come first under the headline, with any warning about them, then
+        the creation notes.
 
         Every surface that reports music state in prose -- the ``music`` MCP
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
@@ -124,7 +128,8 @@ class ProgramStatus:
             title = self.title or self.name.value
             headline = f"{title} [{self.format.label}] — {self._transport}"
         settings = " · ".join(self.settings.labels.values())
-        details = (settings, *self.creation)
+        warning = () if self.settings_warning is None else (self.settings_warning,)
+        details = (settings, *warning, *self.creation)
         return "\n".join([headline, *(f"  {detail}" for detail in details)])
 
     @property
@@ -190,11 +195,11 @@ class ProgramStatus:
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
 
-        An absent ``name``, ``title`` or ``position`` is omitted, matching the
-        codebase's omit-the-absent-optional convention; ``now_playing`` is an explicit
-        ``null`` because a client branches on "playing vs not" every call.
+        An absent ``name``, ``title``, ``position`` or ``settings_warning`` is omitted,
+        matching the codebase's omit-the-absent-optional convention; ``now_playing`` is
+        an explicit ``null`` because a client branches on "playing vs not" every call.
         """
-        record: dict[str, object] = {
+        return {
             "format": self.format.value,
             "mode": self.mode.value,
             "now_playing": None
@@ -209,14 +214,18 @@ class ProgramStatus:
             "creation": list(self.creation),
             "settings": self.settings.to_dict(),
             "has_next": self.has_next,
+            **self._present(),
         }
-        if self.name is not None:
-            record["name"] = self.name.value
-        if self.title is not None:
-            record["title"] = self.title
-        if self.position is not None:
-            record["position"] = self.position.to_dict()
-        return record
+
+    def _present(self) -> dict[str, object]:
+        """Return the fields of the wire form that are there only with a value."""
+        optional = {
+            "name": None if self.name is None else self.name.value,
+            "title": self.title,
+            "position": None if self.position is None else self.position.to_dict(),
+            "settings_warning": self.settings_warning,
+        }
+        return {key: value for key, value in optional.items() if value is not None}
 
     @classmethod
     def from_wire(cls, obj: JsonObject) -> Self:
@@ -239,6 +248,7 @@ class ProgramStatus:
             creation=obj.opt_strings("creation"),
             position=obj.opt_built("position", PlaybackPosition.from_wire),
             settings=PlaybackSettings.from_wire(obj.require_object("settings")),
+            settings_warning=obj.opt_str("settings_warning"),
             has_next=obj.require_bool("has_next"),
         )
 

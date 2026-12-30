@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 _FIRST_RETRY_SECONDS: Final = 1.0
 _LONGEST_RETRY_SECONDS: Final = 60.0
 # The player window shows it on one line, which holds about 60 characters.
-_WARNING: Final = "Settings not saved; a restart may undo the change."
+_UNSAVED: Final = "Settings not saved; a restart may undo the change."
+_UNREAD: Final = "Saved settings could not be read; trying again."
 
 
 @final
@@ -80,11 +81,16 @@ class SettingsSaver:
         self._on_news = on_news
         return self
 
-    # None is the documented "everything is saved" answer.
+    # None is the documented "everything is read and saved" answer.
     @property
     def warning(self) -> str | None:
-        """Return the sentence saying a restart may undo a change."""
-        return _WARNING if self._is_unsaved else None
+        """Return the sentence saying what is still to be done, if anything is.
+
+        A change that is not saved matters more than what could not be read.
+        """
+        if self._is_unsaved:
+            return _UNSAVED
+        return _UNREAD if self._is_unread else None
 
     def load(self) -> None:
         """Put the saved settings in force; if they cannot be read, :meth:`run` does."""
@@ -209,6 +215,12 @@ class PlaybackChoices:
         """Return the settings programs of *kind* play with."""
         return self._settings.get(kind, PlaybackSettings())
 
+    # None is the documented "everything is read and saved" answer.
+    @property
+    def warning(self) -> str | None:
+        """Return why the settings of some kind may not outlast a restart, if so."""
+        return None if self._saver is None else self._saver.warning
+
     def change(self, request: SettingsRequest) -> SettingChange:
         """Make the changes *request* names, and return every setting of its kind.
 
@@ -223,8 +235,7 @@ class PlaybackChoices:
             if self._saver is not None:
                 self._saver.save()
             self._announce()
-        warning = None if self._saver is None else self._saver.warning
-        return SettingChange(self.of(request.kind), warning)
+        return SettingChange(self.of(request.kind), self.warning)
 
     def _announce(self) -> None:
         """Pass on each new speed, then say that a setting or its warning changed."""

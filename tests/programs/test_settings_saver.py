@@ -185,6 +185,7 @@ async def test_settings_not_read_at_the_start_are_read_again_without_a_change() 
     assert choices.of(Format.PLAYLIST) == _KEPT
     assert choices.of(Format.AUDIOBOOK) == _BOOK
     assert window.warnings == [None]
+    assert choices.warning is None
     assert clock.waits == [1, 2, 4]
     assert disk.saved == []
 
@@ -201,6 +202,17 @@ async def test_settings_read_late_are_signalled_though_they_cannot_be_saved() ->
     assert [warning is None for warning in window.warnings] == [False, True]
     assert choices.of(Format.PLAYLIST) == disk.saved[0][Format.PLAYLIST]
     assert choices.of(Format.PLAYLIST).shuffle
+
+
+async def test_the_warning_names_what_is_still_to_be_done() -> None:
+    disk, choices = _Disk(refusals=1), PlaybackChoices()
+    retry = choices.keep_in(disk, _Clock())
+    assert choices.warning == "Saved settings could not be read; trying again."
+    disk.write_refusals = 1
+    choices.change(_REPEAT_ON)
+    assert choices.warning == "Settings not saved; a restart may undo the change."
+    await _run(retry)
+    assert choices.warning is None
 
 
 @pytest.mark.parametrize("refused_later", [0, 3], ids=["read at change", "read later"])
@@ -240,7 +252,8 @@ def test_a_question_does_not_read_or_save_settings_not_read_yet() -> None:
     disk, choices = _Disk(refusals=1), PlaybackChoices()
     choices.keep_in(disk, _Clock())
     disk.refusals = 1
-    assert choices.change(SettingsRequest(Format.PLAYLIST)).warning is None
+    warning = choices.change(SettingsRequest(Format.PLAYLIST)).warning
+    assert warning == "Saved settings could not be read; trying again."
     assert disk.refusals == 1
 
 

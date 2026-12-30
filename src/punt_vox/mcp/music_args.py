@@ -126,8 +126,9 @@ class MusicArgs:
         ``making`` and the ``unmade`` track count;
         ``{"message", "program", "music_mode"}`` for ``status``;
         ``{"message", "shuffle", "repeat", "speed", "warning"}`` for the
-        settings, where a ``warning`` that is not null says the change was
-        not saved: tell the user;
+        settings, where a ``warning`` that is not null says they are not
+        saved, or could not be read: tell the user (``status`` has the same
+        sentence in ``program.settings_warning`` and its message);
         ``{"album_id"}``/``{"album_id", "path"}``/``{"removed"}`` for the
         catalog verbs; and an ``{"error": ...}`` envelope on a daemon fault
         or malformed prompt. The playback verbs emit no agent prose; ``on``

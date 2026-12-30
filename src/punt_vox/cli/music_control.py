@@ -85,7 +85,7 @@ class ProgramControl:
     ) -> None:
         """Make a *change* to how music plays, or report the setting *name*.
 
-        Settings that took effect but are not saved carry a warning, which goes
+        Settings that are not saved, or not read yet, carry a warning, which goes
         to stderr beside the text and into the JSON record.
         """
         done = self.read(change or (lambda g: g.playback_settings(Format.PLAYLIST)))
