@@ -119,7 +119,7 @@ class MusicEventReceiver:
             self._confirm(outcome)
         elif outcome is False:
             # Only next is refused while something plays.
-            playing = self._service.status().is_playing
+            playing = self._service.status(user_pause_only=True).is_playing
             reason = "No next track." if playing else "Nothing playing."
             logger.info("[lux] ignoring transport control: %s", reason)
             self._surface(self._presenter.notify_changed)
