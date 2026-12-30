@@ -267,8 +267,12 @@ voxd's other settings. A change takes effect before it is saved. When saving fai
 reply says that a restart may undo the change, and voxd tries again after 1 second,
 then after twice as long each time, up to 60 seconds, until it succeeds. It then fires
 the change signal once, so a window that shows the warning removes it. A file that
-could not be read at the start is read again before anything is written over it, so the
-settings of the other kinds are kept. A damaged file counts as empty.
+could not be read at the start is read again at the first change, before anything is
+written over it, and then at every try. Until a read works, voxd keeps only the settings
+the user named. It then applies them to what it read, so all the others are kept, and
+one the user set back to its default stays there. When a change brings a saved speed for
+the program that plays, it takes effect at once; when a later try brings it, at the next
+part. A damaged file counts as empty.
 
 ### Pause and resume are direct calls
 

@@ -105,6 +105,20 @@ def test_a_request_changes_what_it_names_and_leaves_the_rest() -> None:
     assert after == PlaybackSettings(shuffle=False, repeat=True, speed=1.2)
 
 
+def test_two_requests_make_one_in_which_the_last_value_named_wins() -> None:
+    first = SettingsRequest(Format.PLAYLIST, shuffle=True, speed=1.2)
+    later = SettingsRequest(Format.PLAYLIST, shuffle=False, repeat=True)
+
+    assert first.followed_by(later) == SettingsRequest(
+        Format.PLAYLIST, shuffle=False, repeat=True, speed=1.2
+    )
+
+
+def test_only_a_request_that_names_nothing_is_a_question() -> None:
+    assert SettingsRequest(Format.PLAYLIST).is_question
+    assert not SettingsRequest(Format.PLAYLIST, shuffle=False).is_question
+
+
 def test_each_setting_is_named_and_worded_for_people() -> None:
     assert PlaybackSettings().labels == {
         "shuffle": "Shuffle: Off",

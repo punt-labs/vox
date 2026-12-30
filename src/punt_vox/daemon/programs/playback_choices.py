@@ -35,6 +35,7 @@ class SettingsSaver:
     """Hold the settings that are not saved yet, and save them when it can."""
 
     __slots__ = (
+        "_asked",
         "_failing",
         "_is_unread",
         "_on_recovery",
@@ -46,7 +47,8 @@ class SettingsSaver:
     _sleeper: Sleeper
     _unsaved: dict[Format, PlaybackSettings]  # empty once all is saved
     _failing: asyncio.Event
-    _is_unread: bool  # the store may hold kinds that nobody here knows of
+    _is_unread: bool  # the store may hold settings that nobody here knows of
+    _asked: dict[Format, SettingsRequest]  # what was changed while it is unread
     _on_recovery: Callable[[], None]
 
     def __new__(
@@ -66,6 +68,7 @@ class SettingsSaver:
         self._unsaved = {}
         self._failing = asyncio.Event()
         self._is_unread = False
+        self._asked = {}
         self._on_recovery = on_recovery
         return self
 
@@ -87,11 +90,23 @@ class SettingsSaver:
             self._is_unread = True
             return {}
 
+    def note(self, request: SettingsRequest) -> bool:
+        """Keep *request* for the settings not read yet, and return whether it did.
+
+        One that asks for what is already so counts too: the saved setting it
+        replaces may be another.
+        """
+        if not self._is_unread or request.is_question:
+            return False
+        earlier = self._asked.get(request.kind, request)
+        self._asked[request.kind] = earlier.followed_by(request)
+        return True
+
     def save(self, settings: dict[Format, PlaybackSettings]) -> None:
         """Save *settings* now; when that fails, :meth:`run` tries again.
 
-        A kind that is missing from *settings* and turns out to be in the store,
-        which could not be read before, is added to them.
+        Settings that could not be read before are read first, and *settings*
+        becomes what they are with the noted requests applied.
         """
         self._unsaved = settings
         self._try_to_save()
@@ -117,8 +132,11 @@ class SettingsSaver:
             return False
         try:
             if self._is_unread:
-                for kind, kept in self._store.load().items():
-                    self._unsaved.setdefault(kind, kept)
+                self._unsaved.update(self._store.load())
+                for kind, asked in self._asked.items():
+                    kept = self._unsaved.get(kind, PlaybackSettings())
+                    self._unsaved[kind] = asked.applied_to(kept)
+                self._asked = {}
                 self._is_unread = False
             self._store.save(self._unsaved)
         except OSError as exc:
@@ -179,13 +197,14 @@ class PlaybackChoices:
         """
         before = self.of(request.kind)
         after = request.applied_to(before)
-        if after != before:
+        is_noted = self._saver is not None and self._saver.note(request)
+        if after != before or is_noted:
             self._settings[request.kind] = after
             if self._saver is not None:
                 self._saver.save(self._settings)
             self._announce()
         warning = None if self._saver is None else self._saver.warning
-        return SettingChange(after, warning)
+        return SettingChange(self.of(request.kind), warning)
 
     def _announce(self) -> None:
         """Tell the listeners that a setting or its warning is not what it was."""

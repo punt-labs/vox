@@ -121,6 +121,20 @@ class SettingsRequest:
         changes = {name: value for name, value in chosen.items() if value is not None}
         return {"kind": self.kind.value, **changes}
 
+    @property
+    def is_question(self) -> bool:
+        """Return whether it only reports, and names no setting to change."""
+        return self == SettingsRequest(self.kind)
+
+    def followed_by(self, later: SettingsRequest) -> SettingsRequest:
+        """Return the one request that does what this one and then *later* do."""
+        return SettingsRequest(
+            self.kind,
+            shuffle=self.shuffle if later.shuffle is None else later.shuffle,
+            repeat=self.repeat if later.repeat is None else later.repeat,
+            speed=self.speed if later.speed is None else later.speed,
+        )
+
     def applied_to(self, settings: PlaybackSettings) -> PlaybackSettings:
         """Return *settings* with the ones this request names changed.
 

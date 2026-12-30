@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Self, final
 
+import pytest
+
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.playback_settings import (
     PlaybackSettings,
@@ -152,17 +154,51 @@ async def test_nothing_is_written_when_nothing_changed() -> None:
     assert clock.waits == []
 
 
-async def test_kinds_not_read_through_an_outage_are_saved_and_taken_up() -> None:
-    disk, book = _Disk(refusals=4), PlaybackSettings(speed=1.5)
-    disk.kept = {Format.AUDIOBOOK: book, Format.PLAYLIST: PlaybackSettings(repeat=True)}
-    saver = SettingsSaver(disk, _Clock(), _ignore)
-    assert saver.load() == {}
-    chosen = dict(_ON)
-    saver.save(chosen)
-    assert disk.saved == []
-    await _run(saver)
-    assert disk.saved == [{**_ON, Format.AUDIOBOOK: book}]
-    assert chosen == disk.saved[0]
+_KEPT = PlaybackSettings(shuffle=True, speed=1.25)
+_BOOK = PlaybackSettings(speed=1.5)
+_REPEAT_ON = SettingsRequest(Format.PLAYLIST, repeat=True)
+_SHUFFLE_OFF = SettingsRequest(Format.PLAYLIST, shuffle=False)
+
+
+@pytest.mark.parametrize("refused_later", [0, 3], ids=["read at change", "read later"])
+@pytest.mark.parametrize(
+    ("requests", "wanted"),
+    [
+        ([_REPEAT_ON], PlaybackSettings(shuffle=True, repeat=True, speed=1.25)),
+        ([_SHUFFLE_OFF], PlaybackSettings(speed=1.25)),
+        (
+            [SettingsRequest(Format.PLAYLIST, shuffle=True), _REPEAT_ON, _SHUFFLE_OFF],
+            PlaybackSettings(repeat=True, speed=1.25),
+        ),
+    ],
+    ids=["one field", "back to the default", "the last one wins"],
+)
+async def test_a_change_to_settings_not_read_yet_keeps_what_it_does_not_name(
+    requests: list[SettingsRequest], wanted: PlaybackSettings, refused_later: int
+) -> None:
+    disk, choices = _Disk(refusals=1), PlaybackChoices()
+    disk.kept = {Format.PLAYLIST: _KEPT, Format.AUDIOBOOK: _BOOK}
+    retry = choices.keep_in(disk, _Clock())
+    disk.refusals = refused_later
+    warnings = [choices.change(request).warning for request in requests]
+    assert [warning is None for warning in warnings] == [not refused_later] * len(
+        requests
+    )
+    task = asyncio.create_task(retry())
+    await _pass_time()
+    await _stop(task)
+    assert disk.saved[-1] == {Format.PLAYLIST: wanted, Format.AUDIOBOOK: _BOOK}
+    assert choices.of(Format.PLAYLIST) == wanted
+    assert choices.of(Format.AUDIOBOOK) == _BOOK
+    assert choices.change(SettingsRequest(Format.PLAYLIST)).warning is None
+
+
+def test_a_question_does_not_read_or_save_settings_not_read_yet() -> None:
+    disk, choices = _Disk(refusals=1), PlaybackChoices()
+    choices.keep_in(disk, _Clock())
+    disk.refusals = 1
+    assert choices.change(SettingsRequest(Format.PLAYLIST)).warning is None
+    assert disk.refusals == 1
 
 
 async def _warnings_after_a_refused_save(*, change_again: bool) -> list[str | None]:
