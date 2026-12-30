@@ -60,6 +60,13 @@ class Player(Protocol):
         """Continue playback from the exact position; dropped when not ready."""
         ...
 
+    def skip(self, seconds: int) -> None:
+        """Move by *seconds* of the recording, back if negative; dropped if not ready.
+
+        The speed and the pause stay as they are.
+        """
+        ...
+
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
         ...

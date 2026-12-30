@@ -558,6 +558,7 @@ prefixes = [
     "daemon.programs.music_producer",
     "daemon.programs.on_handler",
     "daemon.programs.select_handler",
+    "daemon.programs.settings_handler",
     "daemon.programs.status_handler",
     "daemon.programs.stop_handler",
     "daemon.programs.transport_handler",
@@ -712,6 +713,7 @@ prefixes = [
     "daemon.programs.selection_playback",
     "daemon.programs.service",
     "daemon.programs.step_admission",
+    "daemon.programs.transport",
 ]
 imports = [
     "core_application",

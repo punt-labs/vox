@@ -36,14 +36,16 @@ class PlaybackPosition:
     duration_ms: int | None  # the Part's length; None while the player has none
     advancing: bool  # False while paused, held by a call, or buffering
     measured_at: float  # time.monotonic() of the reading, in this process only
+    speed: float = 1.0  # seconds of the recording heard in one second
 
     def at(self, now: float) -> int:
-        """Return the milliseconds played at *now*, within the Part.
+        """Return the milliseconds into the recording at *now*, within the Part.
 
         *now* is ``time.monotonic()``. A reading that is not advancing stays put.
         """
         since = max(0.0, now - self.measured_at) if self.advancing else 0.0
-        elapsed = max(0, self.elapsed_ms + round(since * _MS_PER_SECOND))
+        moved = round(since * self.speed * _MS_PER_SECOND)
+        elapsed = max(0, self.elapsed_ms + moved)
         return elapsed if self.duration_ms is None else min(elapsed, self.duration_ms)
 
     def held(self, now: float) -> Self:
@@ -51,8 +53,8 @@ class PlaybackPosition:
         return replace(self, elapsed_ms=self.at(now), advancing=False, measured_at=now)
 
     def runs_like(self, other: Self) -> bool:
-        """Return whether both move, or both stand, in a Part of the same length."""
-        moves_alike = self.advancing == other.advancing
+        """Return whether both move alike, in a Part of the same length."""
+        moves_alike = (self.advancing, self.speed) == (other.advancing, other.speed)
         return moves_alike and self.duration_ms == other.duration_ms
 
     def clock(self, now: float) -> str:
@@ -75,6 +77,7 @@ class PlaybackPosition:
             "elapsed_ms": self.at(time.monotonic()),
             "duration_ms": self.duration_ms,
             "advancing": self.advancing,
+            "speed": self.speed,
         }
 
     @classmethod
@@ -90,4 +93,5 @@ class PlaybackPosition:
             duration_ms=obj.opt_int("duration_ms"),
             advancing=obj.require_bool("advancing"),
             measured_at=time.monotonic(),
+            speed=obj.require_number("speed"),
         )

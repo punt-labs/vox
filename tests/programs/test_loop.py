@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
 
 def _turn_off(channel: ControlChannel) -> TurnOff:
     """Build the TurnOff the service posts on ``stop``."""
-    return TurnOff(channel, ActiveContext(), IdlePlayback())
+    return TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback())
 
 
 def _playback(shelf: list[Part]) -> SelectionPlayback:
@@ -135,6 +136,9 @@ class _PausingPlayer:
 
     def resume(self) -> None:
         self._inner.resume()
+
+    def skip(self, seconds: int) -> None:
+        self._inner.skip(seconds)
 
     def stop(self) -> None:
         self._inner.stop()
@@ -376,7 +380,9 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         if switch:
             again = SelectionPlayback(source.selection)
             active = ActiveSelection(source.selection, "radio")
-            channel.post(SwitchSelection(channel, ActiveContext(), again, active))
+            channel.post(
+                SwitchSelection(channel, ActiveContext(Path("/music")), again, active)
+            )
         else:
             channel.post(StepBack())
         player.handles[0].finish(EndFileReason.EOF)

@@ -14,6 +14,7 @@ from punt_vox.daemon.programs.library_handlers import (
 from punt_vox.daemon.programs.list_handler import ListHandler
 from punt_vox.daemon.programs.on_handler import OnHandler
 from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.settings_handler import SettingsHandler
 from punt_vox.daemon.programs.status_handler import StatusHandler
 from punt_vox.daemon.programs.stop_handler import StopHandler
 from punt_vox.daemon.programs.transport_handler import TransportHandler
@@ -47,6 +48,7 @@ class ProgramHandlerSet:
             "program_on": OnHandler(service),
             "program_stop": StopHandler(service),
             **TransportHandler.handlers(service),
+            "program_settings": SettingsHandler(service),
             "program_select": SelectHandler(service),
             "program_list": ListHandler(service, reader),
             "program_status": StatusHandler(service, reader),

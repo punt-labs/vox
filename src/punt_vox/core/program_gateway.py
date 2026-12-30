@@ -19,6 +19,11 @@ from punt_vox.core.types.programs.control import (
     SelectionRequest,
     StartRequest,
 )
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.playback_settings import (
+    PlaybackSettings,
+    SettingChange,
+)
 from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ProgramGateway"]
@@ -58,6 +63,30 @@ class ProgramGateway(Protocol):
 
     def resume(self) -> CommandOutcome:
         """Continue a suspended source (transport resume)."""
+        ...
+
+    def skip_back(self) -> CommandOutcome:
+        """Move ten seconds back in the playing track."""
+        ...
+
+    def skip_forward(self) -> CommandOutcome:
+        """Move ten seconds on in the playing track."""
+        ...
+
+    def playback_settings(self, kind: Format) -> PlaybackSettings:
+        """Return how programs of *kind* are played, whether or not one plays."""
+        ...
+
+    def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn shuffle on or off for programs of *kind*."""
+        ...
+
+    def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn repeat on or off for programs of *kind*."""
+        ...
+
+    def set_speed(self, kind: Format, speed: float) -> SettingChange:
+        """Play programs of *kind* at *speed* from now on."""
         ...
 
     def select(self, request: SelectionRequest) -> CommandOutcome:

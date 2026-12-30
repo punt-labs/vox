@@ -64,6 +64,7 @@ class StatusProjection:
             unlisted=is_unlisted,
             title=active.title,
             position=self._process.position_for(source.playing),
+            has_next=now is not None and now.index < now.of,
         )
 
     def _fault(self, source: SelectionStatus) -> PlaybackFault | None:

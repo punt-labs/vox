@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -29,7 +31,7 @@ class TestSwitchSelection:
     def test_interrupts(self) -> None:
         signal = SwitchSelection(
             _idle_channel(),
-            ActiveContext(),
+            ActiveContext(Path("/music")),
             _replay(),
             ActiveSelection(_selection(), "radio"),
         )
@@ -37,7 +39,7 @@ class TestSwitchSelection:
 
     def test_retargets_the_channel_to_the_replay(self) -> None:
         channel = _idle_channel()
-        context = ActiveContext()
+        context = ActiveContext(Path("/music"))
         playback = _replay()
         active = ActiveSelection(_selection(), "radio")
         signal = SwitchSelection(channel, context, playback, active)
@@ -53,7 +55,7 @@ class TestSwitchSelection:
         playback = _replay()
         SwitchSelection(
             channel,
-            ActiveContext(),
+            ActiveContext(Path("/music")),
             playback,
             ActiveSelection(_selection(), "radio"),
         ).apply(channel.source)

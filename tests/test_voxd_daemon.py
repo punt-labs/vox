@@ -251,7 +251,7 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
     service = rig.programs.service
 
     async with rig.lifetime.lifespan(app):
-        made = service.create(
+        made = service.creator.create(
             StartRequest(style="techno", vibe="calm", name="mix", prompts=_ONE)
         )
         started_playing = await _wait_for_mode(service, Mode.PLAYING)

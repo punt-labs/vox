@@ -1,4 +1,4 @@
-"""One fieldless wire adapter for next, prev, pause, and resume."""
+"""One fieldless wire adapter for next, prev, pause, resume and the skips."""
 
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ class TransportHandler(ProgramCommandHandler):
                 ("program_prev", service.prev),
                 ("program_pause", service.pause),
                 ("program_resume", service.resume),
+                ("program_skip_back", service.skip_back),
+                ("program_skip_forward", service.skip_forward),
             )
         }
 

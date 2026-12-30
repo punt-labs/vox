@@ -6,8 +6,8 @@
 ``store.scan()``, the :class:`ActiveContext` that names which source plays, and
 the :class:`AlbumCreator` that starts creations. Creation and playback meet only
 in the catalog:
-``create`` starts a creation and touches no playback state, and every playback
-command plays the catalog's finished tracks and never starts, waits for, or
+:meth:`AlbumCreator.create` starts a creation and touches no playback state, and every
+playback command plays the catalog's finished tracks and never starts, waits for, or
 stops a creation. Only ``release``, which readies an album for removal, ends both.
 """
 
@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.programs.playback_settings import SettingsRequest
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.album_creator import AlbumCreator
@@ -25,31 +26,30 @@ from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.last_played import LastPlayed
-from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
 from punt_vox.daemon.programs.nothing_to_play import (
     AlbumNotPlayableError,
     NothingToPlay,
     PlayRefusal,
 )
-from punt_vox.daemon.programs.part_location import PartLocation
+from punt_vox.daemon.programs.playback_choices import PlaybackChoices
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
-from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
-from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import SelectedPart, Selection
-from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 from punt_vox.daemon.programs.status_projection import StatusProjection
-from punt_vox.daemon.programs.suspension import PlaybackSuspension
+from punt_vox.daemon.programs.transport import Transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Generator
     from pathlib import Path
 
-    from punt_vox.core.types.programs.control import StartRequest
+    from punt_vox.core.types.programs.format import Format
+    from punt_vox.core.types.programs.playback_settings import (
+        PlaybackSettings,
+        SettingChange,
+    )
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_tags import TagQuery
-    from punt_vox.daemon.programs.creation import Creations, CreationStart
-    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.playback_engine import PlaybackEngine
     from punt_vox.daemon.programs.playback_source import PlaybackSource
     from punt_vox.daemon.programs.selection import TrackChoice
@@ -58,8 +58,15 @@ if TYPE_CHECKING:
 
 __all__ = ["ProgramService"]
 
+_SKIP_SECONDS: Final = 10
 _RADIO_LABEL: Final = "radio"
 _RADIO_TITLE: Final = "Several albums"
+
+
+def _plays(album: Album, source: PlaybackSource) -> bool:
+    """Return whether ``source`` is on a track of ``album``."""
+    cue = source.cue
+    return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
 
 
 @final
@@ -73,25 +80,21 @@ class ProgramService:
         "_context",
         "_creator",
         "_engine",
-        "_health",
         "_last_played",
         "_loop",
         "_projection",
-        "_root",
-        "_suspension",
+        "_transport",
     )
-    _root: Path
     _catalog: Catalog
     _context: ActiveContext
     _channel: ControlChannel
     _creator: AlbumCreator
-    _health: PlaybackHealth
     _loop: ProgramLoop
     _changes: ChangeSignal
-    _suspension: PlaybackSuspension
     _engine: PlaybackEngine
     _last_played: LastPlayed
     _projection: StatusProjection
+    _transport: Transport
 
     def __new__(
         cls,
@@ -103,48 +106,41 @@ class ProgramService:
     ) -> Self:
         """Create a program service that plays through *engine*."""
         self = super().__new__(cls)
-        self._root = root
         self._catalog = Catalog(store.scan())
         self._creator = AlbumCreator(self._catalog, store, creations)
-        self._context = ActiveContext()
+        self._context = ActiveContext(root)
         self._channel = ControlChannel(IdlePlayback())
-        self._health = PlaybackHealth()
-        # The engine's player drives its process, and the loop owns every load.
-        # The service resolves each Part's path via ``locate`` (it is the
-        # PlayerDirectory).
+        choices = PlaybackChoices()
+        # The engine's player drives its process and finds each part's file through
+        # the active context; the loop owns every load, the transport every control.
         self._engine = engine
-        player = engine.player(self)
-        # The suspension holds the effective pause and delegates click-free
-        # pause/resume to the player; the service drives it and reports paused.
-        self._suspension = PlaybackSuspension(player)
+        player = engine.player(self._context)
+        self._transport = Transport(self._channel, self._context, player, choices)
+        health = PlaybackHealth()
         self._loop = ProgramLoop(
-            self._channel, player, sleeper, self._health, self._suspension
+            self._channel, player, sleeper, health, self._transport.suspension
         )
         # One change signal drives the scene re-push: the single-writer fires it
         # after each applied command, the catalog after each new/remove, and the
         # engine and the loop's health when a playback fault comes or goes.
         self._changes = ChangeSignal()
-        for source in (self._channel, self._catalog, creations, engine, self._health):
+        for source in (
+            self._channel,
+            self._catalog,
+            creations,
+            engine,
+            health,
+            choices,
+        ):
             source.attach_change_signal(self._changes)
         self._last_played = LastPlayed()
-        self._projection = StatusProjection(self._channel, self._engine, self._health)
+        self._projection = StatusProjection(self._channel, engine, health)
         return self
 
     @property
     def changes(self) -> ChangeSignal:
         """Return the change signal the music player subscribes to (PY-DP-8)."""
         return self._changes
-
-    # -- injected seam (PlayerDirectory) -------------------------------------
-
-    def locate(self, part: Part) -> PartLocation:
-        """Return the album folder and the file name of ``part``.
-
-        The file name comes from the manifest and is not trusted: the player
-        checks that it is a regular file inside the folder before it loads it.
-        """
-        selected = self._context.find(part)
-        return PartLocation(self._root / selected.locator, selected.part.identity)
 
     # -- daemon lifecycle --------------------------------------------------
 
@@ -178,18 +174,17 @@ class ProgramService:
         """
         active = self._context.current
         if active is None:
-            return ProgramStatus.idle()
+            idle = ProgramStatus.idle()
+            return replace(idle, settings=self._transport.choices.of(idle.format))
         base = self._projection.of(active)
-        paused = (
-            self._suspension.user_paused
-            if user_pause_only
-            else self._suspension.is_paused
-        )
+        suspension = self._transport.suspension
+        paused = suspension.user_paused if user_pause_only else suspension.is_paused
         has_part = base.now_playing is not None or base.unlisted
         return replace(
             base,
             paused=has_part and paused,
-            call_held=has_part and self._suspension.call_held,
+            call_held=has_part and suspension.call_held,
+            settings=self._transport.choices.of(base.format),
         )
 
     def catalog_albums(self) -> tuple[Album, ...]:
@@ -205,24 +200,6 @@ class ProgramService:
     def creator(self) -> AlbumCreator:
         """Return the creator, which knows what each album still lacks."""
         return self._creator
-
-    # -- creation (never touches playback) ---------------------------------
-
-    def create(self, request: StartRequest) -> CreationStart:
-        """Bind or mint the album and start making its missing tracks.
-
-        Returns the indices being made, or why there are none, at once: no
-        track is waited for.
-        Nothing that plays is stopped, switched or started -- the agent plays
-        the album once a track is finished. :class:`AlbumCreator` holds the
-        resume-or-mint rules.
-
-        Raises:
-            ValueError: If no prompts were given (vox writes no music prompt),
-                or the daemon settings hold an invalid value.
-            OSError: If the daemon settings file cannot be read.
-        """
-        return self._creator.create(request)
 
     # -- playback (never touches creation) ---------------------------------
 
@@ -242,7 +219,7 @@ class ProgramService:
                 or NothingToPlay.for_query(self._catalog.by_tags(query))
             )
         active = ActiveSelection(selection, _RADIO_LABEL, _RADIO_TITLE)
-        self._switch_to(active, selection, track)
+        self._transport.play(active, track)
 
     # An album_id of None is the bare ``play``: replay the album played last.
     def replay_album(
@@ -281,7 +258,7 @@ class ProgramService:
         title = album.manifest.tags.display_title()
         active = ActiveSelection(selection, album.locator, title)
         try:
-            self._switch_to(active, selection, track)
+            self._transport.play(active, track)
         except ValueError as exc:
             reason = PlayRefusal.NO_TRACK
             raise AlbumNotPlayableError(album_id, reason, str(exc)) from exc
@@ -294,41 +271,74 @@ class ProgramService:
         Distinct from the loop's end-of-part advance (its own ``Rotate``), which
         wraps. Return False if the queue tail is off.
         """
-        return self._channel.post(StepForward())
+        return self._transport.step_forward()
 
     def prev(self) -> bool:
         """User transport prev: step the cursor back, or start the first part again.
 
         Return False if the queue tail is off.
         """
-        return self._channel.post(StepBack())
+        return self._transport.step_back()
 
     def pause(self) -> bool:
         """Suspend the active source in place, or return False when off."""
-        return self._channel.apply_transport(self._suspension.pause)
+        return self._transport.pause()
 
     def resume(self) -> bool:
         """Continue a suspended source, or return False when off."""
-        return self._channel.apply_transport(self._suspension.resume)
+        return self._transport.resume()
+
+    def skip_back(self) -> bool:
+        """Move ten seconds back in the playing track, or return False when off."""
+        return self._transport.skip(-_SKIP_SECONDS)
+
+    def skip_forward(self) -> bool:
+        """Move ten seconds on in the playing track, or return False when off."""
+        return self._transport.skip(_SKIP_SECONDS)
+
+    # -- settings (kept per kind, whatever plays) --------------------------
+
+    def playback_settings(self, kind: Format) -> PlaybackSettings:
+        """Return how programs of *kind* are played."""
+        return self._transport.choices.of(kind)
+
+    def change_settings(self, request: SettingsRequest) -> SettingChange:
+        """Make the changes *request* names; nothing that plays is interrupted.
+
+        Raises:
+            ValueError: If the speed is not one a program can play at.
+        """
+        return self._transport.choices.change(request)
+
+    def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn shuffle on or off for programs of *kind*."""
+        return self._transport.choices.change(SettingsRequest(kind, shuffle=on))
+
+    def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn repeat on or off for programs of *kind*."""
+        return self._transport.choices.change(SettingsRequest(kind, repeat=on))
+
+    def set_speed(self, kind: Format, speed: float) -> SettingChange:
+        """Play programs of *kind* at *speed* from now on.
+
+        Raises:
+            ValueError: If *speed* is not one a program can play at.
+        """
+        return self._transport.choices.change(SettingsRequest(kind, speed=speed))
 
     @contextmanager
     def hold_music_for_call(self) -> Generator[None]:
         """Suspend music while a call runs, independently of transport controls."""
         try:
-            with self._suspension.hold_for_call():
+            with self._transport.suspension.hold_for_call():
                 self._changes.emit()
                 yield
         finally:
             self._changes.emit()
 
     def stop(self) -> None:
-        """Stop playback and go idle; a creation writing an album carries on.
-
-        Resetting the user pause first lets ``stop`` from a paused source land
-        idle exactly as from a playing one.
-        """
-        self._suspension.reset()
-        self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
+        """Stop playback and go idle; a creation writing an album carries on."""
+        self._transport.stop()
 
     # -- removal -----------------------------------------------------------
 
@@ -343,47 +353,11 @@ class ProgramService:
         played or made again.
         """
         await self._creator.cancel(album.id)
-        while self._plays(album, self._channel.source) or self._plays(
+        while _plays(album, self._channel.source) or _plays(
             album, self._channel.upcoming
         ):
-            if self._plays(album, self._channel.upcoming):
+            if _plays(album, self._channel.upcoming):
                 self.stop()
             await self._channel.join()
             await self._creator.cancel(album.id)
         self._last_played.forget(album.id)
-
-    # -- internals ---------------------------------------------------------
-
-    @staticmethod
-    def _plays(album: Album, source: PlaybackSource) -> bool:
-        """Return whether ``source`` is on a track of ``album``."""
-        cue = source.cue
-        return cue is not None and SelectedPart.album_of(cue.part) == album.id.value
-
-    def _switch_to(
-        self, active: ActiveSelection, selection: Selection, track: TrackChoice | None
-    ) -> None:
-        """Post the switch to ``selection``, whose parts ``active`` finds.
-
-        A switch is start-or-switch (Z Fork A, SWITCH): from idle it starts, and
-        from a playing *or* paused source it displaces the active album and begins
-        the new one. Resetting the user pause prevents the newly chosen
-        album from inheriting the displaced one's pause; a call hold still applies.
-        Both callers have already refused an empty selection.
-
-        Raises:
-            ValueError: If the selection has no such ``track``, or its audio file
-                is missing. What plays is left alone.
-        """
-        start = None
-        if track is not None:
-            chosen = track.pick(selection.parts)
-            if not (self._root / chosen.locator / chosen.part.identity).is_file():
-                msg = f"cannot play {track}: its audio file is missing"
-                raise ValueError(msg)
-            start = chosen.playable
-        playback = SelectionPlayback(selection, start)
-        self._suspension.reset()
-        self._channel.post(
-            SwitchSelection(self._channel, self._context, playback, active)
-        )

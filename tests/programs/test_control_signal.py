@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -34,7 +36,7 @@ class TestTurnOff:
     def test_retargets_the_channel_to_idle(self) -> None:
         playback = _playing()
         channel = ControlChannel(playback)
-        context = ActiveContext()
+        context = ActiveContext(Path("/music"))
         context.switch(ActiveSelection(_selection(), "radio"))
         idle = IdlePlayback()
 
@@ -84,7 +86,7 @@ class TestTransport:
 class TestInterrupts:
     def test_every_transport_command_interrupts(self) -> None:
         channel = ControlChannel(IdlePlayback())
-        off = TurnOff(channel, ActiveContext(), IdlePlayback())
+        off = TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback())
         commands = (
             Rotate(Cue(Part("001.mp3", 1)), _suspension()),
             StepForward(),
