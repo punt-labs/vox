@@ -140,7 +140,10 @@ async def test_the_album_stops_after_its_last_track(
 
 
 async def test_a_damaged_last_track_ends_the_album_and_says_so(
-    tmp_path: Path, socket: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    socket: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     async with playing(tmp_path, socket, monkeypatch) as album:
         for track in tmp_path.rglob("002.mp3"):
@@ -151,8 +154,9 @@ async def test_a_damaged_last_track_ends_the_album_and_says_so(
                 await asyncio.sleep(0.05)
         assert album.service.status().summary().splitlines()[0] == (
             "Nothing playing. The last track could not be played: "
-            "mpv could not play the part file"
+            "the track's file could not be played"
         )
+    assert "mpv could not play the file: unrecognized file format" in caplog.text
 
 
 async def test_a_skip_on_a_paused_damaged_track_is_refused(

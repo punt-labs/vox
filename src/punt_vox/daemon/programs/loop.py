@@ -49,8 +49,8 @@ logger = logging.getLogger(__name__)
 _LOAD_BACKOFF_SECONDS = 2.0
 """Bounded pause before retrying a load mpv would not accept (no CPU spin)."""
 
-_BAD_FILE: Final = "mpv could not play the part file"
-"""The reason recorded when mpv ends a part with ``error``; it gives no more."""
+_BAD_FILE: Final = "the track's file could not be played"
+"""The reason shown when mpv ends a part with ``error``; the log has mpv's own."""
 
 
 @final
@@ -183,7 +183,7 @@ class ProgramLoop:
         self,
         cue: Cue,
         reason: str,
-        cause: ValueError | None = None,  # None: mpv gives no more than its reason
+        cause: ValueError | None = None,  # None: mpv's own error is already logged
     ) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 

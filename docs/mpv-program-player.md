@@ -320,7 +320,7 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 | mpv crash mid-playback | socket EOF or process exit | `PLAYER_CRASH` while restarting; `PLAYER_FAILED` past the cap; the loop replays the current part |
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |
-| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part; the loop advances past it, once playback is not paused |
+| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part, with mpv's own error in the log; the loop advances past it, once playback is not paused |
 | refused part file | the player finds it absent, a symlink, outside its album or not readable, before `loadfile` | `TRACK_ERROR` with that reason; the loop advances past it, once playback is not paused |
 | the selection's tracks are gone | `SelectionPlayback.rotate` finds an empty pool | `NOTHING_TO_PLAY`; the status line reads "stopped: no finished tracks are left to play" |
 
@@ -328,7 +328,7 @@ After a failed load the loop waits 2 seconds before the next one. A step, a
 switch or a stop ends that wait. Status shows a `TRACK_ERROR` only while the
 cursor is on the track it is about. When that track was the last one, playback ends
 and the idle status keeps the fault until the next play or stop: "Nothing playing.
-The last track could not be played: mpv could not play the part file".
+The last track could not be played: the track's file could not be played".
 
 A supervisor fault outranks a per-part fault in status, and both outrank
 `NOTHING_TO_PLAY`.
