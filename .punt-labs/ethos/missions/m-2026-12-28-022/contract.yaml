@@ -1,0 +1,37 @@
+mission_id: m-2026-12-28-022
+status: closed
+type: implement
+created_at: "2026-12-28T16:20:32Z"
+updated_at: "2026-12-29T01:47:00Z"
+closed_at: "2026-12-29T01:47:00Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-28T16:20:32Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2749
+write_set:
+    - src/punt_vox/daemon/programs/plain_album.py
+    - src/punt_vox/daemon/programs/filesystem_store.py
+    - src/punt_vox/daemon/programs/catalog_rescan.py
+    - src/punt_vox/daemon/programs/catalog.py
+    - src/punt_vox/daemon/programs/album_binder.py
+    - tests/plain_albums/
+success_criteria:
+    - A folder of ordinary MP3s with no manifest appears as an album and plays, with no restart and no import step
+    - The folder is byte for byte unchanged after list, play, next, previous, a refused remove and a refused creation
+    - Order, names and genre come from ID3 tags with the stated fallbacks; a bad file never hides the album
+    - A folder with an unreadable manifest, or one still being made or synced, is not shown as an ordinary album
+    - The rescan cost with 200 folders is measured and recorded
+    - Each fix is preceded by a failing test whose output is recorded; the first commit lands within 30 minutes
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 150
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Pipeline choice: a single implement mission followed by the leader''s local reviews. The target is settled by Jim''s instruction and PL-2749, so no design stage. Brief: <repo>/.tmp/claude-1000/s/991676035478/scratchpad/briefs/plain.md. The worker may add new modules under src/punt_vox/daemon/programs, and must update the ratchet and layer files the gates require. tests/programs/ belongs to the track-details mission m-2026-12-28-019 while it is open, so new tests go in tests/plain_albums/; ask the leader before changing an existing test there.'

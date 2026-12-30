@@ -1,0 +1,36 @@
+mission_id: m-2026-12-28-006
+status: closed
+type: implement
+created_at: "2026-12-28T05:03:47Z"
+updated_at: "2026-12-29T01:46:50Z"
+closed_at: "2026-12-29T01:46:50Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: edt
+    pinned_at: "2026-12-28T05:03:47Z"
+    hash: 86a9c2ecf82a22104fcc091994d7c11df490fe130d623da9a9a3453975d1fb5b
+inputs:
+    ticket: PL-2694
+write_set:
+    - src/punt_vox/daemon/music_player/
+    - tests/music_player/
+    - docs/vox-music-player-transport.md
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - The window on a private Lux at a34096e7 matches the pictures in all three states and on every tab, shown by screenshots with realistic data, except for the controls and tabs the brief leaves out
+    - Starting or stopping playback without a cover moves no control, and moving between the three states leaves no old title, cover or tab behind
+    - 'Real clicks on the private Lux: previous, play, pause, next, an album row, and the playing album''s own row each reach voxd''s handler'
+    - Each model finding the brief assigns to the window has a test named after its property
+    - No metric regresses and at least one improves; the commit hook passes on every commit
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Rebuild the Vox player window in Lux to the design agreed with Jim, stage 1: only what vox can already do. The brief is <repo>/.tmp/claude-1000/s/991676035478/scratchpad/window-brief.md. The accepted model is docs/vox-music-player-transport.tex.'
+depends_on:
+    - m-2026-12-28-003

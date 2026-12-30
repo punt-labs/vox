@@ -1,0 +1,43 @@
+mission_id: m-2026-12-29-028
+status: closed
+type: implement
+created_at: "2026-12-29T19:56:35Z"
+updated_at: "2026-12-30T03:55:35Z"
+closed_at: "2026-12-30T03:55:35Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rmh
+    pinned_at: "2026-12-29T19:56:35Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-2806
+write_set:
+    - src/punt_vox/panel/
+    - src/punt_vox/cli/
+    - src/punt_vox/mcp/
+    - src/punt_vox/daemon/session_settings/
+    - src/punt_vox/core/
+    - src/punt_vox/assets/agent-guide.md
+    - plugin/
+    - tests/
+    - README.md
+    - docs/
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'The control panel shows Notify: Off, On, Continuous; Voice: Off, On; and Speaker for the voice list, and says once that Voice off still plays chimes'
+    - vox notify accepts off, on and continuous and stores n, y and c; the old word normal is refused with a message naming the three valid words
+    - The notify MCP tool can also turn only Notify off, and its reply uses the same words
+    - Turning Notify off leaves Vox enabled and Voice unchanged, and Voice off leaves Notify unchanged; both survive a voxd restart
+    - Panel text, command replies, the PostToolUse panel line, the agent guide, README and current docs use the new names; no alias for an old word remains
+    - Each behaviour change has a test that was run and seen to fail before the change, with both outputs in the commit message
+    - make check passes with no suppression added and no baseline edited by hand
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Vox shows and accepts the same setting under different names in its Lux control panel, its commands and punt-panel. The settled names are: Notify with Off, On, Continuous; Voice with Off, On (off still plays chimes, said once where the user sees it); Speaker for the list that picks a voice. The stored values (notify y|c|n, speak y|n) stay as they are. Pipeline choice: quick, because the names are settled and no transition changes. No aliases for the old words: Vox has no installed base to migrate.'

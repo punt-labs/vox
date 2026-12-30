@@ -1,0 +1,33 @@
+mission_id: m-2026-12-27-048
+status: closed
+type: report
+created_at: "2026-12-27T23:37:08Z"
+updated_at: "2026-12-28T03:19:22Z"
+closed_at: "2026-12-28T03:19:22Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: rmh
+    pinned_at: "2026-12-27T23:37:08Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-2705
+write_set:
+    - .tmp/review-lux-041.md
+success_criteria:
+    - findings reported with severity and file:line references
+budget:
+    rounds: 1
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    Review the lux-041 implementation
+
+    Move vox from Lux 0.39 to Lux 0.41 (punt-lux>=0.41.0,<0.42), the release running on the operator's machine, so the player window can be rebuilt on it. Behaviour must not change. Between v0.39.0 and v0.41.0, of the Lux modules vox imports, only wire/model/client_identity.py changed. All work happens in the worktree .claude/worktrees/lux-041 on branch chore/lux-0.41. First commit within 30 minutes.
+pipeline: lux-041
+depends_on:
+    - m-2026-12-27-047

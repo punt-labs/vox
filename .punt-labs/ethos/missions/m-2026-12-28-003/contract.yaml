@@ -1,0 +1,35 @@
+mission_id: m-2026-12-28-003
+status: closed
+type: design
+created_at: "2026-12-28T04:18:30Z"
+updated_at: "2026-12-28T04:58:51Z"
+closed_at: "2026-12-28T04:58:51Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-12-28T04:18:30Z"
+    hash: e73d0dbb0889122c8930f6055db81deaa117ec0c6dce5085495ea44de8431780
+inputs:
+    ticket: PL-2694
+write_set:
+    - docs/vox-music-player-transport.tex
+success_criteria:
+    - The model states rules 1 to 7 as state invariants or operation postconditions, in the predicate and not only in prose
+    - fuzz -t exits 0 on the file, output recorded
+    - probcli model-checks it with no invariant violation and no deadlock, or the result states exactly what could not be checked
+    - Every finding the implementation must design for is listed, including what happens to the selected tab when playback stops
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: a5a1fdfe3813c312fe3a7e5f79da6431
+          round: 1
+          created_at: "2026-12-28T04:31:53Z"
+          author: claude
+          recommendation: continue
+context: 'The Vox player window in Lux is being rebuilt to an agreed design (Linear PL-2694). The existing model docs/vox-music-player-transport.tex covers idle, playing and paused. The new window changes these rules: (1) the scene''s set of tabs depends on the mode: a Playing tab exists exactly while an album is playing or paused, and is the rightmost; (2) a selected tab can disappear when playback stops, so the selection must fall back to a tab that exists; (3) Previous is never disabled while something is playing: on the first part it starts that part again; (4) Next is disabled on the last part; (5) no control appears, disappears or moves between modes, only enabled or disabled; (6) there is no Stop button in the window, but the stop command remains; (7) a click on an album plays it, also when that album is paused.'

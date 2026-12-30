@@ -1,0 +1,35 @@
+results:
+    - mission: m-2026-12-28-025
+      round: 1
+      created_at: "2026-12-28T18:29:09Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: tests/remove_album/__init__.py
+          added: 1
+          removed: 0
+        - path: tests/remove_album/daemon.py
+          added: 149
+          removed: 0
+        - path: tests/remove_album/test_being_made.py
+          added: 126
+          removed: 0
+        - path: tests/remove_album/test_playing.py
+          added: 161
+          removed: 0
+      evidence:
+        - name: 'tests/remove_album on the old code: 14 of 17 failed; after: 18 pass'
+          status: pass
+        - name: tests/programs, music_player, voice_call, test_layer_policy, test_play_reply, test_voxd_daemon pass
+          status: pass
+        - name: 'mypy src tests and pyright on changed packages: 0 errors; all seven ratchet gates pass'
+          status: pass
+        - name: 'private voxd with real mpv on a null output: remove while being made, playing and paused; late requests left no folder; no ERROR logged'
+          status: pass
+      open_questions:
+        - An album that music new is still making is refused; its id is not shown until it finishes
+        - The deposited guide .punt-labs/vox/CLAUDE.md line 170 still says refused; needs vox enable --refresh for the project scope
+      prose: |
+        Source, existing tests and docs outside the claimed write set changed as the contract context says.
+        Not run: make check, installed-wheel tests, macOS.

@@ -1,0 +1,48 @@
+mission_id: m-2026-12-29-018
+status: closed
+type: implement
+created_at: "2026-12-29T15:43:19Z"
+updated_at: "2026-12-29T19:40:11Z"
+closed_at: "2026-12-29T19:40:11Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-29T15:43:19Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2796
+write_set:
+    - src/punt_vox/core/lux_common/
+    - src/punt_vox/panel/
+    - src/punt_vox/daemon/music_player/
+    - tests/panel/
+    - tests/test_lux_common/
+    - tests/music_player/
+    - docs/z-spec/lux-window-lifecycle.tex
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - Each of the three failures has a test that was run and seen to fail on the unfixed code; the failing and passing output are in the commit message
+    - A refusal other than not_found leaves an open panel open and the whole current scene is sent again until Lux accepts it; not_found closes it with no reinstall
+    - No background update, correction or retry can create a window Lux does not hold; only the user's menu click opens the panel
+    - An update or correction lost to an outage is sent after Lux returns, with no further settings change or click; retries are unlimited with a capped delay
+    - A control whose change voxd refused is still snapped back to its true value after a retry
+    - Closing the panel cancels a pending retry, and a late completion cannot reopen it
+    - 'Closing the panel still takes effect at once (PL-2779): tests/panel/test_close_while_voxd_is_slow.py passes unchanged'
+    - The player and the panel use one recovery implementation in core/lux_common; the player's old copy is deleted and its behaviour is unchanged
+    - The 'What the code does today' section of docs/z-spec/lux-window-lifecycle.tex is true of the new code and fuzz passes
+    - make check passes with no suppression added and no baseline edited by hand
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 180
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 6411762b76b01ec184e01e2a9f832054
+          round: 1
+          created_at: "2026-12-29T17:03:18Z"
+          author: claude
+          recommendation: continue
+context: 'The Vox control panel must recover from Lux failures as well as the Vox Player window does (PL-2796). Pipeline choice: formal, without its spec and design stages, because docs/z-spec/lux-window-lifecycle.tex already models this window (PatchRefusedOther, PatchRefusedNotFound, LuxRestart, HubOutage) and docs/z-spec/lux-retry.tex the retry; the target state is settled. If the change needs a transition those models lack, extend the model before the code. Three failures: any refusal closes the panel; a whole-scene resend can recreate a window Lux lost in a restart; an update dropped in an outage is never sent again. The player already solves all three in daemon/music_player (lux_scene_publisher.py, retry_timer.py). Its recovery code moves to core/lux_common and both windows use it. Lux may later take the shared code over (PL-2797), so it must not depend on panel or player types.'

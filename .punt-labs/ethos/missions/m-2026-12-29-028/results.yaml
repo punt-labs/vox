@@ -1,0 +1,242 @@
+results:
+    - mission: m-2026-12-29-028
+      round: 1
+      created_at: "2026-12-30T03:55:25Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 7
+          removed: 7
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 4
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 21
+          removed: 21
+        - path: README.md
+          added: 10
+          removed: 9
+        - path: docs/architecture.tex
+          added: 31
+          removed: 33
+        - path: docs/vox-0rp9-model-provider-voice.md
+          added: 1
+          removed: 1
+        - path: docs/vox-control-panel-ui.md
+          added: 25
+          removed: 28
+        - path: docs/vox-h777-lux-widget-refresh.md
+          added: 3
+          removed: 3
+        - path: docs/z-spec/claude-code-vox.tex
+          added: 35
+          removed: 44
+        - path: docs/z-spec/vox-notify.tex
+          added: 11
+          removed: 11
+        - path: plugin/commands/mute-dev.md
+          added: 7
+          removed: 4
+        - path: plugin/commands/mute.md
+          added: 7
+          removed: 4
+        - path: plugin/commands/unmute-dev.md
+          added: 8
+          removed: 5
+        - path: plugin/commands/unmute.md
+          added: 8
+          removed: 5
+        - path: plugin/commands/vox-dev.md
+          added: 3
+          removed: 2
+        - path: plugin/commands/vox.md
+          added: 3
+          removed: 2
+        - path: plugin/hooks/suppress-output.sh
+          added: 15
+          removed: 35
+        - path: src/punt_vox/assets/agent-guide.md
+          added: 13
+          removed: 11
+        - path: src/punt_vox/cli/commands/selection.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/cli/enablement.py
+          added: 39
+          removed: 38
+        - path: src/punt_vox/cli/output_formatter.py
+          added: 17
+          removed: 6
+        - path: src/punt_vox/cli/settings_cli.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/cli/shell_settings.py
+          added: 13
+          removed: 1
+        - path: src/punt_vox/cli/status.py
+          added: 4
+          removed: 3
+        - path: src/punt_vox/core/config.py
+          added: 0
+          removed: 20
+        - path: src/punt_vox/core/types/session_settings.py
+          added: 91
+          removed: 12
+        - path: src/punt_vox/daemon/session_settings/handler.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/mcp/modes.py
+          added: 34
+          removed: 27
+        - path: src/punt_vox/panel/applet.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/panel/control_events.py
+          added: 4
+          removed: 6
+        - path: src/punt_vox/panel/panel_notice.py
+          added: 22
+          removed: 8
+        - path: src/punt_vox/panel/panel_runner.py
+          added: 5
+          removed: 5
+        - path: src/punt_vox/panel/panel_scene.py
+          added: 7
+          removed: 8
+        - path: src/punt_vox/panel/panel_settings.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/panel/radio_control.py
+          added: 12
+          removed: 11
+        - path: src/punt_vox/panel/selection_pick.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/panel/service.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/panel/settings_refresh.py
+          added: 7
+          removed: 5
+        - path: src/punt_vox/panel/topics.py
+          added: 10
+          removed: 10
+        - path: src/punt_vox/panel/voice_control.py
+          added: 2
+          removed: 2
+        - path: tests/commands/test_selection_commands.py
+          added: 4
+          removed: 4
+        - path: tests/panel/doubles.py
+          added: 3
+          removed: 1
+        - path: tests/panel/test_panel_notice.py
+          added: 32
+          removed: 3
+        - path: tests/panel/test_panel_recovery.py
+          added: 4
+          removed: 4
+        - path: tests/panel/test_panel_runner.py
+          added: 6
+          removed: 5
+        - path: tests/panel/test_panel_scene.py
+          added: 7
+          removed: 1
+        - path: tests/panel/test_panel_selection.py
+          added: 3
+          removed: 1
+        - path: tests/panel/test_panel_settings.py
+          added: 8
+          removed: 0
+        - path: tests/panel/test_radio_control.py
+          added: 6
+          removed: 5
+        - path: tests/panel/test_runner_service_seam.py
+          added: 4
+          removed: 1
+        - path: tests/panel/test_service.py
+          added: 16
+          removed: 12
+        - path: tests/panel/test_settings_refresh.py
+          added: 5
+          removed: 3
+        - path: tests/panel/test_topics.py
+          added: 2
+          removed: 2
+        - path: tests/test_cli.py
+          added: 79
+          removed: 55
+        - path: tests/test_cli_enablement.py
+          added: 30
+          removed: 0
+        - path: tests/test_client_import_weight.py
+          added: 2
+          removed: 2
+        - path: tests/test_config_worktree.py
+          added: 4
+          removed: 4
+        - path: tests/test_enablement.py
+          added: 2
+          removed: 2
+        - path: tests/test_hooks.py
+          added: 1
+          removed: 1
+        - path: tests/test_plugin_dev_commands.py
+          added: 10
+          removed: 0
+        - path: tests/test_server.py
+          added: 19
+          removed: 17
+        - path: tests/test_server_call_gate.py
+          added: 1
+          removed: 1
+        - path: tests/test_server_modes.py
+          added: 11
+          removed: 3
+        - path: tests/test_settings_read_scope.py
+          added: 2
+          removed: 2
+        - path: tests/test_speak_mode_logging.py
+          added: 10
+          removed: 12
+        - path: tests/test_suppress_output.py
+          added: 32
+          removed: 12
+        - path: tests/test_switches_schema.py
+          added: 3
+          removed: 2
+        - path: tests/test_vibe_subprocess.py
+          added: 36
+          removed: 10
+        - path: tests/test_voice_selection_cli_subprocess.py
+          added: 5
+          removed: 5
+      evidence:
+        - name: 'make -k check on ee899a5a: exit 0; 17,131 passed, 2 skipped'
+          status: pass
+        - name: 'Refusal reasons, tests before the fix: 23 failed; command warning test with its fix removed: 3 failed; after: 778 passed, 1 skipped'
+          status: pass
+        - name: 'tests/test_vibe_subprocess.py: Notify off keeps Vox enabled and Voice; Voice off keeps Notify; both survive a voxd restart'
+          status: pass
+      open_questions:
+        - The panel was not rendered in Lux again after the chimes line was removed and the refusal reason was added.
+        - ProB was not run on the changed Z specs; fuzz passes on both.
+      prose: |
+        Vox uses one set of names everywhere: Notify (Off, On, Continuous),
+        Voice (Off, On) and Speaker. The old words are refused, with no aliases.
+
+        Criterion 1 is met except for the chimes line. Jim decided the panel does
+        not say "Off still plays chimes". The command reply and the help text do.
+
+        Also changed, with the leader's approval, but outside the recorded write
+        set and so not listed above: prfaq.tex, prfaq.pdf, CHANGELOG.md,
+        .punt-labs/vox/CLAUDE.md and src/punt_vox/plugins/claude_code/hooks.py.
+        The rebuilt docs/architecture.pdf and docs/z-spec/vox-notify.pdf are not
+        listed because git gives no line counts for binary files.
+
+        Merged as PR 1005.

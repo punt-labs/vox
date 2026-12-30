@@ -1,0 +1,25 @@
+results:
+    - mission: m-2026-12-27-048
+      round: 1
+      created_at: "2026-12-28T00:43:59Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .tmp/review-lux-041.md
+          added: 87
+          removed: 0
+      evidence:
+        - name: '10 mutants and 2 controls, each with the old and the new test file: progress tests catch all 5 mutants; the close test misses a close 0.5 s or 1.5 s late, which the old test caught'
+          status: pass
+        - name: 'Lux client tests on 0.41.0: 722 passed'
+          status: pass
+        - name: 'Lux probe: voxd''s Details title is ''voxd'' on 0.39.0 and ''Vox Player'' on 0.40.0 and 0.41.0, but the 0.41 menu offers voxd no Details entry'
+          status: pass
+      prose: |
+        The pass verdict means the review was completed, not that the branch has no
+        findings. It has two, both open.
+        Medium, tests/test_pcm_gap.py:675: the rewritten close test passes when
+        close() is 1.5 s late.
+        Low, CHANGELOG.md:13: it describes a Details window Lux does not offer for voxd.
+        The Lux 0.41 move itself is sound. The live Lux window was not checked.
