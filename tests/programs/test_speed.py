@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs import Format
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.settings_file import SettingsFile
 
 from ._live_service import QuickSleeper, live_service, settle
 from .conftest import seed_album
@@ -68,6 +70,24 @@ async def test_a_change_while_mpv_restarts_is_in_the_next_load(tmp_path: Path) -
         await settle()
         assert player.speeds[-1] == 1.1
         assert len(player.parts) == 2
+
+
+async def test_a_change_that_brings_the_saved_speed_plays_at_it_at_once(
+    tmp_path: Path,
+) -> None:
+    """The settings cannot be read at the start, and can at the first change."""
+    seed_album(tmp_path, 1)
+    path = tmp_path / "settings" / "playback-settings.json"
+    SettingsFile(path).save({Format.PLAYLIST: PlaybackSettings(speed=1.25)})
+    path.chmod(0)
+    async with live_service(tmp_path, QuickSleeper()) as (service, player):
+        service.transport.choices.keep_in(SettingsFile(path), QuickSleeper())
+        path.chmod(0o600)
+        service.replay_album(_ALBUM)
+        await settle()
+        change = service.set_repeat(Format.PLAYLIST, on=True)
+        assert change.settings == PlaybackSettings(repeat=True, speed=1.25)
+        assert player.speeds == [1.0, 1.25]
 
 
 async def test_a_running_position_goes_on_at_the_new_speed(
