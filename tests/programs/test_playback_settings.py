@@ -103,3 +103,21 @@ def test_a_request_changes_what_it_names_and_leaves_the_rest() -> None:
     after = SettingsRequest(Format.PLAYLIST, shuffle=False).applied_to(before)
 
     assert after == PlaybackSettings(shuffle=False, repeat=True, speed=1.2)
+
+
+def test_each_setting_is_named_and_worded_for_people() -> None:
+    assert PlaybackSettings().labels == {
+        "shuffle": "Shuffle: Off",
+        "repeat": "Repeat: Off",
+        "speed": "Speed: 1.0x",
+    }
+    chosen = PlaybackSettings(shuffle=True, repeat=True, speed=1.25)
+    assert [*chosen.labels.values()] == ["Shuffle: On", "Repeat: On", "Speed: 1.25x"]
+
+
+@pytest.mark.parametrize(
+    ("speed", "label"),
+    [(1, "1.0x"), (1.0, "1.0x"), (1.05, "1.05x"), (1.1, "1.1x"), (1.25, "1.25x")],
+)
+def test_a_speed_reads_with_one_decimal_or_two(speed: float, label: str) -> None:
+    assert PlaybackSettings(speed=speed).speed_label == label

@@ -52,8 +52,8 @@ class _Listener:
         return [part.index for part in self._player.parts]
 
     @property
-    def line(self) -> str:
-        return self.service.status().summary()
+    def headline(self) -> str:
+        return self.service.status().summary().splitlines()[0]
 
     async def play(self, album: AlbumId | None = _ALBUM) -> None:
         self.service.replay_album(album)
@@ -95,7 +95,7 @@ class TestTheEnd:
             await listener.play()
             await listener.part_ends(3)
             assert listener.heard == [1, 2, 3]
-            assert listener.line == "Nothing playing."
+            assert listener.headline == "Nothing playing."
             assert listener.service.status().is_idle
 
     async def test_a_bare_play_then_starts_the_album_again(

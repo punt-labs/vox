@@ -123,25 +123,34 @@ saying so.
   plan stops a creation at its first answer and leaves every track unmade.
 - `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
   disk; no generation, no credits. Once `list` shows a finished track in the
-  album `on` named, call `play <album_id>`. Tracks play in the album's order, then
-  from the first again; one finished later takes its place by itself. `part` starts
+  album `on` named, call `play <album_id>`. Tracks play in the album's order, and
+  playback stops after the last one unless repeat is on; then the first plays
+  again. A track finished later takes its place by itself. `part` starts
   at that track, counted from 1 among the finished ones (CLI: `--part`).
   With no argument, replays the last-played album, or
   errors and lists the catalog when nothing has played yet.
 - `mic:music subcommand="stop"` — stop playback; a creation carries on.
 - `mic:music subcommand="next"` — step to the next finished track (playback also
-  advances on its own).
-- `mic:music subcommand="prev"` — step to the previous track of the playing
-  album, or start this one again if it is the first.
+  advances on its own). After the last track it is refused with "No next track."
+  unless repeat is on.
+- `mic:music subcommand="prev"` — step to the track heard before, or start this
+  one again if there is none.
+- `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
+  the track.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
+- `mic:music subcommand="shuffle"` / `subcommand="repeat"` — pass `enabled` true
+  or false to turn it on or off; without it, read the setting. Shuffle plays
+  tracks in random order; repeat starts the album again after its last track.
+- `mic:music subcommand="speed"` — pass `speed`, 1.0 to 1.5 in steps of 0.05, to
+  play faster at the same pitch; without it, read the speed.
 - `mic:music subcommand="list"` — list saved albums with finished and total
   tracks, failed tracks with the last failure reason, and tracks an outage or
   an outage, a rejected key or an empty plan left unmade (run `music on` again,
   with the same prompts, to make them).
 - `mic:music subcommand="status"` — what is playing: the daemon's `program`
-  block, a coarse `music_mode`, and a `message`: a headline line, then one
-  indented line for each album being made, each album with failed, unmade or
+  block, a coarse `music_mode`, and a `message`: a headline line, one line with
+  shuffle, repeat and speed, then one indented line for each album being made, each album with failed, unmade or
   unrecorded tracks (with the last reason), and each album whose manifest cannot be
   read. A daemon fault returns an `{"error": ...}` envelope instead.
 
@@ -154,9 +163,13 @@ Guidance:
 - **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
   rejects those (`bad_prompt`) — describe the music itself instead.
 - Music needs an ElevenLabs paid plan (~2,000 credits per ~3-minute track).
-- Control actions are silent on success: `stop`, `play`, `next`, `prev`,
-  `pause`, and `resume` are fire-and-forget — the ♪ audio panel is the whole
-  response, so add no text after the call. `on` is not silent: it plays
+- Shuffle, repeat and speed last until the user changes them, through other
+  albums and a restart of voxd, so change one only when the user asks. They work
+  with nothing playing and never interrupt what plays. Say the new setting in one
+  line. A `warning` in the reply means it was not saved: tell the user.
+- Control actions are silent on success: `stop`, `play`, `next`, `prev`, `back`,
+  `forward`, `pause`, and `resume` are fire-and-forget — the ♪ audio panel is the
+  whole response, so add no text after the call. `on` is not silent: it plays
   nothing, so tell the user the album is being made, then play it once a
   track is finished. `list`, `new`, `get`, and `remove` return data for you to
   report. An `{"error": ...}` reply or a "no tracks to make" refusal is always
@@ -180,7 +193,7 @@ Catalog verbs (address a saved album by the id `list` prints):
 - `/unmute` — turn Voice on (spoken notifications).
 - `/mute` — turn Voice off (chimes still play).
 - `/vibe <mood>|auto|off` — set session mood.
-- `/music on|stop|next|prev|pause|resume|play [<name>]|list|status` — background music.
+- `/music on|stop|next|prev|back|forward|pause|resume|shuffle [on|off]|repeat [on|off]|speed [1.25]|play [<name>]|list|status` — background music.
 - `/vox:recap` — speak a 2–3 point summary of your last response.
 
 ## Driving vox from the CLI (no plugin)
@@ -201,7 +214,7 @@ a plugin-less agent can drive vox with no MCP surface at all.
   TTS model/provider/voice; no arg lists (`--json` for machine consumers).
 - `vox vibe <mood>|auto|off` — set the session mood (same director role as
   `mic:vibe`).
-- `vox music on|stop|next|prev|pause|resume|play [<name>]|list|status` — background music.
+- `vox music on|stop|next|prev|back|forward|pause|resume|shuffle [on|off]|repeat [on|off]|speed [1.25]|play [<name>]|list|status` — background music.
 - `vox status` — current provider, Speaker (the voice), Notify, Voice and vibe.
 - `vox enable` / `vox disable` — per-repo enablement, the CLI door to the marker.
 

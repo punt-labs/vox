@@ -68,14 +68,14 @@ def _vox(env: Mapping[str, str], *args: str) -> str:
 
 
 def _status_line(env: Mapping[str, str], wanted: str) -> str:
-    """Return the status line once it reads as *wanted*."""
+    """Return the headline of the status once it reads as *wanted*."""
     deadline = time.monotonic() + 30
     line = _vox(env, "music", "status")
     while not re.search(wanted, line) and time.monotonic() < deadline:
         time.sleep(0.2)
         line = _vox(env, "music", "status")
     if re.search(wanted, line):
-        return line.strip()
+        return line.splitlines()[0]
     pytest.fail(f"never read {wanted!r}; last: {line!r}")
 
 
