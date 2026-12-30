@@ -292,14 +292,9 @@ class TransportRow:
             *icons.shuffle(place.shuffle, on=settings.shuffle),
             *icons.repeat(place.repeat, on=settings.repeat),
             *icons.minus(place.slower, enabled=self._can_slow),
-            canvas.text_around(place.speed, self._speed, color),
+            canvas.text_around(place.speed, settings.speed_label, color),
             *icons.plus(place.faster, enabled=self._can_hurry),
         ]
-
-    @property
-    def _speed(self) -> str:
-        """Return the speed with one decimal, or with two when it has them."""
-        return f"{self.view.settings.speed:.2f}".removesuffix("0") + "x"
 
     def _regions(self) -> list[dict[str, object]]:
         """Return one region per working control, named by what a click does.
