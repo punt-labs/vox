@@ -882,9 +882,9 @@
   "src/punt_vox/client/catalog_gateway.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
-    "max_complexity": 1.0,
+    "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 19.0,
+    "module_size": 24.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3672,9 +3672,9 @@
   "src/punt_vox/daemon/programs/album_binder.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 7.0,
-    "complexity_excess": 3.0,
-    "module_size": 92.0,
+    "max_complexity": 8.0,
+    "complexity_excess": 4.67,
+    "module_size": 107.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

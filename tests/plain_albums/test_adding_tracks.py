@@ -420,3 +420,34 @@ async def test_a_paid_track_that_was_not_recorded_is_not_paid_for_again(
         assert (_checksums(folder), _prompts(folder)) == (before, sorted(_ALL))
         (entry,) = [part for part in _parts(folder) if part["file"] == saved]
         assert entry["prompt"] == _ALL[2]
+
+
+async def test_an_empty_album_that_cannot_be_removed_is_named_with_what_to_do(
+    root: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Also when only its manifest went, and when the folder can be written again."""
+    provider = _Provider()
+    provider.refused = {"one"}
+    async with running(root, provider) as daemon:
+
+        async def create(prompt: str) -> dict[str, object]:
+            return await daemon.ask("program_create", name="Night", base_prompt=prompt)
+
+        album_id = str((await create("one"))["album_id"])
+        await _ended(daemon)
+        root.chmod(0o555)
+        try:
+            replies = [await create("two"), await create("two")]
+        finally:
+            root.chmod(0o755)
+        replies.append(await create("two"))
+        for reply in replies:
+            message = str(reply.get("message"))
+            assert ("'Night'" in message, album_id in message) == (True, True), reply
+            assert "music remove" in message
+        assert "Permission denied" in caplog.text
+
+        await daemon.remove(album_id)
+        assert (await create("two"))["album"] == "Night"
+        await _ended(daemon)
+        assert len(list(root.iterdir())) == 1

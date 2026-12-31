@@ -12,11 +12,13 @@ a mint it registers is visible to every later resolution.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_tags import PromptFingerprint
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.store import ProgramStore
 
 __all__ = ["AlbumBinder"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -50,7 +54,8 @@ class AlbumBinder:
         """Resolve the album to bind: named resume, tag+fingerprint resume, or mint.
 
         Raises:
-            ValueError: If the title belongs to a full album of other prompts.
+            ValueError: If the title belongs to a full album of other prompts, or to
+                one that cannot be read or removed.
         """
         resumed = (
             self._catalog.resume(
@@ -73,24 +78,44 @@ class AlbumBinder:
         got no track gives its title up: it is removed.
 
         Raises:
-            ValueError: If the title belongs to a full album of other prompts.
+            ValueError: If the title belongs to a full album of other prompts, or to
+                one that cannot be read or removed.
         """
         holder = self._catalog.by_name(title)
         if holder is None or holder.manifest.prompt_fingerprint == fingerprint:
             return holder
         if numbered := self._numbered(title, tags, fingerprint):
             return numbered
-        if self._is_full(holder):
+        try:
+            is_full = self._is_full(holder)
+            if not is_full and self._is_empty(holder):
+                self._remove(holder)
+        except (AlbumNotFoundError, OSError, ValueError) as exc:
+            logger.exception("music: album %s keeps the title %r", holder.id, title)
+            msg = (
+                f"the title {title!r} is in use by album {holder.id}, which cannot be"
+                f" read or removed; run 'music remove {holder.id}', or give another"
+                " title"
+            )
+            raise ValueError(msg) from exc
+        if is_full:
             msg = (
                 f"the title {title!r} is in use by an album made from other prompts;"
                 " give another title"
             )
             raise ValueError(msg)
-        if self._is_empty(holder):
-            holder.delete()
-            self._catalog.remove(holder.id)
-            self._creations.forget(holder.id)
         return None
+
+    def _remove(self, album: Album) -> None:
+        """Delete ``album`` and what is kept for it.
+
+        Raises:
+            ValueError: If a sync kept moving the folder while it was deleted.
+            OSError: If the folder cannot be deleted.
+        """
+        album.delete()
+        self._catalog.remove(album.id)
+        self._creations.forget(album.id)
 
     def _is_empty(self, album: Album) -> bool:
         """Return whether ``album`` has no track, and nothing that could be one.
