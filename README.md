@@ -630,7 +630,12 @@ private trace path. Hanging up (including with Ctrl-C) does not stop the
 worker. In Claude Code, `/call`, `/call status` and `/call stop` use the same call.
 A call placed from a session opens in the middle of that session's thread:
 `vox call` sends the session's ID, and voxd gives the agent the session's goal,
-last reply and open question. Outside a session it opens with a plain hello.
+last reply and open question. To launch with a specific host's context, use
+`vox call --session pi:<id> --headset` or `vox call --session opencode:<id> --headset`,
+replacing `<id>` with the invoking session's ID. Supply the option once, with a
+nonblank ID and at most 256 characters including the prefix. It overrides
+`CLAUDE_CODE_SESSION_ID` for this call only. Without the option, Vox uses that
+variable as before, or opens with a plain hello outside a session.
 
 A briefed call is for a coding session that needs your decision. The session
 writes a short JSON brief (a `topic` and `questions` with optional

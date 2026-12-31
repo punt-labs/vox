@@ -56,6 +56,7 @@ class VoiceCallCli:
         """Start voxd's call (mic, or --script audio) and follow it to its end."""
         values = VoiceCallGroup.values(ctx)
         if ctx.invoked_subcommand is None:
-            self._call.start(values.start_options(self._flags))
+            origin = values.origin()
+            self._call.start(values.start_options(self._flags), origin)
         else:
             values.refuse_for_subcommand()

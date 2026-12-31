@@ -8,6 +8,7 @@ import pytest
 import typer
 
 from punt_vox.cli.commands.voice_call_flags import VoiceCallFlags
+from punt_vox.cli.commands.voice_call_group import CallFlagValues
 from punt_vox.cli.option_file import OptionFile
 
 if TYPE_CHECKING:
@@ -83,13 +84,14 @@ def test_brief_and_no_brief_together_are_refused_before_any_file_is_read(
 ) -> None:
     files = _RecordingFiles()
     with pytest.raises(typer.BadParameter, match="--brief and --no-brief"):
-        VoiceCallFlags(files).options(
-            None,
+        CallFlagValues(
+            script=None,
             headset=False,
             aec=False,
             brief=tmp_path / "brief.json",
             no_brief=True,
-        )
+            max_duration=None,
+        ).start_options(VoiceCallFlags(files))
     assert files.opened == []
 
 

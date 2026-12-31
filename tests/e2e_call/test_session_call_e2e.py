@@ -71,6 +71,7 @@ def _placed(
     session: str | None,
     store: Callable[[], None],
     steps: tuple[Step, ...],
+    *extra: str,
 ) -> tuple[dict[str, object], str, FakeConvAIAgent]:
     """Place the scripted call; return the agent's override, the report, the fake."""
     agent, rest, run = asyncio.run(
@@ -78,6 +79,7 @@ def _placed(
             {**env, **({"CLAUDE_CODE_SESSION_ID": session} if session else {})},
             _script(tmp_path),
             steps,
+            *extra,
             before=store,
         )
     )
@@ -107,6 +109,31 @@ def test_a_session_call_sends_the_block_and_opens_without_the_greeting(
     assert "context: this session" in report.splitlines()
 
 
+@pytest.mark.parametrize("origin", ["pi:shared", "opencode:shared"])
+def test_native_call_uses_only_its_origin_for_seed_and_history(
+    tmp_path: Path, voxd_env: dict[str, str], origin: str
+) -> None:
+    def store() -> None:
+        _store_the_session()  # Unrelated inherited Claude context.
+        _sent([_prompt(origin), _stop(f"reply for {origin}")], origin)()
+
+    steps = (
+        SendToolCall("session_history", "h1", {}),
+        WaitForToolResult("h1"),
+        HangUp(),
+    )
+    override, report, agent = _placed(
+        voxd_env, tmp_path, _SESSION, store, steps, "--session", origin
+    )
+    prompt = cast("dict[str, str]", override["prompt"])["prompt"]
+    assert "context: this session" in report.splitlines()
+    assert f"reply for {origin}" in prompt
+    assert _GOAL not in prompt
+    result = agent.tool_results["h1"]
+    assert result["is_error"] is False
+    assert json.loads(str(result["result"]))["exchanges"][0]["user"] == origin
+
+
 def test_a_call_with_the_variable_unset_keeps_the_greeting_and_the_persona(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
@@ -122,12 +149,14 @@ def test_a_call_with_the_variable_unset_keeps_the_greeting_and_the_persona(
 # --- the window, a paste, a slash command and a failure, through the real call ---
 
 
-def _sent(events: list[dict[str, object]]) -> Callable[[], None]:
+def _sent(
+    events: list[dict[str, object]], session: str = _SESSION
+) -> Callable[[], None]:
     """Return a step that sends *events* to the running voxd, numbering them."""
 
     def send() -> None:
         for sequence, fields in enumerate(events, 1):
-            event = {"session_id": _SESSION, "relay_seq": sequence, **fields}
+            event = {"session_id": session, "relay_seq": sequence, **fields}
             asyncio.run(HookContextClient.send_event(event))
 
     return send
