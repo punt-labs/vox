@@ -1,0 +1,33 @@
+mission_id: m-2026-12-31-022
+status: open
+type: git
+created_at: "2026-12-31T16:35:31Z"
+updated_at: "2026-12-31T16:35:31Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T16:35:31Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2863
+write_set: []
+success_criteria:
+    - the merge commit is named in the mission result and is on the default branch
+    - the demonstrated commit is the merged head, or the demo was repeated on it
+    - the issue is closed
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Merge the pull request for mp3-io-to-adapters following the repository's merge rules. Read the issue named in this mission's ticket field; if there is none, stop and ask. First compare the pull request's head with the demonstrated commit; if code changed since, run the demo again. Verify the merge commit is on the default branch, delete the branch, and close the issue. The tracker line in .punt-labs/ethos.yaml says where this repository tracks work. When it is absent, work the tracker out from the repository (its instructions, its issue-tracker tools, its tracker files, the git remote), do not edit that file: give the line the leader should add to it, tracker: "<system, project or label>", in the mission result, then use that tracker's own tools. This status change needs no separate approval: the run itself was approved.
+
+    Work only in the worktree .claude/worktrees/mp3-io-to-adapters, branch refactor/mp3-io-to-adapters. Problem: three modules in the daemon domain ring read or write MP3 files (daemon/programs/audio_file.py and part_tags.py with mutagen, daemon/_audio.py with pydub), and mcp/music_faults.py in the mcp domain ring imports websockets.exceptions. Outcome: the values (AudioTags, AudioLength, Picture, the fields of PartTags) stay in the domain ring with no IO import; the reading and writing is in the adapters ring; the websocket exception becomes VoxdConnectionError where the socket is used, or stays with a recorded reason. Done when DOMAIN_IO in tests/test_rings.py lists only the json codec and any case with a recorded reason. Invariants: no behaviour change for a user, the same tags and the same bytes of audio are written and read, every fault is still caught and reported as today, no shim or re-export of an old name, no forbidden layer import. Test first: remove the entries from MISFILED_IO before the code moves and record that failure. oo-ratchet guides the work: read docs/design/oo-ratchet-advice.md and .claude/rules/python-oo-design-requirements.md; add no class only to clear a finding; never raise an allow; leave the touched code measurably better and lower an allow where a count falls. The layer policy changes in this same pull request, with the label layers-policy-change. The demo stage is the recorded run of the leader and needs no operator.
+pipeline: build-2026-12-31-e32456
+depends_on:
+    - m-2026-12-31-021

@@ -1,0 +1,15 @@
+results:
+    - mission: m-2026-12-31-014
+      round: 1
+      created_at: "2026-12-31T16:17:31Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Pull request 1020 opened at c5de5609; all checks pass at bc313a13
+          status: pass
+        - name: 'Qodo: 4 findings, 3 already fixed before it opened, 1 dismissed as a false positive with the reason; no review threads'
+          status: pass
+        - name: Coverage table and demo record posted for bc313a13
+          status: pass

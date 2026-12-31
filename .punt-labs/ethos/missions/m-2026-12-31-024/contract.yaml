@@ -1,0 +1,48 @@
+mission_id: m-2026-12-31-024
+status: closed
+type: implement
+created_at: "2026-12-31T18:29:13Z"
+updated_at: "2026-12-31T19:18:28Z"
+closed_at: "2026-12-31T19:18:28Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T18:29:13Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2863
+write_set:
+    - src/punt_vox/
+    - tests/
+    - docs/
+    - CLAUDE.md
+    - TESTING.md
+    - DESIGN.md
+    - pyproject.toml
+    - .punt-labs/oo-ratchet/
+    - CHANGELOG.md
+success_criteria:
+    - each finding of the reviews is fixed at a named commit or answered
+    - TTSClient, its batch and pair methods, MergeStrategy and the prefix argument of generate_filename are gone, with no caller or document naming them as current code
+    - make test-roundtrip passes, which proves that speech is still joined and padded as before
+    - no enforced ratchet count rises, and each allow above its count is lowered with its ceiling
+    - the full make check passes at the last commit
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 672b296766bc918aab26945517605ee3
+          round: 1
+          created_at: "2026-12-31T19:12:05Z"
+          author: claude
+          recommendation: continue
+context: 'Work only in the worktree .claude/worktrees/mp3-io-to-adapters, branch refactor/mp3-io-to-adapters. Fix the findings in .tmp/mp3-io-to-adapters/review.md (F1; F2 is for the leader) and the smaller ones that the leader lists in the prompt. Invariants: no change that a user can observe, the same tags and audio, every fault still caught and reported as today, no shim or re-export, no forbidden layer import, no class added only to clear a finding, never raise an allow. The test count may fall only by the tests of deleted code. The layer policy changes in this same pull request, with the label layers-policy-change.'
+pipeline: build-2026-12-31-e32456
+depends_on:
+    - m-2026-12-31-018
+replaces: m-2026-12-31-019

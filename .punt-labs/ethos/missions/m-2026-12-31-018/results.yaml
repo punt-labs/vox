@@ -1,0 +1,24 @@
+results:
+    - mission: m-2026-12-31-018
+      round: 1
+      created_at: "2026-12-31T18:28:36Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .tmp/mp3-io-to-adapters/review.md
+          added: 148
+          removed: 0
+      evidence:
+        - name: 'oo-ratchet design list on branch and main compared: 353 against 350; 5 new findings, 2 gone'
+          status: pass
+        - name: 'oo-ratchet goal show on branch and main: design 80 against 81, design-advisory 271 against 267'
+          status: pass
+        - name: 'git grep of the whole worktree: no production caller of synthesize_batch, synthesize_pair or synthesize_pair_batch'
+          status: pass
+      prose: |
+        The review is complete. It asks for one change (F1, Medium): delete the unused
+        batch and pair methods, and with them TTSClient and its stitch parameter. F2
+        (Low) asks for the reasons for the findings left in place to be recorded in
+        the pull request. The rest of the design is accepted. No test was run, and the
+        replacement in F1 was not built.
