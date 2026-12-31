@@ -99,8 +99,9 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | Module | Responsibility |
 |--------|---------------|
 | `core/` | The core component: domain types, configuration, paths, logging, frontmatter and the other modules every other component may import. It imports no other component. |
-| `core/types/` | Domain types: `TTSProvider` protocol (`provider_protocols.py`), `AudioProviderId`, `AudioRequest`, `AudioResult`, `HealthCheck`, `MergeStrategy` |
-| `daemon/tts_client.py` | `TTSClient` — provider-agnostic orchestration: batching, pair stitching, audio merge, `stitch_audio()` |
+| `core/types/` | Domain types: `TTSProvider` protocol (`provider_protocols.py`), `AudioProviderId`, `AudioRequest`, `AudioResult`, `HealthCheck` |
+| `daemon/synthesis_backend.py` | `SynthesisBackend` — builds the provider, calls it and pads the end of its audio; also gives the API-key scope and the cache |
+| `daemon/_audio.py` | `MP3Assembly` and `stitch_audio()` — join MP3 files with pauses, and add silence at the end |
 | `daemon/text_splitter.py` | `TextSplitter` — splits long text into sentence- or word-boundary chunks under a provider's character limit |
 | `daemon/` | The daemon component, `voxd` (entry point `daemon/daemon.py`). WebSocket server: synthesize, chime, record, voices, health. Playback queue, dedup, cache. System paths (Homebrew on macOS, FHS on Linux). |
 | `daemon/workers/` | Provider-neutral persistent coding worker registry, repository policy, harness profiles and tmux transport. RPCs and hidden CLI start/list/stop/steer workers; steering acknowledges input receipts without inferring turn completion or owning permissions. |
@@ -210,7 +211,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,773 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,783 |
 | `subprocess` | Real local shell, Node, and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 791 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 31 |
@@ -221,7 +222,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 | `sdk` | Real paid Claude Agent SDK session; reserved/empty | `uv run pytest -m sdk` | No | 0 |
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
-Counts are collected test cases as of this revision: 17,773 default / 18,738
+Counts are collected test cases as of this revision: 17,783 default / 18,748
 collected across all markers. `slow` is cross-cutting, not a separate
 numbered layer.
 
@@ -287,7 +288,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 
 | Task type | Worker | Evaluator |
 |-----------|--------|-----------|
-| Python core (`daemon/tts_client.py`, `client/`, `core/config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
+| Python core (`daemon/synthesis_backend.py`, `client/`, `core/config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
 | Provider implementations (Polly, OpenAI, ElevenLabs, say, espeak) | `gvr` | `rmh` |
 | `voxd` audio daemon (WebSocket, queue, cache, playback) | `rmh` | `bwk` (Pike) |
 | MCP server (`mcp/`) tool surface | `rmh` | `mdm` (Pike) |
