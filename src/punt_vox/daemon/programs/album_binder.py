@@ -98,12 +98,15 @@ class AlbumBinder:
         One being made will have tracks, and one with a track that could not be
         recorded has audio that is paid for. A track of the manifest that has not
         failed is a file that a sync may bring back. Any file beside the manifest
-        may be the user's.
+        may be the user's. When the manifest lists no track, another computer may be
+        making the album in a synced folder, unless its tracks are unmade here.
         """
         if album.id in self._creations.making() or self._creations.unrecorded(album.id):
             return False
         store = album.open()
         manifest = store.manifest()
+        if not (manifest.parts or self._creations.unmade(album.id)):
+            return False
         folder = store.write_target(1).parent
         return len(manifest.failed_parts()) == len(manifest.parts) and all(
             path.name == "manifest.json" for path in folder.iterdir()

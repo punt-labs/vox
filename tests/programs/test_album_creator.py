@@ -16,7 +16,10 @@ from punt_vox.daemon.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
+from punt_vox.daemon.programs.producer_errors import (
+    ProducerBadInputError,
+    ProducerUnavailableError,
+)
 from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
@@ -36,9 +39,14 @@ _ONE = PromptSet(base="one", variations=())
 _TWO = PromptSet(base="two", variations=())
 
 
-def _refusing_creator(tmp_path: Path) -> tuple[AlbumCreator, Catalog, Creations]:
-    """Return a creator whose provider refuses the first prompt it is sent."""
-    calls = iter([ProducerBadInputError("bad_prompt")])
+_REFUSED = ProducerBadInputError("bad_prompt")
+
+
+def _refusing_creator(
+    tmp_path: Path, fault: Exception = _REFUSED
+) -> tuple[AlbumCreator, Catalog, Creations]:
+    """Return a creator whose provider answers the first prompt with ``fault``."""
+    calls = iter([fault])
     store = FilesystemProgramStore(tmp_path)
     catalog = Catalog(store.scan())
     creations = make_creations(
@@ -226,6 +234,29 @@ class TestCreate:
         assert (corrected.album, corrected.indices) == ("Night", (1,))
         assert album.id.value == corrected.album_id != refused.album_id
         assert [folder.name for folder in tmp_path.iterdir()] == [album.locator]
+
+    async def test_an_album_with_no_track_listed_that_another_made_is_kept(
+        self, tmp_path: Path
+    ) -> None:
+        """Another computer that shares the folder lists its first when it ends."""
+        locator = seed_album(tmp_path, name="Night")
+        creator, _, creations = _creator(tmp_path)
+        other = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert other.album == "Night1"
+        assert (tmp_path / locator / "manifest.json").exists()
+
+    async def test_an_album_that_an_outage_left_empty_gives_its_title_up(
+        self, tmp_path: Path
+    ) -> None:
+        creator, catalog, creations = _refusing_creator(
+            tmp_path, ProducerUnavailableError("bad key")
+        )
+        creator.create(StartRequest(name="Night", prompts=_ONE))
+        await creations.join()
+        other = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert (other.album, len(catalog.albums())) == ("Night", 1)
 
     async def test_a_first_manifest_that_cannot_be_written_leaves_no_orphan(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
