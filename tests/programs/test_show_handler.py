@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from shutil import rmtree
 from typing import TYPE_CHECKING, Self, cast, final
 
@@ -19,6 +20,7 @@ from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
 from punt_vox.daemon.programs.part import PartStatus
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.service import ProgramService
 
 
@@ -139,16 +142,31 @@ async def test_an_unknown_program_is_refused(tmp_path: Path, program: object) ->
     assert reply["type"] == "error"
 
 
-async def test_a_program_removed_while_it_is_read_is_refused(tmp_path: Path) -> None:
+async def test_a_program_removed_while_it_is_read_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The row reader leaves out an album that is gone; the reply names it."""
     locator = seed_album(tmp_path, 1)
     service = make_service(tmp_path)
-    album = service.catalog.by_id(AlbumId("a3f1c9"))
-    assert album is not None
-    waiting = asyncio.ensure_future(_reply(service, tmp_path, "a3f1c9"))
-    await asyncio.sleep(0)
-    rmtree(tmp_path / locator)
-    service.catalog.remove(album.id)
+    loop = asyncio.get_running_loop()
+    has_read = asyncio.Event()
+    is_removed = threading.Event()
+    original_read = Album.read
+
+    def read(album: Album) -> AlbumManifest:
+        manifest = original_read(album)
+        loop.call_soon_threadsafe(has_read.set)
+        assert is_removed.wait(timeout=5), "the program was never removed"
+        return manifest
+
+    monkeypatch.setattr(Album, "read", read)
+    waiting = asyncio.create_task(_reply(service, tmp_path, "a3f1c9"))
+    try:
+        await asyncio.wait_for(has_read.wait(), timeout=5)
+        rmtree(tmp_path / locator)
+        service.catalog.remove(AlbumId("a3f1c9"))
+    finally:
+        is_removed.set()
     reply = await waiting
     assert reply["type"] == "error"
     assert "a3f1c9" in str(reply["message"])

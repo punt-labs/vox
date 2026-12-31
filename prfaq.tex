@@ -273,7 +273,7 @@ happened. No scrolling, no parsing diffs. The agent extracts the key points
 and speaks them while the developer scans the code
 (see \faqref{faq:getting-started}).
 
-\texttt{/music on} starts vibe-driven background music that loops during coding
+\texttt{/vox:music create} starts vibe-driven background music that loops during coding
 sessions. The music adapts when the session mood changes: upbeat during green
 test runs, subdued during debugging. Music plays at reduced volume under speech
 and chimes. vox is partly entertainment by design here: the agent plays
@@ -1025,7 +1025,7 @@ available on PyPI.
   \featureitem{\texttt{/vox:recap} command}{On-demand spoken summary of the last Claude response. Agent extracts key points and speaks them. Shipped v0.2.0.}\label{feat:recap}
   \featureitem{Plugin marketplace}{Listed in the Claude Code plugin marketplace for one-click install. Shipped v1.2.0.}\label{feat:marketplace}
   \featureitem{\texttt{voxd} audio daemon}{Dedicated audio server with WebSocket protocol. Separates synthesis/playback from MCP server for fast hook dispatch (observed on the order of a few milliseconds; not formally benchmarked). Playback queue, dedup, caching. Shipped v3.0.0.}\label{feat:voxd}
-  \featureitem{Background music}{Vibe-driven instrumental music via ElevenLabs Music API. Adapts to session mood. \texttt{/music on|off}. The agent plays DJ (a music-panel DJ-booth personality drives vibe-matched pools), so vox is partly entertainment by design. Shipped v4.4.0.}\label{feat:music}
+  \featureitem{Background music}{Vibe-driven instrumental music via ElevenLabs Music API. Adapts to session mood. \texttt{/vox:music create|play|stop}. The agent plays DJ (a music-panel DJ-booth personality drives vibe-matched pools), so vox is partly entertainment by design. Shipped v4.4.0.}\label{feat:music}
   \featureitem{Per-call API key passthrough}{Scope a single synthesis call to a specific provider API key for billing isolation. Four secure input paths. Shipped v4.3.0.}\label{feat:apikey}
   \featureitem{Config split}{Durable preferences (\texttt{vox.md}, tracked in git) separated from ephemeral session state (\texttt{vox.local.md}, gitignored). Shipped v4.7.5.}\label{feat:config-split}
   \featureitem{Continuous mode hooks}{UserPromptSubmit acknowledgment, SubagentStart/Stop announcements, SessionEnd farewell, PreCompact notification. Shipped v1.4.0.}\label{feat:continuous}

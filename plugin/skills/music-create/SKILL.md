@@ -1,13 +1,13 @@
 ---
 name: music-create
-allowed-tools: Read, Glob, AskUserQuestion, mcp__plugin_vox_mic__status, mcp__plugin_vox_mic__music
+allowed-tools: Read, Glob, AskUserQuestion, mcp__plugin_vox_mic__status, mcp__plugin_vox_mic__music_create, mcp__plugin_vox_mic__music_list, mcp__plugin_vox_mic__music_play
 description: >
   This skill should be used to write the prompts for vox background music:
-  when the user runs "/music on", asks to "play some music", "start music",
+  when the user runs "/vox:music create", asks to "play some music", "start music",
   "put on klezmer", "play flamenco", "change the music style", or names a
   genre to play, and whenever a vibe change returns a music_hint and an album
   must be authored for the new mood. It turns a style and a mood into the
-  base_prompt and the 12 variations the music tool needs, plus the album
+  base_prompt and the 12 variations music_create needs, plus the album
   title when the user named one.
 ---
 
@@ -50,14 +50,14 @@ list above is complete.
 
 Before asking anything, collect what the request and the session already say.
 
-1. **Style.** Take it from the request: `/music on style flamenco`, "play some
+1. **Style.** Take it from the request: `/vox:music create style flamenco`, "play some
    klezmer", or the `music.style` field of a `vibe` reply that carried a
    `music_hint`. If none of those name a style, call the `status` tool and
    read its `style` field: the style of the music playing now. An empty
    `style` means the style is unknown. Phase 2 then asks the style question,
    with the session mood as context. Do not read a style from the saved
-   albums: the newest-created album is not the last one played, and a
-   one-off album carries the placeholder style `custom`.
+   albums: the newest-created album is not the last one played, and an
+   album made without a style is tagged `ambient`.
 2. **Mood.** Take it from the request ("something calm", "celebratory"), or
    from the `vibe` reply that carried the `music_hint`. Otherwise call the
    `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
@@ -152,46 +152,46 @@ If the user dismisses the question, use the defaults in Phase 3.
 
 ## Phase 5: Call the tool
 
-Call `music` once:
+Call `music_create` once:
 
 ```text
-music(subcommand="on", style="<style>", vibe="<mood>",
-      base_prompt="<base_prompt>", variations=[<12 strings>])
+music_create(style="<style>", vibe="<mood>",
+             base_prompt="<base_prompt>", variations=[<12 strings>])
 ```
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
 the daemon keys the album by the same name next time. Pass as `vibe` the mood
 this album is written for, from Phase 1 to 3, never the whole session
-narrative. The tool reads no session mood: the `vibe` passed with `on` tags
+narrative. The tool reads no session mood: the `vibe` passed to `music_create` tags
 the album and, with no title, leads its name (`wintery-holiday-20261219-1631`).
 Omit `vibe` and the album is tagged and named from its style alone. Add
 `title="<the user's title>"` only when the user named one for this album. On
 a vibe change leave `title` out: the previous album's title would resume that
 album, and the new mood would never start.
 
-For a single track instead of a pool (`/music new`), write one finished prompt
-by the same rules, base and one variation joined into one string, and call
-`music(subcommand="new", base_prompt="<that prompt>")`, adding `title` only
-when the user named one.
+When the user asks for a single track instead of a pool, write one finished
+prompt by the same rules, base and one variation joined into one string, and call
+`music_create(base_prompt="<that prompt>", style="<style>", vibe="<mood>")` with
+no `variations`, adding `title` only when the user named one.
 
-`on` starts a creation and plays nothing, so the user hears nothing yet. Read
-its reply: `started` lists the tracks being made, and an empty `started` comes
-with "no tracks to make" and the reason, which you report, as you report an
-`{"error": ...}` reply. The reply also names the album: `album` is its handle
-(auto-suffixed when the title was taken) and `album_id` is the id to play.
-Otherwise tell the user the album is being made, then check the `list`
-subcommand for that `album_id` until it shows a finished track and call
-`play <album_id>`. Stop checking when the row's `making` is false. If tracks
-are `not made` (an outage, a rejected key or an empty plan), report the reason
-and say `music on` again retries them. Retry with the exact same prompts, and
-pass as `title` the `album` handle the first reply returned (it can differ from
-the requested title when that was taken): only that handle resumes the album.
-A changed variation mints a new album and pays again.
-Failed tracks are never made again.
+When the user names a saved album to add to, pass its id or name as `program`
+and leave `title` out. The album keeps its own name, style and mood, and only
+the tracks of this pool that it lacks are made.
 
-`new` is not a control action. It starts no playback; it writes one track
-into a fresh catalog album and returns `{"album_id": ...}`; report the
-`album_id` to the user, who plays the album with `vox music play <id>`.
+`music_create` is not a control action. It starts a creation and plays nothing,
+so the user hears nothing yet. Read its reply: `started` lists the tracks being
+made, and an empty `started` comes with "no tracks to make" and the reason,
+which you report, as you report an `{"error": ...}` reply. The reply also names
+the album: `album` is its handle (auto-suffixed when the title was taken) and
+`album_id` is the id to play. Tell the user the album is being made and report
+the `album_id`, then call `music_list` until that album shows a finished track
+and call `music_play(program="<album_id>")`. Stop checking when the row's
+`making` is false. If tracks are `not made` (an outage, a rejected key or an
+empty plan), report the reason and say that `music_create` again retries them.
+Retry with the exact same prompts and the `album_id` as `program`. A call
+without `program` whose prompts differ mints a new album and pays again.
+Failed tracks are never made again; `music_show(program="<album_id>")` gives the
+reason of each.
 
-A `bad_prompt` error from either call almost always means a name of an artist
-or a work slipped in: rewrite that string and call again.
+A `bad_prompt` reason almost always means a name of an artist or a work slipped
+in: rewrite that string and make a new album.

@@ -166,7 +166,7 @@ tests/
   # MCP server (mic)
   test_server.py             # Tools: unmute, vibe, who, notify, speak, status
   test_server_partition.py   # Z-spec partition tests for MCP state transitions
-  test_server_music_tool.py  # music tool (subcommand dispatch)
+  test_server_music_tool.py  # music_* tools, one for each verb
   test_server_rec_music.py   # rec + music tool interaction
   test_server_enablement.py  # enablement tool (enable/disable)
 
@@ -483,8 +483,8 @@ Key patterns tested:
 
 Server tests (`test_server.py`) exercise the MCP tool functions directly —
 `unmute()`, `vibe()`, `who()`, `notify()`, `speak()`, and `status()`. The
-three subcommand-dispatched tools have their own files: `rec` (recordings) and
-`music` (background program) in `test_server_rec_music.py` and
+other tools have their own files: `rec` (recordings) and the `music_*` tools
+(background music, one for each verb) in `test_server_rec_music.py` and
 `test_server_music_tool.py`, and `enablement` (enable/disable) in
 `test_server_enablement.py`. A `_patch_config` fixture creates a temp config
 file and monkeypatches the module-level config path, so tools read/write real

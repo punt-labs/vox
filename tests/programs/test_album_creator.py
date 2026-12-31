@@ -1,4 +1,4 @@
-"""Tests for ``AlbumCreator`` -- a ``music on`` request becomes a running creation."""
+"""Tests for ``AlbumCreator``: a ``music create`` request becomes a creation."""
 
 from __future__ import annotations
 

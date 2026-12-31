@@ -117,7 +117,7 @@ Phase 2 adds the receive leg to the same package:
 
 The scene must re-push whenever voxd's state changes — a play or stop from any
 surface (CLI, MCP, or the lux button), an auto-advance on track-end, or a
-catalog edit (`music new` / `music remove`). `ProgramService` today exposes state
+catalog edit (`music create` / `music remove`). `ProgramService` today exposes state
 only by read-per-call `status()`; it fires no notification.
 
 Add a publish-subscribe seam (PY-DP-8), the minimum that keeps the projection
@@ -202,7 +202,7 @@ the album before it deletes it.
 
 **One shared audio slot.** There is one audio device and one active source.
 `PlayerPlay` displaces whatever album is playing (it is a `SwitchSelection`
-retarget), and the lux Stop stops it. Creating music (`mic:music on`) plays
+retarget), and the lux Stop stops it. Creating music (`mic:music_create`) plays
 nothing and does not touch the active source: a creation writes finished tracks
 into the catalog, and playback reads them at its next pick. This is why the
 player is a view over the one source, not a second player. Called out for the
@@ -310,7 +310,7 @@ mission dispatches.
 
 2. **One shared audio slot.** The player reuses the one active source: playing
    an album displaces the album that was playing, and the lux Stop stops it.
-   Creating music (`mic:music on`) plays nothing and leaves the active source
+   Creating music (`mic:music_create`) plays nothing and leaves the active source
    alone. Recommend accepting — it is the only coherent design with one audio
    device. *(Design decision, not a fork; confirm.)*
 

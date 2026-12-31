@@ -121,18 +121,17 @@ def test_an_empty_status_style_means_the_style_is_unknown() -> None:
     """The catalog does not say which genre the user chose last.
 
     The newest-created album is not the last one played, and a one-off album
-    carries the placeholder style ``custom``. So the skill never reads a style
-    from ``music list``: an empty ``status.style`` leaves the style unknown,
+    without a style is tagged ``ambient``. So the skill never reads a style
+    from ``music_list``: an empty ``status.style`` leaves the style unknown,
     and the skill asks its one question with the session mood as context.
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
-    assert 'subcommand="list"' not in skill
     assert "`programs`" not in skill
     assert "newest saved album" not in skill
     assert "the genre the user chose last" not in skill
     assert "An empty `style` means the style is unknown" in skill
     assert "with the session mood as context" in skill
-    assert "which a bare `/music on` reuses" not in skill
+    assert "which a bare `/music create` reuses" not in skill
 
 
 def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
@@ -142,7 +141,7 @@ def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
     album of that name. A title defaulted from a template's ``album`` would
     resume an old album, even a full one written from different prompts. The
     skill sends ``title`` only when the user named one; otherwise voxd names
-    the album itself, on a fresh ``/music on`` and on a re-pool alike.
+    the album itself, on a fresh ``/music create`` and on a re-pool alike.
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
     assert "Pass `title` only when the user named one" in skill
@@ -150,7 +149,7 @@ def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
     assert "never sent unless the user picks it" in skill
     assert "a default album title" not in skill
     assert "passed as the tool's `title`" not in skill
-    assert "No title, only on a fresh `/music on`" not in skill
+    assert "No title, only on a fresh `/music create`" not in skill
     assert "the template's `album` when the mood matches" not in skill
     assert "It is defaulted in Phase 3" not in skill
     assert 'title="<title>"' not in skill
@@ -165,7 +164,7 @@ def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
 def test_the_skill_passes_the_albums_own_mood_as_vibe() -> None:
     """The tool names an untitled album ``{vibe}-{style}-{stamp}`` from ``vibe``.
 
-    The ``music`` tool reads no session mood on ``on``: an album made without
+    The ``music_create`` tool reads no session mood: an album made without
     ``vibe`` is tagged and named from its style alone. The skill passes the
     mood it settled for this album, never an older session narrative.
     """
@@ -180,26 +179,26 @@ def test_the_skill_passes_the_albums_own_mood_as_vibe() -> None:
     (_MUSIC_MD, _SKILL_MD, _GUIDE_MD, *_VIBE_DOCS),
     ids=lambda p: p.stem,
 )
-def test_docs_say_the_auto_name_comes_from_the_vibe_passed_with_on(
+def test_docs_say_the_auto_name_comes_from_the_vibe_passed_to_create(
     doc: Path,
 ) -> None:
     text = " ".join(doc.read_text(encoding="utf-8").split())
-    assert "the `vibe` passed with `on`" in text
+    assert "the `vibe` passed to `music_create`" in text
     assert "make an album with the current vibe" not in text
 
 
 @pytest.mark.parametrize("doc", _VIBE_DOCS, ids=lambda p: p.stem)
 def test_vibe_command_repool_passes_the_new_mood_as_vibe(doc: Path) -> None:
-    """The repool's ``on`` call carries the new mood, or the album has none.
+    """The repool's ``music_create`` call carries the new mood, or the album has none.
 
-    ``music on`` reads no session mood, so a repool call without ``vibe``
+    ``music_create`` reads no session mood, so a repool call without ``vibe``
     would make an album tagged and named by its style alone.
     """
     text = " ".join(doc.read_text(encoding="utf-8").split())
-    on_call = re.search(r'`music\(subcommand="on",(.*?)\)`', text)
-    assert on_call is not None
-    # The same placeholder ``music on`` refuses, so a literal copy fails visibly.
-    assert f'vibe="{StartRequest.VIBE_PLACEHOLDER}"' in on_call.group(1)
+    call = re.search(r"`music_create\((.+?)\)`", text)
+    assert call is not None
+    # The placeholder ``music_create`` refuses, so a literal copy fails visibly.
+    assert f'vibe="{StartRequest.VIBE_PLACEHOLDER}"' in call.group(1)
 
 
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
@@ -249,33 +248,38 @@ def test_music_command_states_the_two_rules_without_the_skill() -> None:
     assert "`bad_prompt`" in music
 
 
-def test_music_new_is_reported_as_catalog_data() -> None:
-    """``new`` starts nothing and returns an ``album_id``, which the agent reports.
+def test_a_creation_is_reported_to_the_user() -> None:
+    """``music_create`` returns an ``album_id``, which the agent reports.
 
-    Only ``on`` is a control action whose audio panel is the whole response.
-    Treating ``new`` the same way would leave the user with no word of the
-    album it created.
+    A playback command's audio panel is the whole response. Treating a creation
+    the same way would leave the user with no word of the album it started.
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
-    assert "`on` and `new` are control actions" not in skill
-    assert "`new` is not a control action" in skill
+    assert "`music_create` is not a control action" in skill
     assert "report the `album_id`" in skill
+
+
+def test_the_skill_makes_a_single_track_with_one_prompt() -> None:
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert '`music_create(base_prompt="<that prompt>"' in skill
 
 
 _MUSIC_DOCS = (_MUSIC_MD, _VIBE_MD, _SKILL_MD, _GUIDE_MD)
 
 
 @pytest.mark.parametrize("doc", _MUSIC_DOCS, ids=lambda p: p.stem)
-def test_no_doc_says_on_plays_music(doc: Path) -> None:
-    """``on`` starts a creation and plays nothing; no doc may promise otherwise."""
+def test_no_doc_says_create_plays_music(doc: Path) -> None:
+    """``create`` starts a creation and plays nothing; no doc may promise otherwise."""
     text = " ".join(doc.read_text(encoding="utf-8").split())
     for stale in (
         "plays the first track",
         "auto-advances** to a different track as each one ends",
         "start or re-pool the background program",
         "The daemon rotates the pool for free",
-        "`on` is a control action",
-        "Control actions are silent on success: `on`",
+        "`create` is a control action",
+        "`music_create` is a control action",
+        "Control actions are silent on success: `create`",
+        "Control actions are silent on success: `music_create`",
         "re-pool path",
     ):
         assert stale not in text
@@ -285,7 +289,7 @@ def test_no_doc_says_on_plays_music(doc: Path) -> None:
 def test_docs_say_to_play_once_a_track_is_finished(doc: Path) -> None:
     text = " ".join(doc.read_text(encoding="utf-8").split())
     assert "plays nothing" in text
-    assert "`play <album_id>`" in text
+    assert '`music_play(program="<album_id>")`' in text
 
 
 @pytest.mark.parametrize("doc", (_MUSIC_MD, _GUIDE_MD), ids=lambda p: p.stem)

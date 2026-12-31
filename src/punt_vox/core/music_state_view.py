@@ -1,11 +1,10 @@
 """``MusicStateView`` -- the music fields every MCP status surface reports.
 
 Two ``mic`` tools answer "what is the music doing?": ``status`` (the whole
-session, of which music is one block) and ``music`` with ``subcommand="status"``
-(music alone). Both report the daemon's authoritative ``program`` block and the
-coarse ``music_mode`` label derived from it, so the projection lives here once
-rather than in each tool -- neither surface can drift into reporting a different
-music state than the other.
+session, of which music is one block) and ``music_status`` (music alone). Both
+report the daemon's authoritative ``program`` block and the coarse ``music_mode``
+label derived from it, so the projection lives here once rather than in each tool:
+neither can drift into reporting a different music state than the other.
 
 Held apart from ``ProgramStatus`` because the label is a music-surface word: the
 status value object is deliberately format-neutral and reports a podcast segment

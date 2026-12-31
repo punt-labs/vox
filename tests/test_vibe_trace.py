@@ -142,14 +142,14 @@ class TestVibeTraceLog:
         line with no C0 control byte on disk.
         """
         trace = VibeTraceLog(tmp_path / "vibe-trace.log")
-        trace.record("music on style=jazz\n[vibe-trace] forged\rX\x07")
+        trace.record("music create style=jazz\n[vibe-trace] forged\rX\x07")
 
         raw = trace.path.read_bytes()
         assert raw.count(b"\n") == 1  # only the record terminator -- no forged line
         assert raw.endswith(b"\n")
         assert not any(b < 0x20 or b == 0x7F for b in raw[:-1])  # no raw control byte
         assert trace.path.read_text(encoding="utf-8") == (
-            "[vibe-trace] music on style=jazz\\x0a[vibe-trace] forged\\x0dX\\x07\n"
+            "[vibe-trace] music create style=jazz\\x0a[vibe-trace] forged\\x0dX\\x07\n"
         )
 
     def test_record_escapes_unicode_line_separators(self, tmp_path: Path) -> None:
