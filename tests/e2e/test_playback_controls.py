@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from _playback_rate import Reading, Stretch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -69,6 +70,13 @@ def _settings(vox: PrivateVox) -> tuple[object, object, object]:
         vox.music("repeat")["repeat"],
         vox.music("speed")["speed"],
     )
+
+
+def _reading(vox: PrivateVox) -> Reading:
+    """Return the position, which a whole ``vox`` process is started to read."""
+    asked = time.monotonic()
+    position = vox.elapsed()
+    return Reading(asked, position, time.monotonic())
 
 
 def test_the_settings_are_read_and_changed_with_nothing_playing(
@@ -155,11 +163,13 @@ def test_a_speed_changes_what_plays_without_interrupting_it(vox: PrivateVox) -> 
 
     vox.music("speed", "1.5")
     time.sleep(1)  # a buffer filled at the old speed plays out first
-    started, before = time.monotonic(), vox.elapsed()
-    time.sleep(6)
-    played, passed = vox.elapsed() - before, time.monotonic() - started
+    first = _reading(vox)
+    time.sleep(10)
+    # Each position may be 0.25 s off, which tests/levels/test_position.py allows.
+    played = Stretch(first, _reading(vox), margin=0.5)
 
-    assert played / passed == pytest.approx(1.5, abs=0.2)
+    assert played.tells_apart(1.0, 1.5), f"the readings took too long: {played}"
+    assert played.fits(1.5), played
     assert vox.track() == 1
 
 

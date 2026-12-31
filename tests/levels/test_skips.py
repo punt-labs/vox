@@ -50,7 +50,8 @@ async def test_a_skip_moves_ten_seconds_each_way(
         assert album.service.skip_back()
         await _until_at(album, before)
         await asyncio.sleep(1.5)  # long enough for the reader to ask again
-        assert _shown_s(album) == pytest.approx(await album.position(), abs=0.3)
+        least, heard, most = _shown_s(album), await album.position(), _shown_s(album)
+        assert least - 0.3 <= heard <= most + 0.3
         assert await album.read("pause") is False
 
 

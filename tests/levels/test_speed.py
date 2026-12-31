@@ -12,6 +12,7 @@ import wave
 from typing import TYPE_CHECKING
 
 import pytest
+from _playback_rate import Reading, Stretch
 
 from levels.silent_album import ALBUM, TRACK_S, SilentAlbum, playing, serving
 from punt_vox.core.types.programs import Format
@@ -42,17 +43,27 @@ def _seconds(sound: Path) -> float:
     return frames / rate
 
 
-async def _rate(album: SilentAlbum, seconds: float = 2.0) -> float:
-    """Return how many seconds of the file mpv plays in one second."""
-    began, since = await album.position(), time.monotonic()
+async def _reading(album: SilentAlbum) -> Reading:
+    asked = time.monotonic()
+    position = await album.position()
+    return Reading(asked, position, time.monotonic())
+
+
+async def _moves_at(
+    album: SilentAlbum, speed: float, within: float, seconds: float = 2.0
+) -> bool:
+    """Return whether mpv plays at *speed*, and surely not half a speed beside it."""
+    first = await _reading(album)
     await asyncio.sleep(seconds)
-    return (await album.position() - began) / (time.monotonic() - since)
+    played = Stretch(first, await _reading(album), margin=within * seconds)
+    is_told = played.tells_apart(speed, speed + 0.5)
+    return is_told and played.fits(speed)
 
 
 async def _plays_at(album: SilentAlbum, speed: float, within: float) -> bool:
     """Return whether mpv plays at *speed*; a busy machine may stall it at times."""
     for _ in range(3):
-        if await _rate(album) == pytest.approx(speed, abs=within):
+        if await _moves_at(album, speed, within):
             return True
     return False
 
@@ -88,8 +99,9 @@ async def test_a_change_is_heard_at_once_and_the_clock_follows(
         assert await _plays_at(album, 1.5, within=0.08)
         position = album.service.status().position
         assert position is not None
-        shown = position.at(time.monotonic()) / 1000
-        assert shown == pytest.approx(await album.position(), abs=0.35)
+        heard = await _reading(album)
+        least, most = (position.at(t) / 1000 for t in (heard.asked, heard.answered))
+        assert least - 0.35 <= heard.position <= most + 0.35
 
 
 async def test_the_speed_lasts_across_tracks_and_a_restart_of_mpv(
@@ -126,7 +138,7 @@ async def test_a_paused_track_stays_paused_through_a_change(
         album.service.set_speed(Format.PLAYLIST, 1.3)
         await asyncio.sleep(1.5)
         assert await album.read("pause") is True
-        assert await _rate(album, 1.0) == pytest.approx(0.0, abs=0.02)
+        assert await _moves_at(album, 0.0, within=0.02, seconds=1.0)
         assert await album.read("speed") == 1.3
 
 
@@ -145,4 +157,4 @@ async def test_a_call_holds_the_music_through_a_skip_and_a_change(
             assert await album.position() == pytest.approx(held + 10, abs=0.4)
         # The first moves after a hold make up for that, and are not its speed.
         await album.play_past(held + 10.5)
-        assert await _rate(album) == pytest.approx(1.5, abs=0.08)
+        assert await _moves_at(album, 1.5, within=0.08)
