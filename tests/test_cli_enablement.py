@@ -56,8 +56,9 @@ def test_enable_reports_ask_rules_apart_from_allowed(
     prompts = next(line for line in lines if line.startswith("still prompts:"))
     assert "Bash(vox:*)" in allowed
     assert "Bash(vox enable:*)" not in allowed
-    assert "Bash(vox enable:*)" in prompts
-    assert "mcp__plugin_vox_mic__enablement" in prompts
+    assert "Bash(vox enable:*)" not in prompts
+    assert "mcp__plugin_vox_mic__enablement" not in prompts
+    assert "Bash(vox disable *--purge*)" in prompts
     assert "Bash(vox daemon:*)" not in prompts
 
 
