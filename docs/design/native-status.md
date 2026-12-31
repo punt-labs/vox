@@ -40,9 +40,15 @@ Only IPv4 loopback is supported here. Each request resolves the current user's
 private `~/.punt-labs/vox/run` publication anew. Before using its token the
 client requires owned port and PID files, a `ps` command matching the service's
 `ProcessIdentity.is_voxd` (direct console script or Python running that script),
-and `lsof` attribution of the listening port to that PID and UID. Missing
-attribution fails closed. This is a point-in-time check, not server authentication
-against a malicious same-user process. A trusted launch environment may supply
+and `lsof` attribution of the **established server socket** to that PID and UID.
+It connects without credentials, rechecks process identity and matches the exact
+reversed IPv4 address/port pair at both ends before reading the token. The HTTP
+upgrade adds the token only on assignment of that same client socket. There is
+no second dial. Failure, cancellation or timeout disposes of the connection;
+a later explicit status request discovers the publication again. Missing or
+ambiguous evidence (including a connection not yet accepted) fails closed.
+This trusts OS process and socket reporting, not a cryptographic server identity;
+it does not defend against a malicious same-user process. A trusted launch environment may supply
 `VOXD_PORT` **and** `VOXD_TOKEN` together; partial overrides and non-local
 `VOXD_HOST` fail closed. Never put credentials in workspace settings. No proxy
 agent, redirects, compression, connection URLs in diagnostics or remote hosts.
@@ -55,9 +61,14 @@ does not discard completed activation.
 
 Run `make native-deps` then `make test-native` with Node 24.12+ and `lsof`.
 The publication test starts only a disposable loopback `.venv/bin/voxd` with
-silent output and checks both origins before and after shutdown. Synthetic
-peers require the explicit endpoint pair; a live Node listener matching the
-published PID and port must receive zero connections through file discovery.
+silent output outside the workspace, ignoring `TMPDIR`. A synthetic ancestor
+control demonstrates why a nested `.git` alone does not isolate settings. Both
+origins must report an unconfigured clean checkout, fail after shutdown and
+recover on a new PID. Synthetic success peers require the explicit endpoint
+pair. Refusal tests measure raw bytes on substitute connections, not just
+completed upgrades. Established-socket verification was exercised on macOS;
+Linux verification is separate. Host tests use explicit pairs and do not prove
+file discovery under each host runtime.
 These separate targets leave the existing Python checks and offline handoff
 unchanged. `make native-lock` is only for intentional dependency updates.
 For the real-entry test on macOS, set `PI_MODULES` to the absolute Pi 1.12.0

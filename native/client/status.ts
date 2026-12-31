@@ -19,12 +19,31 @@ class InvalidView extends Error {}
 
 async function exchange(repo: string, session: string, signal: AbortSignal) {
   signal.throwIfAborted();
-  const url = await endpoint(signal);
-  signal.throwIfAborted();
   const id = randomBytes(6).toString('hex');
-  const socket = new WebSocket(url, {
-    agent: false, followRedirects: false, perMessageDeflate: false, maxPayload: maximumBytes,
-  });
+  const { port, token, peer } = await endpoint(signal);
+  const url = `ws://127.0.0.1:${port}/ws`;
+  const options = { followRedirects: false, perMessageDeflate: false, maxPayload: maximumBytes };
+  let socket: WebSocket;
+  try {
+    signal.throwIfAborted();
+    const query = `?token=${encodeURIComponent(token)}`;
+    socket = peer ? new WebSocket(url, {
+      ...options,
+      // agent:false creates a new Agent, which would ignore createConnection.
+      createConnection: () => peer,
+      finishRequest(request) {
+        // Keep the credential out of the URL until HTTP confirms socket identity.
+        request.once('socket', actual => {
+          if (actual !== peer || peer.destroyed || signal.aborted) return request.destroy(Error('unverified peer'));
+          request.path += query;
+          request.end();
+        });
+      },
+    }) : new WebSocket(url + query, { ...options, agent: false });
+  } catch (error) {
+    peer?.destroy();
+    throw error;
+  }
   return new Promise<ReturnType<typeof decodeView>>((resolve, reject) => {
     const fail = () => reject(Error('unavailable'));
     signal.addEventListener('abort', fail, { once: true });
@@ -40,14 +59,16 @@ async function exchange(repo: string, session: string, signal: AbortSignal) {
       if (binary) return reject(new InvalidView());
       try {
         const view = decodeView(data.toString(), id);
-        const token = new URL(url).searchParams.get('token')!;
         if ([view.vibe, view.vibe_tags].some(value => value?.includes(token))) return reject(new InvalidView());
         resolve(view);
       } catch (error) {
         reject(error instanceof DaemonError ? error : new InvalidView());
       }
     });
-  }).finally(() => socket.terminate());
+  }).finally(() => {
+    socket.terminate();
+    peer?.destroy();
+  });
 }
 
 // OpenCode needs an asynchronous session lookup. Run it inside the same

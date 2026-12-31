@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { constants } from 'node:fs';
+import { Socket } from 'node:net';
 import { lstat, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
@@ -37,7 +39,20 @@ async function verifyPublisher(pid: string, signal: AbortSignal) {
   throw Error('unverified publisher');
 }
 
-async function published(signal: AbortSignal) {
+async function verifyPeer(peer: Socket, pid: string, uid: number, port: number, signal: AbortSignal) {
+  const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
+  const { stdout } = await promisify(execFile)(lsof, [
+    '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
+  ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 });
+  // Match the server half of this connection, not another client or a listener.
+  const fields = stdout.trim().split('\n');
+  const reversed = `n127.0.0.1:${port}->127.0.0.1:${peer.localPort}`;
+  if (fields[0] !== `p${pid}` || !fields.includes(reversed)) throw Error('unverified peer');
+}
+
+type Endpoint = { port: number; token: string; peer?: Socket };
+
+async function published(signal: AbortSignal): Promise<Endpoint> {
   const home = homedir();
   if (!isAbsolute(home)) throw Error('invalid home');
   const run = join(home, '.punt-labs/vox/run');
@@ -47,28 +62,36 @@ async function published(signal: AbortSignal) {
   const port = portNumber(await publication(run, 'port'));
   const pid = await publication(run, 'pid');
   if (!/^[1-9]\d{0,9}$/.test(pid) || +pid > 2147483647) throw Error('invalid pid');
-  // A stale port after a crash must not forward the file token to its next owner.
   await verifyPublisher(pid, signal);
-  const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
-  const { stdout } = await promisify(execFile)(lsof, [
-    '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:LISTEN', '-Fpn',
-  ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 });
-  const fields = stdout.trim().split('\n');
-  if (fields[0] !== `p${pid}` || !fields.some(field => field === `n127.0.0.1:${port}` || field === `n*:${port}`)) {
-    throw Error('unverified listener');
+  signal.throwIfAborted();
+  const peer = new Socket();
+  const dispose = () => peer.destroy();
+  signal.addEventListener('abort', dispose, { once: true });
+  peer.once('close', () => signal.removeEventListener('abort', dispose));
+  peer.on('error', dispose);
+  try {
+    peer.connect(port, '127.0.0.1');
+    await once(peer, 'connect', { signal });
+    // Re-check identity after dialing: the PID may have changed hands.
+    await verifyPublisher(pid, signal);
+    await verifyPeer(peer, pid, uid, port, signal);
+    signal.throwIfAborted();
+    const token = await publication(run, 'token');
+    if (!token || peer.destroyed || signal.aborted) throw Error('unavailable');
+    return { port, token, peer };
+  } catch (error) {
+    dispose();
+    throw error;
   }
-  return { port, token: await publication(run, 'token') };
 }
 
-export async function endpoint(signal: AbortSignal) {
+export async function endpoint(signal: AbortSignal): Promise<Endpoint> {
   const host = process.env.VOXD_HOST?.trim();
   if (host && host !== '127.0.0.1') throw Error('not local');
   const override = process.env.VOXD_PORT?.trim();
   const auth = process.env.VOXD_TOKEN?.trim();
   // Never combine two authorities, even when both name loopback.
-  const { port, token } = override || auth
-    ? { port: portNumber(override ?? ''), token: auth }
-    : await published(signal);
-  if (!token || token.length > 4096) throw Error('missing authentication');
-  return `ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}`;
+  if (!override && !auth) return published(signal);
+  if (!auth || auth.length > 4096) throw Error('missing authentication');
+  return { port: portNumber(override ?? ''), token: auth };
 }

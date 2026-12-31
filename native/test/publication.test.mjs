@@ -1,43 +1,83 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
+import { createServer, Socket } from 'node:net';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { status } from '../client/status.ts';
 
-test('both origins require a current token and a live private voxd publisher', async t => {
-  const root = resolve(import.meta.dirname, '../..');
-  mkdirSync(`${root}/.tmp`, { recursive: true });
-  const home = mkdtempSync(`${root}/.tmp/publication-`);
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+const consolePath = resolve(import.meta.dirname, '../../.venv/bin/voxd');
+const origins = ['pi', 'opencode'];
+
+function workspace(t) {
+  // Never follow TMPDIR into a real workspace: config discovery crosses .git.
+  const base = process.platform === 'darwin' ? '/private/tmp' : '/tmp';
+  const root = mkdtempSync(`${base}/vox-publication-`);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const ancestor = `${root}/synthetic`;
+  mkdirSync(`${ancestor}/.punt-labs/vox`, { recursive: true });
+  writeFileSync(`${ancestor}/.punt-labs/vox/vox.md`, '---\nnotify: c\nspeak: y\n---\n');
+  const home = `${root}/home`;
   const repo = `${home}/checkout`;
-  mkdirSync(`${repo}/.git`, { recursive: true });
+  const nested = `${ancestor}/nested`;
+  for (const dir of [repo, nested]) mkdirSync(`${dir}/.git`, { recursive: true });
   process.env.HOME = home;
   for (const key of ['VOXD_HOST', 'VOXD_PORT', 'VOXD_TOKEN']) delete process.env[key];
+  return { home, repo, nested, run: `${home}/.punt-labs/vox/run` };
+}
+
+async function start({ home, repo, run }) {
   const reservation = createServer().listen(0, '127.0.0.1');
   await once(reservation, 'listening');
-  const port = String(reservation.address().port);
+  const port = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
-  const daemon = spawn(`${root}/.venv/bin/voxd`, ['--host', '127.0.0.1', '--port', port], {
+  const daemon = spawn(consolePath, ['--host', '127.0.0.1', '--port', String(port)], {
     cwd: repo, stdio: 'ignore', env: { HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin',
       VOX_PCM_OUTPUT: 'silent', PUNT_TELEMETRY: 'off', VOX_TELEMETRY: 'off' },
   });
   const closed = once(daemon, 'close');
-  const run = `${home}/.punt-labs/vox/run`;
-  const origins = ['pi', 'opencode'];
+  async function stop(signal = 'SIGTERM') {
+    daemon.kill(signal);
+    const force = setTimeout(() => daemon.kill('SIGKILL'), 12000);
+    try { await closed; } finally { clearTimeout(force); }
+  }
   try {
     for (let i = 0; i < 160 && !existsSync(`${run}/serve.port`); i++) {
       assert.equal(daemon.exitCode, null);
       await delay(100);
     }
     assert.equal(readFileSync(`${run}/serve.pid`, 'utf8').trim(), String(daemon.pid));
-    assert.equal(readFileSync(`${run}/serve.port`, 'utf8').trim(), port);
+    assert.equal(readFileSync(`${run}/serve.port`, 'utf8').trim(), String(port));
+    return { pid: daemon.pid, port, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+test('both origins require a current token and rediscover a restarted private voxd', async t => {
+  const space = workspace(t);
+  const { repo, nested, run } = space;
+  const first = await start(space);
+  try {
+    const dial = t.mock.method(Socket.prototype, 'connect');
+    const inherited = await status('pi', 'control', nested);
+    assert.equal(dial.mock.callCount(), 1);
+    dial.mock.restore();
+    assert.equal(inherited.configured, true);
+    assert.equal(inherited.notify, 'c');
+    assert.equal(inherited.enabled, false);
     for (const host of origins) {
       const result = await status(host, 'isolated', repo);
       assert.equal(result.error, undefined);
+      assert.equal(result.configured, false);
+      assert.equal(result.settings_unreadable, undefined);
+      assert.equal(result.warning, undefined);
       assert.ok(['n', 'y', 'c'].includes(result.notify));
       assert.ok(['n', 'y'].includes(result.speak));
     }
@@ -50,14 +90,137 @@ test('both origins require a current token and a live private voxd publisher', a
     }
     renameSync(`${run}/withheld`, `${run}/serve.token`);
     assert.equal((await status('pi', 'isolated', repo)).error, undefined);
-  } finally {
-    daemon.kill();
-    const force = setTimeout(() => daemon.kill('SIGKILL'), 12000);
-    try { await closed; } finally { clearTimeout(force); }
-  }
+  } finally { await first.stop(); }
   for (const host of origins) {
     const result = await status(host, 'isolated', repo);
     assert.equal(result.error, 'voxd_unavailable');
     assert.equal(result.notify, 'unknown');
+  }
+  const second = await start(space);
+  try {
+    assert.notEqual(second.pid, first.pid);
+    for (const host of origins) assert.equal((await status(host, 'isolated', repo)).configured, false);
+  } finally { await second.stop(); }
+});
+
+// Pause at the token read without faking ps, lsof, or the publisher's identity.
+function interceptToken(t, run, beforeOpen) {
+  const open = fs.open;
+  const hook = t.mock.method(fs, 'open', async (path, ...args) => {
+    if (path === `${run}/serve.token`) await beforeOpen();
+    return open(path, ...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { hook.mock.restore(); syncBuiltinESMExports(); });
+}
+
+test('replacement at token read receives neither a new connection nor upgrade bytes', async t => {
+  const space = workspace(t);
+  const daemon = await start(space);
+  let accepts = 0, bytes = 0;
+  const replacement = createServer(socket => {
+    accepts++;
+    socket.on('data', data => { bytes += data.length; socket.end(); });
+  });
+  let swapped = false;
+  interceptToken(t, space.run, async () => {
+    await daemon.stop('SIGKILL');
+    replacement.listen(daemon.port, '127.0.0.1');
+    await once(replacement, 'listening');
+    writeFileSync(`${space.run}/serve.token`, 'synthetic-only', { mode: 0o600 });
+    swapped = true;
+  });
+  const dial = t.mock.method(Socket.prototype, 'connect');
+  try {
+    const result = await status('pi', 'swap', space.repo);
+    assert.equal(swapped, true);
+    assert.equal(result.error, 'voxd_unavailable');
+    assert.equal(bytes, 0);
+    assert.equal(accepts, 0);
+    assert.equal(dial.mock.callCount(), 1);
+  } finally {
+    replacement.close();
+    if (!swapped) await daemon.stop();
+  }
+});
+
+test('an unrelated accepted socket cannot stand in for the published connection', async t => {
+  const space = workspace(t);
+  const daemon = await start(space);
+  let accepts = 0, bytes = 0;
+  writeFileSync(`${space.run}/serve.token`, 'synthetic-only');
+  const other = createServer(socket => {
+    accepts++;
+    socket.on('data', data => { bytes += data.length; socket.end(); });
+  }).listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  const decoy = new Socket().connect(daemon.port, '127.0.0.1');
+  await once(decoy, 'connect');
+  const connect = Socket.prototype.connect;
+  const dial = t.mock.method(Socket.prototype, 'connect', function () {
+    return connect.call(this, other.address().port, '127.0.0.1');
+  });
+  try {
+    const result = await status('pi', 'substitution', space.repo);
+    assert.equal(result.error, 'voxd_unavailable');
+    assert.equal(accepts, 1);
+    assert.equal(bytes, 0);
+    assert.equal(dial.mock.callCount(), 1);
+  } finally {
+    decoy.destroy();
+    other.close();
+    await daemon.stop();
+  }
+});
+
+test('HTTP cannot substitute a different socket for the verified upgrade', async t => {
+  const space = workspace(t);
+  const daemon = await start(space);
+  let bytes = 0;
+  const other = createServer(socket => {
+    socket.on('data', data => { bytes += data.length; socket.end(); });
+  }).listen(0, '127.0.0.1');
+  try {
+    await once(other, 'listening');
+    writeFileSync(`${space.run}/serve.token`, 'synthetic-only');
+    const substitute = new Socket().connect(other.address().port, '127.0.0.1');
+    await once(substitute, 'connect');
+    const request = http.request;
+    const upgrade = t.mock.method(http, 'request', options => request({ ...options, createConnection: () => substitute }));
+    const result = await status('pi', 'upgrade', space.repo);
+    assert.equal(upgrade.mock.callCount(), 1);
+    assert.equal(result.error, 'voxd_unavailable');
+    assert.equal(substitute.destroyed, true);
+    assert.equal(bytes, 0);
+  } finally {
+    other.close();
+    await daemon.stop();
+  }
+});
+
+test('abort and deadline destroy the unauthenticated socket even during a stalled token read', async t => {
+  const space = workspace(t);
+  const daemon = await start(space);
+  const dial = t.mock.method(Socket.prototype, 'connect');
+  let controller;
+  const release = Promise.withResolvers();
+  let reads = 0;
+  interceptToken(t, space.run, () => {
+    reads++;
+    controller?.abort();
+    return release.promise;
+  });
+  try {
+    for (const reason of ['cancelled', 'voxd_timeout']) {
+      controller = reason === 'cancelled' ? new AbortController() : undefined;
+      const result = await status('pi', 'bounded', space.repo, controller?.signal);
+      assert.equal(result.error, reason);
+      assert.equal(dial.mock.callCount(), reads);
+      assert.equal(dial.mock.calls.at(-1).this.destroyed, true);
+    }
+    assert.equal(reads, 2);
+  } finally {
+    release.resolve();
+    await daemon.stop();
   }
 });
