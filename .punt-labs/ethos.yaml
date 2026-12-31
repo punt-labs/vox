@@ -2,3 +2,4 @@ agent: claude
 team: engineering
 resolution: repo-only
 checks: vox-python
+tracker: "Linear: team Punt Labs (PL), label repo:vox"
