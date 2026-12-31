@@ -8,6 +8,7 @@ import`` (which would give the file two module names under the ``tests`` layout)
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -90,14 +91,14 @@ def _entries(count: int) -> tuple[PartEntry, ...]:
 
 def playing_status(album: Album, index: int, of: int) -> ProgramStatus:
     """Return the radio status of ``album`` playing track ``index`` of ``of``."""
-    return ProgramStatus.radio(
-        ProgramName(album.locator), NowPlaying(index=index, of=of)
-    )
+    name, now = ProgramName(album.locator), NowPlaying(index=index, of=of)
+    return replace(ProgramStatus.radio(name, now), has_next=index < of)
 
 
 def radio_status(index: int, of: int) -> ProgramStatus:
     """Return a multi-album radio status whose handle names no single album."""
-    return ProgramStatus.radio(ProgramName("radio"), NowPlaying(index=index, of=of))
+    status = ProgramStatus.radio(ProgramName("radio"), NowPlaying(index=index, of=of))
+    return replace(status, has_next=index < of)
 
 
 class _CountingStore(ProgramStore):

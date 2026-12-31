@@ -21,6 +21,7 @@ import logging
 from typing import TYPE_CHECKING, final
 
 import pytest
+from _playback_doubles import UnusedPlaybackControls
 from _waiting import until
 from punt_lux.client.rest_transport import HubUnavailableError
 
@@ -60,7 +61,7 @@ async def _fire(on_connect: ConnectHandler) -> None:
 
 
 @final
-class _FakeCommands:
+class _FakeCommands(UnusedPlaybackControls):
     """A ProgramSeam double: records each command, and serves a fixed catalog."""
 
     def __init__(self, catalog: tuple[Album, ...] = ()) -> None:
@@ -738,7 +739,7 @@ async def test_on_event_surfaces_a_playback_refusal_to_the_scene(
     album = album_of("aa11bb", name="Techno Mix")
 
     @final
-    class _Refusing:
+    class _Refusing(UnusedPlaybackControls):
         def catalog_albums(self) -> tuple[Album, ...]:
             return (album,)
 
@@ -780,7 +781,7 @@ async def test_on_event_survives_a_presenter_that_fails_to_surface(
     album = album_of("aa11bb", name="Techno Mix")
 
     @final
-    class _Refusing:
+    class _Refusing(UnusedPlaybackControls):
         def catalog_albums(self) -> tuple[Album, ...]:
             return (album,)
 

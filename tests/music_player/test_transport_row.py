@@ -1,13 +1,14 @@
-"""Tests for ``TransportRow`` -- the drawn previous, play/pause and next controls."""
+"""Tests for ``TransportRow`` -- the drawn controls and settings of playback."""
 
 from __future__ import annotations
 
 import itertools
 from dataclasses import replace
-from typing import cast
+from typing import Literal, cast
 
 import pytest
 
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.music_player.controls_place import ControlsPlace
 from punt_vox.daemon.music_player.design_canvas import DesignCanvas
@@ -21,7 +22,7 @@ from punt_vox.daemon.music_player.transport_row import (
     TransportIcons,
     TransportRow,
 )
-from punt_vox.daemon.music_player.window_look import PALETTES, WindowLook
+from punt_vox.daemon.music_player.window_look import PALETTES, Palette, WindowLook
 from punt_vox.daemon.music_player.window_size import WindowSize
 from punt_vox.daemon.programs.album_id import AlbumId
 
@@ -29,14 +30,23 @@ from . import design
 
 _SOURCE = PlayingSource("night-drive", "Night Drive", AlbumId("aa11bb"))
 _ICONS = TransportIcons(DesignCanvas(design.ENLARGED), PALETTES["dark"], middle=100)
+# What works in every state while each setting is as a new user has it.
+_SETTINGS = ["shuffle_on", "repeat_on", "normal_speed", "faster"]
 
 
 def _playing(index: int, of: int) -> PlayerView:
-    return PlayerView(PlayerMode.PLAYING, _SOURCE, NowPlaying(index=index, of=of))
+    now = NowPlaying(index=index, of=of)
+    return PlayerView(PlayerMode.PLAYING, _SOURCE, now, has_next=index < of)
 
 
 def _paused(index: int, of: int) -> PlayerView:
-    return PlayerView(PlayerMode.PAUSED, _SOURCE, NowPlaying(index=index, of=of))
+    return replace(_playing(index, of), mode=PlayerMode.PAUSED)
+
+
+def _set(
+    view: PlayerView, *, shuffle: bool = False, repeat: bool = False, speed: float = 1.0
+) -> PlayerView:
+    return replace(view, settings=PlaybackSettings(shuffle, repeat, speed))
 
 
 def _controls(view: PlayerView) -> list[object]:
@@ -44,6 +54,23 @@ def _controls(view: PlayerView) -> list[object]:
     regions = TransportRow(view, design.LOOK).to_dict()["regions"]
     assert isinstance(regions, list)
     return [region["id"] for region in regions]
+
+
+def _texts(view: PlayerView) -> dict[object, object]:
+    """Return the colour of each text that is drawn."""
+    row = TransportRow(view, design.LOOK).to_dict()
+    return {c["text"]: c["color"] for c in design.commands(row) if c["cmd"] == "text"}
+
+
+def _settings_colors(view: PlayerView, palette: Palette) -> list[object]:
+    """Return the colours of shuffle, repeat, the minus and the plus."""
+    row = TransportRow(view, WindowLook(design.SIZE, palette)).to_dict()
+    shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
+    drawn = shapes[-11:]
+    parts = drawn[:4], drawn[4:8], drawn[8:9], drawn[9:]
+    colors = [{shape["color"] for shape in part} for part in parts]
+    assert all(len(color) == 1 for color in colors)
+    return [color.pop() for color in colors]
 
 
 def _outline(view: PlayerView) -> set[tuple[object, ...]]:
@@ -70,12 +97,14 @@ def test_the_controls_are_one_drawing_that_publishes_the_clicked_control() -> No
     ]
 
 
-def test_playing_offers_previous_pause_and_next() -> None:
-    assert _controls(_playing(2, 3)) == ["prev", "pause", "next"]
+def test_playing_offers_every_control() -> None:
+    transport = ["prev", "back", "pause", "forward", "next"]
+    assert _controls(_playing(2, 3)) == [*transport, *_SETTINGS]
 
 
 def test_paused_offers_resume_where_playing_offers_pause() -> None:
-    assert _controls(_paused(2, 3)) == ["prev", "resume", "next"]
+    transport = ["prev", "back", "resume", "forward", "next"]
+    assert _controls(_paused(2, 3)) == [*transport, *_SETTINGS]
 
 
 @pytest.mark.parametrize("view", [_playing(1, 3), _paused(1, 3), _playing(1, 1)])
@@ -84,18 +113,84 @@ def test_previous_works_on_the_first_track(view: PlayerView) -> None:
     assert "prev" in _controls(view)
 
 
-@pytest.mark.parametrize("view", [_playing(3, 3), _paused(3, 3)])
-def test_next_does_nothing_on_the_last_track(view: PlayerView) -> None:
-    assert "next" not in _controls(view)
+@pytest.mark.parametrize("view", [_playing(1, 3), _paused(1, 3)])
+@pytest.mark.parametrize("index", [1, 2, 3])
+@pytest.mark.parametrize("has_next", [True, False])
+def test_next_works_exactly_when_voxd_says_a_track_follows(
+    view: PlayerView, index: int, *, has_next: bool
+) -> None:
+    # Shuffle and repeat decide that, so the place in the album does not.
+    placed = replace(view, now_playing=NowPlaying(index, 3), has_next=has_next)
+    assert ("next" in _controls(placed)) == has_next
 
 
-def test_next_is_enabled_again_when_a_part_lands() -> None:
-    assert "next" not in _controls(_playing(3, 3))
-    assert "next" in _controls(_playing(3, 4))
+def test_only_the_settings_work_while_nothing_plays() -> None:
+    assert _controls(PlayerView.idle()) == _SETTINGS
 
 
-def test_nothing_works_while_nothing_plays() -> None:
-    assert _controls(PlayerView.idle()) == []
+@pytest.mark.parametrize("view", [PlayerView.idle(), _playing(2, 3), _paused(2, 3)])
+class TestSettings:
+    """Shuffle, repeat and the speed look and work alike in every state."""
+
+    def test_a_click_on_a_switch_asks_for_the_other_position(
+        self, view: PlayerView
+    ) -> None:
+        both = _set(view, shuffle=True, repeat=True)
+
+        assert {"shuffle_on", "repeat_on"} <= set(_controls(view))
+        assert {"shuffle_off", "repeat_off"} <= set(_controls(both))
+        assert not {"shuffle_on", "repeat_on"} & set(_controls(both))
+
+    @pytest.mark.parametrize("theme", ["dark", "light"])
+    def test_a_switch_is_in_the_text_colour_only_while_it_is_on(
+        self, view: PlayerView, theme: Literal["dark", "light"]
+    ) -> None:
+        palette = PALETTES[theme]
+        shuffled, repeated = _set(view, shuffle=True), _set(view, repeat=True)
+
+        assert _settings_colors(view, palette)[:2] == [palette.quiet, palette.quiet]
+        assert _settings_colors(shuffled, palette)[:2] == [palette.ink, palette.quiet]
+        assert _settings_colors(repeated, palette)[:2] == [palette.quiet, palette.ink]
+
+    @pytest.mark.parametrize(
+        ("speed", "shown"),
+        [
+            (1.0, "1.0x"),
+            (1.05, "1.05x"),
+            (1.1, "1.1x"),
+            (1.25, "1.25x"),
+            (1.3, "1.3x"),
+            (1.5, "1.5x"),
+        ],
+    )
+    def test_the_speed_is_grey_only_at_the_normal_one(
+        self, view: PlayerView, speed: float, shown: str
+    ) -> None:
+        palette = PALETTES["dark"]
+        color = palette.detail if speed == 1.0 else palette.ink
+        assert _texts(_set(view, speed=speed))[shown] == color
+
+    @pytest.mark.parametrize("theme", ["dark", "light"])
+    @pytest.mark.parametrize(
+        ("speed", "signs"),
+        [(1.0, ["faster"]), (1.25, ["slower", "faster"]), (1.5, ["slower"])],
+    )
+    def test_a_sign_with_no_speed_beyond_it_is_faint_and_takes_no_click(
+        self,
+        view: PlayerView,
+        speed: float,
+        signs: list[str],
+        theme: Literal["dark", "light"],
+    ) -> None:
+        palette, changed = PALETTES[theme], _set(view, speed=speed)
+
+        clicked = [c for c in _controls(changed) if c in ("slower", "faster")]
+        assert clicked == signs
+        assert _settings_colors(changed, palette)[2:] == [
+            palette.quiet if sign in signs else palette.faint
+            for sign in ("slower", "faster")
+        ]
+        assert "normal_speed" in _controls(changed)
 
 
 @pytest.mark.parametrize(
@@ -103,23 +198,28 @@ def test_nothing_works_while_nothing_plays() -> None:
     [
         PlayerView.idle(),
         *(make(i, 3) for make in (_playing, _paused) for i in (1, 2, 3)),
-        PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True),
+        PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True, has_next=True),
+        *(replace(make(2, 3), can_skip=False) for make in (_playing, _paused)),
     ],
 )
 def test_a_control_is_bright_exactly_when_a_click_on_it_works(view: PlayerView) -> None:
-    middles = {"prev": 19, "pause": 156, "resume": 156, "next": 293}
-    white = [
-        design.box([shape])
-        for shape in design.commands(TransportRow(view, design.LOOK).to_dict())
-        if shape["color"] == "#FFFFFF"
-    ]
+    row, white = TransportRow(view, design.LOOK).to_dict(), "#FFFFFF"
+    previous, play, following = design.transport(row)
+    texts = _texts(view)
     bright = {
-        middle
-        for middle in middles.values()
-        if any(left - 12 <= middle <= right + 12 for left, _, right, _ in white)
+        "prev": previous[0]["color"] == white,
+        "back": texts["-10s"] == white,
+        "play": play[0]["color"] == white,
+        "forward": texts["+10s"] == white,
+        "next": following[0]["color"] == white,
+    }
+    works = {
+        "play" if control in ("pause", "resume") else control
+        for control in _controls(view)
+        if control not in _SETTINGS
     }
 
-    assert bright == {middles[str(control)] for control in _controls(view)}
+    assert {control for control, is_bright in bright.items() if is_bright} == works
 
 
 def test_no_state_offers_a_stop_control() -> None:
@@ -127,25 +227,52 @@ def test_no_state_offers_a_stop_control() -> None:
     assert all("stop" not in _controls(view) for view in views)
 
 
-def test_the_play_button_and_the_drawing_keep_their_place_in_every_state() -> None:
-    views = (PlayerView.idle(), _playing(1, 3), _paused(3, 3))
+def _shapes_only(view: PlayerView) -> list[dict[str, object]]:
+    """Return what is drawn beside the play button, whose sign changes."""
+    row = TransportRow(view, design.LOOK).to_dict()
+    _, play, _ = design.transport(row)
+    return _without_color([c for c in design.commands(row) if c not in play])
+
+
+def test_nothing_moves_in_any_state() -> None:
+    views = (
+        PlayerView.idle(),
+        _playing(1, 3),
+        _paused(3, 3),
+        _set(_playing(1, 3), shuffle=True, repeat=True),
+    )
     rows = [TransportRow(view, design.LOOK).to_dict() for view in views]
 
     assert len({(row["width"], row["height"]) for row in rows}) == 1
     assert len({frozenset(_outline(view)) for view in views}) == 1
     assert len(_outline(PlayerView.idle())) == 1
+    assert all(_shapes_only(view) == _shapes_only(views[0]) for view in views)
 
 
-def test_every_region_lies_inside_the_drawing_and_none_overlap() -> None:
-    row = TransportRow(_playing(2, 3), design.LOOK).to_dict()
-    regions = row["regions"]
-    assert isinstance(regions, list)
-    edges = [(region["min"][0], region["max"][0]) for region in regions]
+@pytest.mark.parametrize("text_scale", [1.0, design.ENLARGED, 2.0])
+@pytest.mark.parametrize("width", [0, 400, 507, 688, 2000])
+def test_every_region_lies_inside_the_drawing_and_none_overlap(
+    text_scale: float, width: int
+) -> None:
+    look = WindowLook(WindowSize(text_scale, width))
+    row = TransportRow(_set(_playing(2, 3), speed=1.25), look).to_dict()
+    regions = cast("list[dict[str, list[float]]]", row["regions"])
+    boxes = [(*region["min"], *region["max"]) for region in regions]
 
-    assert all(0 <= low < high <= cast("int", row["width"]) for low, high in edges)
-    assert all(first[1] <= second[0] for first, second in itertools.pairwise(edges))
-    assert all(region["min"][1] >= 0 for region in regions)
-    assert all(region["max"][1] <= cast("int", row["height"]) for region in regions)
+    assert len(boxes) == 10
+    assert all(
+        0 <= left < right <= cast("int", row["width"])
+        and 0 <= top < bottom <= cast("int", row["height"])
+        for left, top, right, bottom in boxes
+    )
+    slack = 0.01
+    assert all(
+        one[2] <= other[0] + slack
+        or other[2] <= one[0] + slack
+        or one[3] <= other[1] + slack
+        or other[3] <= one[1] + slack
+        for one, other in itertools.combinations(boxes, 2)
+    )
 
 
 @pytest.mark.parametrize("text_scale", [1.0, 2.0])
@@ -154,12 +281,11 @@ def test_there_is_a_clear_gap_between_the_controls_at_every_width(
     text_scale: float, width: int
 ) -> None:
     size = WindowSize(text_scale, width)
-    commands = design.commands(TransportRow(_playing(2, 3), WindowLook(size)).to_dict())
-    shapes = [c for c in commands if c["cmd"] != "text"]
+    row = TransportRow(_playing(2, 3), WindowLook(size)).to_dict()
 
     previous, play, following = (
         design.box(control, enlarged=text_scale)
-        for control in (shapes[:2], shapes[2:-2], shapes[-2:])
+        for control in design.transport(row, enlarged=text_scale)
     )
 
     assert previous[0] >= 0
@@ -173,7 +299,6 @@ def test_there_is_a_clear_gap_between_the_controls_at_every_width(
 def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     text_scale: float, index: int, count: int
 ) -> None:
-    view = _playing(index, 3)
     size = WindowSize(text_scale, width=0)
     place = ControlsPlace(size)
     icons = TransportIcons(
@@ -186,14 +311,17 @@ def test_in_the_narrowest_window_a_click_area_ends_halfway_to_its_neighbour(
     )
     ends = [0, (previous + play) / 2, (play + following) / 2, place.width]
 
-    regions = TransportRow(view, WindowLook(size)).to_dict()["regions"]
+    regions = TransportRow(_playing(index, 3), WindowLook(size)).to_dict()["regions"]
 
     assert size.room == 220
     assert isinstance(regions, list)
-    edges = [design.box([region], enlarged=text_scale) for region in regions]
+    edges = {
+        region["id"]: design.box([region], enlarged=text_scale) for region in regions
+    }
     # On the last track next takes no click, and pause does not take its place.
-    assert len(edges) == count
-    assert [(left, right) for left, _, right, _ in edges] == [
+    works = ["prev", "pause", "next"][:count]
+    assert [c for c in edges if c in ("prev", "pause", "next")] == works
+    assert [(edges[control][0], edges[control][2]) for control in works] == [
         pytest.approx(pair, abs=0.01) for pair in itertools.pairwise(ends)
     ][:count]
 
@@ -246,58 +374,50 @@ def test_every_control_stands_where_the_design_has_it(state: str) -> None:
     row = TransportRow(view, design.LOOK).to_dict()
     above = cast("int", ProgressBar(ControlsPlace(design.SIZE)).to_dict()["height"])
     top = above + design.GAP
-    shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
+    previous, play, following = design.transport(row)
 
-    assert design.box(shapes[:2], top) == pytest.approx(place.previous, abs=0.5)
-    assert design.box(shapes[2:-2], top) == pytest.approx(place.play, abs=0.5)
-    assert design.box(shapes[-2:], top) == pytest.approx(place.following, abs=0.5)
+    assert design.box(previous, top) == pytest.approx(place.previous, abs=0.5)
+    assert design.box(play, top) == pytest.approx(place.play, abs=0.5)
+    assert design.box(following, top) == pytest.approx(place.following, abs=0.5)
     bottom = (top + cast("int", row["height"])) * design.ENLARGED
     assert bottom == pytest.approx(place.height, abs=1)
 
 
 @pytest.mark.parametrize("state", _VIEWS)
-def test_the_speed_stands_where_the_design_has_it_and_cannot_be_clicked(
-    state: str,
-) -> None:
-    view, place = _VIEWS[state], design.PLACE
-    row = TransportRow(view, design.LOOK).to_dict()
+def test_the_texts_stand_where_the_design_has_them(state: str) -> None:
+    row, place = TransportRow(_VIEWS[state], design.LOOK).to_dict(), design.PLACE
     above = cast("int", ProgressBar(ControlsPlace(design.SIZE)).to_dict()["height"])
-    (speed,) = [c for c in design.commands(row) if c["cmd"] == "text"]
-    left, top = design.corner(speed, above + design.GAP)
+    drawn = {
+        c["text"]: design.corner(c, above + design.GAP)
+        for c in design.commands(row)
+        if c["cmd"] == "text"
+    }
 
-    assert (speed["text"], speed["color"]) == ("1.0x", "#9A9A9A")
+    assert list(drawn) == ["-10s", "+10s", "1.0x"]
     # "1.0x" is 31.7 pixels wide at the size of the design.
+    left, top = drawn["1.0x"]
     assert (left + 31.7 / 2, top) == pytest.approx(place.speed, abs=0.5)
-    assert "speed" not in str(row["regions"])
-
-
-@pytest.mark.parametrize("state", _VIEWS)
-def test_a_control_that_does_not_exist_yet_draws_nothing_and_takes_no_click(
-    state: str,
-) -> None:
-    # Its place is kept: back and ahead ten seconds are beside the play button.
-    view, place = _VIEWS[state], design.PLACE
-    row = TransportRow(view, design.LOOK).to_dict()
-    kept = [
-        (place.previous[2] + 20, place.play[0] - 10),
-        (place.play[2] + 10, place.following[0] - 20),
-    ]
-    regions = cast("list[dict[str, object]]", row["regions"])
-    shapes = [c for c in design.commands(row) if c["cmd"] != "text"]
-    taken = [design.box([item]) for item in [*shapes, *regions]]
-
-    assert all(
-        right <= left_free or left >= right_free
-        for left, _, right, _ in taken
-        for left_free, right_free in kept
+    # The skips are text of the same height, around the line of the play button.
+    lower = place.speed[1] - 182 + 108
+    assert [drawn[skip][1] for skip in ("-10s", "+10s")] == pytest.approx(
+        [lower, lower], abs=0.5
     )
 
 
 def test_every_control_works_for_a_track_that_left_its_album() -> None:
-    # Next then starts the album's first track, wherever the track once stood.
-    view = PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True)
+    # Next then goes to the track after the place where the lost one stood.
+    view = PlayerView(PlayerMode.PLAYING, _SOURCE, None, unlisted=True, has_next=True)
+    transport = ["prev", "back", "pause", "forward", "next"]
 
-    assert _controls(view) == ["prev", "pause", "next"]
+    assert _controls(view) == [*transport, *_SETTINGS]
+
+
+def test_only_the_skips_stop_working_while_mpv_is_started_again() -> None:
+    playing, paused = (
+        replace(make(2, 3), can_skip=False) for make in (_playing, _paused)
+    )
+    assert _controls(playing) == ["prev", "pause", "next", *_SETTINGS]
+    assert _controls(paused) == ["prev", "resume", "next", *_SETTINGS]
 
 
 def test_a_source_mpv_cannot_sound_has_the_controls_of_the_idle_window() -> None:

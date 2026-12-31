@@ -47,6 +47,15 @@ _ACTIONS: Final = {
     TransportControl.PAUSE: "pause",
     TransportControl.RESUME: "resume",
     TransportControl.NEXT: "go to the next track",
+    TransportControl.BACK: "go back 10 seconds",
+    TransportControl.FORWARD: "go forward 10 seconds",
+    TransportControl.SHUFFLE_ON: "turn shuffle on",
+    TransportControl.SHUFFLE_OFF: "turn shuffle off",
+    TransportControl.REPEAT_ON: "turn repeat on",
+    TransportControl.REPEAT_OFF: "turn repeat off",
+    TransportControl.SLOWER: "change the speed",
+    TransportControl.NORMAL_SPEED: "change the speed",
+    TransportControl.FASTER: "change the speed",
 }
 
 

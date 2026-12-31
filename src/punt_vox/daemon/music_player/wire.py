@@ -42,12 +42,21 @@ class MusicTopic(StrEnum):
 
 
 class TransportControl(StrEnum):
-    """The transport controls, named by what a click on each one does."""
+    """The controls and the settings, named by what a click on each one does."""
 
     PREV = "prev"
     PAUSE = "pause"
     RESUME = "resume"
     NEXT = "next"
+    BACK = "back"
+    FORWARD = "forward"
+    SHUFFLE_ON = "shuffle_on"
+    SHUFFLE_OFF = "shuffle_off"
+    REPEAT_ON = "repeat_on"
+    REPEAT_OFF = "repeat_off"
+    SLOWER = "slower"
+    NORMAL_SPEED = "normal_speed"
+    FASTER = "faster"
 
 
 class MusicTab(StrEnum):

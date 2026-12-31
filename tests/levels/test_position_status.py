@@ -68,14 +68,14 @@ def _vox(env: Mapping[str, str], *args: str) -> str:
 
 
 def _status_line(env: Mapping[str, str], wanted: str) -> str:
-    """Return the status line once it reads as *wanted*."""
+    """Return the headline of the status once it reads as *wanted*."""
     deadline = time.monotonic() + 30
     line = _vox(env, "music", "status")
     while not re.search(wanted, line) and time.monotonic() < deadline:
         time.sleep(0.2)
         line = _vox(env, "music", "status")
     if re.search(wanted, line):
-        return line.strip()
+        return line.splitlines()[0]
     pytest.fail(f"never read {wanted!r}; last: {line!r}")
 
 
@@ -117,7 +117,7 @@ async def test_the_command_and_the_tools_say_where_in_the_track_playback_is(
         assert _status_line(silent_env, "Nothing playing") == "Nothing playing."
 
 
-async def test_a_chosen_track_plays_and_the_album_goes_on_in_order(
+async def test_an_album_ends_after_its_last_track_and_plays_again_from_the_first(
     silent_env: dict[str, str], tmp_path: Path
 ) -> None:
     repo = vox_repo(tmp_path, "repo", silent_env)
@@ -126,7 +126,8 @@ async def test_a_chosen_track_plays_and_the_album_goes_on_in_order(
     with running_voxd(silent_env):
         _vox(silent_env, "music", "play", _ALBUM, "--part", "2")
         logger.info(_status_line(silent_env, r"playing 2 of 2, 0:0\d of 0:03"))
-        # The last track ends, and the first one plays.
+        logger.info(_status_line(silent_env, "Nothing playing"))
+        _vox(silent_env, "music", "play")
         logger.info(_status_line(silent_env, _PLAYING))
 
         async with (
@@ -138,9 +139,30 @@ async def test_a_chosen_track_plays_and_the_album_goes_on_in_order(
             chosen = await _call(session, "music", {**ask, "part": 2})
             assert "error" not in chosen
             assert "playing 2 of 2" in _vox(silent_env, "music", "status")
-            _status_line(silent_env, _PLAYING)
+            _status_line(silent_env, "Nothing playing")
             refusal = await _call(session, "music", {**ask, "part": 3})
             assert "cannot play track 3" in str(refusal["error"])
 
-        assert re.search(_PLAYING, _vox(silent_env, "music", "status"))
+        assert "Nothing playing" in _vox(silent_env, "music", "status")
         _vox(silent_env, "music", "stop")
+
+
+async def test_the_command_and_the_tool_say_that_a_skip_moved_nothing(
+    silent_env: dict[str, str], tmp_path: Path
+) -> None:
+    repo = vox_repo(tmp_path, "repo", silent_env)
+    Path(str(shutil.which("mpv", path=silent_env["PATH"]))).write_text(
+        "#!/bin/sh\nexit 1\n"
+    )
+    refusal = "The audio player is not ready; nothing moved."
+    with running_voxd(silent_env):
+        _vox(silent_env, "music", "play", _ALBUM)
+        assert _vox(silent_env, "music", "forward").strip() == refusal
+        async with (
+            stdio_client(mcp_server(silent_env, repo)) as (rx, tx),
+            ClientSession(rx, tx) as session,
+        ):
+            await session.initialize()
+            reply = await _call(session, "music", {"subcommand": "back"})
+        assert reply["applied"] is False
+        assert reply["message"] == f"♪ {refusal}"

@@ -120,7 +120,7 @@ than an implicit precondition.
 \begin{description}
   \item[\texttt{lwait}] the loop is parked in \texttt{WaitReady}, awaiting the
     \texttt{ready} signal before it will issue any \texttt{loadfile} --- the
-    startup wait, and the post-crash recovery wait.
+    startup wait, the post-crash recovery wait, and the wait after the last part.
   \item[\texttt{lready}] the loop has observed \texttt{ready} (via
     \texttt{WaitReady}) and is cleared to issue its \texttt{loadfile}; reached
     \emph{only} from \texttt{lwait} when the process is \texttt{ready}, so the
@@ -323,7 +323,7 @@ the nine free variables. The supervisor owns \texttt{Spawn}, \texttt{SpawnFail},
 \texttt{Connect}, \texttt{ConnectFail}, \texttt{Crash}, \texttt{Restart},
 \texttt{Fail}, and \texttt{Shutdown}; the server owns \texttt{BeginStop}; the
 loop owns \texttt{WaitReady},
-\texttt{ReplayCurrent}, \texttt{AutoAdvance}, and \texttt{EofWhilePaused}; the
+\texttt{ReplayCurrent}, \texttt{AutoAdvance}, \texttt{ProgramEnds}, and \texttt{EofWhilePaused}; the
 service owns \texttt{SetPause}, \texttt{SetResume}, and \texttt{ResolveCommand}.
 
 \subsection{Spawn --- bring the process up}
@@ -512,10 +512,12 @@ $cursor' = cursor$, the part does not move.
 
 While \texttt{lplay} and \emph{not paused}, an \texttt{end-file} with reason
 \texttt{rEof} (natural end) or \texttt{rError} (bad part, advance past it)
-rotates the cursor to another part of the album --- avoiding an immediate
-repeat when the album holds more than one part, replaying when it holds exactly
-one --- and immediately reloads, staying in \texttt{lplay}. The paused guard is
-the retained \texttt{T3} check (\texttt{loop.py:159}): an \texttt{rEof} that mpv
+moves the cursor to the part that follows and immediately reloads, staying in
+\texttt{lplay}. Which part follows depends on the order of the album, and on the
+user's shuffle and repeat. The model holds none of them and allows any other
+part, or the same one when the album has only that and repeat is on. When no
+part follows, the program ends instead (Section~\ref{sec:programends}). The paused guard is
+the retained \texttt{T3} check (\texttt{Rotate.apply}): an \texttt{rEof} that mpv
 buffered in the instant before the user paused must not advance-then-load while
 the mode reads paused.
 
@@ -543,6 +545,34 @@ the mode reads paused.
 Only the cursor moves, and it stays in $1 \upto maxPart$. The load is the
 loop's ($loadfileBy' = \{ loopA \}$) and is played, not paused ($loadPause' =
 paused = zfalse$), so ownership and \texttt{I6} hold.
+
+\subsection{ProgramEnds --- the last part ends}
+\label{sec:programends}
+
+The same end, when no part follows it. The source becomes idle, as after a stop
+by the user, and the loop loads nothing until the next \emph{play}. The source is
+not part of this model, so the wait for a \emph{play} is not either: the loop
+returns to \texttt{lwait}, and \texttt{WaitReady} and \texttt{ReplayCurrent} are
+what the next \emph{play} brings about. It chooses the part, so the cursor is
+left free.
+
+\begin{schema}{ProgramEnds}
+  \Delta MpvLifecycle \\
+  reason? : EndFileReason
+  \where
+  state = ready \\
+  loopPhase = lplay \\
+  reason? \in \{ rEof, rError \} \\
+  paused = zfalse \\
+  state' = state \\
+  restarts' = restarts \\
+  pendingCmds' = pendingCmds \\
+  loopPhase' = lwait \\
+  loadfileBy' = loadfileBy \\
+  paused' = paused \\
+  loadPause' = loadPause \\
+  stopping' = stopping
+\end{schema}
 
 \subsection{EofWhilePaused --- the guarded \texttt{rEof} is dropped}
 \label{sec:eofpaused}
@@ -704,6 +734,13 @@ pause option \texttt{loadPause} is untouched, which is the click-free property.
 Both require \texttt{ready} --- part of \texttt{I1}: no command is issued into
 a not-ready connection.
 
+A skip within the part and a change of speed are direct commands of the same
+kind. They register a command future and change nothing else that this model
+holds, so they are not modelled as schemas. A skip given while mpv is away is
+dropped, since the part starts again from its beginning. A speed is kept by
+\texttt{voxd} and sent before every \texttt{loadfile}, so it is not lost with the
+process.
+
 \subsection{ResolveCommand --- a response arrives}
 \label{sec:resolve}
 
@@ -857,11 +894,11 @@ The specification is \texttt{fuzz}-clean: \texttt{fuzz -t} exits~0.
 It was then model-checked with ProB (\texttt{probcli}, $maxRestarts = 2$,
 $maxCmds = 2$, $maxPart = 2$, integers bounded to $0 \upto 3$). Over the boot
 cursor ranging across every part, ProB visits every reachable state
-(250~states, 1055~transitions) and finds \emph{no invariant violation and no
+(346~states, 1679~transitions) and finds \emph{no invariant violation and no
 deadlock}: the \texttt{MpvLifecycle} predicate --- and with it \texttt{I1}
 (the state face), \texttt{I2}, \texttt{I3}, \texttt{I4}, \texttt{I5}, the await
 side of \texttt{I7}, and single-loadfile-ownership --- holds on every reachable
-state, and every state has an enabled successor. All sixteen operations are
+state, and every state has an enabled successor. All seventeen operations are
 covered, so each is reachable and exercised. That \texttt{I3} holds strictly is
 witnessed directly: $\mathrm{AG}((state = down \lor state = starting) \implies
 fault = zfalse)$ holds, so the two clean non-\texttt{ready} modes carry no

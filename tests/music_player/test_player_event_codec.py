@@ -9,10 +9,12 @@ model's total ``dispatch``, invariant V), exercised without a running luxd.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING
+from unittest.mock import Mock, call
 
 import pytest
 
+from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.player_event_codec import (
     AnchorUnresolvedError,
     PlayerEventCodec,
@@ -35,31 +37,6 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
-
-
-@final
-class _FakeCommands:
-    """A PlayerCommands double recording each command the events apply."""
-
-    def __init__(self) -> None:
-        self.played: list[AlbumId] = []
-        self.pauses = 0
-
-    def replay_album(self, album_id: AlbumId, track: object = None) -> None:
-        self.played.append(album_id)
-
-    def advance(self) -> bool:  # pragma: no cover - unused here
-        raise NotImplementedError
-
-    def prev(self) -> bool:  # pragma: no cover - unused here
-        raise NotImplementedError
-
-    def pause(self) -> bool:
-        self.pauses += 1
-        return True
-
-    def resume(self) -> bool:  # pragma: no cover - unused here
-        raise NotImplementedError
 
 
 def test_decode_play_resolves_the_anchor_name_to_the_album_id(
@@ -188,12 +165,11 @@ def test_a_decoded_event_dispatches_to_a_single_transition(
 ) -> None:
     # Invariant V: each decoded event maps to exactly one playback transition.
     album = album_of("aa11bb", name="Techno Mix")
-    service = _FakeCommands()
+    service = Mock(spec=ProgramSeam)
     events: list[PlayerEvent] = [
         PlayerEventCodec((album,)).decode("music.play", {"anchor": "Techno Mix"}),
         PlayerEventCodec(()).decode("music.control", {"value": "pause"}),
     ]
     for event in events:
         event.apply(service)
-    assert service.played == [AlbumId("aa11bb")]
-    assert service.pauses == 1
+    assert service.mock_calls == [call.replay_album(AlbumId("aa11bb")), call.pause()]

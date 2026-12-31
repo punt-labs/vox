@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 from websockets.asyncio.client import ClientConnection
 
-from punt_vox.daemon.voice_agent.sender import ConversationSender
+from punt_vox.daemon.voice_agent.session import ConversationSender
 from punt_vox.daemon.voice_agent.trace import EventTrace
 
 

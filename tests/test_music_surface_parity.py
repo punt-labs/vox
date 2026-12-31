@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast, final, get_args
 from unittest.mock import MagicMock
@@ -28,7 +29,7 @@ from punt_vox.cli.music import MusicCli
 from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
-from punt_vox.core.types.programs import ProgramName, ProgramStatus
+from punt_vox.core.types.programs import PlaybackSettings, ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
@@ -230,6 +231,62 @@ def test_status_reports_the_same_field_set() -> None:
     assert set(_cli_payload(formatter)) == set(tool_result)
 
 
+@pytest.mark.parametrize(
+    "status",
+    [
+        ProgramStatus.idle(),
+        ProgramStatus.radio(ProgramName("x"), NowPlaying(index=1, of=2)),
+    ],
+    ids=["idle", "playing"],
+)
+def test_status_shows_the_settings_in_one_line_on_both_surfaces(
+    status: ProgramStatus,
+) -> None:
+    chosen = replace(status, settings=PlaybackSettings(repeat=True, speed=1.25))
+    cli, formatter = _cli(FakeProgramGateway(status=chosen))
+    cli.status()
+    tool_result = _tool_payload(
+        _tool(FakeProgramGateway(status=chosen)).dispatch(MusicArgs("status"))
+    )
+
+    for message in (_cli_payload(formatter)["message"], tool_result["message"]):
+        shown = cast("str", message).splitlines()[1]
+        assert shown == "  Shuffle: Off · Repeat: On · Speed: 1.25x"
+
+
+# ---------------------------------------------------------------------------
+# shuffle, repeat, speed -- the same settings, read and changed
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("words", "call"),
+    [
+        ((MusicCli.shuffle, None), MusicArgs("shuffle")),
+        ((MusicCli.shuffle, "on"), MusicArgs("shuffle", enabled=True)),
+        ((MusicCli.repeat, None), MusicArgs("repeat")),
+        ((MusicCli.repeat, "on"), MusicArgs("repeat", enabled=True)),
+        ((MusicCli.speed, None), MusicArgs("speed")),
+        ((MusicCli.speed, 1.25), MusicArgs("speed", speed=1.25)),
+    ],
+)
+def test_a_setting_reads_and_changes_alike_on_both_surfaces(
+    words: tuple[Callable[[MusicCli, object], None], object], call: MusicArgs
+) -> None:
+    verb, value = words
+    cli_gateway = FakeProgramGateway(setting_warning="not saved")
+    cli, formatter = _cli(cli_gateway)
+    verb(cli, value)
+
+    tool_gateway = FakeProgramGateway(setting_warning="not saved")
+    tool_result = _tool_payload(_tool(tool_gateway).dispatch(call))
+    cli_result = _cli_payload(formatter)
+
+    assert cli_gateway.calls == tool_gateway.calls
+    assert tool_result.pop("message") == f"♪ {cli_result.pop('message')}"
+    assert cli_result == tool_result
+
+
 # ---------------------------------------------------------------------------
 # get -- the same locator fields
 # ---------------------------------------------------------------------------
@@ -395,8 +452,10 @@ def test_a_blank_on_style_is_absent_on_both_surfaces(
         (MusicCli.prev, "prev"),
         (MusicCli.pause, "pause"),
         (MusicCli.resume, "resume"),
+        (MusicCli.back, "back"),
+        (MusicCli.forward, "forward"),
     ],
-    ids=["stop", "next", "prev", "pause", "resume"],
+    ids=["stop", "next", "prev", "pause", "resume", "back", "forward"],
 )
 def test_a_rejected_control_verb_reports_its_reason_on_both_surfaces(
     cli_verb: Callable[[MusicCli], None], subcommand: MusicSubcommand

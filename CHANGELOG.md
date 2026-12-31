@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shuffle, repeat, speed and 10-second skips for music, as buttons in the Music window, as `vox music shuffle`, `repeat`, `speed`, `back` and `forward`, and as the same subcommands of `mic:music` (PL-2540, PL-2343, PL-840). Shuffle plays the tracks in random order, each one once. Repeat starts the album again after its last track. Speed goes from 1.0 to 1.5 in steps of 0.05, at the same pitch. The three settings work with nothing playing, never interrupt what plays, and stay until you change them, also after a restart of voxd. When one cannot be saved, it still takes effect, voxd tries again by itself, and the reply, the window and the status say so until it is saved. `vox music status` shows all three. A skip that cannot be made, as on a track that cannot be played, is refused with the reason, and its buttons are grey.
 - A click on a track in the Playing tab plays it from its beginning, and the tracks after it follow. It also works while the music is paused and on the track that is playing. If the track has left the album, the window says so and the music goes on (PL-2699).
 - `vox music play <album> --part N`, and `part` on `mic:music play`, start at the Nth finished track of the album, from its beginning, and go on in order. It also plays when the music was paused, and starts the track again when it is the one playing. A track that is not there is refused, and what plays is left alone (PL-2699).
 - A folder of ordinary MP3s is an album. Copy one into the music folder and vox lists and plays it within seconds, without a restart; an MP3 added to an album's folder later joins it. The names, order, genre, tempo, key and cover come from the ID3 tags. Vox writes a `manifest.json` into the folder as its index and reads the tags again only when the number of MP3s changes, so a file that is renamed or retagged is not noticed. A file that is still being copied, or an album whose manifest has not synced yet, waits until it is complete (PL-2749).
@@ -17,8 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.19.0`. The limit on OO gaps goes from 4 to 0 and on coupling gaps from 23 to 13. `ConversationSender` and `ToolCalls` move into the conversation module, their only user, which keeps the design count within its limit.
 - The settings have one name each in the control panel, the commands and their replies: **Notify** (Off, On, Continuous), **Voice** (Off, On; Off still plays chimes) and **Speaker**, the voice that speaks. `vox notify` takes `off`, `on` or `continuous`, and `vox speak` takes `off` or `on`; `vox notify normal` and `vox speak y` or `n` are refused. `vox notify off`, and `mic:notify` with `n`, turn off only the notifications and leave Vox enabled. `vox status` shows the same names, and its JSON form keeps its keys and values (PL-2806).
-- Tracks play in the album's order. After the last one the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Before, the next track was picked at random (PL-2540).
+- Tracks play in the album's order, and playback stops after the last one. With repeat on, the first plays again. Several albums play one after the other, and a track finished while its album plays takes its place in the order. Next after the last track is refused with "No next track.", and its button is grey, unless repeat is on. Before, the next track was picked at random and the music never ended (PL-2540, PL-840).
+- When a track that is playing leaves its album, the track with the next higher place follows it, and Previous goes to the next lower one (PL-2540).
 - `vox music remove` and `mic:music remove` work on any listed album. An album that is being made has its creation cancelled, and one that is playing or paused is stopped; then it is deleted. Before, both were refused (PL-2751).
 - A new track gets a short name from the words that open its prompt, such as "Dreamwave" instead of the whole prompt, and no two tracks of an album share one. Its tempo and key are written to the file when the prompt gives them, and its length to the album's manifest (PL-2696).
 - Lux shows the Music player's frame and its Services menu entry under the name "Vox Player" instead of `voxd` (PL-2497). The installed Lux must be 0.39 or later: an older one still shows `voxd`.
@@ -57,7 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A track whose file is missing, refused or not readable is skipped and reported with that reason. Before, the status and the log blamed mpv, and a file in a folder voxd may not read was tried again for ever.
 - Next, Previous, a switch or a stop acts at once after a track that could not be loaded. Before, it waited up to 2 seconds.
 - The status of a track that is no longer in its album says that it is playing or paused. Before, it said the music had stopped.
+- `make install` installs the `punt-lux` that `uv.lock` pins. Before, it took the published one, and the Music window did not open when vox needed a newer commit.
 - The log names the album of a track that cannot be played.
+- When the Music window or its menu entry fails for an unexpected reason, the log also says where in vox: the file, the line and the function.
 - The music window names the album, and its buttons work, while a track that is no longer in the album plays or is paused. Before, it showed "Nothing playing" with every button greyed out.
 - A pause just as a track ends no longer lets the album move to the next track (PL-2694).
 - Next and Previous start the album's first track when the current track is no longer in the album. Before, they did nothing.

@@ -1,4 +1,4 @@
-"""One fieldless wire adapter for next, prev, pause, and resume."""
+"""One fieldless wire adapter for next, prev, pause, resume and the skips."""
 
 from __future__ import annotations
 
@@ -14,7 +14,11 @@ if TYPE_CHECKING:
 
 __all__ = ["TransportHandler"]
 
+_NEXT: Final = "program_next"
+_SKIP_BACK: Final = "program_skip_back"
+_SKIP_FORWARD: Final = "program_skip_forward"
 _NOTHING_PLAYING: Final = CommandOutcome.rejected("Nothing playing.")
+_NO_NEXT: Final = CommandOutcome.rejected("No next track.")
 
 
 @final
@@ -39,14 +43,24 @@ class TransportHandler(ProgramCommandHandler):
         return {
             wire_type: cls(service, wire_type=wire_type, action=action)
             for wire_type, action in (
-                ("program_next", service.advance),
+                (_NEXT, service.advance),
                 ("program_prev", service.prev),
                 ("program_pause", service.pause),
                 ("program_resume", service.resume),
+                (_SKIP_BACK, service.skip_back),
+                (_SKIP_FORWARD, service.skip_forward),
             )
         }
 
     # None preserves the bare wire acknowledgement for an accepted command.
     def _run(self, _msg: dict[str, object], /) -> CommandOutcome | None:
         """Issue the bound transport command."""
-        return None if self._action() else _NOTHING_PLAYING
+        if self._action():
+            return None
+        # Next and the skips alone are refused while something plays, or is about to.
+        if self._service.transport.will_play:
+            if self._wire_type == _NEXT:
+                return _NO_NEXT
+            if self._wire_type in (_SKIP_BACK, _SKIP_FORWARD):
+                return CommandOutcome.rejected(self._service.status().skip_refusal)
+        return _NOTHING_PLAYING

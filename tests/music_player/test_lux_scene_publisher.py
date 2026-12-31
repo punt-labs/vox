@@ -389,14 +389,14 @@ class TestTheClickRegionsReachTheWire:
             for op in batch
             if op["id"] == "music.transport"
         ]
-        return [[region["id"] for region in batch] for batch in regions]
+        return [design.transport_controls(batch) for batch in regions]
 
     @staticmethod
     def _offered(scenes: list[RenderRequest]) -> list[object]:
         """Return the controls each whole scene made clickable, by region id."""
         rows = [design.find(s.elements, "music.transport") for s in scenes]
         regions = [cast("list[dict[str, object]]", row["regions"]) for row in rows]
-        return [[region["id"] for region in scene] for scene in regions]
+        return [design.transport_controls(scene) for scene in regions]
 
     async def test_album_start_then_pause_moves_the_click_regions(
         self, album_of: AlbumFactory, playing_of: PlayingFactory
@@ -415,10 +415,16 @@ class TestTheClickRegionsReachTheWire:
 
         assert self._offered(client.scene.rendered) == [
             [],
-            ["prev", "pause", "next"],  # a new tab: the whole scene again
+            [
+                "prev",
+                "back",
+                "pause",
+                "forward",
+                "next",
+            ],  # a new tab: the whole scene again
         ]
         assert self._controls_offered(client.scene.patched) == [
-            ["prev", "resume", "next"],
+            ["prev", "back", "resume", "forward", "next"],
         ]
 
 

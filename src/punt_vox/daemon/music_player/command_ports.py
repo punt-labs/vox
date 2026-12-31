@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from punt_vox.daemon.music_player.ports import PlayerService
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.programs import Format, PlaybackSettings, SettingChange
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.selection import TrackChoice
 
@@ -54,6 +55,30 @@ class PlayerCommands(Protocol):
 
     def resume(self) -> bool:
         """Continue a suspended source, or return False when off."""
+        ...
+
+    def skip_back(self) -> bool:
+        """Move ten seconds back in the playing track, or return False when off."""
+        ...
+
+    def skip_forward(self) -> bool:
+        """Move ten seconds on in the playing track, or return False when off."""
+        ...
+
+    def playback_settings(self, kind: Format) -> PlaybackSettings:
+        """Return how programs of *kind* are played, whether or not one plays."""
+        ...
+
+    def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn shuffle on or off for programs of *kind*."""
+        ...
+
+    def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn repeat on or off for programs of *kind*."""
+        ...
+
+    def set_speed(self, kind: Format, speed: float) -> SettingChange:
+        """Play programs of *kind* at *speed* from now on."""
         ...
 
 

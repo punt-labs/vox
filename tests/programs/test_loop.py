@@ -17,22 +17,25 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
 from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.loop import ProgramLoop
+from punt_vox.daemon.programs.playback_choices import PlaybackChoices
 from punt_vox.daemon.programs.playback_health import PlaybackHealth
 from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
 from punt_vox.daemon.programs.select_signal import SwitchSelection
 from punt_vox.daemon.programs.selection import Selection
 from punt_vox.daemon.programs.selection_playback import SelectionPlayback
-from punt_vox.daemon.programs.suspension import PlaybackSuspension
+from punt_vox.daemon.programs.transport import Transport
 
 from ._mpv_fakes import FakePlayer, FakePlayHandle
 from .conftest import FakeSleeper, GrowingShelf
@@ -43,16 +46,27 @@ if TYPE_CHECKING:
     import pytest
 
     from punt_vox.daemon.programs.playback_source import PlaybackSource
+    from punt_vox.daemon.programs.player import Player
+    from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 
 def _turn_off(channel: ControlChannel) -> TurnOff:
     """Build the TurnOff the service posts on ``stop``."""
-    return TurnOff(channel, ActiveContext(), IdlePlayback())
+    return TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback())
 
 
-def _playback(shelf: list[Part]) -> SelectionPlayback:
+def _transport(channel: ControlChannel, player: Player) -> Transport:
+    """Build the controls the service gives the loop."""
+    context = ActiveContext(Path("/music"))
+    return Transport(channel, context, player, PlaybackChoices())
+
+
+def _playback(shelf: list[Part], *, repeat: bool = False) -> SelectionPlayback:
     """Return playback over one album whose finished parts are ``shelf``, live."""
-    return SelectionPlayback(Selection((GrowingShelf("album", shelf),)))
+    selection = Selection((GrowingShelf("album", shelf),))
+    return SelectionPlayback(
+        selection, settings=lambda: PlaybackSettings(repeat=repeat)
+    )
 
 
 async def _settle() -> None:
@@ -95,9 +109,10 @@ class _Harness:
         self.player = FakePlayer()
         self.health = PlaybackHealth()
         self.sleeper = FakeSleeper()
-        self.suspension = PlaybackSuspension(self.player)
+        transport = _transport(self.channel, self.player)
+        self.suspension = transport.suspension
         loop = ProgramLoop(
-            self.channel, self.player, self.sleeper, self.health, self.suspension
+            self.channel, self.player, self.sleeper, self.health, transport
         )
         self._serve = asyncio.create_task(self.channel.serve())
         self._loop = asyncio.create_task(loop.run())
@@ -124,8 +139,8 @@ class _PausingPlayer:
     async def await_ready(self) -> None:
         await self._inner.await_ready()
 
-    async def play(self, part: Part, *, paused: bool) -> FakePlayHandle:
-        handle = await self._inner.play(part, paused=paused)
+    async def play(self, part: Part, *, paused: bool, speed: float) -> FakePlayHandle:
+        handle = await self._inner.play(part, paused=paused, speed=speed)
         if self.suspension is not None:
             self.suspension.pause()  # after the flag was passed, before play returns
         return handle
@@ -135,6 +150,12 @@ class _PausingPlayer:
 
     def resume(self) -> None:
         self._inner.resume()
+
+    def set_speed(self, speed: float) -> None:
+        self._inner.set_speed(speed)
+
+    def skip(self, seconds: int) -> bool:
+        return self._inner.skip(seconds)
 
     def stop(self) -> None:
         self._inner.stop()
@@ -161,9 +182,10 @@ class TestTrackLoadIsLogged:
         inner = FakePlayer()
         player = _PausingPlayer(inner)
         channel = ControlChannel(_playback([Part("id001", 1)]))
-        suspension = PlaybackSuspension(player)
+        transport = _transport(channel, player)
+        suspension = transport.suspension
         player.suspension = suspension
-        loop = ProgramLoop(channel, player, FakeSleeper(), PlaybackHealth(), suspension)
+        loop = ProgramLoop(channel, player, FakeSleeper(), PlaybackHealth(), transport)
         with caplog.at_level(logging.INFO, logger="punt_vox.daemon.programs.loop"):
             serve = asyncio.create_task(channel.serve())
             run = asyncio.create_task(loop.run())
@@ -223,8 +245,8 @@ class TestAutoAdvance:
 
 
 class TestSingleTrackLoops:
-    async def test_part_end_replays_sole_part(self) -> None:
-        harness = _Harness(_playback([Part("id001", 1)]))
+    async def test_part_end_replays_sole_part_on_repeat(self) -> None:
+        harness = _Harness(_playback([Part("id001", 1)], repeat=True))
         await harness.player.wait_for(1)
         harness.player.handles[0].finish(EndFileReason.EOF)
         await harness.player.wait_for(2)
@@ -369,14 +391,20 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         channel = ControlChannel(source)
         player = FakePlayer()
         loop = ProgramLoop(
-            channel, player, FakeSleeper(), PlaybackHealth(), PlaybackSuspension(player)
+            channel,
+            player,
+            FakeSleeper(),
+            PlaybackHealth(),
+            _transport(channel, player),
         )
         run = asyncio.create_task(loop.run())
         await player.wait_for(1)
         if switch:
             again = SelectionPlayback(source.selection)
             active = ActiveSelection(source.selection, "radio")
-            channel.post(SwitchSelection(channel, ActiveContext(), again, active))
+            channel.post(
+                SwitchSelection(channel, ActiveContext(Path("/music")), again, active)
+            )
         else:
             channel.post(StepBack())
         player.handles[0].finish(EndFileReason.EOF)
@@ -403,7 +431,7 @@ class TestAnEndBeforeARestartDoesNotAdvance:
         player = FakePlayer()
         sleeper = _GateSleeper()
         loop = ProgramLoop(
-            channel, player, sleeper, PlaybackHealth(), PlaybackSuspension(player)
+            channel, player, sleeper, PlaybackHealth(), _transport(channel, player)
         )
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())
@@ -434,8 +462,9 @@ class TestAPauseBeforeThePostedAdvance:
         channel = ControlChannel(source)
         player = FakePlayer()
         health = PlaybackHealth()
-        suspension = PlaybackSuspension(player)
-        loop = ProgramLoop(channel, player, FakeSleeper(), health, suspension)
+        transport = _transport(channel, player)
+        suspension = transport.suspension
+        loop = ProgramLoop(channel, player, FakeSleeper(), health, transport)
         run = asyncio.create_task(loop.run())
         await player.wait_for(1)
         player.handles[0].finish(reason)
@@ -592,8 +621,8 @@ class TestLoadFailure:
         player.fail_next_load(ConnectionError("mpv is not ready"))
         health = PlaybackHealth()
         sleeper = _GateSleeper()
-        suspension = PlaybackSuspension(player)
-        loop = ProgramLoop(channel, player, sleeper, health, suspension)
+        transport = _transport(channel, player)
+        loop = ProgramLoop(channel, player, sleeper, health, transport)
         serve = asyncio.create_task(channel.serve())
         with caplog.at_level(logging.ERROR):
             run = asyncio.create_task(loop.run())
@@ -637,7 +666,9 @@ class TestLoadFailure:
         player.fail_next_load(ConnectionError("mpv rejected loadfile: unknown command"))
         health = PlaybackHealth()
         sleeper = _GateSleeper()
-        loop = ProgramLoop(channel, player, sleeper, health, PlaybackSuspension(player))
+        loop = ProgramLoop(
+            channel, player, sleeper, health, _transport(channel, player)
+        )
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())
         for _ in range(500):
@@ -662,8 +693,8 @@ class TestErrorReasonAdvances:
         player = FakePlayer()
         health = PlaybackHealth()
         sleeper = _GateSleeper()
-        suspension = PlaybackSuspension(player)
-        loop = ProgramLoop(channel, player, sleeper, health, suspension)
+        transport = _transport(channel, player)
+        loop = ProgramLoop(channel, player, sleeper, health, transport)
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())
 
@@ -701,8 +732,8 @@ class TestContainmentRefusalAdvances:
         player.fail_next_load(ValueError("part name escapes its root"))
         health = PlaybackHealth()
         sleeper = _GateSleeper()
-        suspension = PlaybackSuspension(player)
-        loop = ProgramLoop(channel, player, sleeper, health, suspension)
+        transport = _transport(channel, player)
+        loop = ProgramLoop(channel, player, sleeper, health, transport)
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())
 
@@ -832,8 +863,9 @@ class TestPausedFaultHolds:
         channel = ControlChannel(rotating)
         player = FakePlayer()
         sleeper = _GateSleeper()
-        suspension = PlaybackSuspension(player)
-        loop = ProgramLoop(channel, player, sleeper, PlaybackHealth(), suspension)
+        transport = _transport(channel, player)
+        suspension = transport.suspension
+        loop = ProgramLoop(channel, player, sleeper, PlaybackHealth(), transport)
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())
         await player.wait_for(1)
@@ -858,7 +890,11 @@ class TestLoopSurvivesAFailingStep:
         player = FakePlayer()
         player.fail_next_load(RuntimeError("boom"))  # an unexpected error, not IO
         loop = ProgramLoop(
-            channel, player, FakeSleeper(), PlaybackHealth(), PlaybackSuspension(player)
+            channel,
+            player,
+            FakeSleeper(),
+            PlaybackHealth(),
+            _transport(channel, player),
         )
         serve = asyncio.create_task(channel.serve())
         run = asyncio.create_task(loop.run())

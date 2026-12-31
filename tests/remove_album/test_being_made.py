@@ -103,14 +103,14 @@ async def test_one_played_or_made_again_as_it_stops_is_removed(
         request = StartRequest(
             style="techno", vibe=None, name=None, prompts=PromptSet("a", ())
         )
-        service.create(request)
+        service.creator.create(request)
         (album,) = service.catalog_albums()
         producer.release(1)
         await until(lambda: 4 in producer.started)
         await daemon.play(album.id.value)
         acts: dict[str, Callable[[], object]] = {
             "play": lambda: service.replay_album(album.id),
-            "make": lambda: service.create(request),
+            "make": lambda: service.creator.create(request),
         }
         on_stop = _OnStop(service, acts[again])
         service.changes.subscribe(on_stop)

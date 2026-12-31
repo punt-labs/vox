@@ -11,17 +11,17 @@ progressing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.music_player.album_names import AlbumNames
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.core.types.programs.status_views import NowPlaying
@@ -74,14 +74,15 @@ class PlayingSource:
             return cls(handle, "Several albums", None)
         return cls(handle, AlbumNames(albums).friendly(album), album.id)
 
-    # ``known`` is None when nothing was known of the source before.
+    # ``known`` is None when nothing played before.
     def or_known(self, known: Self | None) -> Self:
-        """Return ``known`` if it is an album and this no longer finds it.
+        """Return ``known`` if it is this same album and this no longer finds it.
 
         An album that left the catalog has not left the speakers.
         """
-        lost = self.album is None and known is not None and known.album is not None
-        return known if known is not None and lost else self
+        if known is None or known.handle != self.handle:
+            return self
+        return known if self.album is None and known.album is not None else self
 
 
 @final
@@ -96,10 +97,17 @@ class PlayerView:
     # True while the part that is loaded is no longer in its album. It has no place
     # there, so there is no cursor: its old number is another part's by now.
     unlisted: bool = False
-    # What is wrong with playback, in the daemon's words; empty when nothing is.
+    # What is wrong with playback or else with the saved settings, in the daemon's
+    # words; empty when nothing is.
     trouble: str = ""
     # How far into the part playback is; None when idle or when nobody knows.
     position: PlaybackPosition | None = None
+    # How what plays is played, and with nothing playing how the next album will be.
+    settings: PlaybackSettings = field(default_factory=PlaybackSettings)
+    has_next: bool = False  # True while next would move to another track
+    # False while a skip has nothing to move: mpv is not there, or the track cannot be
+    # played.
+    can_skip: bool = True
 
     def __post_init__(self) -> None:
         """Enforce: active <=> a source <=> either a cursor or an unlisted part."""
@@ -145,20 +153,21 @@ class PlayerView:
         view keeps the name it last knew of that source.
         """
         cursor, mode = status.now_playing, self._mode_of(status)
-        trouble = self._trouble_of(status.playback_error)
+        trouble = self._trouble_of(status)
         if status.name is None or (cursor is None and not status.unlisted):
-            return replace(self.idle(), trouble=trouble)
-        handle = status.name.value
-        same = self.source is not None and self.source.handle == handle
-        known = self.source if same else None
+            return replace(self.idle(), trouble=trouble, settings=status.settings)
+        source = PlayingSource.named(status.name.value, albums)
         return replace(
             self,
             mode=mode,
-            source=PlayingSource.named(handle, albums).or_known(known),
+            source=source.or_known(self.source),
             now_playing=cursor,
             unlisted=status.unlisted,
             trouble=trouble,
             position=status.position,
+            settings=status.settings,
+            has_next=status.has_next,
+            can_skip=status.can_skip,
         )
 
     @staticmethod
@@ -174,8 +183,9 @@ class PlayerView:
         return PlayerMode.PAUSED if status.paused else PlayerMode.PLAYING
 
     @staticmethod
-    def _trouble_of(fault: PlaybackFault | None) -> str:
-        """Return the words for ``fault``, or none for a healthy player."""
+    def _trouble_of(status: ProgramStatus) -> str:
+        """Return the words for the fault, or else for settings that are not saved."""
+        fault = status.playback_error
         if fault is None:
-            return ""
+            return status.settings_warning or ""
         return f"stopped: {fault.reason}" if fault.kind.is_silent else fault.reason

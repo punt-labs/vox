@@ -90,7 +90,7 @@ emit() {
   }'
 }
 
-# The music playback controls (stop/play/next/prev/pause/resume) and vibe are
+# The music playback controls (stop, play, next, back, pause...) and vibe are
 # pure fire-and-forget: EVERY slash-command flow that drives them documents "no
 # text output — the panel confirms," so the panel line above is the entire
 # response. `music on` is not one of them: it plays nothing, so its flow speaks.
@@ -243,21 +243,17 @@ if [[ "$TOOL_NAME" == "status" ]]; then
 fi
 
 # The single `music` tool routes on its subcommand. The playback verbs
-# (stop/play/next/prev/pause/resume) are fire-and-forget: they author their own
-# ♪ .message line server-side (see MusicMarquee) and get the terminal
-# stop-narration directive, so the panel is the whole response. `on` starts a
-# creation and plays nothing, so the agent must tell the user and later play the
-# album: it keeps the RESULT (the started tracks, or why there are none). The
-# query/catalog verbs (list/status/new/get/remove) keep the RESULT for the agent
-# to act on -- a saved album id, an export path, what is playing.
+# (stop/play/next/prev/back/forward/pause/resume) are fire-and-forget: they
+# author their own ♪ .message line server-side (see MusicMarquee) and get the
+# terminal stop-narration directive, so the panel is the whole response. `on`
+# starts a creation and plays nothing, so the agent must tell the user and later
+# play the album: it keeps the RESULT (the started tracks, or why there are
+# none). The query/catalog verbs (list/status/new/get/remove) keep the RESULT for
+# the agent to act on -- a saved album id, an export path, what is playing. So do
+# shuffle/repeat/speed, which without a value are questions too.
 if [[ "$TOOL_NAME" == "music" ]]; then
   case "$SUBCOMMAND" in
-    on)
-      emit "$(message_line "$RESULT")" "$RESULT"
-      ;;
-    status)
-      # A query, not a control action: the agent reports what is playing, so it
-      # must get the program block back rather than the stay-silent directive.
+    on | status | shuffle | repeat | speed)
       emit "$(message_line "$RESULT")" "$RESULT"
       ;;
     list)

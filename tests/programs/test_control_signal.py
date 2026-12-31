@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -30,11 +32,16 @@ def _suspension() -> PlaybackSuspension:
     return PlaybackSuspension(FakePlayer())
 
 
+def _off() -> TurnOff:
+    context = ActiveContext(Path("/music"))
+    return TurnOff(ControlChannel(IdlePlayback()), context, IdlePlayback())
+
+
 class TestTurnOff:
     def test_retargets_the_channel_to_idle(self) -> None:
         playback = _playing()
         channel = ControlChannel(playback)
-        context = ActiveContext()
+        context = ActiveContext(Path("/music"))
         context.switch(ActiveSelection(_selection(), "radio"))
         idle = IdlePlayback()
 
@@ -48,7 +55,7 @@ class TestTransport:
         source = _playing()
         before = source.cue
         assert before is not None
-        assert Rotate(before, _suspension()).apply(source) is True
+        assert Rotate(before, _suspension(), _off()).apply(source) is True
         assert source.playing != before.part
 
     def test_rotate_for_a_replaced_start_changes_nothing(self) -> None:
@@ -57,7 +64,7 @@ class TestTransport:
         assert ended is not None
         source.step_back()  # the same part, started again
         restarted = source.cue
-        assert Rotate(ended, _suspension()).apply(source) is False
+        assert Rotate(ended, _suspension(), _off()).apply(source) is False
         assert source.cue is restarted
 
     def test_rotate_while_paused_changes_nothing(self) -> None:
@@ -66,7 +73,7 @@ class TestTransport:
         assert ended is not None
         suspension = _suspension()
         suspension.pause()
-        assert Rotate(ended, suspension).apply(source) is False
+        assert Rotate(ended, suspension, _off()).apply(source) is False
         assert source.cue is ended
 
     def test_step_forward_moves_to_the_next_part(self) -> None:
@@ -84,9 +91,9 @@ class TestTransport:
 class TestInterrupts:
     def test_every_transport_command_interrupts(self) -> None:
         channel = ControlChannel(IdlePlayback())
-        off = TurnOff(channel, ActiveContext(), IdlePlayback())
+        off = TurnOff(channel, ActiveContext(Path("/music")), IdlePlayback())
         commands = (
-            Rotate(Cue(Part("001.mp3", 1)), _suspension()),
+            Rotate(Cue(Part("001.mp3", 1)), _suspension(), _off()),
             StepForward(),
             StepBack(),
             off,

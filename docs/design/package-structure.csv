@@ -543,10 +543,8 @@ src/punt_vox/daemon/voice_agent/registration_file.py,daemon,adapters,src/punt_vo
 src/punt_vox/daemon/voice_agent/replacement.py,daemon,adapters,src/punt_vox/daemon/voice_agent/replacement.py
 src/punt_vox/daemon/voice_agent/reply.py,daemon,adapters,src/punt_vox/daemon/voice_agent/reply.py
 src/punt_vox/daemon/voice_agent/retirement.py,daemon,adapters,src/punt_vox/daemon/voice_agent/retirement.py
-src/punt_vox/daemon/voice_agent/sender.py,daemon,adapters,src/punt_vox/daemon/voice_agent/sender.py
 src/punt_vox/daemon/voice_agent/session.py,daemon,adapters,src/punt_vox/daemon/voice_agent/session.py
 src/punt_vox/daemon/voice_agent/settings.py,daemon,adapters,src/punt_vox/daemon/voice_agent/settings.py
-src/punt_vox/daemon/voice_agent/tool_calls.py,daemon,adapters,src/punt_vox/daemon/voice_agent/tool_calls.py
 src/punt_vox/daemon/voice_agent/trace.py,daemon,adapters,src/punt_vox/daemon/voice_agent/trace.py
 src/punt_vox/daemon/voice_agent/wire.py,daemon,adapters,src/punt_vox/daemon/voice_agent/wire.py
 src/punt_vox/daemon/voice_agent/writer.py,daemon,adapters,src/punt_vox/daemon/voice_agent/writer.py
@@ -894,3 +892,10 @@ src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/pr
 src/punt_vox/daemon/programs/track_naming.py,daemon,domain,src/punt_vox/daemon/programs/track_naming.py
 src/punt_vox/daemon/music_player/window_look.py,daemon,adapters,src/punt_vox/daemon/music_player/window_look.py
 src/punt_vox/daemon/music_player/window_size.py,daemon,adapters,src/punt_vox/daemon/music_player/window_size.py
+src/punt_vox/daemon/programs/play_order.py,daemon,domain,src/punt_vox/daemon/programs/play_order.py
+src/punt_vox/daemon/programs/playback_choices.py,daemon,domain,src/punt_vox/daemon/programs/playback_choices.py
+src/punt_vox/daemon/programs/settings_handler.py,daemon,adapters,src/punt_vox/daemon/programs/settings_handler.py
+src/punt_vox/core/types/programs/playback_settings.py,core,domain,src/punt_vox/core/types/programs/playback_settings.py
+src/punt_vox/daemon/programs/transport.py,daemon,application,src/punt_vox/daemon/programs/transport.py
+src/punt_vox/daemon/programs/settings_file.py,daemon,adapters,src/punt_vox/daemon/programs/settings_file.py
+src/punt_vox/daemon/programs/settings_store.py,daemon,domain,src/punt_vox/daemon/programs/settings_store.py

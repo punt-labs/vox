@@ -137,3 +137,24 @@ class TestOptBuilt:
 def test_opt_value_returns_a_field_as_parsed() -> None:
     obj = JsonObject.parse('{"a": [1]}', "d")
     assert (obj.opt_value("a"), obj.opt_value("b")) == ([1], None)
+
+
+class TestNumbers:
+    @pytest.mark.parametrize(("text", "number"), [("1.25", 1.25), ("1", 1.0)])
+    def test_a_whole_number_is_a_number_too(self, text: str, number: float) -> None:
+        value = JsonObject.parse(f'{{"n": {text}}}', "d").require_number("n")
+
+        assert (value, type(value)) == (number, float)
+
+    @pytest.mark.parametrize("text", ["true", '"1.25"', "null"])
+    def test_anything_else_is_not(self, text: str) -> None:
+        with pytest.raises(ValueError, match="must be a number"):
+            JsonObject.parse(f'{{"n": {text}}}', "d").require_number("n")
+
+    def test_an_optional_number_may_be_absent_or_null_and_not_wrong(self) -> None:
+        obj = JsonObject.parse('{"none": null, "n": 1.5, "bad": "x"}', "d")
+
+        assert (obj.opt_number("gone"), obj.opt_number("none")) == (None, None)
+        assert obj.opt_number("n") == 1.5
+        with pytest.raises(ValueError, match="must be a number"):
+            obj.opt_number("bad")

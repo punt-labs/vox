@@ -128,7 +128,7 @@ class ProgressClock:
     # None: the position never reaches another second.
     @staticmethod
     def wait_until_next(position: PlaybackPosition, now: float) -> float | None:
-        """Return the seconds from ``now`` to just after the next whole second played.
+        """Return the seconds from ``now`` to just after the track's next whole second.
 
         ``None`` for a position that stands still or is at the end of its track.
         """
@@ -136,7 +136,7 @@ class ProgressClock:
         if not position.advancing or (length is not None and elapsed >= length):
             return None
         left = _MS_PER_SECOND - elapsed % _MS_PER_SECOND
-        return left / _MS_PER_SECOND + _LATE_SECONDS
+        return left / _MS_PER_SECOND / position.speed + _LATE_SECONDS
 
     def _strike(self, position: PlaybackPosition) -> None:
         """Arrange the next tick first: the owner may follow another position."""

@@ -10,10 +10,17 @@ from punt_vox.client.command import CommandChannel
 from punt_vox.client.programs import ProgramClient
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.playback_settings import (
+    PlaybackSettings,
+    SettingChange,
+)
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine
+
     from punt_vox.client.transport import VoxdTransport
 
 
@@ -93,6 +100,8 @@ async def test_a_refusal_without_a_message_still_says_it_was_rejected() -> None:
         ("prev", "program_prev"),
         ("pause", "program_pause"),
         ("resume", "program_resume"),
+        ("skip_back", "program_skip_back"),
+        ("skip_forward", "program_skip_forward"),
     ],
 )
 async def test_each_transport_verb_sends_its_own_command(verb: str, wire: str) -> None:
@@ -219,3 +228,65 @@ async def test_malformed_catalog_row_raises_protocol_error() -> None:
 
     with pytest.raises(VoxdProtocolError, match="malformed reply"):
         await transport.client().catalog()
+
+
+def _settings_reply(warning: str | None = None) -> dict[str, object]:
+    return {
+        "type": "program_settings",
+        "id": "x",
+        "kind": "audiobook",
+        "shuffle": True,
+        "repeat": False,
+        "speed": 1.25,
+        "warning": warning,
+    }
+
+
+async def test_asking_for_the_settings_changes_none() -> None:
+    transport = _Transport(_settings_reply())
+
+    kept = await transport.client().playback_settings(Format.AUDIOBOOK)
+
+    assert kept.settings == PlaybackSettings(shuffle=True, repeat=False, speed=1.25)
+    assert kept.warning is None
+    assert set(transport.sent[0]) == {"type", "id", "kind"}
+    assert transport.sent[0]["kind"] == "audiobook"
+
+
+async def test_reading_settings_that_are_not_saved_carries_the_warning() -> None:
+    transport = _Transport(_settings_reply("a restart may undo this"))
+
+    kept = await transport.client().playback_settings(Format.AUDIOBOOK)
+
+    assert kept.warning == "a restart may undo this"
+
+
+type _Setter = Callable[[ProgramClient], Coroutine[object, object, SettingChange]]
+_SETTERS: tuple[tuple[_Setter, str, float], ...] = (
+    (lambda c: c.set_shuffle(Format.AUDIOBOOK, on=False), "shuffle", False),
+    (lambda c: c.set_repeat(Format.AUDIOBOOK, on=True), "repeat", True),
+    (lambda c: c.set_speed(Format.AUDIOBOOK, 1.25), "speed", 1.25),
+)
+
+
+@pytest.mark.parametrize(("setter", "field", "value"), _SETTERS)
+async def test_each_setter_sends_its_own_setting_and_reads_the_warning(
+    setter: _Setter, field: str, value: float
+) -> None:
+    transport = _Transport(_settings_reply("a restart may undo this"))
+
+    change = await setter(transport.client())
+
+    sent = transport.sent[0]
+    assert set(sent) == {"type", "id", "kind", field}
+    assert (sent["type"], sent["kind"]) == ("program_settings", "audiobook")
+    assert sent[field] == value
+    assert change.settings.speed == 1.25
+    assert change.warning == "a restart may undo this"
+
+
+async def test_malformed_settings_raise_a_protocol_error() -> None:
+    transport = _Transport({"type": "program_settings", "id": "x", "speed": 9})
+
+    with pytest.raises(VoxdProtocolError, match="malformed reply"):
+        await transport.client().playback_settings(Format.PLAYLIST)

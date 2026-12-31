@@ -166,11 +166,13 @@ signal for both in the implementation.
 
 \subsection{PlayerTrackEnd --- auto-advance within the album}
 
-When the current track ends, the playback loop advances the cursor to the next
-track of the album, and from the last one to the first. A sole track is played
-again. This is \texttt{SelectionPlayback.rotate}, projected onto
+When the current track ends and another follows, the playback loop moves the
+cursor to it. This is \texttt{SelectionPlayback.rotate}, projected onto
 the cursor: the album and its count are unchanged, only the index
-moves.
+moves. In order, the next track follows. With repeat on, the first follows the
+last, and a sole track itself. With shuffle on, any track may follow but the one
+that ended, unless it is the only one. The view does not hold these settings, so
+the operation allows each of these.
 
 \begin{schema}{PlayerTrackEnd}
   \Delta PlayerView
@@ -180,8 +182,8 @@ moves.
   mode' = playing \\
   album' = album \\
   of' = of \\
-  (index < of \implies index' = index + 1) \\
-  (index = of \implies index' = 1)
+  1 \leq index' \land index' \leq of \\
+  (of \geq 2 \implies index' \neq index)
 \end{schema}
 
 A user-driven \texttt{next} or \texttt{prev} steps the cursor within
@@ -189,6 +191,26 @@ $1 \upto of$ and holds the album, so it preserves the invariants for the same
 reason; it is not modelled as a separate schema. In \texttt{PlayerTrackEnd} the
 mode, album, and count are all held, so \texttt{I1}, \texttt{I2}, and \texttt{I3}
 are trivially preserved; only the cursor moves, and it stays in range.
+
+\subsection{PlayerAlbumEnd --- no track follows}
+
+When the current track ends and none follows, playback stops: in order after the
+last track, and with shuffle on when every track has been heard. With repeat on
+a track always follows. The view returns to \texttt{idle} as it does after
+\texttt{PlayerStop}, whose after-state this operation has, so \texttt{I1},
+\texttt{I2} and \texttt{I3} hold for the same reason. The album stays in the
+catalog.
+
+\begin{schema}{PlayerAlbumEnd}
+  \Delta PlayerView
+  \where
+  mode = playing \\
+  catalogued' = catalogued \\
+  mode' = idle \\
+  album' = \emptyset \\
+  index' = 0 \\
+  of' = 0
+\end{schema}
 
 \subsection{PlayerTrackFinished --- the playing album grows}
 
