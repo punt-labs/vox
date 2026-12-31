@@ -33,7 +33,7 @@ from punt_vox.daemon.providers.lazy_sdk import LazySdk
 from punt_vox.daemon.providers.provider_faults import TRANSPORT_ERRORS
 from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
 from punt_vox.daemon.providers.provider_status import ProviderStatusError
-from punt_vox.daemon.providers.stream_file import StreamFile
+from punt_vox.daemon.providers.stream_file import write_stream
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -149,7 +149,7 @@ class ElevenLabsClient:
                 interrupts the request.
             OSError: If the target cannot be written.
         """
-        return self.call(lambda sdk: StreamFile(target).write(open_stream(sdk)))
+        return self.call(lambda sdk: write_stream(open_stream(sdk), target))
 
     def key_check(self) -> HealthCheck:
         """Report whether this client has an API key it can send."""
