@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Turning Vox on or off no longer asks for permission, for you or your agent: `vox enable`, `vox disable` and `mic:enablement` run straight away. `vox disable --purge`, which deletes files, still asks. Run `vox enable` once to clear the old prompts from your own settings, or `vox enable --scope project` for the repository's shared ones (PL-2871).
-
 ### Added
 
 - A click on a track in the Playing tab plays it from its beginning, and the tracks after it follow. It also works while the music is paused and on the track that is playing. If the track has left the album, the window says so and the music goes on (PL-2699).
@@ -37,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Turning Vox on or off no longer asks for permission, for you or your agent: `vox enable`, `vox disable` and `mic:enablement` run straight away. `vox disable --purge`, which deletes files, still asks. Run `vox enable` once to clear the old prompts from your own settings, or `vox enable --scope project` for the repository's shared ones (PL-2871).
 - When a change of Notify, Voice or the vibe is refused, you see why. The control panel gives the reason, as in "couldn't save Notify: disk full", and the panel, `vox notify`, `vox speak` and `vox vibe` also show a warning that came with the refusal. `/mute` and `/unmute` report the error instead of confirming, and a `mic` call with a wrong argument shows the first line of its error. `vox status` shows the speaker as unknown, not "(default)", when `voxd` is not running (PL-2806).
 - The Vox control panel closes at once when you click its ×, also while voxd is slow to answer. A setting changed just before is still saved, and the Vox menu entry opens the panel again without waiting. Before, the panel stayed on screen until voxd answered (PL-2779).
 - The Vox control panel shows the right settings again by itself after Lux was slow, away or refused an update. Before, a setting changed and changed back while Lux did not answer could stay wrong on screen, and after one refused update the panel was no longer updated until you opened it again. It recovers the way the Music window does, and neither window opens unless you ask for it (PL-2796).
