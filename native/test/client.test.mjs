@@ -62,22 +62,29 @@ test('unreadable settings warn without naming files; reflected tokens are never 
   assert.doesNotMatch(JSON.stringify(reflected), /fixture-only/);
 });
 
-test('missing context, credentials, invalid endpoint and cancellation fail closed', async t => {
-  const { repo, run, requests, port } = await local(t, true);
+test('non-local host blocks an otherwise valid explicit endpoint before connection', async t => {
+  const { repo, server } = await local(t);
+  let connections = 0;
+  server.on('connection', () => connections++);
+  process.env.VOXD_HOST = 'untrusted.invalid';
+  const result = await status('opencode', 'two', repo);
+  assert.equal(connections, 0);
+  assert.equal(result.error, 'voxd_unavailable');
+  delete process.env.VOXD_HOST;
+  assert.equal((await status('opencode', 'two', repo)).notify, 'c');
+  assert.equal(connections, 1);
+});
+
+test('missing context, partial endpoint and cancellation fail closed', async t => {
+  const { repo, requests, port } = await local(t, true);
   for (const id of ['', undefined, '  ', 'x'.repeat(254)]) {
     assert.equal((await status('pi', id, repo)).error, 'session_unidentified');
   }
   assert.ok((await status('pi', 'ok', '.')).error);
   const get = signal => status('opencode', 'two', repo, signal);
   assert.ok((await get(AbortSignal.abort())).error);
-  process.env.VOXD_HOST = 'untrusted.invalid';
-  assert.ok((await get()).error);
-  delete process.env.VOXD_HOST;
   process.env.VOXD_PORT = String(port);
   assert.ok((await get()).error); // never mix an override with a published token
-  delete process.env.VOXD_PORT;
-  unlinkSync(`${run}/serve.token`);
-  assert.ok((await get()).error);
   assert.deepEqual(requests, []);
 });
 

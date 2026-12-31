@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { status } from '../client/status.ts';
 
-test('private voxd console publication works for both origins and expires on exit', async t => {
+test('both origins require a current token and a live private voxd publisher', async t => {
   const root = resolve(import.meta.dirname, '../..');
   mkdirSync(`${root}/.tmp`, { recursive: true });
   const home = mkdtempSync(`${root}/.tmp/publication-`);
@@ -41,6 +41,15 @@ test('private voxd console publication works for both origins and expires on exi
       assert.ok(['n', 'y', 'c'].includes(result.notify));
       assert.ok(['n', 'y'].includes(result.speak));
     }
+    renameSync(`${run}/serve.token`, `${run}/withheld`);
+    for (const host of origins) {
+      const result = await status(host, 'isolated', repo);
+      assert.equal(result.error, 'voxd_unavailable');
+      assert.equal(result.notify, 'unknown');
+      assert.equal(result.speak, 'unknown');
+    }
+    renameSync(`${run}/withheld`, `${run}/serve.token`);
+    assert.equal((await status('pi', 'isolated', repo)).error, undefined);
   } finally {
     daemon.kill();
     const force = setTimeout(() => daemon.kill('SIGKILL'), 12000);
