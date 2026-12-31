@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A track whose file is missing, refused or not readable is skipped and reported with that reason. Before, the status and the log blamed mpv, and a file in a folder voxd may not read was tried again for ever.
 - Next, Previous, a switch or a stop acts at once after a track that could not be loaded. Before, it waited up to 2 seconds.
 - The status of a track that is no longer in its album says that it is playing or paused. Before, it said the music had stopped.
+- `make install` installs the `punt-lux` that `uv.lock` pins. Before, it took the published one, and the Music window did not open when vox needed a newer commit.
 - The log names the album of a track that cannot be played.
 - When the Music window or its menu entry fails for an unexpected reason, the log also says where in vox: the file, the line and the function.
 - The music window names the album, and its buttons work, while a track that is no longer in the album plays or is paused. Before, it showed "Nothing playing" with every button greyed out.

@@ -525,7 +525,7 @@ jobs:
       - *apt-save
       - run: uv sync --frozen --all-extras
       # `make install` builds the wheel and does `uv tool install --force
-      # dist/*.whl`; uv drops the console script in `$HOME/.local/bin` by
+      # dist/*.whl` with the punt-lux that uv.lock pins; uv drops the console script in `$HOME/.local/bin` by
       # default. That directory is NOT on PATH in non-interactive Actions
       # shells until we publish it, and the e2e tests resolve the binary at
       # that path explicitly (see tests/e2e/test_installed_cli._vox) so a

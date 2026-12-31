@@ -17,6 +17,8 @@ def run_coverage(rcfile: Path | None = None, workers: str | None = None) -> int:
     """Install startup hooks, run pytest-cov, and combine reports."""
     root = Path.cwd()
     config_file = str((rcfile or root / "pyproject.toml").resolve())
+    locked = Path(__file__).with_name("locked_requirement.py")
+    lux = subprocess.check_output([sys.executable, str(locked), "punt-lux"], text=True)
     subprocess.run(
         [
             "uv",
@@ -25,6 +27,8 @@ def run_coverage(rcfile: Path | None = None, workers: str | None = None) -> int:
             "--force",
             "--with",
             f"coverage=={coverage.__version__}",
+            "--with",
+            lux.strip(),
             f"{next(root.glob('dist/*.whl'))}[call]",
         ],
         check=True,

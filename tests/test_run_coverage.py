@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
@@ -69,6 +70,28 @@ def test_runner_reports_and_preserves_exit(
     cov.combine.assert_called_once_with(strict=False)
     cov.xml_report.assert_called_once_with(outfile="coverage.xml")
     cov.json_report.assert_called_once_with(outfile="coverage.json")
+
+
+def test_the_measured_tool_keeps_the_locked_lux(
+    runner: tuple[Path, MagicMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = runner
+    locked = "punt-lux @ git+https://example.test/lux@abc123"
+    installs: list[list[str]] = []
+
+    def check_output(args: list[str], **_: object) -> str:
+        return f"{locked}\n" if args[-1] == "punt-lux" else str(root)
+
+    def run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        if "install" in args:
+            installs.append(args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("tools.run_coverage.subprocess.check_output", check_output)
+    monkeypatch.setattr("tools.run_coverage.subprocess.run", run)
+    assert run_coverage() == 0
+    [install] = installs
+    assert ("--with", locked) in pairwise(install)
 
 
 @pytest.mark.parametrize("inherited", [None, "ambient.toml"])
