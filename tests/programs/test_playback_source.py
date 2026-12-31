@@ -34,8 +34,12 @@ class _ConformingSource:
     def cue(self) -> Cue | None:
         return None if self._playing is None else Cue(self._playing)
 
-    def rotate(self) -> None:
-        return None
+    @property
+    def has_next(self) -> bool:
+        return False
+
+    def rotate(self) -> bool:
+        return False
 
     def step_forward(self) -> bool:
         return False
@@ -58,8 +62,8 @@ class _MissingMembers:
     def playing(self) -> Part | None:
         return None
 
-    def rotate(self) -> None:
-        return None
+    def rotate(self) -> bool:
+        return False
 
 
 class TestProtocolConformance:

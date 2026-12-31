@@ -191,7 +191,10 @@ install: build ## Build and install locally
 	# file and the whole thing fails to expand. The glob is expanded first,
 	# in isolation, via command substitution; the extra is appended to the
 	# already-expanded literal path.
-	uv tool install --force "$$(echo dist/*.whl)[call]"
+	# The wheel asks for a range of punt-lux versions; --with holds uv to the
+	# version or commit in uv.lock, the one the tests ran with.
+	lux="$$(uv run --no-project python tools/locked_requirement.py punt-lux)" && \
+		uv tool install --force --with "$$lux" "$$(echo dist/*.whl)[call]"
 
 clean: ## Remove build artifacts
 	rm -rf dist/ .tmp/

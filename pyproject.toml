@@ -147,7 +147,8 @@ build-backend = "uv_build"
 # REMOVE BEFORE VOX IS RELEASED, once the Lux release that carries this commit is
 # the published range in `dependencies`. The new player window is built against an
 # unreleased Lux. uv reads these sources only in this checkout: a wheel keeps the
-# published range, so an installed vox resolves the released Lux, not this commit.
+# published range, so an install from PyPI resolves the released Lux. `make install`
+# adds the locked commit itself.
 # punt-lux-client and punt-service are workspace members of the same repository, and
 # uv takes them from the commit that punt-lux is pinned to.
 [tool.uv.sources]
@@ -558,6 +559,8 @@ prefixes = [
     "daemon.programs.music_producer",
     "daemon.programs.on_handler",
     "daemon.programs.select_handler",
+    "daemon.programs.settings_file",
+    "daemon.programs.settings_handler",
     "daemon.programs.status_handler",
     "daemon.programs.stop_handler",
     "daemon.programs.transport_handler",
@@ -712,6 +715,7 @@ prefixes = [
     "daemon.programs.selection_playback",
     "daemon.programs.service",
     "daemon.programs.step_admission",
+    "daemon.programs.transport",
 ]
 imports = [
     "core_application",

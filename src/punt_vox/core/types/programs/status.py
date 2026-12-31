@@ -9,7 +9,7 @@ builds from the catalog.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final, Self, final
 
 from punt_vox.core.types.programs.format import Format
@@ -17,6 +17,7 @@ from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.playback_position import PlaybackPosition
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.types.programs.wire import JsonObject
 
@@ -30,7 +31,8 @@ _TRACK_ERROR: Final = PlaybackFaultKind.TRACK_ERROR
 class ProgramStatus:
     """What the daemon is playing right now, regardless of format.
 
-    ``name is None`` means the daemon is idle: nothing plays.
+    ``name is None`` means the daemon is idle: nothing plays. A ``playback_error``
+    then says why the last track of the program before could not be played.
     """
 
     format: Format
@@ -57,6 +59,13 @@ class ProgramStatus:
     # How far into the track playback is, and its length. None when nothing plays
     # and while the player has not said: it is down, or is still opening the file.
     position: PlaybackPosition | None = None
+    # How the kind of program that plays is played; music's when nothing plays.
+    settings: PlaybackSettings = field(default_factory=PlaybackSettings)
+    # Why a restart may change how programs are played: the settings of some kind are
+    # not saved, or not read yet. None when they are, as nearly always.
+    settings_warning: str | None = None
+    # True while next would move to another track.
+    has_next: bool = False
 
     @classmethod
     def idle(cls) -> Self:
@@ -101,18 +110,47 @@ class ProgramStatus:
         has_part = self.now_playing is not None or self.unlisted
         return self.mode is Mode.PLAYING and has_part
 
+    @property
+    def can_skip(self) -> bool:
+        """Return whether there is a track to move back or forward in.
+
+        There is none while the player is away, nor in a track that cannot be played.
+        """
+        fault = self.playback_error
+        heard = fault is None or not (
+            fault.kind.is_silent or fault.kind is _TRACK_ERROR
+        )
+        return self.is_playing and heard
+
+    @property
+    def skip_refusal(self) -> str:
+        """Return why a skip that was refused while something plays moved nothing."""
+        fault = self.playback_error
+        if fault is not None and fault.kind is _TRACK_ERROR:
+            return "This track cannot be played; nothing moved."
+        return "The audio player is not ready; nothing moved."
+
     def summary(self) -> str:
-        """Return the human render of this status: one headline line.
+        """Return the human render of this status: a headline, then indented lines.
+
+        The settings come first under the headline, with any warning about them, then
+        the creation notes.
 
         Every surface that reports music state in prose -- the ``music`` MCP
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
         caller who reads one is never told a different story by the other.
         """
         headline = "Nothing playing."
+        if self.name is None and self.playback_error is not None:
+            reason = self.playback_error.reason
+            headline = f"{headline} The last track could not be played: {reason}"
         if self.name is not None:
             title = self.title or self.name.value
             headline = f"{title} [{self.format.label}] — {self._transport}"
-        return "\n".join([headline, *(f"  {note}" for note in self.creation)])
+        settings = " · ".join(self.settings.labels.values())
+        warning = () if self.settings_warning is None else (self.settings_warning,)
+        details = (settings, *warning, *self.creation)
+        return "\n".join([headline, *(f"  {detail}" for detail in details)])
 
     @property
     def _transport(self) -> str:
@@ -147,33 +185,42 @@ class ProgramStatus:
     def _way_out(self) -> str | None:
         """Return what leaves a held track that cannot be played, if anything does.
 
-        Next does nothing on the last track, previous only starts the first one
-        again, and a resume cannot end the hold of a call. What a track off the
-        album would move to is not known here.
+        A resume with nowhere to move on to tries a lone track on repeat again, and
+        otherwise ends the program. What a track off the album would move to is not
+        known here.
         """
         now = self.now_playing
         if now is None:
             return None
-        if now.of == 1:
-            return None if self.call_held else "resume tries it again"
-        works = {
-            "resume": not self.call_held,
-            "next": now.index < now.of,
-            "previous": now.index > 1,
-        }
-        # With two tracks or more, next or previous always works.
-        *others, last = (name for name, moves in works.items() if moves)
-        ways = f"{', '.join(others)} or {last}" if others else last
-        return f"{ways} moves on"
+        if ways := self._ways_on(now):
+            named = " or ".join(", ".join(ways).rsplit(", ", 1))
+            return f"{named} moves on"
+        if self.call_held:
+            return None
+        return "resume tries it again" if self.has_next else "resume stops playback"
+
+    def _ways_on(self, now: NowPlaying) -> list[str]:
+        """Return the commands that go from *now* to another track.
+
+        A resume cannot end the hold of a call. On shuffle, which track came before
+        is not known here, so previous is not promised.
+        """
+        ways: list[str] = []
+        if self.has_next and now.of > 1:
+            ways = ["next"] if self.call_held else ["resume", "next"]
+        if now.index > 1 and not self.settings.shuffle:
+            ways.append("previous")
+        return ways
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.
 
-        An absent ``name``, ``title`` or ``position`` is omitted, matching the
-        codebase's omit-the-absent-optional convention; ``now_playing`` is an explicit
-        ``null`` because a client branches on "playing vs not" every call.
+        An absent ``name``, ``title``, ``position`` or ``settings_warning`` is omitted,
+        matching the codebase's omit-the-absent-optional convention; ``now_playing`` is
+        an explicit ``null`` because a client branches on "playing vs not" every call.
+        ``can_skip`` is worked out from the other fields, here and by who reads them.
         """
-        record: dict[str, object] = {
+        return {
             "format": self.format.value,
             "mode": self.mode.value,
             "now_playing": None
@@ -186,14 +233,21 @@ class ProgramStatus:
             "call_held": self.call_held,
             "unlisted": self.unlisted,
             "creation": list(self.creation),
+            "settings": self.settings.to_dict(),
+            "has_next": self.has_next,
+            "can_skip": self.can_skip,
+            **self._present(),
         }
-        if self.name is not None:
-            record["name"] = self.name.value
-        if self.title is not None:
-            record["title"] = self.title
-        if self.position is not None:
-            record["position"] = self.position.to_dict()
-        return record
+
+    def _present(self) -> dict[str, object]:
+        """Return the fields of the wire form that are there only with a value."""
+        optional = {
+            "name": None if self.name is None else self.name.value,
+            "title": self.title,
+            "position": None if self.position is None else self.position.to_dict(),
+            "settings_warning": self.settings_warning,
+        }
+        return {key: value for key, value in optional.items() if value is not None}
 
     @classmethod
     def from_wire(cls, obj: JsonObject) -> Self:
@@ -215,6 +269,9 @@ class ProgramStatus:
             title=obj.opt_str("title"),
             creation=obj.opt_strings("creation"),
             position=obj.opt_built("position", PlaybackPosition.from_wire),
+            settings=PlaybackSettings.from_wire(obj.require_object("settings")),
+            settings_warning=obj.opt_str("settings_warning"),
+            has_next=obj.require_bool("has_next"),
         )
 
     @staticmethod

@@ -26,8 +26,9 @@ never appears in it.
 **The playback model** plays what is in the catalog. One program plays at a
 time, and only when asked. There is one playback path for every kind: parts
 play in order from the program's saved place, and playback stops after the
-last finished part, keeping the place. Shuffle and repeat are the listener's
-controls for any kind, both off by default. Playback reads the program's
+last finished part, keeping the place. Shuffle, repeat and speed are the
+listener's controls for any kind. `voxd` saves them for each kind separately, so
+they last until the listener changes them. Playback reads the program's
 finished parts from the catalog each time it picks the next part, so a part
 finished while an earlier one played is there to be picked. It never knows
 that more parts are coming, never waits for one, and never reacts to
@@ -82,8 +83,9 @@ machine today is removed (section 11).
 | Remake | A creation of one part from the request kept in the part's metadata, under the same attempt rule. |
 | Skill | A `SKILL.md` in `plugin/skills/<kind>/` that the calling agent follows to write a script of that kind. |
 | Template | A Markdown file of prompt text next to a skill, one per style, chosen by name. |
-| Shuffle | A playback control: the next part is picked at random from the finished parts. Off by default. |
-| Repeat | A playback control: after the last part, playback starts again instead of stopping. Off by default. |
+| Shuffle | A playback control: the next part is picked at random from the finished parts. Each plays once, and none twice in a row when there are two or more. Off by default. |
+| Repeat | A playback control: after the last part, the whole program starts again instead of stopping. Off by default. |
+| Speed | A playback control: 1.00 to 1.50 times the recorded speed, at the same pitch. 1.00 by default. |
 | Held | Playback silenced while the agent speaks or a voice call runs, and for the pause after. |
 | Heartbeat | The periodic report of the playing part and the offset inside it. |
 
@@ -110,7 +112,7 @@ reason the other kinds cannot use it. What this design removes is in section
 | The generation error classes | Reused, one New | `ProducerBadInputError`, `ProducerTransientError`; new `ProducerTimeoutError`, a subclass of `ProducerTransientError` (`generation_fault.py`) |
 | Sorting an engine failure into permanent or transient | Changed | `GenerationFault` (`voxd/programs/creation/generation_fault.py`), built from `MusicProducer._classify` |
 | The daemon settings | New | `DaemonSettings` (`voxd/daemon_settings.py`): `parts_at_once` and `resume_delay_s` |
-| Playback of a program: in order, shuffle, repeat, saved place | New | `ProgramPlayback`, `PlaybackState`, `NextPick` (`voxd/programs/playback/`) |
+| Playback of a program: in order, shuffle, repeat, speed, saved place | New | `ProgramPlayback`, `PlaybackState`, `NextPick` (`voxd/programs/playback/`) |
 | The random pick with no immediate repeat | New | `RotatePolicy` (`rotate_policy.py`), used by `NextPick` when shuffle is on; it returns a `ShufflePick` |
 | Starting playback, and switching programs | New | `SwitchPlayback`, `ActivePlayback`, `PlaybackStarter` (`voxd/programs/playback/`) |
 | The source when nothing plays | New | `IdlePlayback` (`voxd/programs/idle_playback.py`) |
@@ -125,7 +127,7 @@ reason the other kinds cannot use it. What this design removes is in section
 | Racing a part's end against a control command | Reused | `InterruptRace`, `TrackEnd`, `EndFileReason` |
 | The single writer for every playback state change | Changed | `ControlChannel`: gains `request(signal)`, which returns the outcome to the caller; loses the fill reconciler. `ControlQueue`, `ControlSignal` reused |
 | The source protocol the loop and channel drive | Changed | `PlaybackSource` (`playback_source.py`), implemented by `ProgramPlayback` and `IdlePlayback` |
-| Transport signals | Changed | `StepForward`, `StepBack`, `Rotate` (`playback_signal.py`), `TurnOff` (`lifecycle_signal.py`), new `SetShuffle`, `SetRepeat`; `ControlQueue.is_off` calls the protocol and holds no type test |
+| Transport signals | Changed | `StepForward`, `StepBack`, `Rotate` (`playback_signal.py`), `TurnOff` (`lifecycle_signal.py`), new `PartUnplayable`, `FlagPart`; `ControlQueue.is_off` calls the protocol and holds no type test |
 | Catalog root, program directories, manifests | Changed | `FilesystemProgramStore`, `FilesystemPartStore`, `ProgramStore`, `PartStore` (gains `withdraw`), `AlbumManifest`, `PartEntry`, `ManifestDraft`, `AlbumManifestFile` |
 | Program identity and naming | Reused | `AlbumId`, `AlbumTags`, `NameReservations`, `AlbumReservation` |
 | The catalog | Reused | `Catalog`, `Album`, `TagQuery` |
@@ -205,7 +207,7 @@ No part of this design reads, converts or detects an older layout.
 ```text
 CREATION MODEL                                   PLAYBACK MODEL
 <kind> create                                    <kind> play / pause / resume / stop /
-  │                                              next / prev / shuffle / repeat
+  │                                              next / prev / back / forward
   │
   │ <kind> flag: records the remake and takes the part out (creation), then skips off it (playback), as one step
   ▼                                                │
@@ -237,7 +239,7 @@ parts when it starts and each time it picks the next part.
 
 | Action | Effect on playback | Effect on creation |
 |--------|--------------------|--------------------|
-| `play`, `pause`, `resume`, `stop`, `next`, `prev`, `shuffle`, `repeat` | as section 7 | none |
+| `play`, `pause`, `resume`, `stop`, `next`, `prev`, `back`, `forward`, `shuffle`, `repeat`, `speed` | as section 7 | none |
 | `<kind> flag` | after creation has withdrawn the part, moves off it to the next finished part, or ends playback when there is none (`Skip`, section 7.2); the part is no longer among the finished parts | the remake is recorded, the part's entry is withdrawn from the manifest and the remake starts (section 8.6) |
 | Agent speech, a voice call | playback is held (section 7.4) | none |
 | Daemon restart | nothing plays until asked; the places are kept | every running creation carries on (section 8.5) |
@@ -260,7 +262,6 @@ its program's finished parts from the manifest. Its members:
 | `rotate()` | `PartEnds` |
 | `cue` | the current start of the cursor's part, while on; every move and every restart makes a new one |
 | `step_forward()`, `step_back()` | `Next`, `Prev` |
-| `set_shuffle(on)`, `set_repeat(on)` | `SetShuffle`, `SetRepeat` |
 | `part_unplayable(part)` | `AudioLost` (section 7.6) |
 | `turn_off()` | `Stop` |
 | `is_off` | `phase = off` |
@@ -380,7 +381,7 @@ New and split modules, each with one responsibility. Paths are under
 | `types_programs/spoken_profile.py` | `SpokenProfile` | The default `model_id` and `language_code` of a book or podcast, used where a part's request leaves them out. |
 | `types_programs/creation_view.py` | `CreationView` | One creation for clients: id, state, and per part `queued`, `making` (with its attempts and last error), `finished` or `failed` (with its reason); credits; abandoned characters. `line()`; `to_dict`, `from_wire`. |
 | `types_programs/program_view.py` | `ProgramView` | One program for `show`: kind, title, finished parts (each a `PartView`), saved place, and a `CreationView` for each running creation, and for each failed part of an ended creation that is still not finished, its reason. `to_dict`, `from_wire`. |
-| `types_programs/playback_view.py` | `PlaybackView` | Playback for `vox status`: state, kind, program, part, position, shuffle, repeat, `playback_error`. `to_dict`, `from_wire`. |
+| `types_programs/playback_view.py` | `PlaybackView` | Playback for `vox status`: state, kind, program, part, position, shuffle, repeat, speed, `playback_error`. `to_dict`, `from_wire`. |
 | `types_programs/playback_position.py` | `PlaybackPosition` | Part index, offset and duration. `fraction` for the progress bar; `at_start()`; `to_dict`, `from_wire`. |
 | `types_programs/part_view.py` | `PartView` | One finished part for clients: index, title, duration, credits, finished-listening mark. `line()`; `to_dict`, `from_wire`. |
 | `types_programs/phase.py` | `Phase`, `Listening` | The phases of section 7.1 and the four playback states: `off`, `playing`, `paused`, `held`. |
@@ -397,14 +398,14 @@ New and split modules, each with one responsibility. Paths are under
 | `voxd/programs/creation/generation_fault.py` | `GenerationFault` | Sorts a provider error into `ProducerBadInputError`, `ProducerTransientError` or its subclass `ProducerTimeoutError`, which this module defines. |
 | `voxd/programs/creation/creation_commands.py` | `CreationCommands` | The `program_create` daemon command: checks each part request with `Format.accepts`, creates the program when none is named, writes the requests, and starts the creation. |
 | `voxd/programs/program_commands.py` | `ProgramCommands` | The `program_list`, `program_show`, `program_get` and `program_remove` daemon commands over `Catalog`, `AlbumContents`, `ListeningFile` and `Creations`. |
-| `voxd/programs/playback_commands.py` | `PlaybackCommands` | The `program_play`, `program_pause`, `program_resume`, `program_stop`, `program_next`, `program_prev`, `program_shuffle` and `program_repeat` daemon commands over `PlaybackStarter` and `ControlChannel.request`; each but `program_play` is refused unless a program of its kind is playing. |
+| `voxd/programs/playback_commands.py` | `PlaybackCommands` | The `program_play`, `program_pause`, `program_resume`, `program_stop`, `program_next`, `program_prev`, `program_skip_back`, `program_skip_forward` and `program_settings` daemon commands over `PlaybackStarter` and `ControlChannel.request`; each but `program_play` and `program_settings` is refused unless a program of its kind is playing. |
 | `voxd/programs/music_parts.py` | `MusicParts`, `MusicPartTask` | The `PartSource` of a music album: its `run()` calls `MusicProducer` with the track's stored request. |
 | `voxd/programs/idle_playback.py` | `IdlePlayback` | The Null Object source when nothing plays. |
 | `voxd/programs/playback/playback_state.py` | `PlaybackState` | The validated state value of section 7.1; `listening_for(suspension)`. |
 | `voxd/programs/playback/next_pick.py` | `NextPick` | Given the finished parts, the cursor, shuffle, repeat and the parts heard since `play`, the next part or none, and the previous part (section 7.2). |
 | `voxd/programs/playback/program_playback.py` | `ProgramPlayback` | The operations of section 7.2; implements `PlaybackSource`. |
-| `voxd/programs/playback/switch_playback.py` | `SwitchPlayback` | The control signal that builds a `ProgramPlayback` from the program's `FinishedParts`, the listening record and the shuffle and repeat flags, and makes it the active one. |
-| `voxd/programs/playback/control_signals.py` | `SetShuffle`, `SetRepeat`, `PartUnplayable`, `FlagPart` | The control signals for `shuffle`, `repeat`, `AudioLost` and `flag`. |
+| `voxd/programs/playback/switch_playback.py` | `SwitchPlayback` | The control signal that builds a `ProgramPlayback` from the program's `FinishedParts` and the listening record, and makes it the active one. |
+| `voxd/programs/playback/control_signals.py` | `PartUnplayable`, `FlagPart` | The control signals for `AudioLost` and `flag`. |
 | `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: takes the optional index the listener saw (default, the cursor's part), reads the program playing and posts `FlagPart(program, index)` through `ControlChannel.request`. The writer applies that signal as one step: playback computes the next pick without the part, `Creations.remake` records the remake, withdraws the entry and makes the record `running`, then, when the cursor is on that part, playback's `Skip(program, index)` moves off it in memory (section 8.6). A write failure before the withdrawal gives an error reply with nothing moved. |
 | `voxd/programs/playback/active_playback.py` | `ActivePlayback` | The program playing: its id, kind, `FinishedParts` and directory; resolves a part's path. |
 | `voxd/programs/playback/playback_starter.py` | `PlaybackStarter` | Resolves the program. For the program playing it resumes; otherwise it posts `SwitchPlayback`. |
@@ -659,8 +660,15 @@ part's audio when the offset was saved; an offset is used only while the
 part's audio still has that duration. `at_end` is true when playback stopped
 after the last part. `started` and `finished` give the per-part "played to
 its end" flag and the share of started parts that were finished (PR/FAQ
-feature F16). Shuffle and repeat are not saved: each `play` sets them, off
-unless given.
+feature F16).
+
+Shuffle, repeat and speed are not part of a place. They belong to the kind and not
+to one program, so `SettingsFile` keeps them for `music`, `book` and `podcast` in
+`playback-settings.json`, in `voxd`'s configuration directory. They outlast `stop`,
+`play` and a restart, on and off alike. A change takes effect before it is saved. When
+saving fails, the reply says that a restart may undo the change, and `voxd` tries
+again after 1 second, then after twice as long each time, up to 60 seconds, until it
+succeeds.
 
 ### 6.6 Segments
 
@@ -705,9 +713,7 @@ playing ──agent speaks or call starts──▶ held ──ends, then pause�
 | `cursor` | a part index, or none | The current part. It is the index of a finished part whenever the phase is `on`. |
 | `phase` | `off`, `on` | On has the speakers. |
 | `at_end` | bool | Playback stopped after the last part. |
-| `shuffle` | bool | Set by `play` and by `shuffle on\|off`; off unless given. |
-| `repeat` | bool | Set by `play` and by `repeat on\|off`; off unless given. |
-| `heard` | a set of part indices | The parts played since `play`. Used by shuffle without repeat. |
+| `heard` | a set of part indices | The parts played since `play`, or since repeat last started over. Used by shuffle. |
 | `history` | a list of part indices | The parts played since `play`, in order. Used by `Prev` under shuffle. |
 | `unplayable` | a set of part indices | The parts whose audio was lost since `play` (section 7.6). Never picked. |
 
@@ -720,6 +726,7 @@ Kept outside the source:
 |----------|--------|---------|
 | `offset` | mpv | The true position inside the current part. |
 | `saved_offset` | `ListeningRecord.offset_ms` | The position as last written to disk. |
+| `shuffle(kind)`, `repeat(kind)`, `speed(kind)` | `PlaybackChoices` | How the listener wants each kind played (section 6.5). |
 | `user_paused` | `PlaybackSuspension` | The listener's own pause. |
 | `talkers` | `PlaybackSuspension` | The voices talking now: a subset of `{agent, call}`. |
 | `linger` | `PlaybackSuspension` | The last voice has stopped and the pause after speech is running. |
@@ -733,13 +740,14 @@ part is not among the finished parts until its remake is finished:
 | off | off | The first candidate whose index is greater than the cursor; none when there is no such part. |
 | off | on | As above; when there is no such part, the first candidate. |
 | on | off | A candidate not in `heard`, picked at random by `RotatePolicy`; none when every candidate has been heard. |
-| on | on | A candidate picked at random by `RotatePolicy`, never the cursor's part when two or more candidates exist; the cursor's part again when it is the only candidate. |
+| on | on | As above; when every candidate has been heard, `heard` is emptied and a new round starts with any candidate but the cursor's part, or with that part when it is the only candidate. |
 
 When there is no next part, playback stops: `phase := off`,
 `at_end := true`, and the place is kept. With repeat on, playback therefore
 still stops when no candidate is left, as when the only part's audio is lost. A part finished later is not waited
-for; the next `play` plays it. There is no waiting state and no timer. With
-shuffle off and repeat on, music plays as it does today.
+for; the next `play` plays it. There is no waiting state and no timer. `NextPick`
+reads shuffle and repeat when it picks, so a change made while a part plays counts
+at its end.
 
 The state a client sees is derived, never set.
 `PlaybackState.listening_for(suspension)` returns the first line that
@@ -760,7 +768,8 @@ Invariants:
 - **S1.** `phase = on ⇒ cursor` is the index of a finished part. It holds
   after every operation, including `FlagPart`, which withdraws the flagged part and then moves the
   cursor off it as one step, so no operation sees the cursor on it.
-- **S2.** `saved_offset ≤ offset`.
+- **S2.** `saved_offset ≤ offset`, except after a skip back until the next
+  heartbeat.
 - **S3.** `playing` (the `PlaybackSource` property) is the cursor's part
   exactly when `phase = on`.
 - **S4.** `linger ⇒ talkers = ∅`.
@@ -779,18 +788,24 @@ returns that message to the caller. "The finished parts" means the parts the
 source reads from the manifest at that moment. Every command but `play` names
 a kind and is refused when no program of that kind is playing.
 
+The operations marked "a direct call" move no cursor, so they are no
+`ControlSignal`. `Transport` applies them at once. Those with the precondition
+"none" work with nothing playing too, and never interrupt what plays.
+
 | Operation | Command and signal | Precondition | Effect |
 |-----------|--------------------|--------------|--------|
-| `Play` | `<kind> play <program> [--shuffle] [--repeat]`, `SwitchPlayback`, for a program that is not the one playing | the program has a finished part | `phase := on`; `shuffle` and `repeat` as given; `heard := ∅`; `history := []`; `unplayable := ∅`. Not `at_end`: the cursor is kept when its part is finished, and the saved offset is kept when that part's duration equals the saved `duration_ms`; otherwise the offset is 0. A cursor whose part is no longer finished moves to the next finished part after it, or to the first. `at_end`: the cursor moves to the first finished part after it, at offset 0; when there is none, to the first finished part. `at_end := false`. Clears `user_paused`. |
+| `Play` | `<kind> play <program>`, `SwitchPlayback`, for a program that is not the one playing | the program has a finished part | `phase := on`; `heard := ∅`; `history := []`; `unplayable := ∅`. Not `at_end`: the cursor is kept when its part is finished, and the saved offset is kept when that part's duration equals the saved `duration_ms`; otherwise the offset is 0. A cursor whose part is no longer finished moves to the next finished part after it, or to the first. `at_end`: the cursor moves to the first finished part after it, at offset 0; when there is none, to the first finished part. `at_end := false`. Clears `user_paused`. |
 | `PlayRefused` | `<kind> play` | the program has no finished part | Refused: nothing has been made yet. |
-| `Resume` | `<kind> resume`, or `<kind> play` naming the program playing | `phase = on` | Clears `user_paused`. A `play` naming the program playing also sets `shuffle` and `repeat` as given. |
+| `Resume` | `<kind> resume`, or `<kind> play` naming the program playing | `phase = on` | Clears `user_paused`. |
 | `Stop` | `<kind> stop`, `TurnOff` | `phase = on` | The place is saved. `phase := off`. |
 | `Pause` | `<kind> pause` | `phase = on` | `user_paused := true`. |
 | `Next` | `<kind> next`, `StepForward` | `phase = on` and there is a next part | `cursor :=` the next part; offsets 0. Pause and voices are unchanged. |
-| `NextRefused` | `<kind> next`, `StepForward` | there is no next part | Nothing changes. The reply says there is no next part. |
+| `NextRefused` | `<kind> next`, `StepForward` | there is no next part | Nothing changes. The reply is "No next track." |
 | `Prev` | `<kind> prev`, `StepBack` | `phase = on` | Shuffle off: a candidate precedes the cursor, `cursor :=` the last candidate before it; none does, the cursor's part starts again. Shuffle on: the last part in `history` before the cursor's that is still a candidate, `cursor :=` that part; none, the cursor's part starts again. A candidate is a finished part not in `unplayable` (section 7.1), so a part that was flagged, whose remake is running, or whose audio was lost is not chosen. Offsets 0. |
-| `SetShuffle(on)` | `<kind> shuffle on\|off`, `SetShuffle` | `phase = on` | `shuffle := on`; `heard := {cursor}`. |
-| `SetRepeat(on)` | `<kind> repeat on\|off`, `SetRepeat` | `phase = on` | `repeat := on`. |
+| `Skip10(±)` | `<kind> back`, `<kind> forward`, a direct call | `phase = on` | `offset` moves by 10 seconds of the recording, whatever the speed. It stops at the start of the part and one second before its end, so the part never ends by it. In that last second a skip forward does nothing. Speed, pause and voices are unchanged. |
+| `SetShuffle(kind, on)` | `<kind> shuffle on\|off`, a direct call | none | `shuffle(kind) := on`, saved. What plays goes on. Turned on part-way, the parts already heard since `play` are left out; turned off, playback goes on with the part after the cursor. |
+| `SetRepeat(kind, on)` | `<kind> repeat on\|off`, a direct call | none | `repeat(kind) := on`, saved. |
+| `SetSpeed(kind, s)` | `<kind> speed <s>`, a direct call | `s` is one of 1.00, 1.05 … 1.50 | `speed(kind) := s`, saved. A program of that kind that plays goes on at the new speed. |
 | `Skip(p, i)` | `<kind> flag`, `FlagPart(p, i)`, where `p` is the program and `i` the index of the part the listener flagged | `phase = on`, the program playing is `p`, and `cursor = i` | The next part was picked as `NextPick` does, from the finished parts without `i`, less `unplayable`, before the entry was withdrawn, and `Skip` carries that pick. There is one: `cursor :=` it, offsets 0. `Skip` is an in-memory change and cannot fail; the heartbeat saves the place. There is none: `phase := off`, `at_end := true`, and the place is kept. The flagged part is not marked finished. This is the one definition of flag's skip. It differs from `Next`, which is refused when there is no next part and changes nothing; a flag always acts, and ends playback when nothing else can play. |
 | `SkipRefused(p, i)` | `FlagPart(p, i)` | `phase = off`, or the program playing is not `p` | Nothing changes and no part is withdrawn or remade. The reply says the program flagged is no longer playing; the caller sends the command again. When the program is `p` but the cursor has moved off `i`, the flag is not refused: part `i` is withdrawn and remade, and there is no `Skip`, since nothing is playing it. A queued switch to another program of the same kind therefore cannot make the signal act on that program's part at the same index. |
 
@@ -875,13 +890,14 @@ its start of the part has been replaced. `_step` already idles mpv and waits on 
 ### 7.3 Every playback command in every state
 
 A program that is not playing is off; its place is its `listening.json`.
-`pause`, `resume`, `stop`, `next`, `prev`, `shuffle`, `repeat` and `flag`
+`pause`, `resume`, `stop`, `next`, `prev`, `back`, `forward` and `flag`
 carry no program: they act on the program that is playing, and are refused when no
-program of the command's kind is playing.
+program of the command's kind is playing. `shuffle`, `repeat` and `speed` set how the
+kind is played, so they work whatever plays, and when nothing does.
 
 | Command | `playing`, `paused` or `held` | `off` |
 |---------|-------------------------------|-------|
-| `play` with this program | `Resume`, with shuffle and repeat as given | `Play` at the saved place, or after it when `at_end` |
+| `play` with this program | `Resume` | `Play` at the saved place, or after it when `at_end` |
 | `play` with another program | `Play` of the other program; this one stops and keeps its place | `Play` |
 | `play` on a program with no finished part | refused | refused |
 | `stop` | `Stop` | refused: nothing playing |
@@ -889,10 +905,12 @@ program of the command's kind is playing.
 | `resume` | `Resume` | refused: use `play` |
 | `next` | `Next` or `NextRefused` | refused |
 | `prev` | `Prev` | refused |
-| `shuffle on\|off` | `SetShuffle` | refused |
-| `repeat on\|off` | `SetRepeat` | refused |
+| `back`, `forward` | `Skip10` | refused: nothing playing |
+| `shuffle on\|off` | `SetShuffle` | `SetShuffle` |
+| `repeat on\|off` | `SetRepeat` | `SetRepeat` |
+| `speed <s>` | `SetSpeed` | `SetSpeed` |
 | `flag` | `Skip(p, i)` of the part playing, then its remake starts (section 8.6); `SkipRefused` when the program has changed meanwhile; refused by `Creations.remake` when its remake is running or part `i` is not finished | refused |
-| `vox status` | the kind, program, part, position, state, shuffle and repeat | `off` |
+| `vox status` | the kind, program, part, position, state, shuffle, repeat and speed | `off`, and music's shuffle, repeat and speed |
 
 None of the rows touches a creation, and a creation of any kind may run
 while any program plays.
@@ -1429,20 +1447,20 @@ any file is written.
 | Wire type | Payload | Reply | Effect |
 |-----------|---------|-------|--------|
 | `program_create` | `kind`, `parts` (a list of part requests), optional `program`, `title`, `vibe`, `model_id`, `language_code` | the program id and the creation id | Section 8.1. Without `program`, creates the program with `title`, with `model_id` and `language_code` as its `SpokenProfile`, and with `vibe` as its `vibe` tag. A part request the kind does not accept refuses the whole command, naming the part. |
-| `program_play` | `kind`, `program`, optional `shuffle`, `repeat` | acknowledgement | Section 7.3: `Play`, or `Resume` when the program is the one playing. |
+| `program_play` | `kind`, `program` | acknowledgement | Section 7.3: `Play`, or `Resume` when the program is the one playing. |
 | `program_pause` | `kind` | acknowledgement or refusal | `Pause`. Refused unless a program of that kind is playing. |
 | `program_resume` | `kind` | acknowledgement or refusal | `Resume`, under the same refusal. |
 | `program_stop` | `kind` | acknowledgement or refusal | `Stop`, under the same refusal. The heartbeat saves the place first. |
 | `program_next` | `kind` | acknowledgement or refusal | `Next` or `NextRefused`, through `ControlChannel.request`, under the same refusal. |
 | `program_prev` | `kind` | acknowledgement or refusal | `Prev`, under the same refusal. |
-| `program_shuffle` | `kind`, `on` | acknowledgement or refusal | `SetShuffle`, under the same refusal. |
-| `program_repeat` | `kind`, `on` | acknowledgement or refusal | `SetRepeat`, under the same refusal. |
+| `program_skip_back`, `program_skip_forward` | none | acknowledgement or refusal | `Skip10`. Refused when nothing plays, while the audio player is not ready, and on a part that cannot be played. |
+| `program_settings` | `kind`, any of `shuffle`, `repeat`, `speed` | `kind`, `shuffle`, `repeat`, `speed` and `warning` | `SetShuffle`, `SetRepeat`, `SetSpeed`. With none of the three it only reports. Never refused because nothing plays. `warning` says that a restart may undo the change when it could not be saved. |
 | `program_flag` | `kind`, optional `index` (default: the part playing) | acknowledgement or refusal | Section 8.6: the remake is recorded and the part leaves the manifest, then playback skips off the part playing (to the next part, or to the end when there is none), as one step; an error reply when a write fails before the withdrawal, with nothing moved and nothing in effect; after the withdrawal, an error reply that carries the part index and says it is already withdrawn, and a retry with that `index` targets the same part. Under the same refusal; also refused when the program playing has changed, or when a remake of the part is running or the part is not finished. When the cursor has moved off the part, it is still withdrawn and remade, with no skip. Acknowledged when the remake has started. |
 | `program_list` | `kind` | a row per program of that kind | Each row carries the id, title, the count of finished parts, the credits of those parts, whether a creation for it is running, and the saved part. |
 | `program_show` | `kind`, `program` | a `ProgramView` | The title, finished parts, saved place, and a `CreationView` for each running creation: each part queued, making with its attempts, finished, or failed with its reason. For an ended creation it lists each of its failed parts that is still not finished, with the reason from `creations.json`; a flagged part whose remake failed is listed that way. A program with no finished part is named by its id. |
 | `program_get` | `kind`, `program` | the export manifest: the program's finished parts, the file name and size of each, and any part missing | The existing music `get` path (`AlbumContents`, `AlbumExportReader`, `ExportManifest`). The audio is not in this reply: the client fetches each part's file with a separate `fetch` message, as the music export does today, and writes it into the folder it names, wherever the daemon runs. Same for every kind. |
 | `program_remove` | `kind`, `program` | acknowledgement | Deletes the program, its place and its creation record. Ends its creations and stops it first (section 7.8). |
-| `status` | none | the existing status, with a `PlaybackView` | Reports what is playing: the state, the kind, the program, the part, the position, shuffle and repeat. |
+| `status` | none | the existing status, with a `PlaybackView` | Reports what is playing: the state, the kind, the program, the part, the position, shuffle, repeat and speed. |
 | `catalog_usage` | none | count and bytes per kind | For `vox doctor`. |
 
 A program named in a command must be of the command's kind; a program of
@@ -1470,18 +1488,22 @@ Progress, including failed parts and why each failed, appears in
 `vox <kind> show`.
 
 Playback. Pause, next and the rest act on the program that is playing. A
-command naming a kind that is not playing is refused.
+command naming a kind that is not playing is refused, except `shuffle`, `repeat`
+and `speed`, which set how that kind is played.
 
 | CLI | Does | Exit 0 means |
 |-----|------|--------------|
-| `vox <kind> play <program> [--shuffle] [--repeat]` | Plays the program from its saved place, with shuffle and repeat set as given. Refused when the program has no finished part. | accepted: the daemon took the request. The reply says `held` when a voice call or the pause after agent speech holds playback, so no audio has started yet; it plays when the hold ends |
+| `vox <kind> play <program>` | Plays the program from its saved place, with the shuffle, repeat and speed chosen for the kind. Refused when the program has no finished part. | accepted: the daemon took the request. The reply says `held` when a voice call or the pause after agent speech holds playback, so no audio has started yet; it plays when the hold ends |
 | `vox <kind> pause` | Holds in place. | performed |
 | `vox <kind> resume` | Continues in place. | performed |
 | `vox <kind> stop` | Turns playback off. The program keeps its place. | performed |
 | `vox <kind> next` | Moves to the next part. Refused when there is no next part. | performed |
 | `vox <kind> prev` | Moves back one part. | performed |
-| `vox <kind> shuffle on\|off` | Turns shuffle on or off for what is playing. | performed |
-| `vox <kind> repeat on\|off` | Turns repeat on or off for what is playing. | performed |
+| `vox <kind> back` | Moves back 10 seconds within the part. | performed |
+| `vox <kind> forward` | Moves forward 10 seconds within the part. | performed |
+| `vox <kind> shuffle [on\|off]` | Turns shuffle on or off for the kind, also while nothing plays. Without an argument it reports the setting. | performed |
+| `vox <kind> repeat [on\|off]` | The same for repeat. | performed |
+| `vox <kind> speed [<speed>]` | The same for the speed, 1.00 to 1.50 in steps of 0.05. | performed |
 | `vox <kind> flag [<index>]` | Marks a part defective, the index the listener saw, by default the part playing: its remake is recorded and the part leaves the catalog's finished parts, then playback skips to the next part, or ends when there is none, and the remake starts from the request in its metadata. Refused when the program is no longer playing, its remake is running or the part is not finished; an error, with nothing changed, when a write fails before the withdrawal (a `pending` remake record has no effect); after the withdrawal, an error that carries the index and says the part is already withdrawn. | accepted: the remake has started, not finished |
 
 `vox status` reports what is playing.
@@ -1542,9 +1564,11 @@ verb       ::= create | play | control | list | show | get | remove
 
 create     ::= "create" [ "--program" <program> ] [ "--title" <title> ]
                ; script on stdin
-play       ::= "play" <program> [ "--shuffle" ] [ "--repeat" ]
+play       ::= "play" <program>
 control    ::= "pause" | "resume" | "stop" | "next" | "prev"
-             | "shuffle" ("on" | "off") | "repeat" ("on" | "off")
+             | "back" | "forward"
+             | "shuffle" [ "on" | "off" ] | "repeat" [ "on" | "off" ]
+             | "speed" [ <speed> ]
              | "flag" [ <index> ]
 list       ::= "list"
 show       ::= "show" <program>
@@ -1566,7 +1590,8 @@ script     ::= JSON list of part, each the body of its ElevenLabs request:
 ```text
 MCP tool   ::= kind "_" verb-name        ; e.g. music_create, book_next
 verb-name  ::= "create" | "play" | "pause" | "resume" | "stop"
-             | "next" | "prev" | "shuffle" | "repeat" | "flag"
+             | "next" | "prev" | "back" | "forward"
+             | "shuffle" | "repeat" | "speed" | "flag"
              | "list" | "show" | "get" | "remove"
 slash      ::= "/vox:" kind verb-name [operands]
 ```
@@ -1619,10 +1644,11 @@ following the kind's skill and calls `<kind>_create`. Every other verb passes st
 /vox:podcast create <description>
 /vox:podcast create --program <program> <description>   ; add parts
 
-/vox:<kind> play <program> [--shuffle] [--repeat]
-/vox:<kind> pause | resume | stop | next | prev
-/vox:<kind> shuffle on|off
-/vox:<kind> repeat on|off
+/vox:<kind> play <program>
+/vox:<kind> pause | resume | stop | next | prev | back | forward
+/vox:<kind> shuffle [on|off]
+/vox:<kind> repeat [on|off]
+/vox:<kind> speed [<speed>]
 /vox:<kind> flag [<index>]
 /vox:<kind> list
 /vox:<kind> show <program>
@@ -1663,7 +1689,9 @@ first part is finished, and that `show` shows how far the creation has got.
 you    /vox:music create calm lo-fi for deep focus, mostly piano
 agent  writes 12 track prompts, calls music_create  →  program "Quiet Hours"
        (3 tracks are made at a time; each is saved when finished)
-you    /vox:music play quiet-hours --shuffle --repeat
+you    /vox:music shuffle on     kept for all music until changed
+       /vox:music repeat on
+       /vox:music play quiet-hours
 vox    plays a random finished track; each later pick is from the tracks
        finished by then, so the album fills in as you listen
 you    /vox:music next      skips to another finished track
@@ -1708,7 +1736,7 @@ you    /vox:podcast play week-in-vox   resumes at the saved place
 agent  the session turns tense; calls music_create for a new album
        "Steady Hands"; Quiet Hours keeps playing and keeps being made
 agent  once music_show reports a finished track:
-       music_play steady-hands --shuffle --repeat
+       music_play steady-hands
 ```
 
 **A part fails.**
@@ -1726,11 +1754,11 @@ label, the count of finished parts, a mark while a creation for it is
 running, and the saved part. Opening a program lists its finished parts with
 title and a mark for parts listened to the end. `NowPlayingBlock` has a third
 fixed element, a progress bar drawn from `PlaybackPosition.fraction`, and
-shows the part title, the playback state, and shuffle and repeat. It is
+shows the part title, the playback state, shuffle, repeat and the speed. It is
 patched on every heartbeat through the `ChangeSignal` path; `CreationRunner`
 emits the same signal when a part is finished, so the table redraws. The
 signal redraws the display only; no playback source listens to it.
-`TransportRow` sends the pause, resume, stop, next, prev, shuffle and repeat
+`TransportRow` sends the pause, resume, next, prev, back, forward, shuffle, repeat and speed
 commands for the kind that is playing. The play button sends `program_play`
 with the program's kind and id.
 

@@ -18,6 +18,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast, final
 
 from _lux_display_fake import FakeDisplay, NothingPainted
+from _playback_doubles import UnusedPlaybackControls
 from _waiting import until
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
@@ -46,7 +47,7 @@ _SETTLE = 0.1
 
 
 @final
-class _Service:
+class _Service(UnusedPlaybackControls):
     """A ProgramSeam double whose status the test moves, as playback would."""
 
     def __init__(self, status: ProgramStatus, albums: tuple[Album, ...]) -> None:

@@ -21,6 +21,14 @@ def test_the_next_tick_is_just_after_the_next_whole_second(
     assert ProgressClock.wait_until_next(position, now) == pytest.approx(wait)
 
 
+@pytest.mark.parametrize(("speed", "wait"), [(1.0, 0.61), (1.25, 0.49), (1.5, 0.41)])
+def test_a_faster_track_reaches_its_next_second_sooner(
+    speed: float, wait: float
+) -> None:
+    position = PlaybackPosition(4_400, 60_000, True, 0, speed)
+    assert ProgressClock.wait_until_next(position, 0) == pytest.approx(wait)
+
+
 @pytest.mark.parametrize(
     "position",
     [

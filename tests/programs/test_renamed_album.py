@@ -177,7 +177,7 @@ class TestRenamedWhilePlaying:
         await service.run_once()
         (root / old).rename(root / "night-drive-a3f1c9")
 
-        located = service.locate(Part("a3f1c9/002.mp3", 2))
+        located = service._context.locate(Part("a3f1c9/002.mp3", 2))
 
         assert located == PartLocation(root / "night-drive-a3f1c9", "002.mp3")
 

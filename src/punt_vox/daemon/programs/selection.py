@@ -151,6 +151,14 @@ class Selection:
             for part in shelf.ready_parts()
         )
 
+    def place_of(self, playable: Part) -> tuple[int, int]:
+        """Return the place of the album of *playable* here, and its number in that.
+
+        A part drawn from this selection keeps its place when it leaves its album.
+        """
+        albums = [shelf.album for shelf in self._shelves]
+        return albums.index(SelectedPart.album_of(playable)), playable.index
+
     # None is the documented "every album read cleanly" contract.
     def read_fault(self) -> str | None:
         """Return the first album read fault of the latest picks, or ``None``."""

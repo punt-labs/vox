@@ -14,14 +14,18 @@ def test_notes_round_trip_the_wire() -> None:
     assert ProgramStatus.from_wire(wire).creation == ("making: mix",)
 
 
-def test_summary_lists_each_note_under_the_headline() -> None:
+def test_summary_lists_each_note_under_the_settings() -> None:
     status = replace(ProgramStatus.idle(), creation=("making: mix", "mix: 2 failed"))
     assert status.summary().splitlines() == [
         "Nothing playing.",
+        "  Shuffle: Off · Repeat: Off · Speed: 1.0x",
         "  making: mix",
         "  mix: 2 failed",
     ]
 
 
-def test_a_status_without_notes_is_one_line() -> None:
-    assert ProgramStatus.idle().summary() == "Nothing playing."
+def test_a_status_without_notes_ends_with_the_settings() -> None:
+    assert ProgramStatus.idle().summary().splitlines() == [
+        "Nothing playing.",
+        "  Shuffle: Off · Repeat: Off · Speed: 1.0x",
+    ]

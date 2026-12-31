@@ -257,6 +257,14 @@ class TestVibeMusicHint:
         # The panel keeps the tool's own message line.
         assert out["updatedMCPToolOutput"] == "♪ Skipping — generating next track..."
 
+    @pytest.mark.parametrize("subcommand", ["back", "forward"])
+    def test_a_skip_in_the_track_is_the_directive(self, subcommand: str) -> None:
+        out = _run_hook(
+            "music", {"message": "♪ Skipped.", "applied": True}, subcommand=subcommand
+        )
+        assert _STOP_MARK in out["additionalContext"]
+        assert out["updatedMCPToolOutput"] == "♪ Skipped."
+
 
 class TestRecMusicCatalogVerbs:
     """The rec_* and music-catalog verbs get purpose-built panel phrasing.
@@ -387,6 +395,29 @@ class TestReplyToolsKeepData:
         assert '"notify"' in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ Notify: Continuous"
+
+    @pytest.mark.parametrize(
+        ("subcommand", "message"),
+        [
+            ("shuffle", "♪ Shuffle: On"),
+            ("repeat", "♪ Repeat: Off"),
+            ("speed", "♪ Speed: 1.25x"),
+        ],
+    )
+    def test_music_setting_reaches_context(self, subcommand: str, message: str) -> None:
+        # Without a value these three are questions, so the agent must answer.
+        reply = {"message": message, "shuffle": True, "repeat": False, "speed": 1.25}
+        out = _run_hook("music", reply, subcommand=subcommand)
+        assert json.loads(out["additionalContext"]) == reply
+        assert out["updatedMCPToolOutput"] == message
+
+    def test_a_music_setting_that_was_not_saved_shows_its_warning(self) -> None:
+        reply = {"message": "♪ Shuffle: On", "warning": "a restart may undo it"}
+        out = _run_hook("music", reply, subcommand="shuffle")
+        assert out["updatedMCPToolOutput"] == (
+            "♪ Shuffle: On\n  warning: a restart may undo it"
+        )
+        assert json.loads(out["additionalContext"]) == reply
 
 
 class TestQueryToolsKeepData:

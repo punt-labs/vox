@@ -20,8 +20,8 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 | No albums at all | "No albums yet" | "Ask Vox to create one." | drawn dim, none works |
 | Playing | the track's name | "Night Drive  ·  2 of 12" | previous, pause, next |
 | Paused | the track's name | "Night Drive  ·  2 of 12" | previous, play, next |
-| mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused; mpv does what they say once it is back |
-| mpv gone for good | the track's name | "Night Drive  ·  2 of 12" | drawn dim, none works |
+| mpv being started again | the track's name | "Night Drive  ·  2 of 12" | as while playing or paused, and mpv does what they say once it is back; the two skips are grey |
+| mpv gone for good | the track's name | "Night Drive  ·  2 of 12" | previous, play, next and the skips drawn dim, and none works |
 
 - There is one layout. On the left is a square with the cover. On its right are the two
   lines, the bar with its times, and the controls. Everything stands at the same place
@@ -43,7 +43,7 @@ From top to bottom: what is playing, the controls, the tabs, a line for warnings
 
 ## Controls
 
-The three controls are one drawing (`TransportRow`) with a click region for each
+The controls and the settings are one drawing (`TransportRow`) with a click region for each
 control that works.
 
 | Control | Works | Topic and value | Daemon call |
@@ -51,11 +51,28 @@ control that works.
 | Previous | while something is playing or paused, on the first track too | `music.control`, `prev` | `ProgramService.prev()` |
 | Pause | while playing | `music.control`, `pause` | `ProgramService.pause()` |
 | Play | while paused | `music.control`, `resume` | `ProgramService.resume()` |
-| Next | while a track follows the current one, or the current one has left its album | `music.control`, `next` | `ProgramService.advance()` |
+| Next | while a track follows the current one | `music.control`, `next` | `ProgramService.advance()` |
+| -10s, +10s | while a track is playing or paused that mpv can move in | `music.control`, `back` or `forward` | `ProgramService.skip_back()`, `skip_forward()` |
+| Shuffle | always | `music.control`, `shuffle_on` or `shuffle_off` | `ProgramService.set_shuffle()` |
+| Repeat | always | `music.control`, `repeat_on` or `repeat_off` | `ProgramService.set_repeat()` |
+| Speed | always; minus not at 1.0x, plus not at 1.5x | `music.control`, `slower`, `normal_speed` or `faster` | `ProgramService.set_speed()` |
 
 - Play and pause share one place, and it is the only bold shape. A click sends the
   one command its picture shows, never a "toggle".
+- `ProgramStatus.has_next` says whether a track follows. After the last track none does,
+  and playback stops there, as after a stop. With repeat on a track
+  always follows. With shuffle on one follows until every track has been heard. A
+  current track that has left its album still has its place in the order: the track with
+  the next higher number follows.
 - Next works again when a new track lands behind the last one.
+- Previous goes to the track before in the album, and with shuffle on to the track heard
+  before. When there is none it starts the current track again.
+- `ProgramStatus.can_skip` says whether the two skips can move; when not they are grey.
+  They cannot while mpv is down: it could not be started, or it crashed and is being
+  started again. Nor can they on a track that cannot be played, where an album stays
+  only while it is paused. A skip has nothing to move in then, and unlike a pause it is not
+  made up for later. mpv also refuses a skip for the moment it takes to open a track;
+  the skips are not grey then, and a click moves nothing.
 - There is no stop button. `vox music stop` and the `music` tool stop playback.
 
 ## Tabs
@@ -87,8 +104,9 @@ columns sort and resize, and the playing album's row is highlighted.
 - For several albums it says so in one line, because the daemon's status does not
   list their tracks.
 - A click on a row publishes `music.track` with the row's key, and `voxd` plays that
-  track from its beginning and goes on in order from there. It does so while paused
-  too, and starts the track again when it is the one playing.
+  track from its beginning and goes on from there: in order to the last track, or as
+  shuffle and repeat say. It does so while paused too, and starts the track again when
+  it is the one playing.
 - The key is the number that shows, then, hidden in the same way, the count of clicks,
   the album's id and the track's file name (`TrackRow`). So a click on a row that has
   changed since plays the track the user saw. When that track has gone, the line
@@ -141,6 +159,13 @@ next change.
 | mpv is missing, failed, or is being restarted | "stopped: mpv could not be started", "stopped: mpv could not be kept running", "stopped: mpv crashed; restarting" |
 | No track of the album is left | "stopped: no finished tracks are left to play" |
 | One track cannot be played, or the album cannot be read again | the reason alone, as playback goes on |
+| The last track cannot be played | the reason alone; playback has ended, and the line stays until the next play or stop |
+| A changed setting could not be saved | "Settings not saved; a restart may undo the change." |
+| The saved settings could not be read | "Saved settings could not be read; trying again." |
+
+The last two show after a change from the command line or an agent too, and with
+nothing playing. `voxd` keeps trying, and the line goes once the settings are read and
+saved. A fault of playback comes before them; they show again when it ends.
 
 The daemon says which it is: `ProgramService.replay_album` raises
 `AlbumNotPlayableError` with a `PlayRefusal`. The cause is in the log. A control that
@@ -153,8 +178,10 @@ When only the current track has left its album, it too sounds on or stays paused
 
 In both cases the second line says "A track no longer in the album", because the track
 has no place there any more, and no row of the Playing tab is highlighted. The controls
-work and the tab stays. Next and Previous start the album's first track, or do nothing
-when it has none left.
+work and the tab stays. Next plays the track with the next higher number and Previous the
+one with the next lower number, or the first one left when there is no lower. When no
+higher one is left, Next is refused, and playback stops at the track's end. With repeat
+on it goes on from the first. With no track left at all, neither does anything.
 
 ## Where the code is
 

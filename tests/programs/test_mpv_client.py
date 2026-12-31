@@ -177,6 +177,23 @@ async def test_an_unknown_end_file_reason_resolves_and_advances(link: _Link) -> 
     assert await asyncio.wait_for(ended, 1.0) is EndFileReason.EOF
 
 
+@pytest.mark.parametrize(
+    ("said", "logged"),
+    [
+        ({"file_error": "unrecognized file format"}, "unrecognized file format"),
+        ({}, "no reason given"),
+    ],
+)
+async def test_what_mpv_says_about_a_bad_file_is_logged(
+    link: _Link, caplog: pytest.LogCaptureFixture, said: dict[str, str], logged: str
+) -> None:
+    ended = link.client.arm_ended()
+    link.send({"event": "end-file", "reason": "error", **said})
+    await link.mpv_writer.drain()
+    assert await asyncio.wait_for(ended, 1.0) is EndFileReason.ERROR
+    assert f"mpv could not play the file: {logged}" in caplog.text
+
+
 async def test_socket_eof_fails_pending_and_crashes_the_ended_future(
     link: _Link,
 ) -> None:

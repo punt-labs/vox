@@ -18,6 +18,8 @@ SIZE = WindowSize(ENLARGED)
 LOOK = WindowLook(SIZE)
 # Lux leaves this between two elements under each other, in drawing units.
 GAP = 6
+# In the controls' drawing the play button ends above this, and no setting does.
+_FIRST_LINE = 85
 
 type Drawing = dict[str, object]
 
@@ -34,6 +36,12 @@ class Place:
     following: tuple[float, float, float, float]
     speed: tuple[float, float]  # its middle and its top
     height: float
+    back: tuple[float, float]  # the middles of the two skips
+    forward: tuple[float, float]
+    shuffle: tuple[float, float, float, float]
+    repeat: tuple[float, float, float, float]
+    slower: tuple[float, float, float, float]
+    faster: tuple[float, float, float, float]
 
 
 PLACE = Place(
@@ -45,6 +53,12 @@ PLACE = Place(
     following=(282, 98, 304, 118),
     speed=(264, 171),
     height=210,
+    back=(83, 108),
+    forward=(229, 108),
+    shuffle=(0, 169, 36, 195),
+    repeat=(57, 169, 89, 195),
+    slower=(217, 182, 227, 182),
+    faster=(301, 177, 311, 187),
 )
 
 
@@ -66,6 +80,24 @@ def commands(drawing: Drawing) -> list[dict[str, object]]:
     return cast("list[dict[str, object]]", drawing["commands"])
 
 
+def transport_controls(regions: list[dict[str, object]]) -> list[object]:
+    """Return which controls of the track can be clicked; the settings always can."""
+    of_the_track = {"prev", "back", "pause", "resume", "forward", "next"}
+    return [region["id"] for region in regions if region["id"] in of_the_track]
+
+
+def transport(
+    drawing: Drawing, *, enlarged: float = ENLARGED
+) -> tuple[list[Drawing], list[Drawing], list[Drawing]]:
+    """Return the shapes of Previous, of the play button and of Next.
+
+    The settings are on the lines under these, and the two skips are text.
+    """
+    shapes = [c for c in commands(drawing) if c["cmd"] != "text"]
+    first = [s for s in shapes if box([s], enlarged=enlarged)[3] < _FIRST_LINE]
+    return first[:2], first[2:-2], first[-2:]
+
+
 def box(
     shapes: list[dict[str, object]], top: float = 0, *, enlarged: float = ENLARGED
 ) -> tuple[float, ...]:
@@ -77,6 +109,7 @@ def box(
         if key in shape
     ]
     for shape in shapes:
+        points += cast("list[list[float]]", shape.get("points", []))
         if "radius" in shape:
             x, y = cast("list[float]", shape["center"])
             radius = cast("float", shape["radius"])

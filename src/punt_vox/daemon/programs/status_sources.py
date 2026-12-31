@@ -7,14 +7,35 @@ track-health record that fill them.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.daemon.programs.part import Part
 
-__all__ = ["EngineStatus", "FaultSource", "SelectionStatus", "TrackFaultSource"]
+__all__ = [
+    "EngineStatus",
+    "FaultSource",
+    "Place",
+    "SelectionStatus",
+    "TrackFaultSource",
+]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where the playing track is in its program, at one moment.
+
+    ``number`` counts from 1, up to ``of``. It is ``None`` when nothing plays, and
+    while the playing track is no longer in the program.
+    """
+
+    number: int | None
+    of: int
+    has_next: bool  # whether a next would move to another start
 
 
 @runtime_checkable
@@ -27,9 +48,8 @@ class SelectionStatus(Protocol):
         """Return the part under the cursor, or ``None``."""
         ...
 
-    # None is the documented "nothing plays" contract.
-    def place(self) -> tuple[int, int] | None:
-        """Return ``(position, size)`` of the playing track, or ``None``."""
+    def place(self) -> Place:
+        """Return where the playing track is in its program."""
         ...
 
     # None is the documented "no current fault" contract.

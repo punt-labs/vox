@@ -20,6 +20,7 @@ from punt_vox.daemon.programs.handler_set import ProgramHandlerSet
 from punt_vox.daemon.programs.library import MusicLibrary
 from punt_vox.daemon.programs.music_wiring import PlaylistMusic, creations_of
 from punt_vox.daemon.programs.service import ProgramService
+from punt_vox.daemon.programs.settings_file import SettingsFile
 from punt_vox.daemon.programs.sleeper import RealSleeper
 
 if TYPE_CHECKING:
@@ -37,11 +38,12 @@ __all__ = ["ProgramSubsystem"]
 class ProgramSubsystem:
     """Own the one ProgramService and expose its wire handlers to the daemon."""
 
-    __slots__ = ("_indexer", "_library", "_output_health", "_service")
+    __slots__ = ("_indexer", "_library", "_output_health", "_save_again", "_service")
     _indexer: AlbumIndexer
     _output_health: OutputHealth
     _service: ProgramService
     _library: MusicLibrary
+    _save_again: Callable[[], Coroutine[object, object, None]]
 
     def __new__(
         cls,
@@ -57,6 +59,8 @@ class ProgramSubsystem:
         sleeper = RealSleeper()
         creations = creations_of(producer, sleeper, settings)
         self._service = ProgramService(creations, store, root, sleeper, engine)
+        choices = self._service.transport.choices
+        self._save_again = choices.keep_in(SettingsFile.installed(), sleeper)
         # The programs root may be synced across machines while the daemon
         # runs; the catalog finds a renamed, added or removed folder itself.
         self._service.catalog.follow(store)
@@ -93,8 +97,12 @@ class ProgramSubsystem:
     def lifetime_jobs(
         self,
     ) -> tuple[Callable[[], Coroutine[object, object, None]], ...]:
-        """Return what the daemon runs for its whole life: playback, then the index."""
-        return (*self._service.lifetime_jobs(), self._indexer.run)
+        """Return what the daemon runs for its whole life.
+
+        In start order: playback, the album index, and the saving of settings
+        that could not be saved at once.
+        """
+        return (*self._service.lifetime_jobs(), self._indexer.run, self._save_again)
 
     @property
     def output_health(self) -> OutputHealth:

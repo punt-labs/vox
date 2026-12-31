@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
 
+from punt_vox.core.types.programs import ProgramStatus
 from punt_vox.daemon.music_player.command_ports import ProgramSeam
 from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
 from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
@@ -18,8 +20,11 @@ from punt_vox.daemon.programs.nothing_to_play import (
     PlayRefusal,
 )
 
+from .live_window import ScriptedEngine, playing, settled
+
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from punt_vox.daemon.programs.catalog import Album
 
@@ -119,6 +124,7 @@ def test_idle_transport_reprojects_without_a_fault(
     method: str,
 ) -> None:
     caplog.set_level(logging.INFO)
+    service.status.return_value = ProgramStatus.idle()
     transport = getattr(service, method)
     transport.return_value = False
     MusicEventReceiver(service, presenter).receive(
@@ -135,6 +141,51 @@ def test_idle_transport_reprojects_without_a_fault(
     ] == [logging.INFO]
     assert all(record.levelno < logging.WARNING for record in caplog.records)
     assert _PRIVATE not in caplog.text
+
+
+@pytest.mark.parametrize("paused", [False, True])
+async def test_next_after_the_last_track_is_refused_for_that_reason(
+    tmp_path: Path,
+    presenter: Mock,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    paused: bool,
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with playing(tmp_path, ScriptedEngine()) as (_window, daemon):
+        for _ in range(2):
+            await settled()
+            assert daemon.advance()
+        await settled()
+        if paused:
+            daemon.pause()
+
+        MusicEventReceiver(daemon, presenter).receive(
+            "music.control", {"value": "next"}
+        )
+
+    assert "ignoring transport control: No next track." in caplog.text
+    assert "Nothing playing." not in caplog.text
+    presenter.notify_changed.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    ("command", "method"), [("back", "skip_back"), ("forward", "skip_forward")]
+)
+def test_a_skip_the_player_did_not_take_is_logged_for_that_reason(
+    service: Mock,
+    presenter: Mock,
+    caplog: pytest.LogCaptureFixture,
+    command: str,
+    method: str,
+) -> None:
+    caplog.set_level(logging.INFO)
+    refusal = "This track cannot be played; nothing moved."
+    service.status.return_value = Mock(is_playing=True, skip_refusal=refusal)
+    getattr(service, method).return_value = False
+    MusicEventReceiver(service, presenter).receive("music.control", {"value": command})
+    assert f"ignoring transport control: {refusal}" in caplog.text
+    assert "No next track." not in caplog.text
 
 
 def test_unknown_topic_is_sanitized(
@@ -157,9 +208,12 @@ def test_unexpected_decode_fault_stays_an_error(
     MusicEventReceiver(service, presenter).receive("music.play", {"anchor": "x"})
     service.replay_album.assert_not_called()
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
-    assert [r.getMessage() for r in errors] == [
-        "[lux] dropping music event: reason=unexpected_error (RuntimeError)"
-    ]
+    assert len(errors) == 1
+    assert re.fullmatch(
+        r"\[lux\] dropping music event: reason=unexpected_error "
+        r"\(RuntimeError at music_event_receiver\.py:\d+ in \w+\)",
+        errors[0].getMessage(),
+    )
     assert _PRIVATE not in caplog.text
 
 
@@ -274,5 +328,5 @@ def test_a_play_that_fails_for_no_known_reason_claims_none(
     presenter.present_play_failure.assert_called_once_with(
         AlbumId("aa11bb"), PlayRefusal.FAULT
     )
-    assert "showing it in the scene (ConnectionError)" in caplog.text
+    assert "showing it in the scene (ConnectionError at " in caplog.text
     assert _PRIVATE not in caplog.text

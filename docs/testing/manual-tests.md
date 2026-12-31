@@ -153,11 +153,49 @@ vox music play "$album"       # plays the album on the daemon host
 
 **Ask the operator:** "Did the generated album play on the daemon host and match the prompt (warm analog pads)?"
 
-### Step 11 — catalog guardrails (no audio to judge — assert the outcomes)
+### Step 11 — speed, skips, repeat and shuffle
+
+With the album from step 10 playing, change the speed and move within the track:
+
+```bash
+vox music speed 1.5           # faster, same pitch
+vox music speed 1.0
+vox music forward             # 10 seconds on
+vox music back                # 10 seconds back
+```
+
+**Ask the operator:** "Did the music speed up and slow down again with no change of pitch and no gap or click? Did the skips land cleanly?"
+
+The one-track album also shows what happens at the end. With repeat off, playback
+stops after the last track; with repeat on, the album starts again:
+
+```bash
+vox music repeat off
+vox music status              # after the track ends: Nothing playing.
+vox music repeat on
+vox music play "$album"       # starts again by itself when it ends
+vox music repeat off
+```
+
+**Ask the operator:** "Did the music stop at the end the first time, and start again by itself the second time?"
+
+For shuffle, play an album with three or more finished tracks:
+
+```bash
+vox music shuffle on
+vox music play <album_id>
+vox music next                # a random track, never the same one twice in a row
+vox music shuffle off
+```
+
+**Ask the operator:** "Did the tracks change in an order other than the album's?"
+
+### Step 12 — catalog guardrails (no audio to judge — assert the outcomes)
 
 Confirm the daemon refuses hostile input and removes a playing album:
 
 ```bash
+vox music play "$album"
 vox rec get "../escape.mp3"; echo "exit=$?"     # hostile ref → clean error, non-zero exit, nothing written
 vox music remove "$album"; echo "exit=$?"       # album from step 10 is playing → stops, removed (exit 0)
 vox music status                               # nothing is playing
@@ -166,7 +204,7 @@ vox music status                               # nothing is playing
 No audio — assert each: the traversal ref is refused and writes nothing, and
 `remove` stops the playing album and deletes it.
 
-### Step 12 — command namespace: `/model` does not collide (no audio to judge — assert the outcomes)
+### Step 13 — command namespace: `/model` does not collide (no audio to judge — assert the outcomes)
 
 vox-ovz3: `model.md`, `provider.md`, `voice.md`, and `recap.md` deploy
 namespaced-only — a bare top-level command would shadow a name Claude Code

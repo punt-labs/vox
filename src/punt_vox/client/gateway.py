@@ -28,6 +28,8 @@ if TYPE_CHECKING:
         SelectionRequest,
         StartRequest,
     )
+    from punt_vox.core.types.programs.format import Format
+    from punt_vox.core.types.programs.playback_settings import SettingChange
     from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ClientProgramGateway"]
@@ -78,6 +80,30 @@ class ClientProgramGateway:
     def resume(self) -> CommandOutcome:
         """Continue a suspended source (transport resume)."""
         return self._driver.drive(lambda c: self._programs(c).resume())
+
+    def skip_back(self) -> CommandOutcome:
+        """Move ten seconds back in the playing track."""
+        return self._driver.drive(lambda c: self._programs(c).skip_back())
+
+    def skip_forward(self) -> CommandOutcome:
+        """Move ten seconds on in the playing track."""
+        return self._driver.drive(lambda c: self._programs(c).skip_forward())
+
+    def playback_settings(self, kind: Format) -> SettingChange:
+        """Return how programs of *kind* play, and a warning if that is not saved."""
+        return self._driver.drive(lambda c: self._programs(c).playback_settings(kind))
+
+    def set_shuffle(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn shuffle on or off for programs of *kind*."""
+        return self._driver.drive(lambda c: self._programs(c).set_shuffle(kind, on=on))
+
+    def set_repeat(self, kind: Format, *, on: bool) -> SettingChange:
+        """Turn repeat on or off for programs of *kind*."""
+        return self._driver.drive(lambda c: self._programs(c).set_repeat(kind, on=on))
+
+    def set_speed(self, kind: Format, speed: float) -> SettingChange:
+        """Play programs of *kind* at *speed* from now on."""
+        return self._driver.drive(lambda c: self._programs(c).set_speed(kind, speed))
 
     def select(self, request: SelectionRequest) -> CommandOutcome:
         """Replay a Selection resolved by id (direct) or by tags."""

@@ -1,17 +1,24 @@
 """The playing source -- a cursor that walks a live Selection of finished parts.
 
 ``SelectionPlayback`` is the one playing :class:`PlaybackSource`. It plays the
-parts of a :class:`Selection` in order, album by album, and starts over after the
-last one. It plays only finished parts and generates nothing.
+parts of a :class:`Selection`, each found by its :class:`PlayOrder`. It plays only
+finished parts and generates nothing.
 """
 
 from __future__ import annotations
 
-from typing import Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.daemon.programs.part import Part
+from punt_vox.core.types.programs.playback_settings import PlaybackSettings
+from punt_vox.daemon.programs.play_order import PlayOrder
 from punt_vox.daemon.programs.playback_source import Cue
-from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.status_sources import Place
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.selection import Selection
 
 __all__ = ["SelectionPlayback"]
 
@@ -20,7 +27,7 @@ _NOTHING_LEFT: Final = "no finished tracks are left to play"
 
 @final
 class SelectionPlayback:
-    """A cursor over a Selection that goes round its tracks in order.
+    """A cursor over a Selection that plays it through.
 
     The pool is read from the selection at every pick, never cached: a track
     a creation finishes while this plays takes its place in the order. The
@@ -29,17 +36,30 @@ class SelectionPlayback:
     position rather than the part. Every move, and every restart, makes a new cue.
     """
 
-    __slots__ = ("_cue", "_selection")
+    __slots__ = ("_cue", "_order", "_selection")
     _selection: Selection
+    _order: PlayOrder
     _cue: Cue | None  # None means nothing plays -- the documented contract
 
     # ``start`` is None to begin at the first finished part.
-    def __new__(cls, selection: Selection, start: Part | None = None) -> Self:
-        """Create a selection playback at ``start``, a part of the selection."""
+    def __new__(
+        cls,
+        selection: Selection,
+        start: Part | None = None,
+        settings: Callable[[], PlaybackSettings] = PlaybackSettings,
+    ) -> Self:
+        """Create a playback at ``start``, a part of the selection.
+
+        ``settings`` returns the user's choices as they are when it is called.
+        """
         self = super().__new__(cls)
         self._selection = selection
+        self._order = PlayOrder(settings, selection.place_of)
+        self._cue = None
         first = start or next(iter(selection.playable_pool()), None)
-        self._cue = None if first is None else Cue(first)
+        if first is not None:
+            self._order.start(first)
+            self._cue = Cue(first)
         return self
 
     @property
@@ -61,19 +81,25 @@ class SelectionPlayback:
     @property
     def position(self) -> int | None:
         """Return the playing track's 1-based position in the pool, or ``None``."""
-        index = self._index(self._selection.playable_pool())
-        return None if index is None else index + 1
+        return self.place().number
 
-    # None is the documented "nothing plays" contract.
-    def place(self) -> tuple[int, int] | None:
-        """Return ``(position, size)`` of the playing track from one read of the pool.
+    @property
+    def has_next(self) -> bool:
+        """Return whether a next would move the cursor."""
+        return self.place().has_next
 
-        A status call asks for both; reading the shelves once keeps manifest
+    def place(self) -> Place:
+        """Return where the playing track is, from one read of the pool.
+
+        A status call asks for all of it; reading the shelves once keeps manifest
         reads on the daemon's event loop to one per album per call.
         """
         pool = self._selection.playable_pool()
-        index = self._index(pool)
-        return None if index is None else (index + 1, len(pool))
+        part = self.playing
+        if part is None:
+            return Place(None, len(pool), has_next=False)
+        number = pool.index(part) + 1 if part in pool else None
+        return Place(number, len(pool), has_next=self._order.has_next(pool))
 
     # None is the documented "no current fault" contract.
     @property
@@ -91,60 +117,46 @@ class SelectionPlayback:
         """Return why nothing plays, or ``None`` while a part is playing."""
         return None if self._cue is not None else _NOTHING_LEFT
 
-    def rotate(self) -> None:
-        """Advance to the next finished part (the end-of-part advance).
+    def rotate(self) -> bool:
+        """Move to the part that follows; ``False`` once the program is over.
 
-        It is the part :meth:`step_forward` goes to, except that the first part
-        follows the last. A pool that is empty now --
-        its albums deleted underneath -- stops the cursor, so the loop idles
-        instead of replaying a part whose file is gone. A manifest that cannot
-        be read is not an empty pool: its shelf serves the parts it last read.
+        A pool that is empty now -- its albums deleted underneath -- is not a
+        program played to its end: the cursor stops, and :attr:`stopped_reason`
+        tells the user why. A manifest that cannot be read is not an empty pool:
+        its shelf serves the parts it last read.
         """
         pool = self._selection.playable_pool()
-        self._cue = Cue(pool[self._following(pool) % len(pool)]) if pool else None
+        if not pool:
+            self._cue = None
+            return True
+        return self._start(self._order.advance(pool))
 
     def step_forward(self) -> bool:
-        """Move the cursor to the next part, stalling at the last.
+        """Move the cursor to the part an end would move it to, if there is one.
 
-        A playing part that has left the pool has no next one, so the first part
-        starts. A stall and an empty pool are the modelled no-ops: ``False`` is
-        returned, so the single writer fires no interrupt and the current part
-        plays on.
+        A step that finds none is a modelled no-op: ``False`` is returned, so the
+        single writer fires no interrupt and the current part plays on.
         """
-        pool = self._selection.playable_pool()
-        return self._start(pool, self._following(pool))
+        if self._cue is None:
+            return False
+        return self._start(self._order.advance(self._selection.playable_pool()))
 
     def step_back(self) -> bool:
-        """Move the cursor to the previous part, or start the first one again.
+        """Move the cursor to the part before, or start the playing one again.
 
-        A playing part that has left the pool has no previous one, so the first
-        part starts. Return ``False``, a no-op, only when nothing plays or the
-        pool is empty.
+        Return ``False``, a no-op, only when nothing plays or the pool is empty.
         """
-        pool = self._selection.playable_pool()
-        return self._start(pool, max((self._index(pool) or 0) - 1, 0))
-
-    def _start(self, pool: tuple[Part, ...], index: int) -> bool:
-        """Cue the part at *index*; ``False`` past the end or when nothing plays."""
-        if self._cue is None or index >= len(pool):
+        if self._cue is None:
             return False
-        self._cue = Cue(pool[index])
+        return self._start(self._order.go_back(self._selection.playable_pool()))
+
+    # The part is None when the order found none, which is a move that did not happen.
+    def _start(self, part: Part | None) -> bool:
+        """Cue *part*; return whether there was one."""
+        if part is None:
+            return False
+        self._cue = Cue(part)
         return True
-
-    def _following(self, pool: tuple[Part, ...]) -> int:
-        """Return the 0-based place after the playing part's; past the end for the last.
-
-        A playing part that has left the pool is followed by the first part.
-        """
-        index = self._index(pool)
-        return 0 if index is None else index + 1
-
-    # None is the documented "not in the pool" contract: nothing plays.
-    def _index(self, pool: tuple[Part, ...]) -> int | None:
-        """Return the playing part's 0-based place in ``pool``, or ``None``."""
-        if self._cue is None or self._cue.part not in pool:
-            return None
-        return pool.index(self._cue.part)
 
     @property
     def is_off(self) -> bool:

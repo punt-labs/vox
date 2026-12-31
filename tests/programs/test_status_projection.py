@@ -45,7 +45,7 @@ def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatu
 class TestEmptiedSelection:
     def test_reports_that_playback_stopped_and_why(self, tmp_path: Path) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
-        summary = _status(tmp_path, shelf, empty=True).summary()
+        summary = _status(tmp_path, shelf, empty=True).summary().splitlines()[0]
         assert summary.endswith("stopped: no finished tracks are left to play")
 
     def test_carries_the_reason_as_a_playback_fault(self, tmp_path: Path) -> None:
@@ -133,7 +133,7 @@ class TestIdleSource:
 class TestPlayingSelection:
     def test_reports_the_position(self, tmp_path: Path) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1), Part("002.mp3", 2)])
-        summary = _status(tmp_path, shelf, empty=False).summary()
+        summary = _status(tmp_path, shelf, empty=False).summary().splitlines()[0]
         assert summary.endswith("playing 1 of 2")
 
     def test_has_no_fault(self, tmp_path: Path) -> None:

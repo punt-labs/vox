@@ -1,11 +1,12 @@
 """The playback loop -- play the current Part, auto-advance, race controls.
 
 ``ProgramLoop`` owns the mpv player and nothing else: it waits for mpv to be
-ready, loads the part of ``source.cue``, and when the part ends *posts a Rotate
-message* (never mutating the source directly) so the single
-:class:`ControlChannel` writer advances the cursor, then loads the new one. It
-never makes a track and never reads creation. A skip, a step, a switch or a stop
-interrupts the current part at once (the channel's ``interrupt`` event).
+ready, loads the part of ``source.cue``, and when the part ends asks the
+:class:`Transport` to move on (never mutating the source directly) so the single
+:class:`ControlChannel` writer advances the cursor or goes idle after the last
+part, then plays what the source holds. It never makes a track and never reads
+creation. A step, a switch or a stop interrupts the current part at once (the
+channel's ``interrupt`` event).
 
 The blocking point is the mpv-``ready`` gate (:meth:`Player.await_ready`), the
 loop's single wait step. On the synthetic ``crashed`` reason the loop does not
@@ -29,7 +30,6 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.daemon.programs.interrupt_race import InterruptRace
-from punt_vox.daemon.programs.playback_signal import Rotate
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.control_channel import ControlChannel
@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.sleeper import Sleeper
     from punt_vox.daemon.programs.suspension import PlaybackSuspension
     from punt_vox.daemon.programs.track_end import TrackEnd
+    from punt_vox.daemon.programs.transport import Transport
 
 __all__ = ["ProgramLoop"]
 
@@ -48,8 +49,8 @@ logger = logging.getLogger(__name__)
 _LOAD_BACKOFF_SECONDS = 2.0
 """Bounded pause before retrying a load mpv would not accept (no CPU spin)."""
 
-_BAD_FILE: Final = "mpv could not play the part file"
-"""The reason recorded when mpv ends a part with ``error``; it gives no more."""
+_BAD_FILE: Final = "the track's file could not be played"
+"""The reason shown when mpv ends a part with ``error``; the log has mpv's own."""
 
 
 @final
@@ -63,6 +64,7 @@ class ProgramLoop:
         "_race",
         "_sleeper",
         "_suspension",
+        "_transport",
     )
     _channel: ControlChannel
     _player: Player
@@ -70,6 +72,7 @@ class ProgramLoop:
     _sleeper: Sleeper
     _health: PlaybackHealth
     _suspension: PlaybackSuspension
+    _transport: Transport
 
     def __new__(
         cls,
@@ -77,7 +80,7 @@ class ProgramLoop:
         player: Player,
         sleeper: Sleeper,
         health: PlaybackHealth,
-        suspension: PlaybackSuspension,
+        transport: Transport,
     ) -> Self:
         """Create a program loop."""
         self = super().__new__(cls)
@@ -86,7 +89,8 @@ class ProgramLoop:
         self._race = InterruptRace(channel.interrupt)
         self._sleeper = sleeper
         self._health = health
-        self._suspension = suspension
+        self._suspension = transport.suspension
+        self._transport = transport
         return self
 
     async def run(self) -> None:
@@ -109,13 +113,15 @@ class ProgramLoop:
         (while paused or between parts) plays the newly-cursored Part. When
         nothing is playable -- idle, or a selection whose tracks are gone --
         the loop stops mpv (returning it to idle) and blocks on
-        ``channel.changed``.
+        ``channel.changed``. A fault of the program before is over then; one that
+        ended it is kept by the active context.
         """
         cue = self._channel.source.cue
         if cue is not None:
             await self._play(cue)
             return
         self._player.stop()
+        self._health.clear()
         await self._wait_for_playable()
 
     async def _wait_for_playable(self) -> None:
@@ -143,8 +149,9 @@ class ProgramLoop:
         # Read once: a pause landing during mpv's reply must not change what the
         # log says this load was given.
         paused = self._suspension.is_paused
+        speed = self._transport.speed
         try:
-            handle = await self._player.play(target, paused=paused)
+            handle = await self._player.play(target, paused=paused, speed=speed)
         except OSError as exc:  # ConnectionError/TimeoutError are OSError subclasses
             await self._back_off_load(target, exc)
             return
@@ -168,26 +175,27 @@ class ProgramLoop:
 
         The file is absent, unreadable, a symlink, or outside the album. It is
         handled like a bad file, so one poisoned part can neither open a file
-        outside the album nor hot-spin the loop. mpv still holds the part before
-        it, which a resume would sound, so that is unloaded.
+        outside the album nor hot-spin the loop.
         """
-        self._player.stop()
         await self._skip_unplayable(cue, str(exc), exc)
 
     async def _skip_unplayable(
         self,
         cue: Cue,
         reason: str,
-        cause: ValueError | None = None,  # None: mpv gives no more than its reason
+        cause: ValueError | None = None,  # None: mpv's own error is already logged
     ) -> None:
         """Record a part that cannot play, then advance past it once not paused.
 
         The player strips host paths from its reason, so it goes to status as
         given; the raw one rides *cause* to the log.
         A part the player refused before loadfile and one mpv reported as bad
-        both come here. The pause is read after the backoff, so one that lands
-        during it holds the cursor too.
+        both come here. In the first case mpv still holds the part before it, which
+        a resume would sound. Unloading also ends the position, so that a skip is
+        refused. The pause is read after the backoff, so one that lands during it
+        holds the cursor too.
         """
+        self._player.stop()
         self._health.record(cue.part, reason, PlaybackFaultKind.TRACK_ERROR)
         logger.warning(
             "%r cannot be played: %s", cue.part.identity, reason, exc_info=cause
@@ -257,7 +265,7 @@ class ProgramLoop:
     async def _advance_after(self, cue: Cue) -> None:
         """After a natural part end, post the advance unless the cursor moved.
 
-        If ``cue`` is still the source's current one, post a Rotate that names it
+        If ``cue`` is still the source's current one, ask to move on from it
         and wait for the single writer; the loop then plays what the source holds.
         If a step, a switch or a restart already replaced the cue, the loop
         re-reads and plays the new one -- no advance. One applied after this check
@@ -266,5 +274,5 @@ class ProgramLoop:
         """
         if self._channel.source.cue is cue:
             self._channel.changed.clear()
-            self._channel.post(Rotate(cue, self._suspension))
+            self._transport.end_part(cue, self._health.fault_for(cue.part))
             await self._channel.changed.wait()

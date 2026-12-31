@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import final
 
+from _playback_doubles import UnusedPlaybackControls
+
 from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
@@ -23,7 +25,7 @@ from punt_vox.daemon.programs.nothing_to_play import PlayRefusal
 
 
 @final
-class _FakeCommands:
+class _FakeCommands(UnusedPlaybackControls):
     """A PlayerCommands double recording each command the events apply."""
 
     def __init__(self) -> None:
@@ -105,5 +107,5 @@ def test_transport_events_surface_a_transport_failure() -> None:
     presenter = _FakePresenter()
     for event in (Prev(), Pause(), Resume(), Next()):
         event.surface_failure(presenter)
-    assert presenter.transport_failures == list(TransportControl)
+    assert presenter.transport_failures == ["prev", "pause", "resume", "next"]
     assert presenter.play_failures == []

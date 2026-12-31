@@ -1,0 +1,180 @@
+"""The installed ``vox`` and ``voxd`` in a home of their own, playing in silence.
+
+The daemon runs on a free port with a temporary home, so the user's own daemon,
+music and settings are never touched. A wrapper named ``mpv`` comes first on its
+``PATH`` and runs the real mpv with the null audio device.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Self, cast, final
+
+import pytest
+
+from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
+
+__all__ = ["PrivateVox"]
+
+_TIMEOUT = 60.0
+_POLL_S = 0.1
+
+
+def _binary(name: str) -> str:
+    """Return the path of a program these tests cannot do without."""
+    path = shutil.which(name)
+    if path is None:
+        pytest.fail(f"the playback tests need {name} on PATH")
+    return path
+
+
+@final
+class PrivateVox:
+    """One private daemon, and the installed command line that talks to it."""
+
+    __slots__ = ("_binary", "_daemon", "_env", "_home")
+    _binary: Path
+    _home: Path
+    _env: dict[str, str]
+    # None while no daemon runs: before ``start`` and after ``stop``.
+    _daemon: subprocess.Popen[bytes] | None
+
+    def __new__(cls, binary: Path, home: Path) -> Self:
+        self = super().__new__(cls)
+        self._binary = binary
+        self._home = home
+        self._daemon = None
+        tools = home / "bin"
+        tools.mkdir()
+        mpv = tools / "mpv"
+        mpv.write_text(f'#!/bin/sh\nexec "{_binary("mpv")}" "$@" --ao=null\n')
+        mpv.chmod(0o755)
+        self._env = {
+            "HOME": str(home),
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "AWS_EC2_METADATA_DISABLED": "true",
+        }
+        for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE"):
+            if key in os.environ:
+                self._env[key] = os.environ[key]
+        return self
+
+    @property
+    def env(self) -> dict[str, str]:
+        """The environment that reaches this daemon and no other."""
+        return dict(self._env)
+
+    @property
+    def home(self) -> Path:
+        return self._home
+
+    def album(self, name: str, tracks: int, seconds: float) -> None:
+        """Put a folder of tones in the music directory, one MP3 per track."""
+        folder = self._home / "Music" / "vox" / name
+        folder.mkdir(parents=True)
+        for number in range(1, tracks + 1):
+            sound = f"sine=frequency={220 * number}:duration={seconds}"
+            subprocess.run(
+                [
+                    *(_binary("ffmpeg"), "-loglevel", "error"),
+                    *("-f", "lavfi", "-i", sound),
+                    *("-metadata", f"track={number}"),
+                    str(folder / f"{number:02}.mp3"),
+                ],
+                check=True,
+                timeout=_TIMEOUT,
+            )
+
+    def start(self) -> None:
+        """Start the daemon and wait until it listens and lists every album."""
+        port = self._home / DEFAULT_CONFIG_DIR / "run" / "serve.port"
+        port.unlink(missing_ok=True)
+        self._daemon = subprocess.Popen(
+            [self._binary.with_name("voxd"), "--port", "0"],
+            cwd=self._home,
+            env=self._env,
+        )
+        self.wait_for(port.exists, "voxd to bind a port")
+        # The daemon reads the music directory after it starts to listen.
+        folders = sum(1 for _ in (self._home / "Music" / "vox").glob("*/"))
+        self.wait_for(lambda: self._albums() == folders, "voxd to list the albums")
+
+    def stop(self) -> None:
+        """Stop the daemon started here, if one runs."""
+        if self._daemon is None:
+            return
+        self._daemon.terminate()
+        try:
+            self._daemon.wait(timeout=_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self._daemon.kill()
+            self._daemon.wait(timeout=_TIMEOUT)
+        self._daemon = None
+
+    def run(self, *words: str) -> subprocess.CompletedProcess[str]:
+        """Run ``vox music`` with ``words`` and return what it printed."""
+        return subprocess.run(
+            [str(self._binary), "music", *words],
+            cwd=self._home,
+            env=self._env,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT,
+            check=False,
+        )
+
+    def music(self, *words: str) -> dict[str, object]:
+        """Run ``vox music`` with ``words`` and return its JSON reply."""
+        done = self.run(*words, "--json")
+        assert done.returncode == 0, done.stdout + done.stderr
+        return cast("dict[str, object]", json.loads(done.stdout))
+
+    def program(self) -> dict[str, object]:
+        """Return what ``vox music status`` says is playing."""
+        return cast("dict[str, object]", self.music("status")["program"])
+
+    def track(self) -> int | None:
+        """Return the number of the playing track, or None when nothing plays."""
+        now = cast("dict[str, int] | None", self.program()["now_playing"])
+        return None if now is None else now["index"]
+
+    def elapsed(self) -> float:
+        """Return the seconds played of the track, or -1 while none is known."""
+        position = cast("dict[str, int] | None", self.program().get("position"))
+        return -1.0 if position is None else position["elapsed_ms"] / 1000
+
+    def _albums(self) -> int:
+        """Return how many albums the daemon lists."""
+        return len(cast("list[object]", self.music("list")["programs"]))
+
+    def play(self, album: str) -> None:
+        """Play an album and wait until its sound has begun."""
+        assert self.music("play", album)["applied"] is True
+        self.wait_for(lambda: self.elapsed() > 0, f"{album} to begin")
+
+    def silence(self) -> None:
+        """Stop what plays and put every music setting back to its default."""
+        program = self.program()
+        if program["mode"] != "off":
+            self.music("stop")
+            self.wait_for(lambda: self.program()["mode"] == "off", "the silence")
+        if program["settings"] != {"shuffle": False, "repeat": False, "speed": 1.0}:
+            self.music("shuffle", "off")
+            self.music("repeat", "off")
+            self.music("speed", "1")
+
+    def wait_for(self, ready: Callable[[], bool], what: str) -> None:
+        """Wait until ``ready`` answers true; fail naming ``what`` if it never does."""
+        deadline = time.monotonic() + _TIMEOUT
+        while not ready():
+            if self._daemon is not None and self._daemon.poll() is not None:
+                pytest.fail(f"voxd exited while the test waited for {what}")
+            if time.monotonic() > deadline:
+                pytest.fail(f"timed out waiting for {what}")
+            time.sleep(_POLL_S)

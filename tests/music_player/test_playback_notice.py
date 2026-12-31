@@ -66,6 +66,15 @@ def test_play_failed_gives_the_true_reason(
         (TransportControl.PAUSE, "⚠ couldn't pause"),
         (TransportControl.RESUME, "⚠ couldn't resume"),
         (TransportControl.NEXT, "⚠ couldn't go to the next track"),
+        (TransportControl.BACK, "⚠ couldn't go back 10 seconds"),
+        (TransportControl.FORWARD, "⚠ couldn't go forward 10 seconds"),
+        (TransportControl.SHUFFLE_ON, "⚠ couldn't turn shuffle on"),
+        (TransportControl.SHUFFLE_OFF, "⚠ couldn't turn shuffle off"),
+        (TransportControl.REPEAT_ON, "⚠ couldn't turn repeat on"),
+        (TransportControl.REPEAT_OFF, "⚠ couldn't turn repeat off"),
+        (TransportControl.SLOWER, "⚠ couldn't change the speed"),
+        (TransportControl.NORMAL_SPEED, "⚠ couldn't change the speed"),
+        (TransportControl.FASTER, "⚠ couldn't change the speed"),
     ],
 )
 def test_control_failed_says_what_did_not_happen(

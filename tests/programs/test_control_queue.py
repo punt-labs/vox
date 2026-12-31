@@ -7,6 +7,7 @@ from unittest.mock import create_autospec
 
 from punt_vox.daemon.programs.control_queue import ControlQueue
 from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.lifecycle_signal import TurnOff
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
 from punt_vox.daemon.programs.playback_source import Cue
@@ -25,7 +26,9 @@ async def test_only_pending_starts_admit_steps_while_off(
 ) -> None:
     idle = IdlePlayback()
     queue = ControlQueue(StepAdmission())
-    rotate = Rotate(Cue(Part("001.mp3", 1)), PlaybackSuspension(FakePlayer()))
+    suspension = PlaybackSuspension(FakePlayer())
+    off = create_autospec(TurnOff, instance=True)
+    rotate = Rotate(Cue(Part("001.mp3", 1)), suspension, off)
     first = create_autospec(SwitchSelection, instance=True, leaves=rotating)
     second = create_autospec(SwitchSelection, instance=True, leaves=rotating)
     step = StepForward()

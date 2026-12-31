@@ -23,7 +23,7 @@ every playback primitive the player needs:
 | stop | `ProgramService.stop()` |
 | now-playing | `ProgramService.status()` → `ProgramStatus.radio(..., NowPlaying(index, of))` |
 | browse the catalog | `ProgramService.catalog_albums()` → `tuple[Album, ...]` |
-| auto-advance within the album | `SelectionPlayback.rotate()` (the loop drives it on track-end) |
+| auto-advance within the album, and the stop after its last track | `SelectionPlayback.rotate()` (the loop drives it on track-end) |
 | delete an album, even the playing one | `ProgramService.release(album)` cancels its creation and stops it, then `MusicLibrary.remove` deletes it |
 
 The single-active-source invariant already holds: `ActiveContext.current` is zero
@@ -187,7 +187,8 @@ view:
 |-------------------|----------------------|-------------|
 | `PlayerPlay(album)` from idle | `replay_album` → `SwitchSelection` | `playing`, `album = {id}`, cursor at track 1 of M, or at the track the user chose |
 | `PlayerPlay(album')` while playing | `replay_album` → `SwitchSelection` | `playing`, `album = {id'}` — the old album is displaced, never two playing (I1) |
-| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor at the next track, or at the first after the last |
+| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor at another track, or at the same one when repeat plays an album of one track |
+| `PlayerAlbumEnd` | loop drives `SelectionPlayback.rotate`, which finds no track, → `TurnOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
 | `PlayerTrackFinished` | a creation finishes a track into the playing album | `playing`, same album and cursor, track count M rises by one |
 | `PlayerStop` | `stop` → `TurnOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
 | album removed while playing | `release` → `TurnOff`, then the album is deleted | `idle`, `album = ∅`, `nowPlaying = ∅`, one row fewer |
@@ -260,7 +261,7 @@ transitions. Assessment, part by part:
   (formatting-class), which the gate's carve-out excludes. It introduces no
   audio-state transition of its own.
 - **Phase-2 playback transitions — voxd's own operations.** `PlayerPlay` /
-  `PlayerStop` / `PlayerTrackEnd` are `replay_album` / `stop` /
+  `PlayerStop` / `PlayerTrackEnd` / `PlayerAlbumEnd` are `replay_album` / `stop` /
   `SelectionPlayback.rotate` on a single-album selection, and removing the
   playing album is a stop followed by the deletion. The player adds no
   playback transition; `vox-music-player.tex` states what each does to the

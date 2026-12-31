@@ -73,8 +73,8 @@ error stands a fault instead of hanging bring-up.
 - `MpvOutage` (`programs/mpv/mpv_outage.py`) counts one outage, caps its
   restarts and logs it once.
 - `MpvProgramPlayer` (`programs/mpv/mpv_program_player.py`) is the
-  loop-facing `Player`: `await_ready`, `play(part, paused=...)`, `pause`,
-  `resume`, `stop`.
+  loop-facing `Player`: `await_ready`, `play(part, paused=..., speed=...)`, `pause`,
+  `resume`, `skip`, `set_speed`, `stop`.
 - `ProgramLoop` (`programs/loop.py`) issues every `loadfile`.
 
 `ProgramService` builds the supervisor and the player and hands the player to
@@ -102,7 +102,7 @@ The reader sees socket EOF, or the process exits. Then:
    stands `PLAYER_FAILED` and stops restarting.
 3. **The loop replays the current part.** `crashed` does not advance the
    cursor. The loop waits for mpv to be ready again and reloads the **current**
-   part from offset 0, paused if playback is paused. A step, a switch or a stop given
+   part from offset 0, paused if playback is paused, at the chosen speed. A step, a switch or a stop given
    while mpv is away counts: the loop loads what is current when mpv is back.
 
 Offset 0, not the pre-crash position: recovering the position would mean
@@ -151,15 +151,20 @@ newline-delimited JSON.
 | loadfile | `{"command": ["loadfile", <path>, "replace"], "request_id": N}` | Play a part, issued only by the loop. A per-file `{"pause": "yes"}` option loads it paused, for a step while paused and for a post-crash reload while paused. The response confirms the file was *queued*, not that it decodes: a bad file surfaces later as `end-file` reason `error`. |
 | pause | `{"command": ["set_property", "pause", true], "request_id": N}` | Click-free suspend. |
 | resume | `{"command": ["set_property", "pause", false], "request_id": N}` | Click-free continue. |
+| skip | `{"command": ["seek", <seconds>, "absolute+exact"], "request_id": N}` | Go to the place ten seconds back or forward, which voxd works out from the position it shows. When mpv does not know the length, `["seek", 10, "relative+exact"]` or `-10` moves from where mpv is. |
+| speed | `{"command": ["set_property", "speed", 1.25], "request_id": N}` | Play faster at the same pitch. Sent on a change, and before every `loadfile`. |
 | stop | `{"command": ["stop"], "request_id": N}` | Unload the file and return mpv to idle. Emits `end-file` reason `stop`. |
 | quit | `{"command": ["quit"], "request_id": N}` | Graceful shutdown. |
-| read a property | `{"command": ["get_property", <name>], "request_id": N}` | `time-pos`, `duration`, `core-idle` and `playlist-playing-pos`, for the position within the part. |
+| read a property | `{"command": ["get_property", <name>], "request_id": N}` | `time-pos`, `duration`, `speed`, `core-idle` and `playlist-playing-pos`, for the position within the part. |
 | watch a property | `{"command": ["observe_property", 1, "core-idle"], "request_id": N}` | An event each time mpv begins or stops sounding. |
 
 mpv owns the position within a part. `PositionReader` asks for it every 10
-seconds, and at once on a load, a pause, a resume, a step or an empty buffer, and
-once more a second later, as sound that has just begun may stall. In between, `PlaybackPosition.at` carries the last answer forward. An answer counts
-only for the load, pause or resume it was asked after. While mpv holds no file, as
+seconds, and at once on a load, a pause, a resume, a change of speed, a step or an
+empty buffer, and once more a second later, as sound that has just begun may stall. In
+between, `PlaybackPosition.at` carries the last answer forward at the speed that plays.
+A skip shows its new place at once, and the question waits a second, because until mpv
+has moved it answers for where it was. An answer counts only for the load, pause,
+resume, skip or change of speed it was asked after. While mpv holds no file, as
 between a part that failed part way and the next load, there is no position. The rules are `P1`-`P6` of
 `docs/vox-music-player-transport.tex`. The position is only shown: after a crash the
 part starts again from its beginning.
@@ -177,7 +182,8 @@ waiting out its timeout. With the `crashed` reason (§1), this guarantees no
 await is left hanging by a crash.
 
 `MpvClient` serialises its writes, because the loop (`loadfile`), the
-suspension (`pause`/`resume`) and shutdown (`quit`) all send. The daemon runs
+suspension (`pause`/`resume`), the transport (`skip`/`set_speed`) and shutdown
+(`quit`) all send. The daemon runs
 on one asyncio event loop in one thread; the lock keeps a framed command whole
 across `await` points, it is not a thread mutex.
 
@@ -192,7 +198,7 @@ so a malformed line never kills the reader.
 
 | `reason` | Meaning | Loop action |
 |----------|---------|-------------|
-| `eof` | the part ended | advance (post `Rotate`), unless playback is paused |
+| `eof` | the part ended | move on (post `Rotate`), unless playback is paused |
 | `stop` / `redirect` / `quit` | deliberate teardown or replacement | do not advance |
 | `error` | bad or corrupt file | record a `TRACK_ERROR` fault, advance past it; a paused album stays on it |
 | `crashed` (synthetic) | the process died | do not advance; wait for ready, replay the current part |
@@ -239,10 +245,43 @@ switches to a source with a part.
 | Operation | Signal | Player effect |
 |-----------|--------|---------------|
 | **play** (`SwitchSelection`) | the channel retargets to a new `SelectionPlayback` and interrupts the loop | `loadfile` the selection's first track; the suspension is reset, so the new album does not inherit a pause |
-| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the next part in order, or the first after the last; an emptied selection stops the cursor instead, and the loop idles |
-| **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next holds at the last track, and prev at the first starts that track again | `loadfile` the part the cursor is on, paused when playback is paused |
+| **advance at track end** (`Rotate`) | posted by the loop after `eof`, naming the start of the part that ended; refused when a step, a switch or a restart has replaced that start, or playback is paused | `loadfile` the part that follows. When none does, `Rotate` applies the `TurnOff` it carries, and mpv gets `stop`. An emptied selection stops the cursor instead, and the loop idles |
+| **next / prev** (`StepForward` / `StepBack`) | the cursor moves; next goes where the end of the part would and is refused when no part follows, and prev with no part before starts the current one again | `loadfile` the part the cursor is on, paused when playback is paused |
 | **pause / resume** | direct calls on `PlaybackSuspension` | `set_property pause`; the cursor does not move |
+| **skip** | a direct call on `Player.skip` | `seek`; it stops at the start of the part and one second before its end, so a skip never ends a part. In that last second a skip forward does nothing. It is refused, with the reason, while mpv restarts and until it has opened the part, because mpv would ignore it: a skip is not made up for later, as a pause is. It is refused too on a part that cannot be played |
+| **speed** | `Transport.change`, a direct call on `Player.set_speed` | `set_property speed`, and again before every `loadfile` |
+| **shuffle / repeat** | `Transport.change`, which changes `PlaybackChoices` | none; `PlayOrder` reads them at the next move |
 | **stop** (`TurnOff`) | the channel retargets to `IdlePlayback` | `stop`; mpv returns to idle |
+
+### Which part follows
+
+`PlayOrder` (`programs/play_order.py`) decides it, from the finished parts and the
+settings as they are at that moment. In order, it is the next part. With shuffle on, it
+is a random one that has not been heard, so every part plays once. When there is none,
+playback stops; with repeat on it starts over instead, and shuffle does not begin with
+the part just heard. A part finished while the last one plays is found here.
+
+`PlaybackChoices` (`programs/playback_choices.py`) holds shuffle, repeat and speed for
+each kind of program. `SettingsFile` saves them in `playback-settings.json`, next to
+voxd's other settings. A change takes effect before it is saved. When saving fails, the
+reply says that a restart may undo the change. A file that cannot be read at the start
+leaves the defaults in force. voxd tries again to read and to save after 1 second, then
+after twice as long each time, up to 60 seconds, until both work, and once more when it
+stops. A change is itself a try.
+
+Nothing is written over a file that has not been read. Until a read works, voxd keeps
+only the settings the user named. It then applies them to what it read, so all the
+others are kept, and one the user set back to its default stays there. A damaged file
+counts as empty.
+
+Settings that arrive late are in force at once: the program that plays goes on at its
+saved speed. The change signal is fired when the read works, and when the save does, once
+if both do in the same try, so a window shows the settings and removes the warning.
+
+`ProgramStatus.settings_warning` says what is still to be done, whatever plays:
+"Settings not saved; a restart may undo the change." or, with nothing to save, "Saved
+settings could not be read; trying again." It is absent once both work. `vox music
+status` and the `music` tool show it on a line under the settings, and in their JSON.
 
 ### Pause and resume are direct calls
 
@@ -281,13 +320,15 @@ Absolute paths and exception text go to `vox.log`; the wire reason is
 | mpv crash mid-playback | socket EOF or process exit | `PLAYER_CRASH` while restarting; `PLAYER_FAILED` past the cap; the loop replays the current part |
 | IPC write failure | a send raises `BrokenPipeError` | treated as a crash |
 | wedged mpv | a command future times out | `PLAYER_UNAVAILABLE` for the load, then a bounded backoff, never a hang |
-| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part; the loop advances past it, once playback is not paused |
+| bad part file | `end-file` reason `error` | `TRACK_ERROR` for that part, with mpv's own error in the log; the loop advances past it, once playback is not paused |
 | refused part file | the player finds it absent, a symlink, outside its album or not readable, before `loadfile` | `TRACK_ERROR` with that reason; the loop advances past it, once playback is not paused |
 | the selection's tracks are gone | `SelectionPlayback.rotate` finds an empty pool | `NOTHING_TO_PLAY`; the status line reads "stopped: no finished tracks are left to play" |
 
 After a failed load the loop waits 2 seconds before the next one. A step, a
 switch or a stop ends that wait. Status shows a `TRACK_ERROR` only while the
-cursor is on the track it is about.
+cursor is on the track it is about. When that track was the last one, playback ends
+and the idle status keeps the fault until the next play or stop: "Nothing playing.
+The last track could not be played: the track's file could not be played".
 
 A supervisor fault outranks a per-part fault in status, and both outrank
 `NOTHING_TO_PLAY`.

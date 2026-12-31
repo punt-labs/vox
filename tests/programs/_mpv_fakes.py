@@ -50,6 +50,7 @@ class FakePlayer:
     """A ``Player`` double: records loads and controls, hands back live handles."""
 
     __slots__ = (
+        "_holds_part",
         "_pending_errors",
         "_ready",
         "_spawned",
@@ -58,6 +59,8 @@ class FakePlayer:
         "paused_flags",
         "pauses",
         "resumes",
+        "skips",
+        "speeds",
         "stops",
     )
     parts: list[Part]
@@ -65,7 +68,10 @@ class FakePlayer:
     handles: list[FakePlayHandle]
     pauses: int
     resumes: int
+    skips: list[int]
+    speeds: list[float]  # one for each load, and one for each change
     stops: int
+    _holds_part: bool  # from a load until a stop
     _ready: asyncio.Event
     _spawned: asyncio.Event
     _pending_errors: list[Exception]
@@ -77,7 +83,10 @@ class FakePlayer:
         self.handles = []
         self.pauses = 0
         self.resumes = 0
+        self.skips = []
+        self.speeds = []
         self.stops = 0
+        self._holds_part = False
         self._ready = asyncio.Event()
         self._ready.set()  # ready by default; a test clears it to model a crash gap
         self._spawned = asyncio.Event()
@@ -88,10 +97,12 @@ class FakePlayer:
         """Park until ready -- a test clears readiness to model the WaitReady gate."""
         await self._ready.wait()
 
-    async def play(self, part: Part, *, paused: bool) -> FakePlayHandle:
-        """Record the load (part + paused flag) and return a controllable handle."""
+    async def play(self, part: Part, *, paused: bool, speed: float) -> FakePlayHandle:
+        """Record the load and return a controllable handle."""
         if self._pending_errors:
             raise self._pending_errors.pop(0)
+        self._holds_part = True
+        self.speeds.append(speed)
         loop = asyncio.get_running_loop()
         handle = FakePlayHandle(loop.create_future())
         self.parts.append(part)
@@ -108,9 +119,21 @@ class FakePlayer:
         """Record a resume control command."""
         self.resumes += 1
 
+    def set_speed(self, speed: float) -> None:
+        """Record a change of speed."""
+        self.speeds.append(speed)
+
+    def skip(self, seconds: int) -> bool:
+        """Record a skip and how far it goes; refuse it with nothing loaded."""
+        if not (self._ready.is_set() and self._holds_part):
+            return False
+        self.skips.append(seconds)
+        return True
+
     def stop(self) -> None:
         """Record a stop control command."""
         self.stops += 1
+        self._holds_part = False
 
     def fail_next_load(self, exc: Exception) -> None:
         """Make the next ``play`` raise ``exc`` (a wedged/lost connection)."""

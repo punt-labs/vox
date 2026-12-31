@@ -68,6 +68,11 @@ def test_music_group_exposes_the_unified_verb_set() -> None:
         "remove",
         "next",
         "prev",
+        "back",
+        "forward",
+        "shuffle",
+        "repeat",
+        "speed",
         "pause",
         "resume",
         "status",
@@ -308,7 +313,7 @@ def test_status_idle() -> None:
     cli.status()
 
     _, text = _emitted(formatter)
-    assert text == "Nothing playing."
+    assert text.splitlines()[0] == "Nothing playing."
 
 
 # ---------------------------------------------------------------------------

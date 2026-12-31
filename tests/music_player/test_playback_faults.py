@@ -60,7 +60,9 @@ async def test_a_missing_mpv_is_never_shown_as_playing(
 async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, _service):
-        await until(lambda: window.controls == ["prev", "pause", "next"])
+        await until(
+            lambda: window.controls == ["prev", "back", "pause", "forward", "next"]
+        )
 
         engine.faults.stand(
             PlaybackFault.process_level(
@@ -71,9 +73,10 @@ async def test_a_crash_shows_until_mpv_is_back(tmp_path: Path) -> None:
 
         engine.faults.stand(None)
         after = window.status, window.controls
+        # A skip has no mpv to move; the others say what it does once it is back.
         works = ["prev", "pause", "next"]
         assert during == ("⚠ stopped: mpv crashed; restarting", works)
-        assert after == ("", ["prev", "pause", "next"])
+        assert after == ("", ["prev", "back", "pause", "forward", "next"])
 
 
 def _crash(engine: ScriptedEngine) -> None:
@@ -182,14 +185,14 @@ async def test_the_status_command_says_what_the_window_says(tmp_path: Path) -> N
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, service):
         await engine.speaker.wait_for(1)
-        healthy = service.status().summary()
+        healthy = service.status().summary().splitlines()[0]
 
         engine.faults.stand_process(
             "mpv crashed; restarting", PlaybackFaultKind.PLAYER_CRASH
         )
 
         assert healthy == "Night Drive [music] — playing 1 of 3"
-        said = service.status().summary()
+        said = service.status().summary().splitlines()[0]
         assert said == "Night Drive [music] — stopped: mpv crashed; restarting"
         assert window.heading[0] == "### Night Drive"
         assert window.status == "⚠ stopped: mpv crashed; restarting"
@@ -206,7 +209,7 @@ async def test_a_track_mpv_cannot_play_is_named_as_the_reason(tmp_path: Path) ->
         await until(lambda: window.heading != _track(1, 3) and window.status == "")
 
         assert "⚠ outside the album" in seen
-        assert window.controls[:2] == ["prev", "pause"]
+        assert window.controls[:3] == ["prev", "back", "pause"]
 
 
 async def test_a_deleted_album_says_why_it_stopped(tmp_path: Path) -> None:
@@ -237,9 +240,11 @@ def _drop_first_track(root: Path, service: ProgramService) -> None:
     service.changes.emit()
 
 
-@pytest.mark.parametrize("lose", [_delete, _drop_first_track])
+@pytest.mark.parametrize(
+    ("lose", "following"), [(_delete, []), (_drop_first_track, ["next"])]
+)
 async def test_a_paused_track_that_left_its_album_can_be_resumed(
-    tmp_path: Path, lose: Callable[[Path, ProgramService], None]
+    tmp_path: Path, lose: Callable[[Path, ProgramService], None], following: list[str]
 ) -> None:
     engine = ScriptedEngine()
     async with playing(tmp_path, engine) as (window, service):
@@ -248,9 +253,9 @@ async def test_a_paused_track_that_left_its_album_can_be_resumed(
         lose(tmp_path, service)
 
         assert window.heading == ("### Night Drive", "A track no longer in the album")
-        assert window.controls == ["prev", "resume", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", *following]
         service.resume()
-        assert window.controls == ["prev", "pause", "next"]
+        assert window.controls == ["prev", "back", "pause", "forward", *following]
         assert engine.speaker.resumes == 1
 
 
@@ -264,7 +269,7 @@ async def test_the_window_agrees_with_the_status_command_in_a_call(
             _drop_first_track(tmp_path, service)
 
             assert window.heading[1] == "A track no longer in the album"
-            said = service.status().summary()
+            said = service.status().summary().splitlines()[0]
             assert said.endswith("paused on a track no longer in the album")
 
 
@@ -286,7 +291,7 @@ async def test_a_step_from_outside_the_album_starts_its_first_track(
         # The file has no title, so it is named by the number in its file name.
         line = _track(1, 2)[1]
         await until(lambda: window.heading == ("### Track 2", line))
-        assert window.controls == ["prev", "resume", "next"]
+        assert window.controls == ["prev", "back", "resume", "forward", "next"]
 
 
 async def test_an_album_out_of_tracks_while_mpv_is_down_is_not_shown(
