@@ -16,8 +16,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.program_gateway import ProgramGateway
 from punt_vox.mcp.music_hint import MusicHint
@@ -35,7 +33,7 @@ if TYPE_CHECKING:
 
 __all__ = ["MoodMusic", "MusicPreference", "VibeCommand"]
 
-_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, OSError)
 
 
 @final

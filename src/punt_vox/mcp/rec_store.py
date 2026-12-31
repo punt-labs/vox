@@ -6,8 +6,6 @@ import base64
 import json
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 if TYPE_CHECKING:
@@ -18,7 +16,7 @@ if TYPE_CHECKING:
 __all__ = ["RecStore"]
 
 # The daemon-transport faults every verb answers as a JSON error.
-_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, OSError)
 
 
 @final

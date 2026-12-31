@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core import dirs
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.provider import ProviderReadiness
@@ -22,7 +20,7 @@ __all__ = ["HeldProvider"]
 
 # The daemon-transport faults reported inside the reply rather than letting them
 # cross the ``mic:status`` boundary as a raised tool error.
-_DAEMON_FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+_DAEMON_FAULTS = (VoxdConnectionError, VoxdProtocolError, OSError)
 
 # What the status shows for the choice when voxd holds none or cannot be asked.
 _NO_CHOICE: dict[str, object] = {"provider": None, "model": None, "voice": None}

@@ -31,9 +31,8 @@ GRID_CSV = ROOT / "docs/design/package-structure.csv"
 # codec keeps ``json`` (docs/design/package-structure.md, "The JSON codec
 # stays with the values").
 WIRE_CODEC = {("src/punt_vox/core/types/programs/wire.py", "json")}
-# Imports oo-ratchet 0.19.0 was the first version to count as IO.  Three of these
-# modules read or write MP3 files and belong in the adapters ring; the fourth
-# imports an exception type.  Remove an entry when its module moves.
+# Modules that read or write MP3 files and belong in the adapters ring.  Remove
+# an entry when its module moves.
 MISFILED_IO = {
     ("src/punt_vox/daemon/_audio.py", "pydub"),
     ("src/punt_vox/daemon/programs/audio_file.py", "mutagen"),
@@ -41,7 +40,6 @@ MISFILED_IO = {
     ("src/punt_vox/daemon/programs/audio_file.py", "mutagen.mp3"),
     ("src/punt_vox/daemon/programs/part_tags.py", "mutagen"),
     ("src/punt_vox/daemon/programs/part_tags.py", "mutagen.id3"),
-    ("src/punt_vox/mcp/music_faults.py", "websockets.exceptions"),
 }
 DOMAIN_IO = WIRE_CODEC | MISFILED_IO
 
