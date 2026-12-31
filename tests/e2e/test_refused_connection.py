@@ -7,6 +7,7 @@ handshake with HTTP 403. That is not the socket error of a daemon that is down.
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import cast
@@ -38,6 +39,17 @@ def _refusal(vox: PrivateVox) -> str:
         f"Cannot connect to voxd at ws://127.0.0.1:{vox.port}/ws: "
         "server rejected WebSocket connection: HTTP 403"
     )
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the text espeak was given")
+def test_a_command_with_the_right_token_reaches_the_player() -> None:
+    """Show that a call is noted, so that no calls below means nothing was played."""
+    with PrivateVox.temporary(_installed_binary()) as private:
+        private.start()
+        done = private.command("say", "hello")
+
+        assert done.returncode == 0, done
+        assert private.espeak_texts == ["hello"]
 
 
 @pytest.mark.parametrize("words", [("music", "status"), ("say", "hello")])
@@ -108,7 +120,12 @@ async def _answer(
 
 
 @pytest.mark.parametrize(
-    ("tool", "arguments"), [("music_status", {}), ("unmute", {"text": "hello"})]
+    ("tool", "arguments"),
+    [
+        ("music_status", {}),
+        ("rec", {"subcommand": "list"}),
+        ("unmute", {"text": "hello"}),
+    ],
 )
 async def test_a_refused_tool_answers_with_its_error_reply(
     vox: PrivateVox, tmp_path: Path, tool: str, arguments: dict[str, object]
@@ -116,6 +133,15 @@ async def test_a_refused_tool_answers_with_its_error_reply(
     reply = await _answer(vox, tool, arguments, tmp_path / "stderr")
 
     assert reply == {"error": _refusal(vox)}
+
+
+async def test_a_refused_vibe_is_kept_and_the_reply_says_why(
+    vox: PrivateVox, tmp_path: Path
+) -> None:
+    reply = await _answer(vox, "vibe", {"mood": "calm"}, tmp_path / "stderr")
+
+    kept = f"{_refusal(vox)}. Your change is kept and retried until voxd takes it."
+    assert reply == {"vibe": {}, "warning": kept}
 
 
 async def test_the_refused_status_tool_still_answers_and_says_why(

@@ -126,6 +126,11 @@ class PrivateVox:
         return self._players.calls
 
     @property
+    def espeak_texts(self) -> list[str]:
+        """Each text espeak was asked to speak."""
+        return self._players.espeak_texts
+
+    @property
     def _log_file(self) -> Path:
         return self._home / DEFAULT_CONFIG_DIR / "logs" / "vox.log"
 
