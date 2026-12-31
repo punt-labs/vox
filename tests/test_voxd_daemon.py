@@ -245,7 +245,7 @@ async def test_lifespan_indexes_a_folder_copied_into_the_music_root(
 
 
 async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
-    """``music on`` in a running daemon starts a creation and plays nothing."""
+    """``music create`` in a running daemon starts a creation and plays nothing."""
     rig = _daemon(tmp_path)
     app = rig.app()
     service = rig.programs.service
@@ -257,7 +257,7 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
         started_playing = await _wait_for_mode(service, Mode.PLAYING)
         creating = service.creator.making()
 
-    assert (len(made.indices), started_playing, len(creating)) == (12, False, 1)
+    assert (made.indices, started_playing, len(creating)) == ((1,), False, 1)
 
 
 async def test_daemon_shutdown_logs_failed_jobs_and_still_releases_resources(

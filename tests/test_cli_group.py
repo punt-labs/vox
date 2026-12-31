@@ -149,7 +149,7 @@ def test_global_json_option_on_command_without_local_flag() -> None:
     "args",
     [
         ["say", "hi", "--voice", "--json", "--rate", "nope"],
-        ["music", "new", "PROMPT", "--title", "--json", "--unknown"],
+        ["music", "create", "--title", "--json", "--unknown"],
         ["say", "--rate", "nope", "--", "--json"],
         ["--verbose=true", "say", "hi", "--voice", "--json", "--rate", "nope"],
         ["say", "--verbose=true", "--rate", "nope", "--", "--json"],

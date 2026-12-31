@@ -31,7 +31,8 @@ def test_new_delegates_to_music_new_and_returns_the_id() -> None:
 def test_get_delegates_to_music_get_and_returns_the_export() -> None:
     """get() forwards a Path dest and returns the client's export unchanged."""
     client = MagicMock()
-    export = AlbumExport(Path("/scratch/out/warm-pads-7f3a91"), ("002.mp3",))
+    path = Path("/scratch/out/warm-pads-7f3a91")
+    export = AlbumExport("7f3a91", path, ("002.mp3",))
     client.music_get.return_value = export
 
     result = ClientCatalogGateway(client).get("7f3a91", "/scratch/out")

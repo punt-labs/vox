@@ -14,7 +14,7 @@ __all__ = ["ExportResult"]
 class ExportResult(Protocol):
     """An exported album: where it landed and which ready parts were skipped."""
 
-    def payload(self, album_id: str) -> dict[str, object]:  # the JSON tool reply
+    def payload(self) -> dict[str, object]:  # the JSON tool reply
         """Return the surface result: the id, the path, and any skipped parts."""
         ...
 

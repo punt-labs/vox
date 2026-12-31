@@ -1291,6 +1291,7 @@ class TestVoxClientRecMusic:
             json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1304,9 +1305,13 @@ class TestVoxClientRecMusic:
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        target = (await client.music_get("7f3a91", tmp_path)).path
-        assert target == tmp_path / "warm-pads-7f3a91"
-        assert (target / "001.mp3").read_bytes() == part
+        export = await client.music_get("Warm Pads", tmp_path)
+        assert export.album_id == "7f3a91"
+        assert export.path == tmp_path / "warm-pads-7f3a91"
+        assert (export.path / "001.mp3").read_bytes() == part
+        asked = [json.loads(call.args[0]) for call in mock_ws.send.call_args_list]
+        # The name finds the album; its parts are then fetched by its id.
+        assert [frame["album"] for frame in asked] == ["Warm Pads", "7f3a91"]
 
     @pytest.mark.asyncio
     async def test_music_get_refuses_collision(self, tmp_path: Path) -> None:
@@ -1317,6 +1322,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": 3}],
@@ -1338,6 +1344,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "../escape.mp3", "bytes": 3}],
@@ -1360,6 +1367,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "/etc/pwned",
                     "parts": [{"part": "001.mp3", "bytes": 3}],
@@ -1389,6 +1397,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1413,6 +1422,7 @@ class TestVoxClientRecMusic:
             json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1441,6 +1451,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1465,6 +1476,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1484,6 +1496,7 @@ class TestVoxClientRecMusic:
                 json.dumps(
                     {
                         "type": "manifest",
+                        "album_id": "7f3a91",
                         "id": "m2",
                         "album": "warm-pads-7f3a91",
                         "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1511,6 +1524,7 @@ class TestVoxClientRecMusic:
                 json.dumps(
                     {
                         "type": "manifest",
+                        "album_id": "7f3a91",
                         "id": "m1",
                         "album": "warm-pads-7f3a91",
                         "parts": [
@@ -2222,7 +2236,13 @@ class TestVoxClientSyncFrameDispatch:
         # test in test_client for a real manifest covers that path.
         sync = self._sync()
         mock_ws = self._mock_ws_yielding(
-            {"type": "music_manifest", "album": "alb-3", "parts": [], "missing": []}
+            {
+                "type": "music_manifest",
+                "album_id": "a3f1c9",
+                "album": "alb-3",
+                "parts": [],
+                "missing": [],
+            }
         )
         with (
             patch(

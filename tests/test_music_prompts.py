@@ -146,17 +146,28 @@ class TestFromWire:
         with pytest.raises(ValueError, match="base_prompt must be a string"):
             PromptSet.from_wire({"base_prompt": 42, "variations": _variations()})
 
-    def test_base_without_variations_raises(self) -> None:
-        with pytest.raises(ValueError, match=f"exactly {POOL_SIZE}"):
-            PromptSet.from_wire({"base_prompt": "base"})
+    @pytest.mark.parametrize("extra", [{}, {"variations": None}, {"variations": []}])
+    def test_a_base_alone_is_a_script_for_one_track(
+        self, extra: dict[str, object]
+    ) -> None:
+        ps = PromptSet.from_wire({"base_prompt": "base", **extra})
+        assert ps == PromptSet.single("base")
+        assert ps is not None
+        assert ps.track_count == 1
+
+    def test_twelve_variations_are_a_script_for_twelve_tracks(self) -> None:
+        ps = PromptSet.from_wire({"base_prompt": "base", "variations": _variations()})
+        assert ps is not None
+        assert ps.track_count == POOL_SIZE
 
     def test_variations_without_base_raises(self) -> None:
         with pytest.raises(ValueError, match="base_prompt must be a non-empty"):
             PromptSet.from_wire({"variations": _variations()})
 
-    def test_non_list_variations_treated_as_absent(self) -> None:
-        # A malformed non-list variations with no base is "no agent prompts".
-        assert PromptSet.from_wire({"variations": "not-a-list"}) is None
+    def test_non_list_variations_rejected(self) -> None:
+        # Ignored, they would turn a script for 12 tracks into one for a single track.
+        with pytest.raises(ValueError, match="variations must be a list"):
+            PromptSet.from_wire({"base_prompt": "base", "variations": "not-a-list"})
 
     def test_null_base_prompt_treated_as_absent(self) -> None:
         # JSON null (Python None) must not become the literal string "None".

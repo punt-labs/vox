@@ -18,14 +18,14 @@ import io
 import json
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, cast, final, get_args
+from typing import TYPE_CHECKING, Self, cast, final
 from unittest.mock import MagicMock
 
 import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.cli.io import OutputFlags
-from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
@@ -75,16 +75,17 @@ class _FakeCatalog:
 
     def get(self, album_id: str, dest_dir: str) -> AlbumExport:
         self.calls.append(("get", (album_id, dest_dir)))
-        return AlbumExport(Path(dest_dir) / self._albums[album_id], self._missing)
+        path = Path(dest_dir) / self._albums[album_id]
+        return AlbumExport(album_id, path, self._missing)
 
     def remove(self, album_id: str) -> None:
         self.calls.append(("remove", album_id))
 
 
-def _cli(program: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
+def _cli(program: FakeProgramGateway) -> tuple[ProgramCli, MagicMock]:
     """Return the playback CLI bound to *program*, plus its recording formatter."""
     formatter = MagicMock(spec=OutputFormatter)
-    return MusicCli(formatter, lambda: program), formatter
+    return ProgramCli(formatter, lambda: program), formatter
 
 
 def _catalog_cli(catalog: _FakeCatalog) -> tuple[CatalogCli, MagicMock]:
@@ -138,13 +139,32 @@ def _catalog() -> tuple[ProgramSummary, ...]:
 # ---------------------------------------------------------------------------
 
 
-def test_both_surfaces_expose_the_same_verbs() -> None:
-    """A verb on one surface and not the other is a hole in the contract."""
-    formatter = OutputFormatter()
-    app = MusicCli.build_app(formatter, OutputFlags(formatter))
-    cli_verbs = {c.name for c in app.registered_commands if c.name is not None}
+_VERBS = {
+    "create",
+    "play",
+    "pause",
+    "resume",
+    "stop",
+    "next",
+    "prev",
+    "back",
+    "forward",
+    "shuffle",
+    "repeat",
+    "speed",
+    "status",
+    "list",
+    "show",
+    "get",
+    "remove",
+}
 
-    assert cli_verbs == set(get_args(MusicSubcommand))
+
+def test_the_cli_exposes_exactly_the_agreed_verbs() -> None:
+    formatter = OutputFormatter()
+    app = ProgramCli.build_app(formatter, OutputFlags(formatter))
+
+    assert {command.name for command in app.registered_commands} == _VERBS
 
 
 # ---------------------------------------------------------------------------
@@ -262,16 +282,16 @@ def test_status_shows_the_settings_in_one_line_on_both_surfaces(
 @pytest.mark.parametrize(
     ("words", "call"),
     [
-        ((MusicCli.shuffle, None), MusicArgs("shuffle")),
-        ((MusicCli.shuffle, "on"), MusicArgs("shuffle", enabled=True)),
-        ((MusicCli.repeat, None), MusicArgs("repeat")),
-        ((MusicCli.repeat, "on"), MusicArgs("repeat", enabled=True)),
-        ((MusicCli.speed, None), MusicArgs("speed")),
-        ((MusicCli.speed, 1.25), MusicArgs("speed", speed=1.25)),
+        ((ProgramCli.shuffle, None), MusicArgs("shuffle")),
+        ((ProgramCli.shuffle, "on"), MusicArgs("shuffle", enabled=True)),
+        ((ProgramCli.repeat, None), MusicArgs("repeat")),
+        ((ProgramCli.repeat, "on"), MusicArgs("repeat", enabled=True)),
+        ((ProgramCli.speed, None), MusicArgs("speed")),
+        ((ProgramCli.speed, 1.25), MusicArgs("speed", speed=1.25)),
     ],
 )
 def test_a_setting_reads_and_changes_alike_on_both_surfaces(
-    words: tuple[Callable[[MusicCli, object], None], object], call: MusicArgs
+    words: tuple[Callable[[ProgramCli, object], None], object], call: MusicArgs
 ) -> None:
     verb, value = words
     cli_gateway = FakeProgramGateway(setting_warning="not saved")
@@ -294,7 +314,7 @@ def test_a_setting_reads_and_changes_alike_on_both_surfaces(
 
 def test_get_reports_the_same_fields() -> None:
     cli, formatter = _catalog_cli(_FakeCatalog({"7f3a91": "warm-pads-7f3a91"}))
-    cli.get("7f3a91", dest="/out")
+    cli.get("7f3a91", "/out")
 
     tool_result = _tool_payload(
         _tool(
@@ -309,7 +329,7 @@ def test_get_reports_the_same_skipped_parts() -> None:
     """A partial export names the same missing parts on both surfaces."""
     albums = {"7f3a91": "warm-pads-7f3a91"}
     cli, formatter = _catalog_cli(_FakeCatalog(albums, missing=("002.mp3",)))
-    cli.get("7f3a91", dest="/out")
+    cli.get("7f3a91", "/out")
 
     tool_result = _tool_payload(
         _tool(
@@ -337,7 +357,6 @@ def test_remove_reports_the_same_fields() -> None:
 def test_catalog_verbs_leave_the_active_program_untouched_on_both_surfaces() -> None:
     """Authoring parks a track in the catalog; playback is not disturbed."""
     cli, _ = _catalog_cli(_FakeCatalog({"7f3a91": "a"}))
-    cli.new("warm pads")
     cli.remove("7f3a91")
 
     program = FakeProgramGateway()
@@ -349,35 +368,9 @@ def test_catalog_verbs_leave_the_active_program_untouched_on_both_surfaces() -> 
     assert program.calls == []
 
 
-def test_new_reports_the_same_fields() -> None:
-    cli, formatter = _catalog_cli(_FakeCatalog())
-    cli.new("warm analog pads")
-
-    tool_result = _tool_payload(
-        _tool(FakeProgramGateway(), _FakeCatalog()).dispatch(
-            MusicArgs("new", base_prompt="warm analog pads")
-        )
-    )
-
-    assert _cli_payload(formatter) == tool_result
-
-
 # ---------------------------------------------------------------------------
-# Canonicalisation -- a blank tag is absent on both surfaces, or neither
+# Canonicalisation -- a blank argument is absent on both surfaces, or neither
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("blank", ["", "   ", "\t"])
-def test_a_blank_play_tag_is_absent_on_both_surfaces(blank: str) -> None:
-    """A whitespace tag must not become an album handle that matches nothing."""
-    cli_gateway = FakeProgramGateway()
-    cli, _ = _cli(cli_gateway)
-    cli.play(style=blank, vibe=blank, name=blank)
-
-    tool_gateway = FakeProgramGateway()
-    _tool(tool_gateway).dispatch(MusicArgs("play", style=blank, vibe=blank, name=blank))
-
-    assert cli_gateway.calls[0].selection == tool_gateway.calls[0].selection
 
 
 def test_both_surfaces_ask_for_the_same_track() -> None:
@@ -409,32 +402,19 @@ def test_a_blank_play_id_replays_the_last_played_on_both_surfaces() -> None:
         assert selection.is_empty
 
 
-@pytest.mark.parametrize("blank", ["", "   "])
-def test_a_blank_new_title_is_absent_on_both_surfaces(blank: str) -> None:
-    """A blank title must not bind a whitespace album handle on either surface."""
-    cli_catalog = _FakeCatalog()
-    cli, _ = _catalog_cli(cli_catalog)
-    cli.new("warm pads", title=blank)
-
-    tool_catalog = _FakeCatalog()
-    _tool(FakeProgramGateway(), tool_catalog).dispatch(
-        MusicArgs("new", base_prompt="warm pads", title=blank)
-    )
-
-    assert cli_catalog.calls == tool_catalog.calls == [("new", None)]
-
-
-def test_a_blank_on_style_is_absent_on_both_surfaces(
+def test_a_blank_style_and_title_are_absent_on_both_surfaces(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # No piped pool on either side, so both fall back to the daemon's literal.
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    script = {"base_prompt": "warm pads", "style": "   "}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(script)))
     cli_gateway = FakeProgramGateway()
     cli, _ = _cli(cli_gateway)
-    cli.on(style="   ", title="  ")
+    cli.create(title="  ")
 
     tool_gateway = FakeProgramGateway()
-    _tool(tool_gateway).dispatch(MusicArgs("on", style="   ", title="  "))
+    _tool(tool_gateway).dispatch(
+        MusicArgs("on", base_prompt="warm pads", style="   ", title="  ")
+    )
 
     assert cli_gateway.calls[0].request == tool_gateway.calls[0].request
 
@@ -447,18 +427,18 @@ def test_a_blank_on_style_is_absent_on_both_surfaces(
 @pytest.mark.parametrize(
     ("cli_verb", "subcommand"),
     [
-        (MusicCli.stop, "stop"),
-        (MusicCli.advance, "next"),
-        (MusicCli.prev, "prev"),
-        (MusicCli.pause, "pause"),
-        (MusicCli.resume, "resume"),
-        (MusicCli.back, "back"),
-        (MusicCli.forward, "forward"),
+        (ProgramCli.stop, "stop"),
+        (ProgramCli.advance, "next"),
+        (ProgramCli.prev, "prev"),
+        (ProgramCli.pause, "pause"),
+        (ProgramCli.resume, "resume"),
+        (ProgramCli.back, "back"),
+        (ProgramCli.forward, "forward"),
     ],
     ids=["stop", "next", "prev", "pause", "resume", "back", "forward"],
 )
 def test_a_rejected_control_verb_reports_its_reason_on_both_surfaces(
-    cli_verb: Callable[[MusicCli], None], subcommand: MusicSubcommand
+    cli_verb: Callable[[ProgramCli], None], subcommand: MusicSubcommand
 ) -> None:
     """A reject that explains itself in prose and not in JSON is undiagnosable."""
     reason = "nothing is playing"

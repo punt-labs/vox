@@ -343,6 +343,30 @@ class Catalog:
                 return album
         return None
 
+    def find(self, ref: str) -> Album | None:
+        """Return the album ``ref`` names: by id first, then by name.
+
+        ``None`` is the documented absence contract. A ``ref`` is only ever a key
+        of this index, never a path.
+        """
+        ref = ref.strip()
+        album_id = AlbumId.try_from(ref)
+        by_id = None if album_id is None else self.by_id(album_id)
+        return by_id or self.by_name(ref)
+
+    def named(self, ref: str) -> Album:
+        """Return the album ``ref`` names, by id or by name.
+
+        Raises:
+            ValueError: If there is none, or it is still being made by
+                ``music new``.
+        """
+        if (album := self.find(ref)) is not None:
+            return album
+        if (album_id := AlbumId.try_from(ref.strip())) is not None:
+            return self.require(album_id)
+        raise ValueError(f"no album named {ref!r}")
+
     def albums(self) -> tuple[Album, ...]:
         """Return every album, newest ``created`` first."""
         self._refresh()

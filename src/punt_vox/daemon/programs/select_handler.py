@@ -1,9 +1,9 @@
 """The ``program_select`` wire handler -- replay a Selection by positional/tags.
 
-A replay resolves either from the bare positional -- *id-or-name*, one album
-looked up by id and then by saved name -- or by a :class:`TagQuery` over the
-``style``/``vibe``/``name`` selectors, driving ``service.replay``. The daemon
-animates a tag Selection as a consume-only radio.
+A replay resolves either from one word -- an id, a name, a style or a mood, in
+that order -- or by a :class:`TagQuery` over the ``style``/``vibe``/``name``
+selectors, driving ``service.replay``. The daemon animates a tag Selection as a
+consume-only radio.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from punt_vox.core.types.programs.control import CommandOutcome
-from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
 from punt_vox.daemon.programs.nothing_to_play import NothingToPlay
@@ -34,8 +33,8 @@ class SelectHandler(ProgramCommandHandler):
     def _run(self, msg: dict[str, object], /) -> CommandOutcome | None:
         """Dispatch by request shape: a specific album, the bare play, or a radio.
 
-        The three shapes map to three service methods: an ``album_id`` positional
-        replays one album (:meth:`_positional`); a request with no album
+        An ``album_id`` is one word for what to play (:meth:`_named`); a request
+        with no album
         and no ``style``/``vibe``/``name`` selector is the bare ``play`` that
         repeats the last-played album (:meth:`ProgramService.replay_album` with
         no id, which raises when none has played yet). Both play exactly one
@@ -51,8 +50,7 @@ class SelectHandler(ProgramCommandHandler):
         track = None if part is None else TrackNumber(part)
         album_id = self._opt_str(msg, "album_id")
         if album_id is not None:
-            album = self._positional(album_id)
-            return self._playing(self._service.replay_album(album.id, track))
+            return self._named(album_id, track)
         query = TagQuery.normalized(
             style=self._opt_str(msg, "style"),
             vibe=self._opt_str(msg, "vibe"),
@@ -63,24 +61,40 @@ class SelectHandler(ProgramCommandHandler):
         self._service.replay(query, track)
         return None
 
-    def _positional(self, ref: str) -> Album:
-        """Return the album the bare positional names, by id or by saved name.
+    # None: the word is a tag, and a tag radio acks without a line.
+    def _named(self, ref: str, track: TrackNumber | None) -> CommandOutcome | None:
+        """Play what one word names: an id, a name, a style or a mood, in that order.
 
         The ref is trimmed as tags are, so a padded ref names the stored album.
 
         Raises:
             ValueError: If the ref is blank after trimming ("", "   ") -- that is
                 malformed input, never a query that matches the whole catalog --
-                or names no album ("no albums match the selection").
+                or names nothing ("no albums match the selection").
         """
         ref = AlbumTags.canonical(ref)
         if not ref:
             msg = "album_id must not be blank"
             raise ValueError(msg)
-        album = self._album(ref)
-        if album is None:
-            raise ValueError(NothingToPlay.for_query(()))
-        return album
+        album = self._service.catalog.find(ref)
+        if album is not None:
+            return self._playing(self._service.replay_album(album.id, track))
+        self._service.replay(self._tagged(ref), track)
+        return None
+
+    def _tagged(self, word: str) -> TagQuery:
+        """Return the query for the albums of style ``word``, else of that mood.
+
+        Raises:
+            ValueError: If no album has the tag.
+        """
+        mood = TagQuery(vibe=word)
+        # A word with no usable text is an empty mood, which is not a tag.
+        queries = [TagQuery(style=word), *([mood] if mood.vibe else [])]
+        for query in queries:
+            if self._service.catalog.by_tags(query):
+                return query
+        raise ValueError(NothingToPlay.for_query(()))
 
     @staticmethod
     def _playing(album: Album) -> CommandOutcome:
@@ -89,16 +103,3 @@ class SelectHandler(ProgramCommandHandler):
         The handle is the album's name, else its id.
         """
         return CommandOutcome.playing(album.manifest.tags.name or album.id.value)
-
-    # None: the ref names no album; the caller raises the "no match" error.
-    def _album(self, ref: str) -> Album | None:
-        """Return the album ``ref`` names: by id first, then by saved name.
-
-        A non-hex ``ref``, or a well-formed id absent from the catalog, falls
-        through to the name lookup, so ``play focus-beats`` never raises a
-        hex-validation error.
-        """
-        catalog = self._service.catalog
-        album_id = AlbumId.try_from(ref)
-        by_id = None if album_id is None else catalog.by_id(album_id)
-        return by_id or catalog.by_name(ref)

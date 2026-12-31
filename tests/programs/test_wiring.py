@@ -42,6 +42,7 @@ _EXPECTED_HANDLERS = frozenset(
         "program_settings",
         "program_select",
         "program_list",
+        "program_show",
         "program_status",
         "music_new",
         "music_manifest",

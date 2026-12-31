@@ -8,7 +8,7 @@ from punt_vox.cli.call import CallCli
 from punt_vox.cli.daemon import DaemonCli
 from punt_vox.cli.desktop import DesktopCli
 from punt_vox.cli.group import VoxGroup
-from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.rec import RecCli
 from punt_vox.plugins.claude_code.hooks import hook_app
 
@@ -42,7 +42,7 @@ class CommandGroups:
     def register(self, app: typer.Typer) -> None:
         """Attach music, rec, call, daemon and desktop to *app*, in help order."""
         formatter, flags = self._output.formatter, self._output.flags
-        app.add_typer(MusicCli.build_app(formatter, flags), name="music")
+        app.add_typer(ProgramCli.build_app(formatter, flags), name="music")
         app.add_typer(RecCli.build_app(formatter, flags), name="rec")
         app.add_typer(CallCli((formatter, flags)).build_app(), name="call")
         app.add_typer(DaemonCli.typer_app(formatter, flags), name="daemon")

@@ -141,7 +141,7 @@ class TestFailedTracksInTheListing:
         )
         assert SavedAlbums([album]).announced().splitlines()[1] == (
             "  klezmer--bright [a] — 11/11 part(s), 1 not made"
-            " (429 Too Many Requests); run music on to retry [music]"
+            " (429 Too Many Requests); run music create to retry [music]"
         )
 
     def test_a_line_without_failures_says_nothing_of_them(self) -> None:

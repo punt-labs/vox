@@ -41,6 +41,7 @@ class AlbumRequest:
     store: PartStore
     tags: AlbumTags
     prompts: PromptSet
+    title: str = ""  # the one track's title, when the script makes one; else ""
 
     def missing(self, reserved: AbstractSet[int]) -> tuple[int, ...]:
         """Return the track indices no manifest entry and no creation holds yet.
@@ -49,9 +50,8 @@ class AlbumRequest:
         again, and an index another running creation holds is left to it, so
         two creations for one album never write the same track.
         """
-        manifest = self.store.manifest()
-        recorded = {entry.index for entry in manifest.parts}
-        wanted = range(1, manifest.format.pool_size + 1)
+        recorded = {entry.index for entry in self.store.manifest().parts}
+        wanted = range(1, self.prompts.track_count + 1)
         return tuple(i for i in wanted if i not in recorded and i not in reserved)
 
     def unrecorded_audio(self, reserved: AbstractSet[int]) -> tuple[PartEntry, ...]:
@@ -91,7 +91,8 @@ class AlbumRequest:
         """
         manifest = self.store.manifest()
         album = manifest.tags.name or manifest.tags.slug()
-        total = manifest.format.pool_size
+        # An album made from another script may already have more tracks.
+        total = max(self.prompts.track_count, manifest.next_index() - 1)
         on_disk = self._names_on_disk({*indices, *held}, total)
         names = DistinctNames((*held.values(), *on_disk))
         return tuple(self._spec(i, names, album, total) for i in indices)
@@ -104,7 +105,7 @@ class AlbumRequest:
         own = variations[(index - 1) % len(variations)] if variations else ""
         prompt = TrackPrompt(own, self.prompts.base)
         tags = PartTags(
-            title=names.claim(prompt.name or f"Track {index}"),
+            title=names.claim(self.title or prompt.name or f"Track {index}"),
             album=album,
             genre=self.tags.style,
             index=index,

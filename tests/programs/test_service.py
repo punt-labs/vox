@@ -26,7 +26,6 @@ from _waiting import until
 
 from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.control import StartRequest
-from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
 from punt_vox.daemon.programs.filesystem_store import (
@@ -40,7 +39,7 @@ from punt_vox.daemon.programs.nothing_to_play import (
 )
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
-from .creation_fakes import GatedProducer
+from .creation_fakes import GatedProducer, twelve_prompts
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -52,8 +51,10 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.producer import Producer
     from punt_vox.daemon.programs.service import ProgramService
 
-_ONE = PromptSet(base="one", variations=())
-_TWO = PromptSet(base="two", variations=())
+_ONE = twelve_prompts("one")
+_TWO = twelve_prompts("two")
+_ALPHA = twelve_prompts("alpha")
+_BETA = twelve_prompts("beta")
 _POOL_SIZE = Format.PLAYLIST.pool_size
 
 
@@ -317,7 +318,7 @@ class TestResumeVsMint:
         # made from a foreign prompt set -- that blends two prompt sets into
         # one album. A mismatch mints a fresh, auto-suffixed album instead.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)  # partial: 2 of 12
         async with _running(tmp_path, GatedProducer()) as (service, _):
             service.creator.create(
@@ -325,7 +326,7 @@ class TestResumeVsMint:
                     style="techno",
                     vibe="calm",
                     name="mix",
-                    prompts=PromptSet(base="beta", variations=()),
+                    prompts=_BETA,
                 ),
             )
             by_name = {a.manifest.tags.name: a for a in service.catalog_albums()}
@@ -333,7 +334,7 @@ class TestResumeVsMint:
             # The original mix is untouched: still 2 parts, still alpha.
             assert by_name["mix"].manifest.prompt_fingerprint == fp_alpha
             assert len(by_name["mix"].ready_parts()) == 2
-            fp_beta = PromptFingerprint.from_prompts("beta", ())
+            fp_beta = PromptFingerprint.from_prompts(_BETA.base, _BETA.variations)
             assert by_name["mix1"].manifest.prompt_fingerprint == fp_beta
 
     async def test_named_partial_matching_fingerprint_resumes(
@@ -341,7 +342,7 @@ class TestResumeVsMint:
     ) -> None:
         # A partial named album resumes when the incoming prompts match it.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
             made = service.creator.create(
@@ -349,7 +350,7 @@ class TestResumeVsMint:
                     style="techno",
                     vibe="calm",
                     name="mix",
-                    prompts=PromptSet(base="alpha", variations=()),
+                    prompts=_ALPHA,
                 ),
             )
             assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
@@ -361,7 +362,7 @@ class TestResumeVsMint:
         # A full named album makes nothing more, so a foreign prompt set mixes
         # nothing -- it resumes as-is rather than minting a fresh album.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
             made = service.creator.create(
@@ -369,7 +370,7 @@ class TestResumeVsMint:
                     style="techno",
                     vibe="calm",
                     name="mix",
-                    prompts=PromptSet(base="beta", variations=()),
+                    prompts=_BETA,
                 ),
             )
             albums = service.catalog_albums()

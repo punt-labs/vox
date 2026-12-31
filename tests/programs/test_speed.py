@@ -10,9 +10,10 @@ from punt_vox.core.types.programs.playback_settings import PlaybackSettings
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.settings_file import SettingsFile
 
+from ._held_clock import run_ready_tasks as _settle
 from ._live_service import QuickSleeper, live_service, settle
 from .conftest import seed_album
-from .test_position_reader import _FIRST, _follow, _Mpv, _settle, _shown, reader
+from .test_position_reader import _FIRST, _follow, _Mpv, _shown, reader
 
 if TYPE_CHECKING:
     from pathlib import Path

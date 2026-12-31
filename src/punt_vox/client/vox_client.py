@@ -509,17 +509,17 @@ class VoxClient:
         reply = await self._commands.send("music_manifest", album=album_id)
         with self._commands.guard():
             manifest = ExportManifest.parse(reply)  # names validated pre-mkdir
-        manifest.require_parts(album_id)  # fail before mkdir: CWD left untouched
+        manifest.require_parts()  # fail before mkdir: CWD left untouched
         target = dest_dir / manifest.album
         target.mkdir(parents=True)  # exist_ok=False: a collision raises (D-1)
         try:
             for part in manifest.parts:
-                data = await self._fetch_part(album_id, part)
+                data = await self._fetch_part(manifest.album_id, part)
                 manifest.write_part(target / part, data)
         except BaseException:
             shutil.rmtree(target, ignore_errors=True)
             raise
-        return AlbumExport(target, manifest.missing)
+        return AlbumExport(manifest.album_id, target, manifest.missing)
 
     async def voices(self, target: VoiceTarget) -> list[str]:
         """List the target's voices, using its default model if unspecified.

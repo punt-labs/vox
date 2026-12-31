@@ -36,12 +36,16 @@ class AlbumListReader:
         self._unreadable_log = UnreadableLog()
         return self
 
-    async def read(self, service: ProgramService) -> list[AlbumListRow]:
+    async def read(
+        self,
+        service: ProgramService,
+        only: tuple[Album, ...] | None = None,  # None: every album in the catalog
+    ) -> list[AlbumListRow]:
         """Snapshot and reconcile the catalog on its loop; read its rows off-loop."""
         await self._slot.acquire()
         stopped = Event()
         try:
-            albums = service.catalog_albums()
+            albums = service.catalog_albums() if only is None else only
             # Looked at before the read and again after it: a creation that
             # begins or ends during the read must not leave an idle album beside
             # a track count that predates its last tracks.

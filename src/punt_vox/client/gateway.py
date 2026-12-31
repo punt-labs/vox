@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     )
     from punt_vox.core.types.programs.format import Format
     from punt_vox.core.types.programs.playback_settings import SettingChange
+    from punt_vox.core.types.programs.program_view import ProgramView
     from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ClientProgramGateway"]
@@ -58,7 +59,7 @@ class ClientProgramGateway:
         return self._driver.drive(lambda c: self._programs(c).status())
 
     def start(self, request: StartRequest) -> CommandOutcome:
-        """Turn a Program on from the authored ``request`` (carrying the vibe)."""
+        """Start making the tracks of the authored ``request``."""
         return self._driver.drive(lambda c: self._programs(c).start(request))
 
     def stop(self) -> CommandOutcome:
@@ -112,6 +113,10 @@ class ClientProgramGateway:
     def catalog(self) -> tuple[ProgramSummary, ...]:
         """Return every album, parsed from the ``program_list`` reply."""
         return self._driver.drive(lambda c: self._programs(c).catalog())
+
+    def show(self, program: str) -> ProgramView:
+        """Return the parts of the program with that id or name, and its faults."""
+        return self._driver.drive(lambda c: self._programs(c).show(program))
 
     @staticmethod
     def _programs(client: VoxClient) -> ProgramClient:

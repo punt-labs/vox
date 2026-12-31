@@ -48,7 +48,7 @@ class _FakeCatalog:
         if album_id not in self._albums:
             msg = f"no album named '{album_id}'"
             raise ValueError(msg)
-        return AlbumExport(Path(dest_dir) / self._albums[album_id])
+        return AlbumExport(album_id, Path(dest_dir) / self._albums[album_id])
 
     def remove(self, album_id: str) -> None:
         self.calls.append(("remove", album_id))

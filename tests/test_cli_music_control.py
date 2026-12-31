@@ -11,22 +11,44 @@ from _program_fakes import FakeProgramGateway
 from typer.testing import CliRunner
 
 from punt_vox.cli.io import OutputFlags
-from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.music_control import ProgramControl
 from punt_vox.cli.music_control_verb import PLAY, PREV, STOP
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import SelectionRequest
 from punt_vox.core.types.programs.format import Format
-from punt_vox.core.types.programs.playback_settings import PlaybackSettings
+from punt_vox.core.types.programs.playback_settings import (
+    PlaybackSettings,
+    SettingsRequest,
+)
 
 if TYPE_CHECKING:
     from typer.testing import Result
 
 
 def _control(
-    gateway: FakeProgramGateway, *, json_output: bool = True
+    gateway: FakeProgramGateway,
+    *,
+    json_output: bool = True,
+    kind: Format = Format.PLAYLIST,
 ) -> ProgramControl:
-    return ProgramControl(OutputFormatter(json_output=json_output), lambda: gateway)
+    formatter = OutputFormatter(json_output=json_output)
+    return ProgramControl(formatter, lambda: gateway, kind)
+
+
+def test_the_kind_is_a_value_that_names_the_group_and_its_settings(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gateway = FakeProgramGateway()
+    control = _control(gateway, kind=Format.PODCAST)
+
+    control.setting("shuffle", None)
+    assert json.loads(capsys.readouterr().out)["podcast"] == "shuffle"
+    assert gateway.calls[0].settings == SettingsRequest(Format.PODCAST)
+
+    control.command(STOP, lambda g: g.stop())
+    reply = json.loads(capsys.readouterr().out)
+    assert (reply["podcast"], reply["message"]) == ("stop", "Podcast stopped.")
 
 
 def test_read_returns_the_call_result_from_a_fresh_gateway() -> None:
@@ -94,7 +116,7 @@ _WARNING = "Shuffle is on, but not saved. A restart may turn it off."
 def _music(gateway: FakeProgramGateway, *words: str) -> Result:
     """Run ``vox music`` with ``words`` against ``gateway``."""
     formatter = OutputFormatter()
-    app = MusicCli.build_app(formatter, OutputFlags(formatter), lambda: gateway)
+    app = ProgramCli.build_app(formatter, OutputFlags(formatter), lambda: gateway)
     return CliRunner().invoke(app, list(words))
 
 

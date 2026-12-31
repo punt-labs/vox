@@ -1,4 +1,4 @@
-"""Turn a ``music on`` request into a bound album and a running creation."""
+"""Turn a ``music create`` request into a bound album and a running creation."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.control import StartRequest
+    from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.catalog import Album, Catalog
@@ -30,7 +31,8 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_STYLE: Final = "ambient"
 _NO_PROMPTS: Final = (
-    "music needs prompts: pass base_prompt and 12 variations written for the style"
+    "music needs prompts: pass a script with a base_prompt written for the style,"
+    " and 12 variations of it for an album of 12 tracks"
 )
 
 
@@ -138,32 +140,30 @@ class AlbumCreator:
         """Bind or mint the album and start making its missing tracks.
 
         Returns the indices being made -- or why there are none -- at once:
-        no track is waited for.
-        Resolution is the catalog's: ``--name`` resumes the named album (or
-        mints an auto-suffixed one), else the newest album matching the
-        ``(style, vibe)`` tags and the prompt fingerprint resumes, and a
-        mismatch mints a fresh album.
+        no track is waited for. The script decides how many there are.
+        A program names the album to add to. Otherwise a title resumes the album
+        of that name (or mints an auto-suffixed one), else the newest album
+        matching the ``(style, vibe)`` tags and the prompt fingerprint resumes,
+        and a mismatch mints a fresh album.
 
         Both checks run before the album is bound, so a refused request mints
         no album and holds no track.
 
         Raises:
             ValueError: If no prompts were given (vox writes no music prompt),
-                or the daemon settings hold an invalid value.
+                the program does not exist, or the daemon settings hold an
+                invalid value.
             OSError: If the daemon settings file cannot be read.
         """
         prompts = request.prompts
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
         self._creations.check_settings()
-        clean_style, clean_vibe = self._tag_pair(request.style, request.vibe)
-        fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
-        album = self._binder.bind(
-            AlbumTags(style=clean_style, vibe=clean_vibe, name=request.name),
-            fingerprint,
-        )
+        album = self._album(request, prompts)
         store = FollowedAlbum(self._catalog, album)
-        job = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
+        # The title of an album of one track is that track's title too.
+        title = (request.name or "") if prompts.track_count == 1 else ""
+        job = AlbumRequest(store, album.manifest.tags, prompts, title)
         indices = self._creations.start(album.id, job)
         if indices:
             return CreationStart.started(
@@ -177,6 +177,20 @@ class AlbumCreator:
             manifest.tags,
             AlbumTally(ready, len(manifest.failed_parts()), lost, held),
             album_id=album.id.value,
+        )
+
+    def _album(self, request: StartRequest, prompts: PromptSet) -> Album:
+        """Return the album the request adds to, or bind the one it describes.
+
+        Raises:
+            ValueError: If the program it names does not exist.
+        """
+        if request.program is not None:
+            return self._catalog.named(request.program)
+        clean_style, clean_vibe = self._tag_pair(request.style, request.vibe)
+        return self._binder.bind(
+            AlbumTags(style=clean_style, vibe=clean_vibe, name=request.name),
+            PromptFingerprint.from_prompts(prompts.base, prompts.variations),
         )
 
     @staticmethod

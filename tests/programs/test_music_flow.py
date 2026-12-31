@@ -129,7 +129,7 @@ async def test_an_outage_is_visible_then_recovered_then_played(tmp_path: Path) -
         "401 unauthorized",
     )
     assert [note.split(": ", 1)[1] for note in notes] == [
-        "12 track(s) not made (401 unauthorized); run music on to retry"
+        "12 track(s) not made (401 unauthorized); run music create to retry"
     ]
     assert second["album_id"] == first["album_id"]
     assert (done["ready"], done["unmade"]) == (12, 0)

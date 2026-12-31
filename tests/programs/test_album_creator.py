@@ -15,8 +15,8 @@ from punt_vox.daemon.programs.creation import Creations
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.wire_text import SafeText
 
-from .conftest import FakeSleeper, QuietProducer, make_creations
-from .creation_fakes import GatedProducer
+from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
+from .creation_fakes import GatedProducer, twelve_prompts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -131,7 +131,23 @@ class TestCreate:
         )
         creations.shutdown()
         await creations.join()
-        assert start.indices == tuple(range(1, 13))
+        assert start.indices == (1,)
+
+    async def test_one_prompt_makes_one_track(self, tmp_path: Path) -> None:
+        creator, catalog, creations = _creator(tmp_path)
+        creator.create(StartRequest(prompts=_ONE))
+        await creations.join()
+        (album,) = catalog.by_tags(TagQuery())
+        assert len(album.ready_parts()) == 1
+
+    async def test_the_same_one_prompt_again_makes_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        creator, _, creations = _creator(tmp_path)
+        first = creator.create(StartRequest(prompts=_ONE))
+        await creations.join()
+        again = creator.create(StartRequest(prompts=_ONE))
+        assert (again.album_id, again.indices) == (first.album_id, ())
 
     async def test_refuses_a_request_without_prompts(self, tmp_path: Path) -> None:
         creator, catalog, _ = _creator(tmp_path)
@@ -144,11 +160,42 @@ class TestCreate:
     async def test_makes_every_track_of_a_fresh_album(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
         creator.create(
-            StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            StartRequest(
+                style="techno", vibe="calm", name=None, prompts=twelve_prompts()
+            )
         )
         await creations.join()
         (album,) = catalog.by_tags(TagQuery())
         assert len(album.ready_parts()) == 12
+
+    @pytest.mark.parametrize("program", ["a3f1c9", "Night Drive"])
+    async def test_a_program_that_exists_gets_the_tracks_it_lacks(
+        self, tmp_path: Path, program: str
+    ) -> None:
+        """Its own prompts were others; its name and tags stay."""
+        seed_album(tmp_path, 1, 2, name="Night Drive", style="jazz")
+        creator, catalog, creations = _creator(tmp_path)
+        request = StartRequest(
+            style="techno", program=program, prompts=twelve_prompts()
+        )
+        start = creator.create(request)
+        await creations.join()
+        (album,) = catalog.albums()
+        assert start.indices == tuple(range(3, 13))
+        assert len(album.ready_parts()) == 12
+        assert (album.manifest.tags.name, album.manifest.tags.style) == (
+            "Night Drive",
+            "jazz",
+        )
+
+    @pytest.mark.parametrize("program", ["nothing", "bbbbbb", "../../etc"])
+    async def test_an_unknown_program_makes_nothing(
+        self, tmp_path: Path, program: str
+    ) -> None:
+        creator, catalog, _ = _creator(tmp_path)
+        with pytest.raises(ValueError, match="no album named"):
+            creator.create(StartRequest(program=program, prompts=_ONE))
+        assert catalog.albums() == ()
 
     async def test_making_names_the_album_being_made(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)

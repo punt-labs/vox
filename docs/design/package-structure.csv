@@ -899,3 +899,5 @@ src/punt_vox/core/types/programs/playback_settings.py,core,domain,src/punt_vox/c
 src/punt_vox/daemon/programs/transport.py,daemon,application,src/punt_vox/daemon/programs/transport.py
 src/punt_vox/daemon/programs/settings_file.py,daemon,adapters,src/punt_vox/daemon/programs/settings_file.py
 src/punt_vox/daemon/programs/settings_store.py,daemon,domain,src/punt_vox/daemon/programs/settings_store.py
+src/punt_vox/core/types/programs/program_view.py,core,domain,src/punt_vox/core/types/programs/program_view.py
+src/punt_vox/daemon/programs/show_handler.py,daemon,adapters,src/punt_vox/daemon/programs/show_handler.py

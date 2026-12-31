@@ -24,15 +24,16 @@ type CatalogRead = Callable[[], Iterable[ProgramSummary]]
 @final
 @dataclass(frozen=True, slots=True)
 class StartRequest:
-    """The authoring input for making an album (the ``music on`` command).
+    """The authoring input for making an album (the ``music create`` command).
 
     ``style`` and ``vibe`` tag the album, ``name`` binds a curated album, and
     ``prompts`` carries the agent's base + per-track variations. ``prompts`` is
     ``None`` when the caller supplied none; the daemon refuses that request,
-    since vox writes no music prompt.
+    since vox writes no music prompt. ``program`` adds the script's tracks to an
+    album that exists, whose name and tags then stay as they are.
     """
 
-    # The note is fixed before voxd binds the album, and ``on`` may resume one
+    # The note is fixed before voxd binds the album, and a create may resume one
     # made earlier, so it claims only what holds whichever album is bound.
     NO_VIBE_NOTE: ClassVar[str] = (
         "no vibe given; album tagged by style, and a new album is named by style only"
@@ -46,20 +47,39 @@ class StartRequest:
     VIBE_PLACEHOLDER: ClassVar[str] = "<the new mood in one or two words>"
 
     style: str | None = None
-    # The album's own mood, passed with on; None tags and names the album by its style
+    # The album's own mood; None tags and names the album by its style
     vibe: str | None = None
     name: str | None = None
     prompts: PromptSet | None = None
+    program: str | None = None  # id or name of the album to add to; None: by name
+
+    @classmethod
+    def from_wire(cls, payload: object) -> Self:
+        """Return the request a script, or a message in the script's form, asks for.
+
+        Raises:
+            ValueError: If the payload is not an object, a field has the wrong
+                type, or the prompts or tags are malformed.
+        """
+        prompts = PromptSet.from_wire(payload)
+        fields = JsonObject.coerce(payload, "script")
+        return cls(
+            style=fields.opt_str("style"),
+            vibe=fields.opt_str("vibe"),
+            name=fields.opt_str("name"),
+            prompts=prompts,
+            program=fields.opt_str("program"),
+        )
 
     def wire_fields(self) -> dict[str, object]:
-        """Return the ``program_on`` fields this request sets; absent ones stay off."""
-        fields: dict[str, object] = {}
-        if self.style is not None:
-            fields["style"] = self.style
-        if self.vibe is not None:
-            fields["vibe"] = self.vibe
-        if self.name is not None:
-            fields["name"] = self.name
+        """Return the wire fields this request sets; absent ones stay off."""
+        tags = {
+            "style": self.style,
+            "vibe": self.vibe,
+            "name": self.name,
+            "program": self.program,
+        }
+        fields: dict[str, object] = {k: v for k, v in tags.items() if v is not None}
         if self.prompts is not None:
             fields["base_prompt"] = self.prompts.base
             fields["variations"] = list(self.prompts.variations)
@@ -76,11 +96,16 @@ class StartRequest:
         Raises:
             ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
                 guidance instead of replaced by the album's mood, or the style
-                has no usable text (``"!!!"``) to tag and name the album by.
+                has no usable text (``"!!!"``) to tag and name the album by, or
+                both a program to add to and a title for a new one are given.
         """
+        object.__setattr__(self, "program", self.canonical_tag(self.program))
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
         object.__setattr__(self, "name", self.canonical_tag(self.name))
+        if self.program is not None and self.name is not None:
+            msg = "pass a program or a title, not both: a title names a new album"
+            raise ValueError(msg)
         if self._is_placeholder(self.vibe):
             msg = (
                 f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
@@ -95,7 +120,7 @@ class StartRequest:
             raise ValueError(msg)
 
     def notes(self) -> dict[str, str]:
-        """Return the advisory fields a ``music on`` reply carries for this request.
+        """Return the advisory fields a ``music create`` reply carries.
 
         A vibe is optional, but an album made without one has no mood: its vibe
         tag is its style. It is also named by its style, unless a title names
@@ -105,8 +130,11 @@ class StartRequest:
         style tag but may carry an earlier title, and a titled resume keeps
         whatever tags the album was made with. A vibe
         with no usable text (``"!!!"``) is no vibe: voxd's ``VibeLabel``
-        reduces it to nothing, so the same rule decides here.
+        reduces it to nothing, so the same rule decides here. An album that is
+        added to keeps its tags and its name, so there is nothing to say.
         """
+        if self.program is not None:
+            return {}
         if self.vibe is not None and VibeLabel(self.vibe):
             return {}
         titled = self.name is not None
@@ -241,7 +269,7 @@ class CommandOutcome:
 
     Queued commands receive a bare acknowledgement at enqueue, before the
     single writer applies them. A synchronous no-op reports
-    ``applied=False`` and a reason in the command reply. ``music on`` also
+    ``applied=False`` and a reason in the command reply. ``music create`` also
     carries the track indices its creation started.
     """
 
@@ -302,7 +330,7 @@ class ProgramSummary:
     unrecorded: tuple[str, ...] = ()
     error: str | None = None  # why the album's manifest could not be read
     making: bool = False  # whether a creation is making the album's tracks now
-    unmade: int = 0  # tracks an outage left unmade; music on retries
+    unmade: int = 0  # tracks an outage left unmade; music create retries
     last_unmade: str | None = None  # the latest known reason for the above
 
     @classmethod
@@ -324,6 +352,25 @@ class ProgramSummary:
             unmade=obj.opt_int("unmade") or 0,
             last_unmade=obj.opt_str("last_unmade"),
         )
+
+    def to_wire(self) -> dict[str, object]:
+        """Return the album record that the replies of both surfaces carry."""
+        return {
+            "id": self.id,
+            "style": self.style,
+            "vibe": self.vibe,
+            "name": self.name,
+            "format": self.format,
+            "ready": self.ready,
+            "total": self.total,
+            "failed": self.failed,
+            "last_failure": self.last_failure,
+            "unrecorded": list(self.unrecorded),
+            "error": self.error,
+            "making": self.making,
+            "unmade": self.unmade,
+            "last_unmade": self.last_unmade,
+        }
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
@@ -350,4 +397,4 @@ class ProgramSummary:
         if not self.unmade:
             return ""
         why = f" ({self.last_unmade})" if self.last_unmade else ""
-        return f", {self.unmade} not made{why}; run music on to retry"
+        return f", {self.unmade} not made{why}; run music create to retry"

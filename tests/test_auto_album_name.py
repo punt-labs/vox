@@ -24,7 +24,7 @@ import pytest
 from _program_fakes import FakeProgramGateway
 from programs.conftest import QuietProducer, make_creations
 
-from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import POOL_SIZE
@@ -94,12 +94,13 @@ def _cli_on(
     vibe: str | None,
     title: str | None = None,
 ) -> tuple[StartRequest, str]:
-    """Run ``vox music on`` with the pool on stdin; return the request and note."""
-    pool = {"base_prompt": _BASE, "variations": _VARIATIONS}
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
+    """Run ``vox music create``; return the request and note."""
+    script = {"base_prompt": _BASE, "variations": _VARIATIONS, "style": style}
+    script |= {} if vibe is None else {"vibe": vibe}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(script)))
     gateway = FakeProgramGateway()
     formatter = MagicMock(spec=OutputFormatter)
-    MusicCli(formatter, lambda: gateway).on(style=style, vibe=vibe, title=title)
+    ProgramCli(formatter, lambda: gateway).create(title=title)
     payload, _text = formatter.emit.call_args.args
     assert isinstance(payload, dict)
     note = cast("dict[str, object]", payload).get("note", "")

@@ -22,6 +22,7 @@ from punt_vox.core.types.programs import (
     SettingChange,
 )
 from punt_vox.core.types.programs.playback_settings import SettingsRequest
+from punt_vox.core.types.programs.program_view import ProgramView
 
 if TYPE_CHECKING:
     from punt_vox.client.command import CommandChannel
@@ -53,7 +54,7 @@ class ProgramClient:
             return ProgramStatus.from_wire(obj.require_object("status"))
 
     async def start(self, request: StartRequest) -> CommandOutcome:
-        """Turn a Program on from the authored *request*; absent fields stay off."""
+        """Start making the tracks of the authored *request*."""
         return self._outcome(
             await self._channel.send("program_on", **request.wire_fields())
         )
@@ -125,6 +126,12 @@ class ProgramClient:
                 )
                 for item in obj.require_list("programs")
             )
+
+    async def show(self, program: str) -> ProgramView:
+        """Return the parts of the program with that id or name, and its faults."""
+        resp = await self._channel.send("program_show", program=program)
+        with self._channel.guard():
+            return ProgramView.from_wire(JsonObject.coerce(resp, "program_show"))
 
     # Any: the reply is the daemon's JSON object, narrowed here.
     def _outcome(self, resp: dict[str, Any]) -> CommandOutcome:

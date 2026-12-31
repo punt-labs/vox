@@ -120,9 +120,11 @@ class TestStatusHandler:
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
         assert isinstance(status, dict)
-        assert status["creation"] == [
-            "mix: 1 track(s) not made (429 Too Many Requests); run music on to retry"
-        ]
+        note = (
+            "mix: 1 track(s) not made (429 Too Many Requests);"
+            " run music create to retry"
+        )
+        assert status["creation"] == [note]
 
     async def test_a_creation_note_failure_degrades_to_no_notes(
         self,

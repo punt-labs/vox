@@ -80,6 +80,11 @@ class AudioTags:
             track=cls._number(cls._text(tags, "TRCK")),
         )
 
+    def track_title(self, file: str, index: int) -> str:
+        """Return the title to show; one that is only the file's name is no title."""
+        nameless = self.title in {"", file, file.partition(".")[0]}
+        return f"Track {index}" if nameless else self.title
+
     @staticmethod
     def _genre(tags: ID3) -> str:
         """Return the first genre, a numeric one by its name."""

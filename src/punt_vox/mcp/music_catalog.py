@@ -53,7 +53,7 @@ class CatalogVerbs:
             export = self._gateway_factory().get(args.album_id, args.dest)
         except (ValueError, *DAEMON_ERRORS) as exc:
             return MusicFault.of(exc)
-        return json.dumps(export.payload(args.album_id))
+        return json.dumps(export.payload())
 
     def remove(self, args: MusicArgs) -> str:
         """Delete an album by id; if it is being made or playing, that stops first."""

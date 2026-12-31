@@ -9,15 +9,8 @@ import pytest
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 
-from .test_position_reader import (
-    _FIRST,
-    _follow,
-    _Listener,
-    _Mpv,
-    _settle,
-    _shown,
-    reader,
-)
+from ._held_clock import run_ready_tasks as _settle
+from .test_position_reader import _FIRST, _follow, _Listener, _Mpv, _shown, reader
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient

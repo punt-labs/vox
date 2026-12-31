@@ -41,6 +41,46 @@ async def _reply(service: ProgramService, msg: dict[str, object]) -> dict[str, o
     return ws.sent[0]
 
 
+class TestOneWordForAnAlbum:
+    """The word ``play`` takes: an id, a name, a style or a mood, in that order."""
+
+    @staticmethod
+    async def _plays(root: Path, ref: str) -> tuple[object, object]:
+        """Play *ref*; return the reply's message and how many tracks play."""
+        service = make_service(root)
+        reply = await _reply(service, {"id": "1", "album_id": ref})
+        assert reply["type"] == "program_select", reply  # else nothing ever plays
+        await service.run_once()
+        now = service.status().now_playing
+        return reply.get("message"), None if now is None else now.of
+
+    async def test_an_id_comes_before_a_name(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, album_id="abc123", name="by-id")
+        seed_album(tmp_path, 1, 2, album_id="bbbbbb", name="abc123")
+        assert await self._plays(tmp_path, "abc123") == ("Playing by-id.", 1)
+
+    async def test_a_name_comes_before_a_style(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, album_id="aaaaaa", name="trance", style="techno")
+        seed_album(tmp_path, 1, 2, album_id="bbbbbb", style="trance")
+        assert await self._plays(tmp_path, "trance") == ("Playing trance.", 1)
+
+    async def test_a_style_comes_before_a_mood(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, album_id="aaaaaa", style="calm", vibe="dark")
+        seed_album(tmp_path, 1, 2, album_id="bbbbbb", style="techno", vibe="calm")
+        assert await self._plays(tmp_path, "calm") == (None, 1)
+
+    async def test_a_mood_plays_every_album_that_has_it(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, album_id="aaaaaa", style="techno", vibe="calm")
+        seed_album(tmp_path, 1, 2, album_id="bbbbbb", style="trance", vibe="calm")
+        assert await self._plays(tmp_path, " calm ") == (None, 3)
+
+    async def test_an_unknown_word_is_refused(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1)
+        reply = await _reply(make_service(tmp_path), {"id": "1", "album_id": "!!!"})
+        assert reply["type"] == "error"
+        assert "no albums match" in str(reply["message"])
+
+
 class TestSelectHandler:
     async def test_by_tags_resolves_and_plays(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")

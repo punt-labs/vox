@@ -19,7 +19,7 @@ from punt_vox.setup.doctor_result import CheckResult
 
 _AUTH_VALUE = "doctor-test"
 
-_MUSIC_ON_ADVICE = "created when 'vox music on' saves its first album"
+_CREATE_ADVICE = "created when 'vox music create' saves its first album"
 
 
 @pytest.mark.parametrize("daemon_override", [False, True])
@@ -57,8 +57,8 @@ def test_doctor_uses_the_running_daemons_output_dir(
         assert "✓ output: writable" in result.output
         assert "output music dir:" not in result.output
     else:
-        assert f"⚠ output: absent — {_MUSIC_ON_ADVICE}" in result.output
-        assert f"⚠ output music dir: absent — {_MUSIC_ON_ADVICE}" in result.output
+        assert f"⚠ output: absent — {_CREATE_ADVICE}" in result.output
+        assert f"⚠ output music dir: absent — {_CREATE_ADVICE}" in result.output
         assert "output: writable" not in result.output
     assert str(tmp_path) not in str(wire)
 
@@ -82,7 +82,7 @@ class TestMusicDir:
         results = self._check(missing)
         assert len(results) == 1
         assert results[0].symbol == "⚠"
-        assert results[0].message == f"output music dir: absent — {_MUSIC_ON_ADVICE}"
+        assert results[0].message == f"output music dir: absent — {_CREATE_ADVICE}"
         assert str(missing) not in results[0].message  # no absolute path
 
     def test_shell_output_override_keeps_the_row(
@@ -94,7 +94,7 @@ class TestMusicDir:
         assert len(self._check(tmp_path / "Music")) == 1
 
     def test_advised_command_exists(self) -> None:
-        result = CliRunner().invoke(app, ["music", "on", "--help"])
+        result = CliRunner().invoke(app, ["music", "create", "--help"])
         assert result.exit_code == 0, result.output
 
     def test_unavailable_music_dir_does_not_hide_output_verdict(
@@ -169,5 +169,5 @@ class TestOutputDir:
         assert len(results) == 1
         assert results[0].passed is False
         assert results[0].symbol == "⚠"
-        assert results[0].message == f"output: absent — {_MUSIC_ON_ADVICE}"
+        assert results[0].message == f"output: absent — {_CREATE_ADVICE}"
         assert str(missing) not in results[0].message  # no absolute path

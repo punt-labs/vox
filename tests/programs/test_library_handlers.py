@@ -340,11 +340,19 @@ class TestMusicManifestHandler:
 
         reply = sent[-1]
         assert reply["type"] == "manifest"
+        assert reply["album_id"] == "a3f1c9"
         assert str(reply["album"]).endswith("a3f1c9")
         parts = reply["parts"]
         assert isinstance(parts, list)
         assert {str(p["part"]) for p in parts} == {"001.mp3", "002.mp3"}
         assert reply["missing"] == []
+
+    def test_a_name_finds_the_album(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1, name="pads", album_id="a3f1c9")
+        ws, sent = _capturing_ws()
+        msg: dict[str, object] = {"id": "m1", "album": "pads"}
+        asyncio.run(MusicManifestHandler(_library(tmp_path))(msg, ws))
+        assert (sent[-1]["type"], sent[-1]["album_id"]) == ("manifest", "a3f1c9")
 
     def test_a_deleted_part_is_listed_missing_not_a_fault(self, tmp_path: Path) -> None:
         """One track file deleted out of band still yields the surviving parts."""
@@ -392,6 +400,16 @@ class TestMusicRemoveHandler:
         assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
         assert not (root / locator).exists()
 
+    def test_a_name_removes_the_album_and_the_reply_has_its_id(
+        self, tmp_path: Path
+    ) -> None:
+        locator = seed_album(tmp_path, 1, name="idle", album_id="a3f1c9")
+        ws, sent = _capturing_ws()
+        msg: dict[str, object] = {"id": "r1", "album": "idle"}
+        asyncio.run(_remover(_library(tmp_path))(msg, ws))
+        assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
+        assert not (tmp_path / locator).exists()
+
     def test_token_does_not_grant_fs_delete(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -425,7 +443,8 @@ class TestLibraryFaultClassification:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        library = _library(tmp_path / "programs")
+        seed_album(tmp_path, 1, album_id="a3f1c9")
+        library = _library(tmp_path)
 
         def vanished(_self: MusicLibrary, _album_id: object) -> object:
             raise LookupError("album dir vanished mid-op")

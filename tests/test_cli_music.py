@@ -1,10 +1,10 @@
-"""Tests for the ``vox music`` CLI (cli_music.MusicCli).
+"""Tests for the ``vox music`` CLI (cli_music.ProgramCli).
 
-MusicCli is a humble object: each playback verb is driven directly with an
+ProgramCli is a humble object: each playback verb is driven directly with an
 in-memory FakeProgramGateway and a mock formatter -- no daemon, no store -- so
 the surface behaviour (album list via the gateway, tag/id replay, next/status,
 and the F7 applied/rejected result) is asserted without a wire. A couple of
-CliRunner smoke tests confirm MusicCli.build_app wires the Typer group.
+CliRunner smoke tests confirm ProgramCli.build_app wires the Typer group.
 """
 
 from __future__ import annotations
@@ -18,24 +18,29 @@ from unittest.mock import MagicMock
 import pytest
 import typer
 from _cli_introspect import app_help_texts
-from _program_fakes import FakeProgramGateway
+from _program_fakes import PROGRAM_VIEW, FakeProgramGateway
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
 from punt_vox.cli.io import OutputFlags
-from punt_vox.cli.music import MusicCli
-from punt_vox.cli.music_control_verb import ON
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.cli.output_formatter import OutputFormatter
-from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
+from punt_vox.core.types.programs.control import (
+    CommandOutcome,
+    ProgramSummary,
+    SelectionRequest,
+    StartRequest,
+)
 from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
 
 
-def _cli(gateway: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
+def _cli(gateway: FakeProgramGateway) -> tuple[ProgramCli, MagicMock]:
     formatter = MagicMock(spec=OutputFormatter)
-    return MusicCli(formatter, lambda: gateway), formatter
+    return ProgramCli(formatter, lambda: gateway), formatter
 
 
 def _summary(album_id: str, style: str, vibe: str, ready: int) -> ProgramSummary:
@@ -52,16 +57,16 @@ def _emitted(formatter: MagicMock) -> tuple[object, str]:
 def _build_music_app() -> typer.Typer:
     """Build the music Typer group with a formatter and its OutputFlags."""
     fmt = OutputFormatter()
-    return MusicCli.build_app(fmt, OutputFlags(fmt))
+    return ProgramCli.build_app(fmt, OutputFlags(fmt))
 
 
 def test_music_group_exposes_the_unified_verb_set() -> None:
     app = _build_music_app()
     names = {c.name for c in app.registered_commands if c.name is not None}
     assert names == {
-        "on",
-        "new",
+        "create",
         "list",
+        "show",
         "play",
         "stop",
         "get",
@@ -125,36 +130,33 @@ def test_list_empty() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_play_by_tags_forwards_the_query() -> None:
-    """The --style/--vibe tag radio still resolves a union Selection (D-3)."""
+@pytest.mark.parametrize("program", ["a3f1c9", "night-drive", "trance"])
+def test_play_sends_the_program_as_typed(program: str) -> None:
+    """voxd decides whether it is an id, a name, a style or a mood."""
     fake = FakeProgramGateway()
     cli, _ = _cli(fake)
 
-    cli.play(style="trance", vibe="calm")
+    cli.play(program)
 
-    assert fake.calls[0].verb == "select"
-    assert fake.calls[0].selection is not None
-    assert fake.calls[0].selection.style == "trance"
-    assert fake.calls[0].selection.vibe == "calm"
+    assert fake.calls[0].selection == SelectionRequest(id=program)
 
 
-def test_play_by_bare_id_positional_forwards_the_album_id() -> None:
-    """The bare <id> positional is the unified-verb primary form (D-3)."""
-    fake = FakeProgramGateway()
-    cli, _ = _cli(fake)
+def test_play_help_says_what_the_program_may_be() -> None:
+    result = CliRunner().invoke(_build_music_app(), ["play", "--help"])
+    assert "id, name, style or mood" in " ".join(result.output.split())
 
-    cli.play("a3f1c9")
 
-    assert fake.calls[0].selection is not None
-    assert fake.calls[0].selection.id == "a3f1c9"
-    assert fake.calls[0].selection.style is None
+@pytest.mark.parametrize("option", ["--style", "--vibe", "--name"])
+def test_play_has_no_tag_options(option: str) -> None:
+    result = CliRunner().invoke(_build_music_app(), ["play", option, "x"])
+    assert result.exit_code == 2
 
 
 def test_play_reports_rejected() -> None:
     fake = FakeProgramGateway(applied=False)
     cli, formatter = _cli(fake)
 
-    cli.play(style="trance")
+    cli.play("trance")
 
     payload, _ = _emitted(formatter)
     assert payload["applied"] is False  # type: ignore[index]
@@ -164,7 +166,7 @@ def test_play_websocket_error_is_clean_error() -> None:
     """A mid-request WebSocket close on play is a clean CLI error, not raw."""
     gateway = MagicMock()
     gateway.select.side_effect = WebSocketException("connection closed")
-    cli = MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
+    cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
         cli.play("a3f1c9")
@@ -196,7 +198,7 @@ def test_play_no_argument_without_history_errors_and_lists(
         catalog=(_summary("a3f1c9", "trance", "calm", 3),),
         select_error="no album played yet; specify an album by id, name, or style/vibe",
     )
-    cli = MusicCli(OutputFormatter(), lambda: fake)
+    cli = ProgramCli(OutputFormatter(), lambda: fake)
 
     with pytest.raises(typer.Exit):
         cli.play()
@@ -211,7 +213,7 @@ def test_status_websocket_handshake_error_is_clean_error() -> None:
     """A stale-token handshake failure on status surfaces cleanly, not raw."""
     gateway = MagicMock()
     gateway.status.side_effect = WebSocketException("invalid status 401")
-    cli = MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
+    cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
         cli.status()
@@ -252,7 +254,7 @@ def test_stop_websocket_error_is_clean_error() -> None:
     """A mid-request WebSocket close on stop is a clean CLI error, not raw."""
     gateway = MagicMock()
     gateway.stop.side_effect = WebSocketException("connection closed")
-    cli = MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
+    cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
         cli.stop()
@@ -317,7 +319,7 @@ def test_status_idle() -> None:
 
 
 # ---------------------------------------------------------------------------
-# MusicCli.build_app wiring (CliRunner smoke)
+# ProgramCli.build_app wiring (CliRunner smoke)
 # ---------------------------------------------------------------------------
 
 
@@ -333,7 +335,7 @@ def test_list_accepts_json_flag_after_the_subcommand() -> None:
     """: --json parses AFTER the subcommand, not only before it."""
     fmt = OutputFormatter()
     flags = OutputFlags(fmt)
-    cli = MusicCli(fmt, lambda: FakeProgramGateway())
+    cli = ProgramCli(fmt, lambda: FakeProgramGateway())
     settings = OutputCommand.context(flags)
     # A second command makes this a multi-command group (as `vox music` is), so
     # the runner treats "list" as the subcommand -- where --json failed.
@@ -348,290 +350,238 @@ def test_list_accepts_json_flag_after_the_subcommand() -> None:
 
 
 # ---------------------------------------------------------------------------
-# on -- start music from an authored pool piped on stdin
+# create -- start making a program from the script piped on stdin
 # ---------------------------------------------------------------------------
 
+_VARIATIONS = tuple(f"v{i}" for i in range(12))
+_MAKING = "Making tracks; `vox music show <program>` lists the finished ones."
+_NO_VIBE_NOTE = StartRequest.NO_VIBE_NOTE
+_TITLED_NO_VIBE_NOTE = StartRequest.NO_VIBE_TITLED_NOTE
 
-def _on_cli(gateway: FakeProgramGateway) -> MusicCli:
-    """Build a MusicCli over *gateway* with a silent formatter."""
-    return MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
+
+def _pipe(monkeypatch: pytest.MonkeyPatch, **script: object) -> None:
+    """Pipe a one-track script on stdin, with *script*'s keys on top."""
+    text = json.dumps({"base_prompt": "deep techno", **script})
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
 
 
-def test_on_pipes_the_authored_pool_into_the_start_request(
+def _created(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pool = {"base_prompt": "deep techno", "variations": [f"v{i}" for i in range(12)]}
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
+    script: dict[str, object],
+    *,
+    program: str | None = None,
+    title: str | None = None,
+) -> StartRequest:
+    """Return the request ``create`` sends for *script*."""
+    _pipe(monkeypatch, **script)
     fake = FakeProgramGateway()
-
-    _on_cli(fake).on(style="trance")
-
+    _cli(fake)[0].create(program=program, title=title)
     request = fake.calls[0].request
-    assert request is not None and request.prompts is not None
-    assert request.prompts.base == "deep techno"
-    assert request.prompts.variations == tuple(f"v{i}" for i in range(12))
-    assert request.style == "trance"
+    assert request is not None
+    return request
 
 
-def test_on_reports_the_started_tracks_in_json(
+def test_create_sends_every_variation_of_the_script(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    request = _created(monkeypatch, {"variations": list(_VARIATIONS)})
+    assert request.prompts == PromptSet("deep techno", _VARIATIONS)
+
+
+def test_create_sends_a_script_of_one_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = _created(monkeypatch, {})
+    assert request.prompts == PromptSet("deep techno", ())
+
+
+def test_create_takes_the_style_and_the_mood_from_the_script(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _created(monkeypatch, {"style": "trance", "vibe": "wintery"})
+    assert (request.style, request.vibe) == ("trance", "wintery")
+
+
+def test_create_without_a_mood_never_reads_the_session_vibe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _created(monkeypatch, {}).vibe is None
+
+
+def test_create_title_names_the_new_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = _created(monkeypatch, {}, title="  Midnight Drive  ")
+    assert request.name == "Midnight Drive"
+
+
+def test_create_program_names_the_one_to_add_to(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _created(monkeypatch, {}, program=" a3f1c9 ")
+    assert (request.program, request.name) == ("a3f1c9", None)
+
+
+def test_create_treats_a_blank_style_and_title_as_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _created(monkeypatch, {"style": "   "}, title="  ")
+    assert (request.style, request.name) == (None, None)
+
+
+def test_create_reports_the_started_tracks_in_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pipe(monkeypatch)
     cli, formatter = _cli(FakeProgramGateway(started=(1, 2, 3)))
 
-    cli.on()
+    cli.create()
 
     payload, _ = _emitted(formatter)
     assert payload == {
-        "music": "on",
+        "music": "create",
         "applied": True,
-        "message": ON.phrase,
+        "message": _MAKING,
         "started": [1, 2, 3],
         "note": _NO_VIBE_NOTE,
     }
 
 
-_NO_VIBE_NOTE = StartRequest.NO_VIBE_NOTE
+def test_create_prints_the_id_that_show_and_play_take(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pipe(monkeypatch, vibe="calm")
+    gateway = MagicMock()
+    gateway.start.return_value = CommandOutcome(
+        applied=True, message="", started=(1,), album="calm-mix", album_id="a3f1c9"
+    )
+    formatter = MagicMock(spec=OutputFormatter)
+
+    ProgramCli(formatter, lambda: gateway).create()
+
+    _, text = _emitted(formatter)
+    assert text == f"{_MAKING}\nprogram: calm-mix [a3f1c9]"
 
 
-def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("script", [{}, {"vibe": "!!! ... ???"}])
+def test_create_without_a_usable_mood_prints_the_note(
+    monkeypatch: pytest.MonkeyPatch, script: dict[str, object]
+) -> None:
     """A mood-less album is not silent: the human line says how it is tagged."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    _pipe(monkeypatch, style="trance", **script)
     cli, formatter = _cli(FakeProgramGateway())
 
-    cli.on(style="trance")
+    cli.create()
 
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert payload["note"] == _NO_VIBE_NOTE
-    assert text == f"{ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+    assert text == f"{_MAKING}\nnote: {_NO_VIBE_NOTE}"
 
 
-_TITLED_NO_VIBE_NOTE = StartRequest.NO_VIBE_TITLED_NOTE
-
-
-def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
+def test_create_with_a_title_and_no_mood_says_the_title_names_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A title names the album, so the note must not claim the style does."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    _pipe(monkeypatch, style="trance")
     cli, formatter = _cli(FakeProgramGateway())
 
-    cli.on(style="trance", title="Midnight Drive")
+    cli.create(title="Midnight Drive")
 
-    payload, text = _emitted(formatter)
-    assert isinstance(payload, dict)
-    assert payload["note"] == _TITLED_NO_VIBE_NOTE
-    assert text == f"{ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
+    _, text = _emitted(formatter)
+    assert text == f"{_MAKING}\nnote: {_TITLED_NO_VIBE_NOTE}"
 
 
-def test_on_refuses_the_hint_placeholder_as_a_vibe(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("script", "program"), [({"vibe": "wintery"}, None), ({}, "a3f1c9")]
+)
+def test_create_prints_no_note_when_the_tags_are_settled(
+    monkeypatch: pytest.MonkeyPatch, script: dict[str, object], program: str | None
 ) -> None:
-    """A placeholder copied literally from the hint is a clean CLI error."""
-    fake = FakeProgramGateway()
-    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
-
-    result = CliRunner().invoke(
-        _build_music_app(),
-        ["on", "--style", "trance", "--vibe", "<the new mood in one or two words>"],
-    )
-
-    assert result.exit_code == 1, result.output
-    assert "placeholder" in result.output
-    assert fake.calls == []
-
-
-@pytest.mark.parametrize("vibe_args", [[], ["--vibe", "wintery"]])
-def test_on_refuses_a_style_with_no_usable_text(
-    monkeypatch: pytest.MonkeyPatch, vibe_args: list[str]
-) -> None:
-    """A punctuation-only style cannot tag or name an album: a clean CLI error."""
-    fake = FakeProgramGateway()
-    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
-
-    result = CliRunner().invoke(
-        _build_music_app(), ["on", "--style", "!!!", *vibe_args]
-    )
-
-    assert result.exit_code == 1, result.output
-    assert "style '!!!' has no usable text" in result.output
-    assert fake.calls == []
-
-
-def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A punctuation-only vibe has no usable text, so it is no vibe at all."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    """A mood was given, or the program already has its tags."""
+    _pipe(monkeypatch, **script)
     cli, formatter = _cli(FakeProgramGateway())
 
-    cli.on(style="trance", vibe="!!! ... ???")
-
-    payload, text = _emitted(formatter)
-    assert isinstance(payload, dict)
-    assert payload["note"] == _NO_VIBE_NOTE
-    assert text == f"{ON.phrase}\nnote: {_NO_VIBE_NOTE}"
-
-
-def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    cli, formatter = _cli(FakeProgramGateway())
-
-    cli.on(style="trance", vibe="wintery")
+    cli.create(program=program)
 
     payload, text = _emitted(formatter)
     assert isinstance(payload, dict)
     assert "note" not in payload
-    assert text == ON.phrase
+    assert text == _MAKING
 
 
-def test_on_without_a_vibe_prints_the_note_end_to_end(
+def test_create_says_no_tracks_to_make_with_the_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Through the Typer app and the real formatter, the note reaches stdout."""
-    fake = FakeProgramGateway()
-    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
-
-    result = CliRunner().invoke(_build_music_app(), ["on", "--style", "trance"])
-
-    assert result.exit_code == 0, result.output
-    assert f"note: {_NO_VIBE_NOTE}" in result.output
-
-
-def test_on_says_no_tracks_to_make_with_the_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    _pipe(monkeypatch, vibe="calm")
     reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
     cli, formatter = _cli(FakeProgramGateway(applied=False, reason=reason, started=()))
 
-    cli.on(vibe="calm")
+    cli.create()
 
     _, text = _emitted(formatter)
     assert text == reason
 
 
-def test_on_success_line_says_nothing_plays_yet() -> None:
-    assert "list" in ON.phrase
-
-
-def test_on_with_empty_stdin_sends_no_prompts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """No pipe (empty stdin) sends prompts=None; the daemon refuses it."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+def _refused(
+    monkeypatch: pytest.MonkeyPatch, stdin: str, args: tuple[str, ...] = ()
+) -> str:
+    """Run ``create`` on *stdin*; return the error, which no request came before."""
     fake = FakeProgramGateway()
-
-    _on_cli(fake).on()
-
-    request = fake.calls[0].request
-    assert request is not None and request.prompts is None
-
-
-def test_on_carries_the_vibe_option(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    fake = FakeProgramGateway()
-
-    _on_cli(fake).on(vibe="focused")
-
-    request = fake.calls[0].request
-    assert request is not None and request.vibe == "focused"
-
-
-def test_on_without_a_vibe_option_sends_no_vibe(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The album's mood is never filled in from the session vibe in config."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    fake = FakeProgramGateway()
-
-    _on_cli(fake).on()
-
-    request = fake.calls[0].request
-    assert request is not None and request.vibe is None
-
-
-def test_on_malformed_pool_is_a_clean_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("{not json"))
-    fake = FakeProgramGateway()
-
-    with pytest.raises(typer.Exit):
-        _on_cli(fake).on()
-    assert fake.calls == []  # rejected before the gateway start
-
-
-def test_on_wrong_variation_count_is_a_clean_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pool = {"base_prompt": "x", "variations": ["only one"]}
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
-    fake = FakeProgramGateway()
-
-    with pytest.raises(typer.Exit):
-        _on_cli(fake).on()
+    monkeypatch.setattr(ProgramCli, "_default_gateway", staticmethod(lambda: fake))
+    result = CliRunner().invoke(_build_music_app(), ["create", *args], input=stdin)
+    assert result.exit_code == 1, result.output
     assert fake.calls == []
-
-
-@pytest.mark.parametrize("payload", ["[1, 2]", '"a bare string"', "42"])
-def test_on_non_object_pool_is_a_clean_error(
-    monkeypatch: pytest.MonkeyPatch, payload: str
-) -> None:
-    """Valid JSON that is not an object is a clean CLI error, not a traceback."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
-    fake = FakeProgramGateway()
-
-    with pytest.raises(typer.Exit):
-        _on_cli(fake).on()
-    assert fake.calls == []  # rejected before the gateway start
+    return result.output
 
 
 @pytest.mark.parametrize(
-    "payload",
-    ["{}", '{"style": "trance"}', '{"variations": ["a", "b"]}'],
+    ("stdin", "reason"),
+    [
+        ("", "base_prompt"),
+        ("{not json", "Expecting property name"),
+        ("[1, 2]", "must be a JSON object"),
+        ('"a bare string"', "must be a JSON object"),
+        ("42", "must be a JSON object"),
+        ("{}", "base_prompt"),
+        ('{"style": "trance"}', "base_prompt"),
+        ('{"variations": ["a", "b"]}', "base_prompt"),
+        ('{"base_prompt": "x", "variations": ["one"]}', "exactly 12 entries, got 1"),
+        ('{"base_prompt": "x", "style": 4}', "'style' must be a string"),
+        ('{"base_prompt": "x", "style": "!!!"}', "style '!!!' has no usable text"),
+        (
+            '{"base_prompt": "x", "vibe": "<the new mood in one or two words>"}',
+            "placeholder",
+        ),
+    ],
 )
-def test_on_incomplete_object_pool_is_a_clean_error(
-    monkeypatch: pytest.MonkeyPatch, payload: str
+def test_create_refuses_a_bad_script_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, stdin: str, reason: str
 ) -> None:
-    """A piped object lacking a non-empty base_prompt is a malformed pool.
+    assert reason in _refused(monkeypatch, stdin)
 
-    Nothing piped sends no prompts (None), which the daemon refuses; but a
-    piped object -- empty, or with variations and no base_prompt -- clearly
-    supplied a payload, so the CLI rejects it before any request is sent.
-    """
-    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
-    fake = FakeProgramGateway()
+
+def test_create_refuses_a_program_and_a_title_together(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    args = ("--program", "a3f1c9", "--title", "New")
+    output = _refused(monkeypatch, '{"base_prompt": "x"}', args)
+    assert "a program or a title, not both" in output
+
+
+# ---------------------------------------------------------------------------
+# show -- the parts of one program, and what went wrong with the others
+# ---------------------------------------------------------------------------
+
+
+def test_show_lists_the_parts_and_the_faults() -> None:
+    cli, formatter = _cli(FakeProgramGateway(view=PROGRAM_VIEW))
+
+    cli.show("a3f1c9")
+
+    payload, text = _emitted(formatter)
+    assert payload == {"message": text, **PROGRAM_VIEW.to_wire()}
+    assert text == PROGRAM_VIEW.display()
+
+
+def test_show_an_unknown_program_is_a_clean_error() -> None:
+    cli, _ = _cli(FakeProgramGateway())
 
     with pytest.raises(typer.Exit):
-        _on_cli(fake).on()
-    assert fake.calls == []  # rejected before the gateway start
-
-
-def test_on_blank_style_and_title_reach_the_daemon_as_none(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A blank/whitespace style or title is canonicalised to None in the request,
-    matching the MCP tool so the two surfaces build one StartRequest."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    fake = FakeProgramGateway()
-
-    _on_cli(fake).on(style="   ", title="  ")
-
-    request = fake.calls[0].request
-    assert request is not None
-    assert request.style is None
-    assert request.name is None
-
-
-def test_on_title_becomes_the_request_name(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The authored ``--title`` becomes the album ``name`` on the StartRequest."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    fake = FakeProgramGateway()
-
-    _on_cli(fake).on(title="  Midnight Drive  ")
-
-    request = fake.calls[0].request
-    assert request is not None
-    assert request.name == "Midnight Drive"
+        cli.show("nothing")

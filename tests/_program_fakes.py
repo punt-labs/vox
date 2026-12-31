@@ -27,7 +27,34 @@ from punt_vox.core.types.programs.playback_settings import (
     SettingChange,
     SettingsRequest,
 )
+from punt_vox.core.types.programs.program_view import (
+    FaultState,
+    PartFault,
+    PartView,
+    ProgramView,
+)
 from punt_vox.core.types.programs.status import ProgramStatus
+
+PROGRAM_VIEW = ProgramView(
+    ProgramSummary(
+        id="a3f1c9",
+        style="trance",
+        vibe="calm",
+        format="music",
+        ready=2,
+        total=3,
+        name="Night Drive",
+        failed=1,
+        last_failure="bad_prompt",
+        unmade=1,
+    ),
+    (PartView(1, 1, "Opening", 192_000), PartView(2, 3, "Track 3", None)),
+    (
+        PartFault(2, FaultState.FAILED, "bad_prompt"),
+        PartFault(4, FaultState.UNMADE, "no connection"),
+    ),
+)
+"""A program with a gap: track 2 failed, so part 2 is track 3."""
 
 
 @final
@@ -56,8 +83,11 @@ class FakeProgramGateway:
         "_started",
         "_status",
         "_status_error",
+        "_view",
         "calls",
     )
+    # What :meth:`show` returns; None models a program the daemon does not have.
+    _view: ProgramView | None
     _status: ProgramStatus
     # The indices a ``start`` reports; None models a reply without them.
     _started: tuple[int, ...] | None
@@ -90,8 +120,10 @@ class FakeProgramGateway:
         catalog_error: str | None = None,
         started: tuple[int, ...] | None = None,
         setting_warning: str | None = None,
+        view: ProgramView | None = None,
     ) -> Self:
         self = super().__new__(cls)
+        self._view = view
         self._started = started
         self._status = status if status is not None else ProgramStatus.idle()
         self._catalog = catalog
@@ -194,6 +226,12 @@ class FakeProgramGateway:
         if self._catalog_error is not None:
             raise VoxdProtocolError(self._catalog_error)
         return self._catalog
+
+    def show(self, program: str) -> ProgramView:
+        self.calls.append(GatewayCall("show"))
+        if self._view is None:
+            raise VoxdProtocolError(f"no album named {program!r}")
+        return self._view
 
     def verbs(self) -> list[str]:
         """Return the recorded call verbs in order (a test-readability helper)."""

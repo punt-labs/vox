@@ -283,6 +283,14 @@ class MusicLibrary:
         with contextlib.suppress(OSError, LookupError, ValueError):
             album.delete()
 
+    def named(self, ref: str) -> Album:
+        """Return the catalog album ``ref`` names, by id or by name.
+
+        Raises:
+            ValueError: If the catalog holds no such album, or is making it.
+        """
+        return self._catalog.named(ref)
+
     def album(self, album_id: AlbumId) -> Album:
         """Return the catalog album for ``album_id`` or raise the clean not-found.
 

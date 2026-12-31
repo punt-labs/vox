@@ -60,11 +60,11 @@ def test_unrecorded_tracks_are_listed_under_the_album() -> None:
 def test_unmade_tracks_say_how_to_retry() -> None:
     notes = CreationNotes.of([_row(unmade=2, last_unmade="429 Too Many Requests")])
     assert notes == (
-        "mix: 2 track(s) not made (429 Too Many Requests); run music on to retry",
+        "mix: 2 track(s) not made (429 Too Many Requests); run music create to retry",
     )
 
 
 def test_unmade_tracks_without_a_reason_still_say_how_to_retry() -> None:
     assert CreationNotes.of([_row(unmade=1)]) == (
-        "mix: 1 track(s) not made; run music on to retry",
+        "mix: 1 track(s) not made; run music create to retry",
     )

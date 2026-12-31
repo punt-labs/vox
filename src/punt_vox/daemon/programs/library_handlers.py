@@ -1,10 +1,9 @@
 """Wire handlers for the catalog-authoring music verbs: new, manifest, remove.
 
-Each is a thin adapter over :class:`MusicLibrary`: parse the bare album id or
+Each is a thin adapter over :class:`MusicLibrary`: parse the album or the
 prompt, drive the one library call, and reply through :class:`WireReply` so every
-rejection is id-stamped and audit-logged at WARNING. The album id rides the wire
-as ``album`` and is a catalog key -- turned into an :class:`AlbumId` (which
-validates its hex shape) and resolved through the catalog, never treated as a
+rejection is id-stamped and audit-logged at WARNING. The album rides the wire as
+``album``, by id or by name; it is a key of the catalog, never treated as a
 path. ``music_manifest`` and ``music_remove`` send one reply; ``music_new``
 sends a ``generating`` ack before the long generation so the client's response
 timeout does not fire.
@@ -17,7 +16,6 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
-from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -25,6 +23,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.library import MusicLibrary
 
@@ -105,7 +104,8 @@ class MusicManifestHandler:
             if not album:
                 await reply.error("music get requires an album")
                 return
-            contents = await AlbumExportReader(self._library).export(AlbumId(album))
+            album_id = self._library.named(album).id
+            contents = await AlbumExportReader(self._library).export(album_id)
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return
@@ -148,11 +148,12 @@ class MusicRemoveHandler:
             if not album:
                 await reply.error("music remove requires an album")
                 return
-            album_id = AlbumId(album)
-            await self._release(self._library.album(album_id))
+            found = self._library.named(album)
+            album_id = found.id
+            await self._release(found)
             self._library.remove(album_id)
             self._forget(album_id)
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return
-        await reply.send({"type": "removed", "album_id": album})
+        await reply.send({"type": "removed", "album_id": album_id.value})

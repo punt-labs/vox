@@ -67,22 +67,4 @@ class SavedAlbums:
 
     def to_wire(self) -> list[dict[str, object]]:
         """Return the album records the ``programs`` field of a reply carries."""
-        return [
-            {
-                "id": album.id,
-                "style": album.style,
-                "vibe": album.vibe,
-                "name": album.name,
-                "format": album.format,
-                "ready": album.ready,
-                "total": album.total,
-                "failed": album.failed,
-                "last_failure": album.last_failure,
-                "unrecorded": list(album.unrecorded),
-                "error": album.error,
-                "making": album.making,
-                "unmade": album.unmade,
-                "last_unmade": album.last_unmade,
-            }
-            for album in self._summaries
-        ]
+        return [album.to_wire() for album in self._summaries]

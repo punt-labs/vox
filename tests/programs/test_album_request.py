@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -64,6 +65,10 @@ class TestMissing:
 
     def test_a_full_album_misses_nothing(self, tmp_path: Path) -> None:
         assert _request(tmp_path, *range(1, 13)).missing(set()) == ()
+
+    def test_a_script_of_one_prompt_misses_one_track(self, tmp_path: Path) -> None:
+        prompts = PromptSet(base="warm pads", variations=())
+        assert _request(tmp_path, prompts=prompts).missing(set()) == (1,)
 
 
 class TestUnrecordedAudio:
@@ -151,6 +156,21 @@ class TestSpecFor:
     def test_the_track_position_is_index_of_twelve(self, tmp_path: Path) -> None:
         tags = _request(tmp_path).specs_for((7,))[0].tags
         assert (tags.index, tags.total) == (7, 12)
+
+    @pytest.mark.parametrize(("ready", "total"), [((), 1), ((1, 2, 3), 3)])
+    def test_one_track_counts_the_tracks_the_album_has(
+        self, tmp_path: Path, ready: tuple[int, ...], total: int
+    ) -> None:
+        prompts = PromptSet(base="warm pads", variations=())
+        request = _request(tmp_path, *ready, prompts=prompts)
+        assert request.specs_for((1,))[0].tags.total == total
+
+    def test_the_title_of_a_one_track_album_names_its_track(
+        self, tmp_path: Path
+    ) -> None:
+        prompts = PromptSet(base="warm pads", variations=())
+        request = replace(_request(tmp_path, prompts=prompts), title="Dawn")
+        assert request.specs_for((1,))[0].tags.title == "Dawn"
 
     def test_a_base_only_prompt_set_titles_with_the_base(self, tmp_path: Path) -> None:
         prompts = PromptSet(base="warm pads", variations=())

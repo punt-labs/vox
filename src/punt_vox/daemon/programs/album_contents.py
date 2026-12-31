@@ -54,6 +54,7 @@ class AlbumContents:
     ``music get`` still exports every surviving part and can say which it skipped.
     """
 
+    album_id: str
     name: str
     parts: tuple[PartFile, ...]
     missing: tuple[str, ...] = ()
@@ -76,12 +77,13 @@ class AlbumContents:
                 parts.append(PartFile.measured(sizes, part))
             except FileNotFoundError:
                 missing.append(part.identity)
-        return cls(album.locator, tuple(parts), tuple(missing))
+        return cls(album.id.value, album.locator, tuple(parts), tuple(missing))
 
     def wire(self) -> dict[str, object]:
         """Return the ``manifest`` reply frame the ``music get`` client parses."""
         return {
             "type": "manifest",
+            "album_id": self.album_id,
             "album": self.name,
             "parts": [
                 {"part": part.name, "bytes": part.byte_count} for part in self.parts
