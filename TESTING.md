@@ -404,8 +404,8 @@ that survive a restart. `test_playback_controls.py` runs the installed `voxd`
 on a free port in a temporary home, with the real mpv on a null audio device,
 so it needs `mpv` and `ffmpeg` and never touches your own daemon or music. Its
 tests share one daemon; a test that restarts the daemon or breaks its files has
-its own. `test_album_cover.py` plays an album and checks that voxd saves the
-cover in its MP3 file. `test_making_a_track.py` makes a track from a script and reads the
+its own. `test_album_cover.py` plays an album and checks that voxd copies
+the cover from its MP3 file into the covers cache. `test_making_a_track.py` makes a track from a script and reads the
 tags and length of the saved file. `test_making_speech.py` records a short text
 and one over the provider's limit, decodes the saved files with ffmpeg, and
 checks the requests, the order of the joined parts and the silence at the end. It plays nothing.
