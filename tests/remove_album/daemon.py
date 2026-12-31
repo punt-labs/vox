@@ -118,24 +118,24 @@ class MusicDaemon:
     async def create(self, style: str) -> str:
         """Start making a twelve-track album; return its id."""
         reply = await self.ask(
-            "program_on", style=style, base_prompt=style, variations=_VARIATIONS
+            "program_create", style=style, base_prompt=style, variations=_VARIATIONS
         )
         return str(reply["album_id"])
 
     async def create_one(self, prompt: str) -> str:
         """Start making a one-track album; return its id."""
-        reply = await self.ask("program_on", base_prompt=prompt)
+        reply = await self.ask("program_create", base_prompt=prompt)
         return str(reply["album_id"])
 
     async def play(self, album_id: str) -> None:
         """Play an album and wait until its first track is loaded."""
         loads = len(self.player.parts)
-        await self.ask("program_select", album_id=album_id)
+        await self.ask("program_play", program=album_id)
         await until(lambda: len(self.player.parts) > loads)
 
     async def remove(self, album_id: str) -> str:
         """Remove an album; return the type of the reply."""
-        return str((await self.ask("music_remove", album=album_id))["type"])
+        return str((await self.ask("program_remove", program=album_id))["type"])
 
     async def listed(self) -> dict[str, dict[str, object]]:
         """Return the rows ``music list`` shows, by album id."""

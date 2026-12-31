@@ -9,7 +9,7 @@ narrative from earlier in the session (a holiday album once came out as
 Each test drives a real surface (the ``music_create`` tool or the ``vox music``
 CLI) into a recording gateway, then hands the captured ``StartRequest`` to a
 real :class:`AlbumCreator` over a temporary store -- the code voxd runs on
-``program_on`` -- and reads the name of the album it minted.
+``program_create`` -- and reads the name of the album it minted.
 """
 
 from __future__ import annotations

@@ -63,7 +63,7 @@ def test_error_hierarchy_allows_one_except_clause() -> None:
 
 
 def test_prompt_set_is_public() -> None:
-    """``PromptSet`` -- a program_on/select argument -- is importable publicly."""
+    """``PromptSet`` -- a ``StartRequest`` field -- is importable publicly."""
     from punt_vox import PromptSet
 
     assert PromptSet is punt_vox.PromptSet

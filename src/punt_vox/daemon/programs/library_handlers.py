@@ -2,7 +2,7 @@
 
 Each is a thin adapter over :class:`MusicLibrary`: parse the album, drive the one
 library call, and reply through :class:`WireReply` so every rejection is
-id-stamped and audit-logged at WARNING. The album rides the wire as ``album``, by
+id-stamped and audit-logged at WARNING. The album is the message's ``program``, by
 id or by name; it is a key of the catalog, never treated as a path.
 """
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.library import MusicLibrary
 
-__all__ = ["MusicManifestHandler", "MusicRemoveHandler"]
+__all__ = ["GetHandler", "RemoveHandler"]
 
 # The library failures a handler turns into a clean wire reply rather than a torn
 # socket. They split by fault-vs-error: a bad request/precondition (ValueError)
@@ -35,14 +35,14 @@ _LIBRARY_FAILURES = (ValueError, LookupError, OSError)
 
 
 @final
-class MusicManifestHandler:
-    """Handle ``music_manifest``: describe an album's parts for ``music get``."""
+class GetHandler:
+    """Handle ``program_get``: describe the parts of the album to copy."""
 
     __slots__ = ("_library",)
     _library: MusicLibrary
 
     def __new__(cls, library: MusicLibrary) -> Self:
-        """Create a music manifest handler."""
+        """Create a get handler over *library*."""
         self = super().__new__(cls)
         self._library = library
         return self
@@ -51,11 +51,11 @@ class MusicManifestHandler:
         """Catalog-resolve the album id and reply with its on-disk name and parts."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            album = WireMessage(msg).optional_str("album")
-            if not album:
-                await reply.error("music get requires an album")
+            program = WireMessage(msg).optional_str("program")
+            if not program:
+                await reply.error("get requires a program")
                 return
-            album_id = self._library.named(album).id
+            album_id = self._library.named(program).id
             contents = await AlbumExportReader(self._library).export(album_id)
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
@@ -64,8 +64,8 @@ class MusicManifestHandler:
 
 
 @final
-class MusicRemoveHandler:
-    """Handle ``music_remove``: delete an album, whatever is using it."""
+class RemoveHandler:
+    """Handle ``program_remove``: delete an album, whatever is using it."""
 
     __slots__ = ("_forget", "_library", "_release")
     _library: MusicLibrary
@@ -95,11 +95,11 @@ class MusicRemoveHandler:
         """Catalog-resolve the album id, stop its making and playing, delete it."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            album = WireMessage(msg).optional_str("album")
-            if not album:
-                await reply.error("music remove requires an album")
+            program = WireMessage(msg).optional_str("program")
+            if not program:
+                await reply.error("remove requires a program")
                 return
-            found = self._library.named(album)
+            found = self._library.named(program)
             album_id = found.id
             await self._release(found)
             self._library.remove(album_id)

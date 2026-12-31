@@ -134,7 +134,7 @@ class TestManifestAndResolve:
 
 
 class TestRemove:
-    """``music_remove`` deletes an idle album and forgets it."""
+    """``remove`` deletes an idle album and forgets it."""
 
     def test_remove_deletes_idle_album(self, tmp_path: Path) -> None:
         fx, folder = _pads(tmp_path)

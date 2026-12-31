@@ -177,10 +177,10 @@ class SelectionRequest:
         object.__setattr__(self, "program", StartRequest.canonical_tag(self.program))
 
     def wire_fields(self) -> dict[str, object]:
-        """Return the ``program_select`` fields this request sets."""
+        """Return the ``program_play`` fields this request sets."""
         fields: dict[str, object] = {}
         if self.program is not None:
-            fields["album_id"] = self.program
+            fields["program"] = self.program
         if self.part is not None:
             fields["part"] = self.part
         return fields

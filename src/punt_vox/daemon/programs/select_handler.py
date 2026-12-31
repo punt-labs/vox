@@ -1,4 +1,4 @@
-"""The ``program_select`` wire handler -- play a saved program, or the last one again.
+"""The ``program_play`` wire handler -- play a saved program, or the last one again.
 
 One word says what to play: an id, a name, a style or a mood, in that order. A
 style or a mood plays every album that has it, as one consume-only radio.
@@ -17,15 +17,15 @@ from punt_vox.daemon.programs.selection import TrackNumber
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
 
-__all__ = ["SelectHandler"]
+__all__ = ["PlayHandler"]
 
 
 @final
-class SelectHandler(ProgramCommandHandler):
-    """Handle ``program_select``: play what one word names, or the last album."""
+class PlayHandler(ProgramCommandHandler):
+    """Handle ``program_play``: play what one word names, or the last album."""
 
     __slots__ = ()
-    _wire_type = "program_select"
+    _wire_type = "program_play"
 
     def _run(self, msg: dict[str, object], /) -> CommandOutcome:
         """Play the album or the radio that the request names.
@@ -36,7 +36,7 @@ class SelectHandler(ProgramCommandHandler):
         """
         part = self._opt_int(msg, "part")
         track = None if part is None else TrackNumber(part)
-        word = self._opt_str(msg, "album_id")
+        word = self._opt_str(msg, "program")
         if word is None:
             return self._playing(self._service.replay_album(None, track))
         return self._named(word, track)
@@ -53,7 +53,7 @@ class SelectHandler(ProgramCommandHandler):
         """
         word = AlbumTags.canonical(word)
         if not word:
-            msg = "album_id must not be blank"
+            msg = "program must not be blank"
             raise ValueError(msg)
         album = self._service.catalog.find(word)
         if album is not None:

@@ -2,7 +2,7 @@
 
 Each test drives the ``mic:music_play`` verbs (:class:`ReplayVerbs`) through the
 real client parser (:class:`ProgramClient` over a :class:`CommandChannel`) into
-the real ``program_select`` handler over a real :class:`ProgramService` on disk.
+the real ``program_play`` handler over a real :class:`ProgramService` on disk.
 Only the socket is replaced: the transport hands each frame straight to the
 handler and parses the reply with the client's frame decoder. The marquee
 picks the last phrase of each pool, so the radio fallback under test is the
@@ -24,7 +24,7 @@ from punt_vox.client.programs import ProgramClient
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
 from punt_vox.daemon.programs.list_handler import ListHandler
-from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.select_handler import PlayHandler
 from punt_vox.mcp.music_phrases import MusicMarquee
 from punt_vox.mcp.music_replay import ReplayVerbs
 from punt_vox.mcp.vibe_command import MusicPreference
@@ -65,7 +65,7 @@ type _Handler = Callable[[dict[str, object], WebSocket], Awaitable[None]]
 
 @final
 class _HandlerTransport:
-    """A transport that answers ``program_select``/``program_list`` from voxd.
+    """A transport that answers ``program_play``/``program_list`` from voxd.
 
     Each reply is parsed by the client's own frame decoder, so a daemon
     ``error`` frame raises the rejection a real socket would.
@@ -77,7 +77,7 @@ class _HandlerTransport:
     def __new__(cls, service: ProgramService) -> Self:
         self = super().__new__(cls)
         self._handlers = {
-            "program_select": SelectHandler(service),
+            "program_play": PlayHandler(service),
             "program_list": ListHandler(service, AlbumListReader()),
         }
         return self

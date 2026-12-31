@@ -29,7 +29,7 @@ def test_get_delegates_to_music_get_and_returns_the_export() -> None:
 
 
 def test_remove_delegates_to_music_remove() -> None:
-    """remove() forwards the album id to the ``music_remove`` wire op."""
+    """remove() forwards the program to the client's ``music_remove``."""
     client = MagicMock()
 
     ClientCatalogGateway(client).remove("7f3a91")

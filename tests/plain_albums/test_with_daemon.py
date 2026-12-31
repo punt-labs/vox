@@ -218,7 +218,7 @@ async def test_a_titled_retry_goes_on_with_the_album_numbered_after_the_title(
             plan.asked.clear()
             variations = [f"variation {i}" for i in range(1, 13)]
             reply = await daemon.ask(
-                "program_on",
+                "program_create",
                 style="techno",
                 name="Night",
                 base_prompt=base,

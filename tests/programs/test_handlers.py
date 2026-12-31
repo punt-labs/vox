@@ -25,9 +25,9 @@ from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
 from punt_vox.daemon.programs.filesystem_store import FilesystemPartStore
 from punt_vox.daemon.programs.list_handler import ListHandler
-from punt_vox.daemon.programs.on_handler import OnHandler
+from punt_vox.daemon.programs.on_handler import CreateHandler
 from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
-from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.select_handler import PlayHandler
 from punt_vox.daemon.programs.status_handler import StatusHandler
 from punt_vox.daemon.programs.stop_handler import StopHandler
 from punt_vox.daemon.programs.transport_handler import TransportHandler
@@ -90,7 +90,7 @@ class TestStatusHandler:
         creations = make_creations(refuse)
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
@@ -101,7 +101,7 @@ class TestStatusHandler:
         creations = make_creations(GatedProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         creations.shutdown()
         await creations.join()
@@ -115,7 +115,7 @@ class TestStatusHandler:
         creations = make_creations(ScriptedProducer(always_transient(4)))
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
@@ -194,7 +194,7 @@ class TestStatusHandler:
     async def test_status_reflects_a_replayed_selection(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
-        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
+        await _reply(PlayHandler(service), {"id": "p", "program": "trance"})
         await service.run_once()
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
@@ -207,7 +207,7 @@ class TestMutatingHandlers:
         creations = make_creations(QuietProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        reply = await _reply(OnHandler(service), msg)
+        reply = await _reply(CreateHandler(service), msg)
         creating = service.creator.making()
         await creations.join()
         assert reply["started"] == list(range(1, 13))
@@ -217,9 +217,9 @@ class TestMutatingHandlers:
         creations = make_creations(QuietProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
-        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        reply = await _reply(CreateHandler(service), {**msg, "id": "2"})
         assert (reply["applied"], reply["started"]) == (False, [])
         assert str(reply["message"]).startswith("no tracks to make")
 
@@ -228,17 +228,17 @@ class TestMutatingHandlers:
         creations = make_creations(refuse)
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
-        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        reply = await _reply(CreateHandler(service), {**msg, "id": "2"})
         assert "12 failed" in str(reply["message"])
 
     async def test_on_while_a_creation_runs_says_so(self, tmp_path: Path) -> None:
         creations = make_creations(GatedProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
-        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        await _reply(CreateHandler(service), msg)
+        reply = await _reply(CreateHandler(service), {**msg, "id": "2"})
         creations.shutdown()
         await creations.join()
         assert "already being made" in str(reply["message"])
@@ -247,13 +247,13 @@ class TestMutatingHandlers:
         creations = make_creations(QuietProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
         assert service.status().is_idle
 
     async def test_on_without_prompts_is_refused(self, tmp_path: Path) -> None:
         service = _service(tmp_path)
-        reply = await _reply(OnHandler(service), {"id": "1", "style": "t"})
+        reply = await _reply(CreateHandler(service), {"id": "1", "style": "t"})
         assert (reply["type"], service.catalog_albums()) == ("error", ())
 
     async def test_off_acks(self, tmp_path: Path) -> None:
@@ -263,7 +263,7 @@ class TestMutatingHandlers:
     async def test_next_acks(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
-        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
+        await _reply(PlayHandler(service), {"id": "p", "program": "trance"})
         await service.run_once()
         handlers = TransportHandler.handlers(service)
         reply = await _reply(handlers["program_next"], {"id": "2"})
@@ -280,7 +280,7 @@ class TestMutatingHandlers:
         service = _service(tmp_path)
         if queued_stop:
             await _reply(StopHandler(service), {"id": "s"})
-        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
+        await _reply(PlayHandler(service), {"id": "p", "program": "trance"})
         assert service.status().is_idle
         handlers = TransportHandler.handlers(service)
         assert await _reply(handlers["program_next"], {"id": "n"}) == {
@@ -313,9 +313,9 @@ class TestMutatingHandlers:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
         if initially_active:
-            await _reply(SelectHandler(service), {"id": "a", "album_id": "trance"})
+            await _reply(PlayHandler(service), {"id": "a", "program": "trance"})
             await service.run_once()
-        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
+        await _reply(PlayHandler(service), {"id": "p", "program": "trance"})
         await _reply(StopHandler(service), {"id": "s"})
         assert service.status().is_idle is not initially_active
 
@@ -376,14 +376,14 @@ class TestMutatingHandlers:
         # A new album stores its tags trimmed, so a padded tag must still match.
         seed_album(tmp_path / "programs", 1, 2, 3, style="trance", vibe="calm")
         service = _service(tmp_path)
-        reply = await _reply(SelectHandler(service), {"id": "3", "album_id": tag})
-        assert (reply["type"], reply["applied"]) == ("program_select", True)
+        reply = await _reply(PlayHandler(service), {"id": "3", "program": tag})
+        assert (reply["type"], reply["applied"]) == ("program_play", True)
         await service.run_once()
         assert service.status().now_playing is not None
 
     async def test_select_no_match_is_an_error(self, tmp_path: Path) -> None:
         reply = await _reply(
-            SelectHandler(_service(tmp_path)), {"id": "3", "album_id": "ghost"}
+            PlayHandler(_service(tmp_path)), {"id": "3", "program": "ghost"}
         )
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
@@ -395,7 +395,7 @@ class TestMutatingHandlers:
         # bare-``play`` path, which repeats the last-played album -- and with none
         # played yet, errors.
         reply = await _reply(
-            SelectHandler(_service(tmp_path)), {"id": "3", "id_arg": "x"}
+            PlayHandler(_service(tmp_path)), {"id": "3", "id_arg": "x"}
         )
         assert reply["type"] == "error"
         assert "no album played yet" in str(reply["message"])
@@ -403,10 +403,10 @@ class TestMutatingHandlers:
     async def test_select_non_string_field_is_an_error(self, tmp_path: Path) -> None:
         # A present-but-wrong-typed field is a malformed request, not an absent
         # one: it must reply with an error rather than play the last album.
-        msg: dict[str, object] = {"id": "3", "album_id": 123}
-        reply = await _reply(SelectHandler(_service(tmp_path)), msg)
+        msg: dict[str, object] = {"id": "3", "program": 123}
+        reply = await _reply(PlayHandler(_service(tmp_path)), msg)
         assert reply["type"] == "error"
-        assert "album_id" in str(reply["message"])
+        assert "program" in str(reply["message"])
         assert "must be a string" in str(reply["message"])
 
 
@@ -453,7 +453,7 @@ class TestListHandler:
         creations = make_creations(ScriptedProducer(_refuse_some))
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
         reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
         programs = reply["programs"]
@@ -479,7 +479,7 @@ class TestListHandler:
         creations = make_creations(QuietProducer())
         service = make_service(tmp_path / "programs", creations)
         msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
-        await _reply(OnHandler(service), msg)
+        await _reply(CreateHandler(service), msg)
         await creations.join()
         reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
         programs = reply["programs"]

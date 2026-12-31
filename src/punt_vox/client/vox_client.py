@@ -445,7 +445,7 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        await self._commands.send("music_remove", album=program)
+        await self._commands.send("program_remove", program=program)
 
     async def music_get(self, program: str, dest_dir: Path) -> AlbumExport:
         """Copy an album, by id or name, into *dest_dir* as ``<album-name>/``.
@@ -468,7 +468,7 @@ class VoxClient:
             OSError: If the destination cannot be created or written.
             FileExistsError: If the destination album directory already exists.
         """
-        reply = await self._commands.send("music_manifest", album=program)
+        reply = await self._commands.send("program_get", program=program)
         with self._commands.guard():
             manifest = ExportManifest.parse(reply)  # names validated pre-mkdir
         manifest.require_parts()  # fail before mkdir: CWD left untouched

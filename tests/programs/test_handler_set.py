@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from punt_vox.daemon.programs.handler_set import ProgramHandlerSet
 from punt_vox.daemon.programs.library import MusicLibrary
-from punt_vox.daemon.programs.on_handler import OnHandler
+from punt_vox.daemon.programs.on_handler import CreateHandler
 
 from .conftest import make_service
 
@@ -14,21 +14,21 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _WIRE_TYPES = {
-    "program_on",
+    "program_create",
     "program_stop",
     "program_next",
     "program_prev",
     "program_pause",
     "program_resume",
-    "program_skip_back",
-    "program_skip_forward",
+    "program_back",
+    "program_forward",
     "program_settings",
-    "program_select",
+    "program_play",
     "program_list",
     "program_show",
     "program_status",
-    "music_manifest",
-    "music_remove",
+    "program_get",
+    "program_remove",
 }
 
 
@@ -41,7 +41,6 @@ class TestRoutes:
     def test_every_wire_type_is_routed(self, tmp_path: Path) -> None:
         assert set(_handler_set(tmp_path).routes()) == _WIRE_TYPES
 
-    def test_music_create_reaches_creation_through_the_on_handler(
-        self, tmp_path: Path
-    ) -> None:
-        assert isinstance(_handler_set(tmp_path).routes()["program_on"], OnHandler)
+    def test_create_reaches_creation_through_its_handler(self, tmp_path: Path) -> None:
+        routes = _handler_set(tmp_path).routes()
+        assert isinstance(routes["program_create"], CreateHandler)

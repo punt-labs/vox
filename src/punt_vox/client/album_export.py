@@ -1,6 +1,6 @@
 """The ``music get`` export: the daemon's manifest and where the album landed.
 
-:class:`ExportManifest` is the parsed ``music_manifest`` reply -- the album's
+:class:`ExportManifest` is the parsed ``program_get`` reply -- the album's
 on-disk name, the parts the daemon can serve, and the ready parts it reported
 missing. :class:`AlbumExport` is the result a client hands back.
 
@@ -28,7 +28,7 @@ __all__ = ["AlbumExport", "ExportManifest"]
 @final
 @dataclass(frozen=True, slots=True)
 class ExportManifest:
-    """A parsed ``music_manifest`` reply: the album, served parts, missing parts."""
+    """A parsed ``program_get`` reply: the album, served parts, missing parts."""
 
     album_id: str
     album: str  # the name of its directory
@@ -45,7 +45,7 @@ class ExportManifest:
         Raises:
             ValueError: If the reply is malformed or a name is not a bare filename.
         """
-        obj = JsonObject.coerce(reply, "music_manifest")
+        obj = JsonObject.coerce(reply, "program_get")
         return cls(
             obj.require_str("album_id"),
             BareName(obj.require_str("album"), "album name").value,

@@ -20,8 +20,8 @@ from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
 from punt_vox.daemon.programs.library_handlers import (
-    MusicManifestHandler,
-    MusicRemoveHandler,
+    GetHandler,
+    RemoveHandler,
 )
 
 from .conftest import seed_album
@@ -39,9 +39,9 @@ async def _nothing_uses_it(_album: Album) -> None:
     """Release an album nothing is making or playing."""
 
 
-def _remover(library: MusicLibrary) -> MusicRemoveHandler:
+def _remover(library: MusicLibrary) -> RemoveHandler:
     """Return a remove handler for albums nothing uses or keeps tracks for."""
-    return MusicRemoveHandler(library, _nothing_uses_it, lambda _album_id: None)
+    return RemoveHandler(library, _nothing_uses_it, lambda _album_id: None)
 
 
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
@@ -60,7 +60,7 @@ def _library(root: Path) -> MusicLibrary:
     return MusicLibrary(Catalog(FilesystemProgramStore(root).scan()), root)
 
 
-class TestMusicManifestHandler:
+class TestGetHandler:
     async def test_sizes_tracks_off_the_daemon_loop(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -78,7 +78,7 @@ class TestMusicManifestHandler:
             return lstat(path)
 
         monkeypatch.setattr(Path, "lstat", track_lstat)
-        await MusicManifestHandler(library)({"id": "m1", "album": "a3f1c9"}, ws)
+        await GetHandler(library)({"id": "m1", "program": "a3f1c9"}, ws)
 
         assert sent[-1]["parts"] == [
             {"part": "001.mp3", "bytes": 5},
@@ -114,11 +114,11 @@ class TestMusicManifestHandler:
             return read_saved(file)
 
         monkeypatch.setattr(AlbumManifestFile, "read_saved", delayed_read)
-        msg: dict[str, object] = {"id": "m1", "album": "a3f1c9"}
+        msg: dict[str, object] = {"id": "m1", "program": "a3f1c9"}
         remove_ws, remove_sent = _capturing_ws()
         with caplog.at_level(logging.WARNING):
             async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
-                tasks.create_task(MusicManifestHandler(library)(msg, ws))
+                tasks.create_task(GetHandler(library)(msg, ws))
                 try:
                     await reading.wait()
                     await _remover(library)(msg, remove_ws)
@@ -136,8 +136,8 @@ class TestMusicManifestHandler:
         seed_album(root, 1, 2, name="pads", album_id="a3f1c9")
         library = _library(root)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m1", "album": "a3f1c9"}
-        asyncio.run(MusicManifestHandler(library)(msg, ws))
+        msg: dict[str, object] = {"id": "m1", "program": "a3f1c9"}
+        asyncio.run(GetHandler(library)(msg, ws))
 
         reply = sent[-1]
         assert reply["type"] == "manifest"
@@ -151,8 +151,8 @@ class TestMusicManifestHandler:
     def test_a_name_finds_the_album(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1, name="pads", album_id="a3f1c9")
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m1", "album": "pads"}
-        asyncio.run(MusicManifestHandler(_library(tmp_path))(msg, ws))
+        msg: dict[str, object] = {"id": "m1", "program": "pads"}
+        asyncio.run(GetHandler(_library(tmp_path))(msg, ws))
         assert (sent[-1]["type"], sent[-1]["album_id"]) == ("manifest", "a3f1c9")
 
     def test_a_deleted_part_is_listed_missing_not_a_fault(self, tmp_path: Path) -> None:
@@ -162,8 +162,8 @@ class TestMusicManifestHandler:
         library = _library(root)
         (root / locator / "002.mp3").unlink()
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m1", "album": "a3f1c9"}
-        asyncio.run(MusicManifestHandler(library)(msg, ws))
+        msg: dict[str, object] = {"id": "m1", "program": "a3f1c9"}
+        asyncio.run(GetHandler(library)(msg, ws))
 
         reply = sent[-1]
         assert reply["type"] == "manifest"
@@ -175,9 +175,9 @@ class TestMusicManifestHandler:
     ) -> None:
         library = _library(tmp_path / "programs")
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m2", "album": "abcdef"}
+        msg: dict[str, object] = {"id": "m2", "program": "abcdef"}
         with caplog.at_level(logging.WARNING):
-            asyncio.run(MusicManifestHandler(library)(msg, ws))
+            asyncio.run(GetHandler(library)(msg, ws))
 
         assert sent[-1]["type"] == "error"
         assert "no album named" in str(sent[-1]["message"])
@@ -189,13 +189,17 @@ class TestMusicManifestHandler:
         assert not any("operation failed" in r.getMessage() for r in caplog.records)
 
 
-class TestMusicRemoveHandler:
+class TestRemoveHandler:
     def test_removes_idle_album(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         locator = seed_album(root, 1, name="idle", album_id="a3f1c9")
         library = _library(root)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_remove", "id": "r1", "album": "a3f1c9"}
+        msg: dict[str, object] = {
+            "type": "program_remove",
+            "id": "r1",
+            "program": "a3f1c9",
+        }
         asyncio.run(_remover(library)(msg, ws))
 
         assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
@@ -206,7 +210,7 @@ class TestMusicRemoveHandler:
     ) -> None:
         locator = seed_album(tmp_path, 1, name="idle", album_id="a3f1c9")
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "r1", "album": "idle"}
+        msg: dict[str, object] = {"id": "r1", "program": "idle"}
         asyncio.run(_remover(_library(tmp_path))(msg, ws))
         assert sent[-1] == {"type": "removed", "id": "r1", "album_id": "a3f1c9"}
         assert not (tmp_path / locator).exists()
@@ -221,7 +225,7 @@ class TestMusicRemoveHandler:
         library = _library(root)
         ws, sent = _capturing_ws()
         for hostile in ("../../victim", "/etc/passwd", "a/b"):
-            msg: dict[str, object] = {"type": "music_remove", "album": hostile}
+            msg: dict[str, object] = {"type": "program_remove", "program": hostile}
             with caplog.at_level(logging.WARNING):
                 asyncio.run(_remover(library)(msg, ws))
             assert sent[-1]["type"] == "error"
@@ -252,9 +256,9 @@ class TestLibraryFaultClassification:
 
         monkeypatch.setattr(MusicLibrary, "album", vanished)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m9", "album": "a3f1c9"}
+        msg: dict[str, object] = {"id": "m9", "program": "a3f1c9"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
-            asyncio.run(MusicManifestHandler(library)(msg, ws))
+            asyncio.run(GetHandler(library)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert any(
             r.levelno == logging.ERROR and "operation failed" in r.getMessage()
@@ -268,7 +272,7 @@ class TestLibraryFaultClassification:
         """A ``music get`` on an album whose on-disk manifest turned corrupt faults.
 
         The album is healthy when the catalog scans it, then its manifest is
-        overwritten with non-UTF-8 bytes -- store corruption. ``music_manifest``
+        overwritten with non-UTF-8 bytes -- store corruption. ``program_get``
         re-reads it live, so the manifest reader raises ``OSError`` (not the
         ``ValueError`` a client rejection uses) and the handler audits it as an
         operational fault while still returning a clean id-stamped error frame.
@@ -278,9 +282,9 @@ class TestLibraryFaultClassification:
         library = _library(root)  # the catalog scans the still-healthy album
         (root / locator / "manifest.json").write_bytes(b"\xff\xfe not utf-8")
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "m8", "album": "a3f1c9"}
+        msg: dict[str, object] = {"id": "m8", "program": "a3f1c9"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
-            asyncio.run(MusicManifestHandler(library)(msg, ws))
+            asyncio.run(GetHandler(library)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert sent[-1]["id"] == "m8"  # a clean, id-stamped frame, not a torn socket
         assert any(
@@ -304,7 +308,11 @@ class TestLibraryFaultClassification:
 
         monkeypatch.setattr(MusicLibrary, "remove", disk_fault)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_remove", "id": "r9", "album": "a3f1c9"}
+        msg: dict[str, object] = {
+            "type": "program_remove",
+            "id": "r9",
+            "program": "a3f1c9",
+        }
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(_remover(library)(msg, ws))
         assert sent[-1]["type"] == "error"

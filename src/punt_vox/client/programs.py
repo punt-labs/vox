@@ -56,7 +56,7 @@ class ProgramClient:
     async def start(self, request: StartRequest) -> CommandOutcome:
         """Start making the tracks of the authored *request*."""
         return self._outcome(
-            await self._channel.send("program_on", **request.wire_fields())
+            await self._channel.send("program_create", **request.wire_fields())
         )
 
     async def stop(self) -> CommandOutcome:
@@ -81,11 +81,11 @@ class ProgramClient:
 
     async def skip_back(self) -> CommandOutcome:
         """Move ten seconds back in the playing track."""
-        return self._outcome(await self._channel.send("program_skip_back"))
+        return self._outcome(await self._channel.send("program_back"))
 
     async def skip_forward(self) -> CommandOutcome:
         """Move ten seconds on in the playing track."""
-        return self._outcome(await self._channel.send("program_skip_forward"))
+        return self._outcome(await self._channel.send("program_forward"))
 
     async def playback_settings(self, kind: Format) -> SettingChange:
         """Return how programs of *kind* play, and a warning if that is not saved."""
@@ -112,7 +112,7 @@ class ProgramClient:
     async def select(self, request: SelectionRequest) -> CommandOutcome:
         """Play the program that *request* names, or the last one again."""
         return self._outcome(
-            await self._channel.send("program_select", **request.wire_fields())
+            await self._channel.send("program_play", **request.wire_fields())
         )
 
     async def catalog(self) -> tuple[ProgramSummary, ...]:
@@ -157,7 +157,7 @@ class ProgramClient:
 
     @staticmethod
     def _started(obj: JsonObject) -> tuple[int, ...]:
-        """Read the track indices a ``program_on`` creation started."""
+        """Read the track indices a ``program_create`` creation started."""
         raw = obj.require_list("started")
         ints = tuple(i for i in raw if isinstance(i, int) and not isinstance(i, bool))
         if len(ints) != len(raw):

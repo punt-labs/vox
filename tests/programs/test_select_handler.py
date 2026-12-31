@@ -1,4 +1,4 @@
-"""Tests for the ``program_select`` wire handler -- id vs. tag-query routing."""
+"""Tests for the ``program_play`` wire handler -- id vs. tag-query routing."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 from shutil import rmtree
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.select_handler import PlayHandler
 
 from .conftest import make_service, seed_album
 
@@ -37,7 +37,7 @@ class FakeWebSocket:
 
 async def _reply(service: ProgramService, msg: dict[str, object]) -> dict[str, object]:
     ws = FakeWebSocket()
-    await SelectHandler(service)(msg, cast("WebSocket", ws))
+    await PlayHandler(service)(msg, cast("WebSocket", ws))
     return ws.sent[0]
 
 
@@ -48,8 +48,8 @@ class TestOneWordForAnAlbum:
     async def _plays(root: Path, ref: str) -> tuple[object, object]:
         """Play *ref*; return the reply's message and how many tracks play."""
         service = make_service(root)
-        reply = await _reply(service, {"id": "1", "album_id": ref})
-        assert reply["type"] == "program_select", reply  # else nothing ever plays
+        reply = await _reply(service, {"id": "1", "program": ref})
+        assert reply["type"] == "program_play", reply  # else nothing ever plays
         await service.run_once()
         now = service.status().now_playing
         return reply.get("message"), None if now is None else now.of
@@ -76,20 +76,20 @@ class TestOneWordForAnAlbum:
 
     async def test_an_unknown_word_is_refused(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1)
-        reply = await _reply(make_service(tmp_path), {"id": "1", "album_id": "!!!"})
+        reply = await _reply(make_service(tmp_path), {"id": "1", "program": "!!!"})
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
 
 
-class TestSelectHandler:
+class TestPlayHandler:
     async def test_a_mood_radio_names_no_style_when_there_are_several(
         self, tmp_path: Path
     ) -> None:
         seed_album(tmp_path, 1, album_id="aaaaaa", style="techno", vibe="calm")
         seed_album(tmp_path, 1, album_id="bbbbbb", style="trance", vibe="calm")
-        reply = await _reply(make_service(tmp_path), {"id": "1", "album_id": "calm"})
+        reply = await _reply(make_service(tmp_path), {"id": "1", "program": "calm"})
         assert reply == {
-            "type": "program_select",
+            "type": "program_play",
             "id": "1",
             "applied": True,
             "message": "",
@@ -102,9 +102,9 @@ class TestSelectHandler:
         service = make_service(tmp_path)
         rmtree(tmp_path / missing)
 
-        reply = await _reply(service, {"id": "req", "album_id": "techno"})
+        reply = await _reply(service, {"id": "req", "program": "techno"})
 
-        assert reply["type"] == "program_select"
+        assert reply["type"] == "program_play"
         await service.run_once()
         now = service.status().now_playing
         # The deleted album contributes nothing: only the two live tracks play.
@@ -119,7 +119,7 @@ class TestSelectHandler:
         service = make_service(tmp_path)
         rmtree(tmp_path / missing)
 
-        reply = await _reply(service, {"id": "req", "album_id": "techno"})
+        reply = await _reply(service, {"id": "req", "program": "techno"})
 
         assert reply["type"] == "error"
         # The catalog still names the album; its tracks are gone from disk.
@@ -130,18 +130,18 @@ class TestSelectHandler:
             tmp_path / "programs", 1, style="trance", vibe="calm", album_id="a3f1c9"
         )
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "2", "album_id": "a3f1c9"})
-        # A present 'album_id' routes to replay_album (direct lookup, not a query).
-        assert reply["type"] == "program_select"
+        reply = await _reply(service, {"id": "2", "program": "a3f1c9"})
+        # A present 'program' routes to replay_album (direct lookup, not a query).
+        assert reply["type"] == "program_play"
         await service.run_once()
         assert service.status().now_playing is not None
 
     async def test_by_id_reply_names_the_album(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, name="night-drive", album_id="a3f1c9")
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "2", "album_id": "a3f1c9"})
+        reply = await _reply(service, {"id": "2", "program": "a3f1c9"})
         assert reply == {
-            "type": "program_select",
+            "type": "program_play",
             "id": "2",
             "applied": True,
             "message": "Playing night-drive.",
@@ -151,9 +151,9 @@ class TestSelectHandler:
     async def test_tag_radio_reply_carries_no_line(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, name="night-drive", album_id="a3f1c9")
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "4", "album_id": "techno"})
+        reply = await _reply(service, {"id": "4", "program": "techno"})
         assert reply == {
-            "type": "program_select",
+            "type": "program_play",
             "id": "4",
             "applied": True,
             "message": "",
@@ -173,9 +173,9 @@ class TestSelectHandler:
             album_id="a3f1c9",
         )
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "3", "album_id": "focus-beats"})
+        reply = await _reply(service, {"id": "3", "program": "focus-beats"})
         assert reply == {
-            "type": "program_select",
+            "type": "program_play",
             "id": "3",
             "applied": True,
             "message": "Playing focus-beats.",
@@ -188,7 +188,7 @@ class TestSelectHandler:
         # A non-hex positional naming no album falls through to the name radio and
         # reports the tag-miss -- never "must be lowercase hex" (the regression).
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "req", "album_id": "focus-beats"})
+        reply = await _reply(service, {"id": "req", "program": "focus-beats"})
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
         assert "hex" not in str(reply["message"])
@@ -199,20 +199,20 @@ class TestSelectHandler:
         # A well-formed id naming no catalogued album is not a "known id"; it falls
         # through to the name axis and reports the tag-miss, not an id-lookup error.
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "req", "album_id": "badbad"})
+        reply = await _reply(service, {"id": "req", "program": "badbad"})
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
 
     async def test_no_match_is_a_boundary_error(self, tmp_path: Path) -> None:
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "req", "album_id": "ghost"})
+        reply = await _reply(service, {"id": "req", "program": "ghost"})
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
 
     async def test_blank_album_id_is_rejected_not_union_radio(
         self, tmp_path: Path
     ) -> None:
-        # A present-but-blank album_id ("") is malformed input, not a name. It must
+        # A present-but-blank program ("") is malformed input, not a name. It must
         # be rejected -- NOT collapse into a blank-name query that resolves nothing
         # and unions the whole catalog into an accidental play-everything radio.
         seed_album(tmp_path / "programs", 1, style="trance", vibe="calm")
@@ -220,11 +220,11 @@ class TestSelectHandler:
             tmp_path / "programs", 1, style="ambient", vibe="dark", album_id="bbbbbb"
         )
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "b", "album_id": ""})
-        # Rejected before any replay -- an error frame, NOT a program_select ack.
+        reply = await _reply(service, {"id": "b", "program": ""})
+        # Rejected before any replay -- an error frame, NOT a program_play ack.
         # A blank id never reaches service.replay, so no union selection is posted.
         assert reply["type"] == "error"
-        assert "album_id must not be blank" in str(reply["message"])
+        assert "program must not be blank" in str(reply["message"])
 
     async def test_whitespace_album_id_is_rejected_not_union_radio(
         self, tmp_path: Path
@@ -234,9 +234,9 @@ class TestSelectHandler:
             tmp_path / "programs", 1, style="ambient", vibe="dark", album_id="bbbbbb"
         )
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "w", "album_id": "   "})
+        reply = await _reply(service, {"id": "w", "program": "   "})
         assert reply["type"] == "error"
-        assert reply["message"] == "album_id must not be blank"
+        assert reply["message"] == "program must not be blank"
         assert service._channel.upcoming.is_off
 
     async def test_padded_name_plays_and_names_the_stored_album(
@@ -245,7 +245,7 @@ class TestSelectHandler:
         focus = seed_album(tmp_path / "programs", 1, name="focus-beats")
         seed_album(tmp_path / "programs", 1, album_id="bbbbbb")
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "p", "album_id": "  focus-beats  "})
+        reply = await _reply(service, {"id": "p", "program": "  focus-beats  "})
         assert reply["message"] == "Playing focus-beats."
         await service.run_once()
         assert str(service.status().name) == focus
@@ -256,7 +256,7 @@ class TestSelectHandler:
         focus = seed_album(tmp_path / "programs", 1, name="focus-beats")
         seed_album(tmp_path / "programs", 1, album_id="bbbbbb")
         service = make_service(tmp_path / "programs")
-        await _reply(service, {"id": "1", "album_id": "focus-beats"})
+        await _reply(service, {"id": "1", "program": "focus-beats"})
         await service.run_once()
         reply = await _reply(service, {"id": "2"})
         assert reply["message"] == "Playing focus-beats."
@@ -266,7 +266,7 @@ class TestSelectHandler:
     async def test_bare_play_without_history_errors_not_union_radio(
         self, tmp_path: Path
     ) -> None:
-        # Absence of album_id AND every tag selector is the bare-``play`` path: it
+        # Absence of a program is the bare-``play`` path: it
         # repeats the last-played album, never a play-everything union radio. With
         # no album played yet it is rejected with the helpful message -- so a bare
         # play cannot silently start an arbitrary album over a fresh daemon.
@@ -282,17 +282,17 @@ class TestSelectHandler:
     async def test_bare_play_repeats_the_last_played_album(
         self, tmp_path: Path
     ) -> None:
-        # Once an album has been played by id, a bare ``play`` (no album_id, no
-        # tags) repeats that album -- the last-played register drives it -- and
+        # Once an album has been played by id, a bare ``play`` (no
+        # program) repeats that album -- the last-played register drives it -- and
         # names it, as the play by id did.
         seed_album(
             tmp_path / "programs", 1, style="trance", vibe="calm", album_id="a3f1c9"
         )
         service = make_service(tmp_path / "programs")
-        first = await _reply(service, {"id": "1", "album_id": "a3f1c9"})
+        first = await _reply(service, {"id": "1", "program": "a3f1c9"})
         reply = await _reply(service, {"id": "2"})
         assert reply == {
-            "type": "program_select",
+            "type": "program_play",
             "id": "2",
             "applied": True,
             "message": first["message"],
@@ -321,8 +321,8 @@ class TestSelectHandler:
         monkeypatch.setattr(type(service), "replay", disk_fault)
         ws = FakeWebSocket()
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
-            await SelectHandler(service)(
-                {"id": "x", "album_id": "trance"}, cast("WebSocket", ws)
+            await PlayHandler(service)(
+                {"id": "x", "program": "trance"}, cast("WebSocket", ws)
             )
         assert ws.sent[-1]["type"] == "error"
         assert any(

@@ -596,7 +596,7 @@ class TestRemoveAfterRename:
 
         monkeypatch.setattr(FilesystemProgramStore, "delete", renaming)
 
-        reply = await _send(subsystem, "music_remove", {"album": "a3f1c9"})
+        reply = await _send(subsystem, "program_remove", {"program": "a3f1c9"})
 
         assert (reply["type"], _folders(root)) == ("removed", [])
 

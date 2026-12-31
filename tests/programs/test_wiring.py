@@ -31,27 +31,27 @@ def _subsystem(root: Path) -> ProgramSubsystem:
 
 _EXPECTED_HANDLERS = frozenset(
     {
-        "program_on",
+        "program_create",
         "program_stop",
         "program_next",
         "program_prev",
         "program_pause",
         "program_resume",
-        "program_skip_back",
-        "program_skip_forward",
+        "program_back",
+        "program_forward",
         "program_settings",
-        "program_select",
+        "program_play",
         "program_list",
         "program_show",
         "program_status",
-        "music_manifest",
-        "music_remove",
+        "program_get",
+        "program_remove",
     }
 )
 
 
 class TestHandlerRoster:
-    """handlers() exposes the program_* playback and music_* catalog adapters."""
+    """handlers() exposes one adapter per program verb."""
 
     def test_exactly_the_expected_handlers(self, tmp_path: Path) -> None:
         subsystem = _subsystem(tmp_path / "programs")
