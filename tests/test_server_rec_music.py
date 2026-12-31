@@ -5,8 +5,8 @@ on the :class:`~punt_vox.mcp.audio_tools.RecTool` humble object, behind one
 subcommand-dispatched ``rec`` tool. Each is driven directly with an in-memory
 client factory -- no daemon, no socket -- so the argument passthrough, the
 bare-id result shape, the MCP-appropriate ``get`` form, error surfacing, and
-the routing are asserted without a wire. The music-catalog verbs are folded
-into the single ``music`` tool and covered in ``test_server_music_tool.py``.
+the routing are asserted without a wire. The music tools are covered in
+``test_server_music_*.py``.
 
 The registration and one-code-path tests confirm every verb is exposed on the
 ``mic`` surface at parity with the CLI, and that a tool and its CLI twin issue
@@ -184,23 +184,6 @@ async def test_rec_folds_to_a_single_tool() -> None:
     assert "rec" in names
     assert names.isdisjoint(
         {"rec_new", "rec_list", "rec_play", "rec_get", "rec_remove"}
-    )
-
-
-@pytest.mark.asyncio
-async def test_music_folds_to_a_single_tool() -> None:
-    """The music/catalog verbs collapse to one `music` tool; the old names are gone."""
-    names = {tool.name for tool in await mcp.list_tools()}
-    assert "music" in names
-    assert names.isdisjoint(
-        {
-            "music_play",
-            "music_list",
-            "music_next",
-            "music_new",
-            "music_get",
-            "music_remove",
-        }
     )
 
 

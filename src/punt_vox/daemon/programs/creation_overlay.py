@@ -33,9 +33,8 @@ class CreationOverlay:
     that happens only for an album removed from the catalog, and the reader
     skips an album that is no longer current.
 
-    ``unmade`` counts only what a creation of this daemon left unmade: an album
-    made any other way (``music new``) has none, and a track that finishes is
-    never counted unmade.
+    ``unmade`` counts only what a creation of this daemon left unmade; a track
+    that finishes is never counted unmade.
     """
 
     __slots__ = ("_making", "_unmade", "_unrecorded")

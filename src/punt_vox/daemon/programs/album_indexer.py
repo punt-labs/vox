@@ -92,7 +92,7 @@ class _Round:
                 folder: frozenset(t.entry.file for t in creations.unrecorded(album.id))
                 for folder, album in found.items()
             },
-            set(catalog.reserved_names()),
+            set(catalog.taken_names()),
             {album.id for album in found.values()},
         )
 

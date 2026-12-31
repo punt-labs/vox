@@ -166,10 +166,9 @@ class PartAttempts:
             reason = self._reason(self._scrub, exc, "provider unavailable")
             raise ProducerUnavailableError(reason) from exc
         except OSError as exc:
-            # The audio is paid for and lost; the next track's would be too.
+            # The next track would meet the same fault, so the creation stops.
             fault = self._scrub(self.fault_text(exc, self._store))
-            msg = f"cannot write a track's audio: {fault}"
-            raise ProducerUnavailableError(msg) from exc
+            raise ProducerUnavailableError(self._unsaved(staged, fault)) from exc
         except Exception as exc:
             # Each part runs as its own task, so this is the task's top: an
             # unexpected error is a bug, logged with its trace and recorded as the
@@ -179,6 +178,20 @@ class PartAttempts:
         else:
             await self._finished(spec, staged)
         return None
+
+    @staticmethod
+    def _unsaved(staged: StagedTrack, fault: str) -> str:
+        """Return why a track was not saved, and leave what there is of its audio.
+
+        Audio that could not be tagged is whole and paid for, so it stays on disk
+        and the reason says where.
+        """
+        if not staged.path.exists():
+            return f"cannot write a track's audio: {fault}"
+        return (
+            f"a track was made but could not be tagged ({fault}); "
+            f"its audio is in {staged.keep()}"
+        )
 
     def give_up(self, spec: PartSpec, exc: Exception) -> None:
         """Record ``spec`` failed with ``exc``'s type and message: a bug raised it.

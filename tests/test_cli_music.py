@@ -138,7 +138,7 @@ def test_play_sends_the_program_as_typed(program: str) -> None:
 
     cli.play(program)
 
-    assert fake.calls[0].selection == SelectionRequest(id=program)
+    assert fake.calls[0].selection == SelectionRequest(program)
 
 
 def test_play_help_says_what_the_program_may_be() -> None:

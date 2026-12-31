@@ -1,156 +1,83 @@
-"""The single ``music`` ``mic`` tool: one subcommand-dispatched playback+catalog verb.
+"""The ``mic`` tools of one kind of program, one for each verb.
 
-``vox <group> <subcommand>`` maps to the MCP tool ``<group>`` with its first
-argument ``<subcommand>``; ``music`` is the reference. One :class:`MusicTool`
-collapses what were seven tools (``music``/``music_play``/``music_list``/
-``music_next`` plus the ``music_new``/``get``/``remove`` catalog verbs) behind a
-``subcommand`` argument, routed through an explicit route table -- polymorphism
-over an ``if``-ladder (PY-OO-6). Playback verbs drive the :class:`ProgramGateway`
-seam; catalog verbs drive the :class:`CatalogGateway` seam, the same two seams
-the ``vox music`` CLI hits, so both surfaces share one code path.
-
-Held apart from ``server.py`` so that module stays under the module-size and
-class-count thresholds, mirroring how ``audio_tools.py`` was split out.
+A kind is a value, :class:`Format`, and its label begins every tool name:
+``music_create``, ``music_play`` and so on for the music kind. The verbs drive
+the same two gateways as the ``vox music`` CLI, so both surfaces answer alike.
 """
 
 from __future__ import annotations
 
-import json
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.music_state_view import MusicStateView
-from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.core.usage import McpTool
 from punt_vox.mcp.music_catalog import CatalogVerbs
-from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
+from punt_vox.mcp.music_create import CreateVerb
 from punt_vox.mcp.music_phrases import MusicMarquee
 from punt_vox.mcp.music_replay import ReplayVerbs
 from punt_vox.mcp.music_transport import TransportVerbs
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs import Format
     from punt_vox.mcp.vibe_command import MusicPreference
 
-__all__ = ["MusicTool"]
+__all__ = ["ProgramTools"]
 
 
 @final
-class MusicTool:
-    """Dispatch one ``music`` subcommand to its playback or catalog handler.
+class ProgramTools:
+    """The verbs of one kind of program, and the tool name of each.
 
-    Holds the two gateway seams (playback + catalog) and the preference
-    register as call-time providers, so a test that patches the server's
-    module globals is honoured on the next call. It reads no session: every
-    mood a verb uses arrives with the call. The DJ-booth marquee is owned
-    outright. The subcommand selects a handler through ``_routes``, an
-    explicit literal table built once per tool -- never ``getattr``-by-name
-    (PY-TS-11). ``on``, ``stop`` and ``status`` are the tool's own methods;
-    every other verb routes straight to the collaborator that owns it.
+    The gateways and the preference register arrive as factories called on every
+    use, so a caller that replaces one is honoured on the next call.
     """
 
-    __slots__ = ("_marquee", "_pref_provider", "_program_factory", "_routes")
-    _program_factory: Callable[[], ProgramGateway]
-    _pref_provider: Callable[[], MusicPreference]
-    _marquee: MusicMarquee
-    _routes: Mapping[str, Callable[[MusicArgs], str]]
+    __slots__ = ("_kind", "_verbs")
+    _kind: Format
+    _verbs: tuple[tuple[str, Callable[..., str]], ...]
 
     def __new__(
         cls,
+        kind: Format,
         program_factory: Callable[[], ProgramGateway],
         catalog_factory: Callable[[], CatalogGateway],
         pref_provider: Callable[[], MusicPreference],
     ) -> Self:
-        """Create a music tool."""
+        """Create the verbs of *kind* over the two gateways."""
         self = super().__new__(cls)
-        self._program_factory = program_factory
-        self._pref_provider = pref_provider
-        self._marquee = MusicMarquee()
+        self._kind = kind
+        marquee = MusicMarquee()
+        create = CreateVerb(program_factory, pref_provider, marquee)
+        replay = ReplayVerbs(program_factory, pref_provider, marquee)
+        transport = TransportVerbs(kind, program_factory, marquee)
         catalog = CatalogVerbs(catalog_factory)
-        transport = TransportVerbs(program_factory, self._marquee)
-        replay = ReplayVerbs(program_factory, pref_provider, self._marquee)
-        # The verbs that move what plays, and ``list``, take no arguments; each adapter
-        # drops the parsed call so every route has one signature.
-        self._routes = MappingProxyType(
-            {
-                "on": self._on,
-                "stop": self._stop,
-                "status": self._status,
-                "play": replay.play,
-                "list": lambda _args: replay.saved(),
-                "next": lambda _args: transport.advance(),
-                "prev": lambda _args: transport.prev(),
-                "back": lambda _args: transport.back(),
-                "forward": lambda _args: transport.forward(),
-                "pause": lambda _args: transport.pause(),
-                "resume": lambda _args: transport.resume(),
-                "shuffle": transport.shuffle,
-                "repeat": transport.repeat,
-                "speed": transport.speed,
-                "new": catalog.new,
-                "get": catalog.get,
-                "remove": catalog.remove,
-            }
+        self._verbs = (
+            ("create", create.function(f"{kind.label}_create")),
+            ("play", replay.play),
+            ("pause", transport.pause),
+            ("resume", transport.resume),
+            ("stop", replay.stop),
+            ("next", transport.advance),
+            ("prev", transport.prev),
+            ("back", transport.back),
+            ("forward", transport.forward),
+            ("shuffle", transport.shuffle),
+            ("repeat", transport.repeat),
+            ("speed", transport.speed),
+            ("status", replay.status),
+            ("list", replay.saved),
+            ("show", replay.show),
+            ("get", catalog.get),
+            ("remove", catalog.remove),
         )
         return self
 
-    def dispatch(self, args: MusicArgs) -> str:
-        """Run one ``music`` call; ``MusicArgs.TOOL_DESCRIPTION`` is its contract."""
-        if (route := self._routes.get(args.subcommand)) is None:
-            return MusicFault.rejecting(
-                f"unknown music subcommand: {args.subcommand!r}"
-            )
-        return route(args)
-
-    def _on(self, args: MusicArgs) -> str:
-        """Start a creation of the album's tracks from the authored prompts.
-
-        Returns at once with the tracks started, or the reason there are
-        none. Nothing plays: ``play`` the album once a track is finished.
-
-        The album's mood is the ``vibe`` passed with its prompts. The tool
-        holds no session, because the session's stored vibe is whatever mood
-        the session last held -- often a narrative from long before this
-        album -- and it would tag the album and lead its auto-minted name.
-        With no ``vibe`` the album is tagged by its style (and named by it
-        when no ``title`` names it), and the reply carries a ``note`` saying so.
-        """
-        try:
-            request = args.start_request()
-            outcome = self._program_factory().start(request)
-            self._pref_provider().confirm_started(outcome, request.style, request.vibe)
-            message = f"♪ {outcome.display(self._marquee.generating(request.style))}"
-        except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
-            return MusicFault.of(exc)
-        return json.dumps({**outcome.to_dict(), **request.notes(), "message": message})
-
-    def _stop(self, _args: MusicArgs) -> str:
-        """Stop playback and clear the style register; creations carry on."""
-        try:
-            outcome = self._program_factory().stop()
-            self._pref_provider().confirm_stopped(outcome)
-            message = f"♪ {outcome.display(self._marquee.stopped())}"
-        except DAEMON_ERRORS as exc:
-            return MusicFault.of(exc)
-        return json.dumps({"message": message, "applied": outcome.applied})
-
-    def _status(self, _args: MusicArgs) -> str:
-        """Report what the daemon is playing, read fresh on every call.
-
-        A query verb, not a control action: the caller gets the same
-        :class:`MusicStateView` fields the ``status`` tool reports, plus the
-        one-line summary :class:`ProgramStatus` renders for every surface --
-        the album, the format and the position, or why playback stopped.
-        Status leads with playback and its settings, then lists creation
-        notes: albums being made and albums with failed, unmade or unrecorded
-        tracks. A daemon fault returns the ``{"error": ...}`` envelope instead,
-        carrying no ``message``.
-        """
-        try:
-            report = self._program_factory().status()
-        except DAEMON_ERRORS as exc:
-            return MusicFault.of(exc)
-        state = MusicStateView.of(report).to_dict()
-        return json.dumps({"message": f"♪ {report.summary()}", **state})
+    def registrations(self) -> tuple[tuple[McpTool, Callable[..., str]], ...]:
+        """Return each tool with the function that the server registers for it."""
+        return tuple(
+            (McpTool(f"{self._kind.label}_{verb}"), function)
+            for verb, function in self._verbs
+        )

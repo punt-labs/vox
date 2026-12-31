@@ -110,7 +110,7 @@ class ProgramClient:
             return SettingChange.from_wire(JsonObject.coerce(resp, "program_settings"))
 
     async def select(self, request: SelectionRequest) -> CommandOutcome:
-        """Replay a Selection resolved by album id (direct) or by tags."""
+        """Play the program that *request* names, or the last one again."""
         return self._outcome(
             await self._channel.send("program_select", **request.wire_fields())
         )
@@ -152,6 +152,7 @@ class ProgramClient:
                 started=started,
                 album=obj.opt_str("album"),
                 album_id=obj.opt_str("album_id"),
+                style=obj.opt_str("style"),
             )
 
     @staticmethod

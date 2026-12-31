@@ -122,6 +122,11 @@ class MusicDaemon:
         )
         return str(reply["album_id"])
 
+    async def create_one(self, prompt: str) -> str:
+        """Start making a one-track album; return its id."""
+        reply = await self.ask("program_on", base_prompt=prompt)
+        return str(reply["album_id"])
+
     async def play(self, album_id: str) -> None:
         """Play an album and wait until its first track is loaded."""
         loads = len(self.player.parts)

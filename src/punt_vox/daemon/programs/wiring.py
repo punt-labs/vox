@@ -70,9 +70,9 @@ class ProgramSubsystem:
             self._service.changes,
             self._service.creator,
         )
-        # The library shares the service's one catalog and store, so an authored
-        # album is instantly listable/playable and a removed one vanishes.
-        self._library = MusicLibrary(self._service.catalog, store, root, producer)
+        # The library shares the service's one catalog, so an album it removes
+        # vanishes from every command at once.
+        self._library = MusicLibrary(self._service.catalog, root)
         return self
 
     @classmethod
@@ -80,7 +80,7 @@ class ProgramSubsystem:
         """Build the daemon's subsystem: the playlist producer, installed settings.
 
         The settings file is re-read as each creation starts, so a changed
-        ``parts_at_once`` applies to the next ``music on`` without a restart.
+        ``parts_at_once`` applies to the next creation without a restart.
         """
         return cls(
             root,
@@ -111,7 +111,7 @@ class ProgramSubsystem:
 
     @property
     def library(self) -> MusicLibrary:
-        """Return the catalog-authoring seam (also the fetch music-part resolver)."""
+        """Return the library, which also finds the music parts a fetch reads."""
         return self._library
 
     def handlers(self) -> dict[str, MessageHandler]:

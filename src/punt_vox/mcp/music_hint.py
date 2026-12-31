@@ -22,11 +22,11 @@ class MusicHint:
 
     The ``vibe`` tool returns this (read-only) whenever music is playing *and*
     its genre is known. A mood change is a new creation: the agent authors fresh
-    ``(mood x style)`` prompts and calls ``music`` with ``subcommand="on"``,
-    which starts a new album and switches, cancels and plays nothing. The album
-    playing now keeps playing; the agent plays the new album once a track of it
-    is finished. The ``vibe`` tool never drives playback or creation -- the hint
-    is the whole coupling. A new album keeps the genre, so an unknown style
+    ``(mood x style)`` prompts and calls ``music_create``, which starts a new
+    album and switches, cancels and plays nothing. The album playing now
+    keeps playing; the agent plays the new album once a track of it is finished.
+    The ``vibe`` tool never drives playback or creation -- the hint is the
+    whole coupling. A new album keeps the genre, so an unknown style
     yields no hint (see :meth:`for_status`).
     """
 
@@ -68,23 +68,23 @@ class MusicHint:
         mood = JsonObject.literal(self._mood or _UNKNOWN_MOOD)
         return (
             f"Music is playing (style={style}). Author 12 rich {style} x {mood} "
-            f'prompts and call music(subcommand="on", style={style}, '
+            f"prompts and call music_create(style={style}, "
             f"{self._vibe_argument()}"
             "base_prompt=..., variations=[<12 genre-mood prompts>]) to create a "
-            "new album; the current album keeps playing. When "
-            'music(subcommand="list") shows a finished track in the new album, '
-            'call music(subcommand="play", album_id=<its id>). Do it now.'
+            "new album; the current album keeps playing. When music_list() shows "
+            "a finished track in the new album, call "
+            "music_play(program=<its id>). Do it now."
         )
 
     def _vibe_argument(self) -> str:
-        """Return the ``vibe=...,`` argument the directive's ``on`` call passes.
+        """Return the ``vibe=...,`` argument of the directive's ``music_create``.
 
         The vibe tags the new album and leads its auto-minted name, so it must
         be a tag, not a narrative. A mood already one or two words long is the
         tag itself. A longer mood leaves :attr:`StartRequest.VIBE_PLACEHOLDER`
-        for the agent to replace; copied literally, ``music on`` refuses it.
+        for the agent to replace; copied literally, it is refused.
         A cleared mood has nothing to tag with, so the call omits ``vibe`` and
-        makes a style-only album, which the ``on`` reply's note explains.
+        makes a style-only album, which the reply's note explains.
         """
         if self._mood is None:
             return ""

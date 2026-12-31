@@ -23,7 +23,6 @@ from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.core.types.programs.prompts import PromptSet
 
 
 @final
@@ -54,24 +53,21 @@ class InMemoryCatalogGateway:
         """Return the recorded ``(verb, arg)`` calls for assertions."""
         return self._calls
 
-    def new(self, prompts: PromptSet, name: str | None) -> str:
-        raise AssertionError((prompts, name))
-
-    def get(self, album_id: str, dest_dir: str) -> AlbumExport:
-        self._calls.append(("get", album_id))
-        if album_id not in self._albums:
-            raise VoxdProtocolError(f"no album named '{album_id}'")
-        target = Path(dest_dir) / self._albums[album_id]
+    def get(self, program: str, directory: str) -> AlbumExport:
+        self._calls.append(("get", program))
+        if program not in self._albums:
+            raise VoxdProtocolError(f"no album named '{program}'")
+        target = Path(directory) / self._albums[program]
         target.mkdir(parents=True)  # exist_ok=False -> a collision raises
-        return AlbumExport(album_id, target, self._missing.get(album_id, ()))
+        return AlbumExport(program, target, self._missing.get(program, ()))
 
-    def remove(self, album_id: str) -> None:
-        self._calls.append(("remove", album_id))
-        if album_id not in self._albums:
-            raise VoxdProtocolError(f"no album named '{album_id}'")
-        if album_id in self._playing:
-            raise VoxdProtocolError(f"album {album_id} is playing; stop it first")
-        del self._albums[album_id]
+    def remove(self, program: str) -> None:
+        self._calls.append(("remove", program))
+        if program not in self._albums:
+            raise VoxdProtocolError(f"no album named '{program}'")
+        if program in self._playing:
+            raise VoxdProtocolError(f"album {program} is playing; stop it first")
+        del self._albums[program]
 
 
 def _cli(catalog: InMemoryCatalogGateway) -> tuple[CatalogCli, MagicMock]:

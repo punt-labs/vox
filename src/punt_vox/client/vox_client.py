@@ -33,7 +33,7 @@ from punt_vox.client.results import (
 )
 from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.core.types.programs import JsonObject, PromptSet
+from punt_vox.core.types.programs import JsonObject
 from punt_vox.core.types.provider import ProviderStatusPayload
 from punt_vox.core.types.synthesis import SynthesisSpec
 
@@ -69,11 +69,6 @@ _TIMEOUT_FETCH = 120.0
 _RECORD_TIMEOUT_BASE = 60.0
 _RECORD_TIMEOUT_PER_CHAR = 0.05
 _RECORD_TIMEOUT_MAX = 600.0
-
-# music_new generates one ElevenLabs track (measured minutes for a fresh track);
-# the daemon acks 'generating' first, but the client still bounds the wait so a
-# wedged provider is detected. Generous, matching the record ceiling.
-_TIMEOUT_MUSIC_NEW = 600.0
 
 
 class VoxClient:
@@ -441,41 +436,8 @@ class VoxClient:
 
     # -- music catalog (music group) ----------------------------------------
 
-    async def music_new(self, prompts: PromptSet, name: str | None = None) -> str:
-        """Create one track into a fresh catalog album; return its bare album id.
-
-        The daemon sends a ``generating`` ack before the long generation, then the
-        terminal ``album`` frame; an empty/bad prompt raises. *prompts* is the
-        one-track :class:`PromptSet` both surfaces build for ``music new``; its
-        verbatim ``base`` rides the wire as ``base_prompt`` (the same authored-
-        input key ``program_on`` uses) -- the client expands nothing.
-
-        Raises:
-            VoxdProtocolError: If the daemon does not return an album response.
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-        """
-        fields: dict[str, object] = {"base_prompt": prompts.base}
-        if name is not None:
-            fields["name"] = name
-        msg: dict[str, object] = {
-            "type": "music_new",
-            "id": uuid.uuid4().hex[:12],
-            **fields,
-        }
-        responses = await self._transport.send_and_drain(
-            msg, timeout=_TIMEOUT_MUSIC_NEW, terminal_type="album"
-        )
-        terminal = responses[-1] if responses else {}
-        with self._commands.guard():
-            album = JsonObject.coerce(terminal, "album")
-            if (kind := album.opt_str("type")) != "album":
-                reason = f"expected 'album', got {kind!r}"
-                raise ValueError(reason)
-            return album.require_str("album_id")
-
-    async def music_remove(self, album_id: str) -> None:
-        """Delete an album by id; if it is being made or playing, that stops first.
+    async def music_remove(self, program: str) -> None:
+        """Delete an album, by id or name, stopping its making and playing first.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -483,10 +445,10 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        await self._commands.send("music_remove", album=album_id)
+        await self._commands.send("music_remove", album=program)
 
-    async def music_get(self, album_id: str, dest_dir: Path) -> AlbumExport:
-        """Copy an album into *dest_dir* as ``<album-name>/`` of its parts.
+    async def music_get(self, program: str, dest_dir: Path) -> AlbumExport:
+        """Copy an album, by id or name, into *dest_dir* as ``<album-name>/``.
 
         Fetches the manifest and refuses an album with no ready parts before
         touching *dest_dir* -- exporting an empty album would leave a hollow
@@ -506,7 +468,7 @@ class VoxClient:
             OSError: If the destination cannot be created or written.
             FileExistsError: If the destination album directory already exists.
         """
-        reply = await self._commands.send("music_manifest", album=album_id)
+        reply = await self._commands.send("music_manifest", album=program)
         with self._commands.guard():
             manifest = ExportManifest.parse(reply)  # names validated pre-mkdir
         manifest.require_parts()  # fail before mkdir: CWD left untouched

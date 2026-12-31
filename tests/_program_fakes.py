@@ -11,9 +11,12 @@ stand-in (no inheritance), matching the Protocol by shape.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Self, final
+from pathlib import Path
+from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.programs.control import (
     CommandOutcome,
@@ -34,6 +37,13 @@ from punt_vox.core.types.programs.program_view import (
     ProgramView,
 )
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.vibe_trace import VibeTraceLog
+from punt_vox.mcp.music_tool import ProgramTools
+from punt_vox.mcp.vibe_command import MusicPreference
+
+if TYPE_CHECKING:
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.program_gateway import ProgramGateway
 
 PROGRAM_VIEW = ProgramView(
     ProgramSummary(
@@ -78,6 +88,7 @@ class FakeProgramGateway:
         "_catalog_error",
         "_reason",
         "_select_error",
+        "_select_style",
         "_setting_warning",
         "_settings",
         "_started",
@@ -97,6 +108,8 @@ class FakeProgramGateway:
     # When set, :meth:`select` raises this as a daemon reject -- the empty-request
     # "no album played yet" path the bare-``play`` surfaces render with the list.
     _select_error: str | None
+    # The style :meth:`select` says plays; None models albums of several styles.
+    _select_style: str | None
     # When set, :meth:`status` raises it -- an unreachable daemon, the fault a
     # status surface must report rather than swallow.
     _status_error: str | None
@@ -116,6 +129,7 @@ class FakeProgramGateway:
         applied: bool = True,
         reason: str | None = None,
         select_error: str | None = None,
+        select_style: str | None = None,
         status_error: str | None = None,
         catalog_error: str | None = None,
         started: tuple[int, ...] | None = None,
@@ -130,6 +144,7 @@ class FakeProgramGateway:
         self._applied = applied
         self._reason = reason
         self._select_error = select_error
+        self._select_style = select_style
         self._status_error = status_error
         self._catalog_error = catalog_error
         self._settings = dict.fromkeys(Format, PlaybackSettings())
@@ -219,7 +234,7 @@ class FakeProgramGateway:
         self.calls.append(GatewayCall("select", selection=request))
         if self._select_error is not None:
             raise VoxdProtocolError(self._select_error)
-        return self._outcome("playing selection")
+        return replace(self._outcome("playing selection"), style=self._select_style)
 
     def catalog(self) -> tuple[ProgramSummary, ...]:
         self.calls.append(GatewayCall("catalog"))
@@ -236,3 +251,50 @@ class FakeProgramGateway:
     def verbs(self) -> list[str]:
         """Return the recorded call verbs in order (a test-readability helper)."""
         return [call.verb for call in self.calls]
+
+
+@final
+class FakeCatalogGateway:
+    """A filesystem-free ``CatalogGateway``: records calls, serves albums by id."""
+
+    __slots__ = ("_albums", "_missing", "calls")
+    # Each album's id and the name of its directory.
+    _albums: dict[str, str]
+    _missing: tuple[str, ...]
+    calls: list[tuple[str, ...]]
+
+    def __new__(
+        cls, albums: dict[str, str] | None = None, missing: tuple[str, ...] = ()
+    ) -> Self:
+        self = super().__new__(cls)
+        self._albums = dict(albums or {})
+        self._missing = missing
+        self.calls = []
+        return self
+
+    def get(self, program: str, directory: str) -> AlbumExport:
+        self.calls.append(("get", program, directory))
+        album = self._require(program)
+        return AlbumExport(program, Path(directory) / album, self._missing)
+
+    def remove(self, program: str) -> None:
+        self.calls.append(("remove", program))
+        self._require(program)
+        del self._albums[program]
+
+    def _require(self, program: str) -> str:
+        if program not in self._albums:
+            raise ValueError(f"no album named '{program}'")
+        return self._albums[program]
+
+
+def music_tools(
+    program: ProgramGateway,
+    catalog: CatalogGateway | None = None,
+    pref: MusicPreference | None = None,
+) -> dict[str, Callable[..., str]]:
+    """Return the music tools the server registers, by name, over these fakes."""
+    saved = catalog or FakeCatalogGateway()
+    style = pref or MusicPreference(VibeTraceLog.default())
+    tools = ProgramTools(Format.PLAYLIST, lambda: program, lambda: saved, lambda: style)
+    return {tool.value: function for tool, function in tools.registrations()}

@@ -37,7 +37,7 @@ class UnrecordedTrack:
 
     A made track is paid for but no manifest entry names it, so it cannot play;
     its audio is kept here. A failed track's reason is lost. The creation remembers it,
-    so ``music list`` can say so and a later ``music on`` does not spend the
+    so ``music list`` can say so and a later ``music create`` does not spend the
     credits to make it again.
     """
 

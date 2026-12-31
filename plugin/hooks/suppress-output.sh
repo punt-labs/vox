@@ -11,8 +11,8 @@
 INPUT=$(cat)
 TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name')
 TOOL_NAME="${TOOL##*__}"
-# The single `music` tool routes on its subcommand argument (on/off/play/next/
-# list/status/new/get/remove); read it from the tool input to pick the panel form.
+# The `rec` tool routes on its subcommand argument; read it from the tool input
+# to pick the panel form.
 SUBCOMMAND=$(printf '%s' "$INPUT" | jq -r '.tool_input.subcommand // empty')
 RESULT=$(printf '%s' "$INPUT" | jq -r '
   def unpack: if type == "string" then (fromjson? // .) else . end;
@@ -93,7 +93,7 @@ emit() {
 # The music playback controls (stop, play, next, back, pause...) and vibe are
 # pure fire-and-forget: EVERY slash-command flow that drives them documents "no
 # text output — the panel confirms," so the panel line above is the entire
-# response. `music on` is not one of them: it plays nothing, so its flow speaks.
+# response. `music_create` is not one of them: it plays nothing, so its flow speaks.
 # Handing the agent the result JSON reads as "here is data, describe it" and
 # provokes redundant narration. On success their additionalContext carries this
 # terminal stop-narration directive instead.
@@ -116,7 +116,7 @@ fi
 
 # Every legitimate success payload is a JSON object (control tools) or array
 # (record/unmute). Anything else non-empty is a FastMCP uncaught-exception error
-# string (e.g. "Error executing tool music: KeyError: 'style'"), which is bare
+# string (e.g. "Error executing tool music_play: KeyError: 'style'"), which is bare
 # text — not our {"error":...} contract. Surface it; never let a success branch
 # turn it into a stay-silent directive. The panel has room for its first line;
 # the agent gets all of it.
@@ -242,28 +242,24 @@ if [[ "$TOOL_NAME" == "status" ]]; then
   exit 0
 fi
 
-# The single `music` tool routes on its subcommand. The playback verbs
+# Each music verb is a tool of its own. The playback verbs
 # (stop/play/next/prev/back/forward/pause/resume) are fire-and-forget: they
 # author their own ♪ .message line server-side (see MusicMarquee) and get the
-# terminal stop-narration directive, so the panel is the whole response. `on`
-# starts a creation and plays nothing, so the agent must tell the user and later
-# play the album: it keeps the RESULT (the started tracks, or why there are
-# none). The query/catalog verbs (list/status/new/get/remove) keep the RESULT for
-# the agent to act on -- a saved album id, an export path, what is playing. So do
-# shuffle/repeat/speed, which without a value are questions too.
-if [[ "$TOOL_NAME" == "music" ]]; then
-  case "$SUBCOMMAND" in
-    on | status | shuffle | repeat | speed)
+# terminal stop-narration directive, so the panel is the whole response.
+# `music_create` starts a creation and plays nothing, so the agent must tell the
+# user and later play the album: it keeps the RESULT (the started tracks, or why
+# there are none). The query/catalog verbs (list/show/status/get/remove) keep the
+# RESULT for the agent to act on -- a saved album id, an export path, what is
+# playing. So do shuffle/repeat/speed, which without a value are questions too.
+if [[ "$TOOL_NAME" == music_* ]]; then
+  case "${TOOL_NAME#music_}" in
+    create | show | status | shuffle | repeat | speed)
       emit "$(message_line "$RESULT")" "$RESULT"
       ;;
     list)
       COUNT=$(printf '%s' "$RESULT" | jq -r '.programs | length' 2>/dev/null || echo "?")
       PHRASES=("♪ ${COUNT} album(s) in the crate" "♪ your crate: ${COUNT} album(s)")
       emit "$(pick_random "${PHRASES[@]}")" "$RESULT"
-      ;;
-    new)
-      ALBUM=$(printf '%s' "$RESULT" | jq -r '.album_id // "a new album"' 2>/dev/null)
-      emit "♪ generated album ${ALBUM}" "$RESULT"
       ;;
     get)
       ALBUM=$(printf '%s' "$RESULT" | jq -r '.album_id // "the album"' 2>/dev/null)
@@ -280,17 +276,8 @@ if [[ "$TOOL_NAME" == "music" ]]; then
       ;;
     *)
       # stop/play/next and the transport steps: control actions produce NO agent
-      # text -- unless the reply carries a warning (a replay whose genre lookup
-      # failed, so no vibe hint will follow). The stop directive would
-      # swallow it, so the panel shows it and the agent gets the full RESULT.
-      WARNING_LINE=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
-      if [[ -n "$WARNING_LINE" ]]; then
-        # Shown inline here, so emit must not append it to the panel again.
-        WARNING=""
-        emit "$(message_line "$RESULT") (${WARNING_LINE})" "$RESULT"
-      else
-        emit "$(message_line "$RESULT")" "$STOP_NARRATION"
-      fi
+      # text, unless the reply carries a warning (see emit).
+      emit "$(message_line "$RESULT")" "$STOP_NARRATION"
       ;;
   esac
   exit 0

@@ -194,7 +194,7 @@ class TestStatusHandler:
     async def test_status_reflects_a_replayed_selection(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
-        await _reply(SelectHandler(service), {"id": "p", "style": "trance"})
+        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
         await service.run_once()
         reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
@@ -263,7 +263,7 @@ class TestMutatingHandlers:
     async def test_next_acks(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
-        await _reply(SelectHandler(service), {"id": "p", "style": "trance"})
+        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
         await service.run_once()
         handlers = TransportHandler.handlers(service)
         reply = await _reply(handlers["program_next"], {"id": "2"})
@@ -280,7 +280,7 @@ class TestMutatingHandlers:
         service = _service(tmp_path)
         if queued_stop:
             await _reply(StopHandler(service), {"id": "s"})
-        await _reply(SelectHandler(service), {"id": "p", "style": "trance"})
+        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
         assert service.status().is_idle
         handlers = TransportHandler.handlers(service)
         assert await _reply(handlers["program_next"], {"id": "n"}) == {
@@ -313,9 +313,9 @@ class TestMutatingHandlers:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
         if initially_active:
-            await _reply(SelectHandler(service), {"id": "a", "style": "trance"})
+            await _reply(SelectHandler(service), {"id": "a", "album_id": "trance"})
             await service.run_once()
-        await _reply(SelectHandler(service), {"id": "p", "style": "trance"})
+        await _reply(SelectHandler(service), {"id": "p", "album_id": "trance"})
         await _reply(StopHandler(service), {"id": "s"})
         assert service.status().is_idle is not initially_active
 
@@ -371,34 +371,19 @@ class TestMutatingHandlers:
         }
         assert service.status().mode.value == "off"
 
-    async def test_select_by_tags_acks_and_plays(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("tag", ["trance", "calm", "  trance  "])
+    async def test_select_by_tag_acks_and_plays(self, tmp_path: Path, tag: str) -> None:
+        # A new album stores its tags trimmed, so a padded tag must still match.
         seed_album(tmp_path / "programs", 1, 2, 3, style="trance", vibe="calm")
         service = _service(tmp_path)
-        reply = await _reply(
-            SelectHandler(service), {"id": "3", "style": "trance", "vibe": "calm"}
-        )
-        assert reply == {"type": "program_select", "id": "3"}
-        await service.run_once()
-        assert service.status().now_playing is not None
-
-    async def test_select_normalizes_tags_to_match_the_mint_form(
-        self, tmp_path: Path
-    ) -> None:
-        # The on-path stores canonical (trimmed) tags; the select path must apply
-        # the same normalization, so a whitespace-padded query still matches.
-        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
-        service = _service(tmp_path)
-        reply = await _reply(
-            SelectHandler(service), {"id": "3", "style": "  trance  ", "vibe": " calm "}
-        )
-        # Matched despite the whitespace, rather than a "no albums match" error.
-        assert reply == {"type": "program_select", "id": "3"}
+        reply = await _reply(SelectHandler(service), {"id": "3", "album_id": tag})
+        assert (reply["type"], reply["applied"]) == ("program_select", True)
         await service.run_once()
         assert service.status().now_playing is not None
 
     async def test_select_no_match_is_an_error(self, tmp_path: Path) -> None:
         reply = await _reply(
-            SelectHandler(_service(tmp_path)), {"id": "3", "style": "ghost"}
+            SelectHandler(_service(tmp_path)), {"id": "3", "album_id": "ghost"}
         )
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
@@ -406,25 +391,22 @@ class TestMutatingHandlers:
     async def test_select_ignores_unknown_field_and_replays_last_played(
         self, tmp_path: Path
     ) -> None:
-        # An unknown field ("id_arg") is neither the album_id nor a tag axis, so it
-        # is ignored: with no album_id and no tags this is the bare-``play`` path,
-        # which repeats the last-played album -- and with none played yet, errors.
+        # An unknown field ("id_arg") is ignored: with no album_id this is the
+        # bare-``play`` path, which repeats the last-played album -- and with none
+        # played yet, errors.
         reply = await _reply(
             SelectHandler(_service(tmp_path)), {"id": "3", "id_arg": "x"}
         )
         assert reply["type"] == "error"
         assert "no album played yet" in str(reply["message"])
 
-    @pytest.mark.parametrize("field", ["album_id", "style", "name"])
-    async def test_select_non_string_field_is_an_error(
-        self, tmp_path: Path, field: str
-    ) -> None:
+    async def test_select_non_string_field_is_an_error(self, tmp_path: Path) -> None:
         # A present-but-wrong-typed field is a malformed request, not an absent
-        # one: it must reply with an error rather than silently ignoring the field
-        # and falling through to a catch-all tag query.
-        reply = await _reply(SelectHandler(_service(tmp_path)), {"id": "3", field: 123})
+        # one: it must reply with an error rather than play the last album.
+        msg: dict[str, object] = {"id": "3", "album_id": 123}
+        reply = await _reply(SelectHandler(_service(tmp_path)), msg)
         assert reply["type"] == "error"
-        assert field in str(reply["message"])
+        assert "album_id" in str(reply["message"])
         assert "must be a string" in str(reply["message"])
 
 

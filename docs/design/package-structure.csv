@@ -361,7 +361,7 @@ src/punt_vox/daemon/programs/album_indexer.py,daemon,adapters,src/punt_vox/daemo
 src/punt_vox/daemon/programs/album_list_reader.py,daemon,adapters,src/punt_vox/daemon/programs/album_list_reader.py
 src/punt_vox/daemon/programs/album_manifest.py,daemon,domain,src/punt_vox/daemon/programs/album_manifest.py
 src/punt_vox/daemon/programs/album_manifest_file.py,daemon,adapters,src/punt_vox/daemon/programs/album_manifest_file.py
-src/punt_vox/daemon/programs/album_reservation.py,daemon,domain,src/punt_vox/daemon/programs/album_reservation.py
+src/punt_vox/daemon/programs/album_reservation.py,daemon,domain,deleted
 src/punt_vox/daemon/programs/album_tag_matches.py,daemon,domain,src/punt_vox/daemon/programs/album_tag_matches.py
 src/punt_vox/daemon/programs/album_tags.py,daemon,domain,src/punt_vox/daemon/programs/album_tags.py
 src/punt_vox/daemon/programs/catalog.py,daemon,domain,src/punt_vox/daemon/programs/catalog.py
@@ -699,8 +699,8 @@ src/punt_vox/mcp/held_provider.py,mcp,entry,src/punt_vox/mcp/held_provider.py
 src/punt_vox/mcp/input_error.py,mcp,entry,src/punt_vox/mcp/input_error.py
 src/punt_vox/mcp/lifecycle.py,mcp,entry,src/punt_vox/mcp/lifecycle.py
 src/punt_vox/mcp/modes.py,mcp,entry,src/punt_vox/mcp/modes.py
-src/punt_vox/mcp/music_args.py,mcp,domain,src/punt_vox/mcp/music_args.py
 src/punt_vox/mcp/music_catalog.py,mcp,entry,src/punt_vox/mcp/music_catalog.py
+src/punt_vox/mcp/music_create.py,mcp,entry,src/punt_vox/mcp/music_create.py
 src/punt_vox/mcp/music_faults.py,mcp,domain,src/punt_vox/mcp/music_faults.py
 src/punt_vox/mcp/music_hint.py,mcp,domain,src/punt_vox/mcp/music_hint.py
 src/punt_vox/mcp/music_phrases.py,mcp,domain,src/punt_vox/mcp/music_phrases.py
@@ -885,7 +885,7 @@ src/punt_vox/mcp/rec_store.py,mcp,entry,src/punt_vox/mcp/rec_store.py
 src/punt_vox/daemon/music_player/track_reader.py,daemon,adapters,src/punt_vox/daemon/music_player/track_reader.py
 src/punt_vox/daemon/programs/album_details.py,daemon,domain,src/punt_vox/daemon/programs/album_details.py
 src/punt_vox/daemon/programs/audio_file.py,daemon,domain,src/punt_vox/daemon/programs/audio_file.py
-src/punt_vox/daemon/programs/authored_track.py,daemon,domain,src/punt_vox/daemon/programs/authored_track.py
+src/punt_vox/daemon/programs/authored_track.py,daemon,domain,deleted
 src/punt_vox/daemon/programs/made_track.py,daemon,domain,src/punt_vox/daemon/programs/made_track.py
 src/punt_vox/daemon/programs/musical_key.py,daemon,domain,src/punt_vox/daemon/programs/musical_key.py
 src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/programs/short_title.py

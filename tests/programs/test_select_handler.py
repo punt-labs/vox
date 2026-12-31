@@ -67,12 +67,12 @@ class TestOneWordForAnAlbum:
     async def test_a_style_comes_before_a_mood(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1, album_id="aaaaaa", style="calm", vibe="dark")
         seed_album(tmp_path, 1, 2, album_id="bbbbbb", style="techno", vibe="calm")
-        assert await self._plays(tmp_path, "calm") == (None, 1)
+        assert await self._plays(tmp_path, "calm") == ("", 1)
 
     async def test_a_mood_plays_every_album_that_has_it(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1, album_id="aaaaaa", style="techno", vibe="calm")
         seed_album(tmp_path, 1, 2, album_id="bbbbbb", style="trance", vibe="calm")
-        assert await self._plays(tmp_path, " calm ") == (None, 3)
+        assert await self._plays(tmp_path, " calm ") == ("", 3)
 
     async def test_an_unknown_word_is_refused(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1)
@@ -82,24 +82,29 @@ class TestOneWordForAnAlbum:
 
 
 class TestSelectHandler:
-    async def test_by_tags_resolves_and_plays(self, tmp_path: Path) -> None:
-        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
-        service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "1", "style": "trance", "vibe": "calm"})
-        assert reply == {"type": "program_select", "id": "1"}
-        await service.run_once()
-        assert service.status().now_playing is not None
+    async def test_a_mood_radio_names_no_style_when_there_are_several(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path, 1, album_id="aaaaaa", style="techno", vibe="calm")
+        seed_album(tmp_path, 1, album_id="bbbbbb", style="trance", vibe="calm")
+        reply = await _reply(make_service(tmp_path), {"id": "1", "album_id": "calm"})
+        assert reply == {
+            "type": "program_select",
+            "id": "1",
+            "applied": True,
+            "message": "",
+        }
 
-    async def test_by_tags_skips_a_deleted_album(self, tmp_path: Path) -> None:
+    async def test_by_tag_skips_a_deleted_album(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 2, album_id="bbbbbb")
         seed_album(tmp_path, 3, album_id="cccccc", vibe="calm")
         missing = seed_album(tmp_path, 1)
         service = make_service(tmp_path)
         rmtree(tmp_path / missing)
 
-        reply = await _reply(service, {"id": "req", "style": "techno"})
+        reply = await _reply(service, {"id": "req", "album_id": "techno"})
 
-        assert reply == {"type": "program_select", "id": "req"}
+        assert reply["type"] == "program_select"
         await service.run_once()
         now = service.status().now_playing
         # The deleted album contributes nothing: only the two live tracks play.
@@ -114,7 +119,7 @@ class TestSelectHandler:
         service = make_service(tmp_path)
         rmtree(tmp_path / missing)
 
-        reply = await _reply(service, {"id": "req", "style": "techno"})
+        reply = await _reply(service, {"id": "req", "album_id": "techno"})
 
         assert reply["type"] == "error"
         # The catalog still names the album; its tracks are gone from disk.
@@ -140,13 +145,20 @@ class TestSelectHandler:
             "id": "2",
             "applied": True,
             "message": "Playing night-drive.",
+            "style": "techno",
         }
 
     async def test_tag_radio_reply_carries_no_line(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, name="night-drive", album_id="a3f1c9")
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "4", "style": "techno"})
-        assert reply == {"type": "program_select", "id": "4"}
+        reply = await _reply(service, {"id": "4", "album_id": "techno"})
+        assert reply == {
+            "type": "program_select",
+            "id": "4",
+            "applied": True,
+            "message": "",
+            "style": "techno",
+        }
 
     async def test_by_name_positional_resolves_the_radio(self, tmp_path: Path) -> None:
         # The bare positional is id-or-name. A saved NAME resolves the radio,
@@ -167,6 +179,7 @@ class TestSelectHandler:
             "id": "3",
             "applied": True,
             "message": "Playing focus-beats.",
+            "style": "trance",
         }
         await service.run_once()
         assert service.status().now_playing is not None
@@ -192,7 +205,7 @@ class TestSelectHandler:
 
     async def test_no_match_is_a_boundary_error(self, tmp_path: Path) -> None:
         service = make_service(tmp_path / "programs")
-        reply = await _reply(service, {"id": "req", "style": "ghost"})
+        reply = await _reply(service, {"id": "req", "album_id": "ghost"})
         assert reply["type"] == "error"
         assert "no albums match" in str(reply["message"])
 
@@ -283,6 +296,7 @@ class TestSelectHandler:
             "id": "2",
             "applied": True,
             "message": first["message"],
+            "style": "trance",
         }
         assert str(first["message"]).startswith("Playing calm-trance-")
         await service.run_once()
@@ -308,7 +322,7 @@ class TestSelectHandler:
         ws = FakeWebSocket()
         with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await SelectHandler(service)(
-                {"id": "x", "style": "trance"}, cast("WebSocket", ws)
+                {"id": "x", "album_id": "trance"}, cast("WebSocket", ws)
             )
         assert ws.sent[-1]["type"] == "error"
         assert any(

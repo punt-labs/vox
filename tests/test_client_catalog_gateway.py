@@ -1,6 +1,6 @@
 """Tests for :class:`ClientCatalogGateway` -- the client-backed catalog adapter.
 
-A thin verb-adapter: each catalog-authoring call delegates to the matching
+A thin verb-adapter: each catalog call delegates to the matching
 ``music_*`` method on a ``VoxClientSync`` and returns what the client parsed.
 Tested against a mocked client so no daemon is needed; wire parsing itself
 lives on the client (``test_client.py``), mirroring ``test_client_gateway.py``.
@@ -13,19 +13,6 @@ from unittest.mock import MagicMock
 
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.client.catalog_gateway import ClientCatalogGateway
-from punt_vox.core.types.programs.prompts import PromptSet
-
-
-def test_new_delegates_to_music_new_and_returns_the_id() -> None:
-    """new() forwards the PromptSet and name and returns the client's album id."""
-    client = MagicMock()
-    client.music_new.return_value = "7f3a91"
-    prompts = PromptSet.single("warm pads")
-
-    album_id = ClientCatalogGateway(client).new(prompts, "mix")
-
-    client.music_new.assert_called_once_with(prompts, "mix")
-    assert album_id == "7f3a91"
 
 
 def test_get_delegates_to_music_get_and_returns_the_export() -> None:

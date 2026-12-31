@@ -1,11 +1,11 @@
-"""The fault contract every ``music`` verb answers a failure with.
+"""The fault contract every music tool answers a failure with.
 
 Each verb reaches ``voxd`` over the same transport, so each can fail the same
 four ways and must report that failure the same way: a JSON ``{"error": ...}``
-envelope the caller reads, never a log line it cannot see. The dispatcher and
-the verb groups it delegates to all need both halves of that contract -- the
-faults to catch and the envelope to answer with -- so both live here once and
-three modules cannot drift into reporting a broken daemon three different ways.
+envelope the caller reads, never a log line it cannot see. The verb groups all
+need both halves of that contract -- the faults to catch and the envelope to
+answer with -- so both live here once and the groups cannot drift into
+reporting a broken daemon in different ways.
 
 A verb's *success* payload is its own shape and stays with the verb; only the
 failure shape is shared, because only the failure shape must be identical.
@@ -28,7 +28,7 @@ DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSE
 
 @final
 class MusicFault:
-    """A failed ``music`` call on its way back to the caller.
+    """A failed music call on its way back to the caller.
 
     Built from what went wrong and rendered at the return statement, so a verb
     states the reason once and the wire shape is decided in one place.
@@ -50,11 +50,10 @@ class MusicFault:
 
     @classmethod
     def rejecting(cls, message: str) -> str:
-        """Return the envelope for a reject the verb detected itself.
+        """Return the envelope for a reject whose text the verb wrote itself.
 
-        A missing ``album_id``, an unknown subcommand, or a daemon reject the
-        verb re-renders with more context: the caller's mistake reaches them in
-        the same shape as the daemon's, so a client parses one failure form.
+        A daemon reject re-rendered with more context reaches the caller in the
+        same shape as the daemon's own, so a client parses one failure form.
         """
         return cls(message).render()
 

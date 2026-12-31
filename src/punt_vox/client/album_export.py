@@ -7,7 +7,7 @@ missing. :class:`AlbumExport` is the result a client hands back.
 A ready part whose file was deleted from the daemon's album directory out of band
 cannot be copied, but it must not sink the parts that survive. ``AlbumExport``
 carries the written directory together with the names of the parts the daemon
-reported missing, so both surfaces (``vox music get`` and ``mic:music get``)
+reported missing, so both surfaces (``vox music get`` and ``mic:music_get``)
 report the same fields and tell the user exactly which tracks were skipped.
 """
 

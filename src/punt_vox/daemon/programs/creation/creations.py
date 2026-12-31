@@ -207,7 +207,7 @@ class Creations:
         A track's own failures, and a store write that failed for one track,
         are handled inside the run; what reaches here is a bug in the run
         itself. The tracks it never reached stay unmade -- no manifest entry --
-        so ``music list`` counts them and a later ``music on`` makes them; only
+        so ``music list`` counts them and a later ``music create`` makes them; only
         this task's held indices are released, so the album is not "being made".
         """
         self._tasks.pop(task)

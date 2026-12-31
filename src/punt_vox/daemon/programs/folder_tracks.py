@@ -147,8 +147,8 @@ class FolderTracks:
         """Return ``known`` brought in step with the folder.
 
         Its id, vibe, fingerprint, creation time, prompts and failed tracks stay.
-        So do the name and style of an album made from prompts: ``music on`` finds it
-        by them, and pays for every track again when it does not.
+        So do the name and style of an album made from prompts: ``music create``
+        finds it by them, and pays for every track again when it does not.
         So does a track recorded while the folder was being read, and one whose file
         is away. ``taken`` are the names of the other albums.
         """

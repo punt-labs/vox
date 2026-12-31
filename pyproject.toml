@@ -804,7 +804,6 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_domain]
 prefixes = [
-    "mcp.music_args",
     "mcp.music_faults",
     "mcp.music_hint",
     "mcp.music_phrases",

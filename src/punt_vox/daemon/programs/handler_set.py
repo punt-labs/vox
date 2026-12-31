@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, final
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
 from punt_vox.daemon.programs.library_handlers import (
     MusicManifestHandler,
-    MusicNewHandler,
     MusicRemoveHandler,
 )
 from punt_vox.daemon.programs.list_handler import ListHandler
@@ -54,7 +53,6 @@ class ProgramHandlerSet:
             "program_list": ListHandler(service, reader),
             "program_show": ShowHandler(service, library, reader),
             "program_status": StatusHandler(service, reader),
-            "music_new": MusicNewHandler(library),
             "music_manifest": MusicManifestHandler(library),
             "music_remove": MusicRemoveHandler(
                 library, service.release, service.creator.forget

@@ -7,7 +7,6 @@ catalogue entry -- plain value objects with no I/O, shared by CLI, MCP, and fake
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import ClassVar, Self, final
 
@@ -16,9 +15,6 @@ from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["CommandOutcome", "ProgramSummary", "SelectionRequest", "StartRequest"]
-
-# The deferred catalog read a replay calls only when it must look its genre up.
-type CatalogRead = Callable[[], Iterable[ProgramSummary]]
 
 
 @final
@@ -168,98 +164,31 @@ class StartRequest:
 @final
 @dataclass(frozen=True, slots=True)
 class SelectionRequest:
-    """The replay input for playing a Selection (the ``music play`` command).
+    """What the ``music play`` command asks for: a program, and where to start."""
 
-    ``id`` is the *specific-album* axis -- resolved id-or-name like the positional
-    play path, distinct from the ``style``/``vibe``/``name`` tag axes and never
-    folded into the tag filter. All fields optional: an all-``None`` request is
-    the replay-last request (see :attr:`is_empty`), not an all-wildcard union.
-    """
-
-    style: str | None = None
-    vibe: str | None = None
-    name: str | None = None
-    id: str | None = None  # specific album, resolved id-or-name; never a tag axis
-    # The track to start at, counted from 1; None starts at the first. It says
-    # where in the selection to start, not what is selected.
+    # An id, a name, a style or a mood; voxd tries them in that order. None
+    # plays the last album again.
+    program: str | None = None
+    # The track to start at, counted from 1; None starts at the first.
     part: int | None = None
 
     def __post_init__(self) -> None:
-        """Trim every axis, ``id`` included, so no request can carry a blank one.
-
-        The ``id`` axis is trimmed with the tag axes so a whitespace-only
-        argument is absent rather than an album handle that matches nothing:
-        ``play "  "`` is the bare replay-last, the same call ``play`` with no
-        argument makes, and :attr:`is_empty` can be trusted to mean it.
-        """
-        canonical = StartRequest.canonical_tag  # the one normaliser, shared
-        object.__setattr__(self, "style", canonical(self.style))
-        object.__setattr__(self, "vibe", canonical(self.vibe))
-        object.__setattr__(self, "name", canonical(self.name))
-        object.__setattr__(self, "id", canonical(self.id))
+        """Trim the word, so that ``play "  "`` is the bare ``play``."""
+        object.__setattr__(self, "program", StartRequest.canonical_tag(self.program))
 
     def wire_fields(self) -> dict[str, object]:
         """Return the ``program_select`` fields this request sets."""
         fields: dict[str, object] = {}
-        if self.id is not None:
-            fields["album_id"] = self.id
-        if self.style is not None:
-            fields["style"] = self.style
-        if self.vibe is not None:
-            fields["vibe"] = self.vibe
-        if self.name is not None:
-            fields["name"] = self.name
+        if self.program is not None:
+            fields["album_id"] = self.program
         if self.part is not None:
             fields["part"] = self.part
         return fields
 
     @property
     def is_empty(self) -> bool:
-        """Return whether no album or tag axis is set -- the replay-last request.
-
-        A bare ``play`` (``vox music play`` / ``mic:music play`` with no argument)
-        carries nothing; the surface routes it to the last-played replay rather
-        than an all-wildcard union radio.
-        """
-        return all(axis is None for axis in (self.style, self.vibe, self.name, self.id))
-
-    def resolved_style(self, catalog: CatalogRead) -> str | None:  # None: a union
-        """Return the single genre this replay selects, else ``None`` for a union.
-
-        Names the *actual* album's style -- what is now playing -- rather than the
-        tool's ``style`` arg, which is absent on an id/name/vibe replay. A match
-        spanning more than one genre (or no match at all) has no single style to
-        name: ``None``, so the caller clears the register instead of naming a wrong
-        genre. An explicit ``style`` is returned outright only when no ``id`` is
-        present; an ``id`` takes precedence, resolving the genre from the catalog.
-
-        *catalog* is called only when the answer needs it, so a named style never
-        costs a daemon round trip, and a fault from that call is never mistaken for
-        a style-less union: it propagates, and the caller decides what an unknown
-        genre means.
-        """
-        if self.style is not None and self.id is None:
-            return self.style
-        return self._single_style(s for s in catalog() if self._selects(s))
-
-    def _selects(self, summary: ProgramSummary) -> bool:
-        """Return whether *summary* is this replay's target: specific album, else tags.
-
-        The ``id`` axis resolves id-or-name, as the positional play path does, so a
-        name in the ``id`` slot still resolves its one album (and names its style)
-        rather than matching nothing and clearing the register like a union radio.
-        With no id each absent tag is a wildcard, the vibe bounded via ``VibeLabel``.
-        """
-        if self.id is not None:
-            return self.id in (summary.id, summary.name)
-        return (self.vibe is None or summary.vibe == VibeLabel(self.vibe).value) and (
-            self.name is None or summary.name == self.name
-        )
-
-    @staticmethod
-    def _single_style(matches: Iterable[ProgramSummary]) -> str | None:
-        """Return the one distinct style among *matches*, else ``None``."""
-        return next(iter(s)) if len(s := {m.style for m in matches}) == 1 else None
+        """Return whether this is the bare ``play``, which repeats the last album."""
+        return self.program is None
 
 
 @final
@@ -281,6 +210,9 @@ class CommandOutcome:
     # any other command.
     album: str | None = None
     album_id: str | None = None
+    # The style of what a ``play`` started; None when the albums it plays have
+    # several, and for any other command.
+    style: str | None = None
 
     @classmethod
     def ok(cls, message: str) -> Self:
@@ -288,9 +220,9 @@ class CommandOutcome:
         return cls(applied=True, message=message)
 
     @classmethod
-    def playing(cls, album: str) -> Self:
+    def playing(cls, album: str, style: str) -> Self:
         """Return an applied replay outcome naming the one *album* it plays."""
-        return cls.ok(f"Playing {album}.")
+        return cls(applied=True, message=f"Playing {album}.", style=style)
 
     @classmethod
     def rejected(cls, message: str) -> Self:
@@ -302,8 +234,10 @@ class CommandOutcome:
         return self.message or applied_default
 
     def to_dict(self) -> dict[str, object]:
-        """Return the wire form; ``started`` only for a creation command."""
+        """Return the wire form, with only the fields that this command has."""
         record: dict[str, object] = {"applied": self.applied, "message": self.message}
+        if self.style is not None:
+            record["style"] = self.style
         if self.started is not None:
             record["started"] = list(self.started)
         if self.album is not None and self.album_id is not None:

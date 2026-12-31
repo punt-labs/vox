@@ -153,25 +153,33 @@ async def test_started_holding_a_non_integer_is_a_protocol_error() -> None:
         await transport.client().start(StartRequest())
 
 
-async def test_select_sends_the_album_id_and_tags() -> None:
+async def test_select_sends_the_program_and_the_part() -> None:
     transport = _Transport({"type": "program_select", "id": "x"})
 
-    await transport.client().select(
-        SelectionRequest(id="a3f1c9", style="trance", vibe="calm", name="mix")
-    )
+    await transport.client().select(SelectionRequest("a3f1c9", 3))
 
     sent = transport.sent[0]
     assert sent["type"] == "program_select"
-    assert sent["album_id"] == "a3f1c9"
-    assert (sent["style"], sent["vibe"], sent["name"]) == ("trance", "calm", "mix")
+    assert (sent["album_id"], sent["part"]) == ("a3f1c9", 3)
 
 
 async def test_select_leaves_absent_fields_off_the_wire() -> None:
     transport = _Transport({"type": "program_select", "id": "x"})
 
-    await transport.client().select(SelectionRequest(style="trance"))
+    await transport.client().select(SelectionRequest("trance"))
 
-    assert set(transport.sent[0]) == {"type", "id", "style"}
+    assert set(transport.sent[0]) == {"type", "id", "album_id"}
+
+
+async def test_select_reads_the_style_that_plays() -> None:
+    reply: dict[str, object] = {
+        "type": "program_select",
+        "id": "x",
+        "message": "",
+        "style": "trance",
+    }
+    outcome = await _Transport(reply).client().select(SelectionRequest("trance"))
+    assert outcome.style == "trance"
 
 
 async def test_catalog_parses_summaries() -> None:

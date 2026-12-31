@@ -26,7 +26,6 @@ from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.show_handler import ShowHandler
 
 from .conftest import (
-    QuietProducer,
     make_creations,
     make_service,
     ready_entry,
@@ -63,9 +62,7 @@ async def _reply(
 ) -> dict[str, object]:
     """Ask for *program* and return the one reply."""
     ws = _WebSocket()
-    library = MusicLibrary(
-        service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-    )
+    library = MusicLibrary(service.catalog, root)
     handler = ShowHandler(service, library, AlbumListReader())
     await handler({"id": "s1", "program": program}, cast("WebSocket", ws))
     (reply,) = ws.sent

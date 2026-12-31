@@ -1,4 +1,4 @@
-"""Tests for the music catalog wire handlers: music_new, music_manifest, remove.
+"""Tests for the music catalog wire handlers: export and remove.
 
 Each handler runs against a real ``MusicLibrary`` over a ``tmp_path`` root with a
 fake ``WebSocket`` capturing frames. The reused invariants are asserted at these
@@ -15,21 +15,16 @@ from pathlib import Path
 from threading import Event, Lock, get_ident
 from typing import TYPE_CHECKING, cast, final
 
-from starlette.websockets import WebSocketDisconnect
-
 from punt_vox.daemon.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
 from punt_vox.daemon.programs.library_handlers import (
     MusicManifestHandler,
-    MusicNewHandler,
     MusicRemoveHandler,
 )
-from punt_vox.daemon.programs.producer import PartSpec
-from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
 
-from .conftest import QuietProducer, seed_album
+from .conftest import seed_album
 
 if TYPE_CHECKING:
     import os
@@ -38,8 +33,6 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.daemon.programs.catalog import Album
-    from punt_vox.daemon.programs.part import Part
-    from punt_vox.daemon.programs.producer import Producer
 
 
 async def _nothing_uses_it(_album: Album) -> None:
@@ -63,200 +56,8 @@ def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
     return cast("WebSocket", _WS()), sent
 
 
-@final
-class _BadPromptProducer:
-    """A Producer that always rejects permanently."""
-
-    __slots__ = ()
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        del spec, target
-        raise ProducerBadInputError("bad_prompt: refused")
-
-
-def _library(root: Path, producer: Producer | None = None) -> MusicLibrary:
-    store = FilesystemProgramStore(root)
-    catalog = Catalog(store.scan())
-    return MusicLibrary(catalog, store, root, producer or QuietProducer())
-
-
-class TestMusicNewHandler:
-    def test_success_acks_then_replies_bare_id(self, tmp_path: Path) -> None:
-        library = _library(tmp_path / "programs")
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {
-            "type": "music_new",
-            "id": "n1",
-            "base_prompt": "pads",
-        }
-        asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert sent[0]["type"] == "generating"
-        assert sent[-1]["type"] == "album"
-        assert sent[-1]["parts"] == 1
-        assert len(str(sent[-1]["album_id"])) == 6
-        assert "path" not in sent[-1] and "host" not in sent[-1]
-
-    def test_empty_prompt_rejected_before_ack(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        library = _library(tmp_path / "programs")
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_new", "id": "n2", "base_prompt": ""}
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert [f["type"] for f in sent] == ["error"]  # no 'generating' ack
-        assert any("n2" in r.getMessage() for r in caplog.records)
-
-    def test_whitespace_prompt_rejected_before_ack(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A blank (whitespace-only) prompt is refused pre-ack, like an empty one,
-        rather than acking and failing later in generation."""
-        library = _library(tmp_path / "programs")
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_new", "id": "n5", "base_prompt": "   "}
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert [f["type"] for f in sent] == ["error"]  # no 'generating' ack
-        assert any("n5" in r.getMessage() for r in caplog.records)
-
-    def test_non_string_prompt_is_a_clean_error(self, tmp_path: Path) -> None:
-        """A non-string prompt yields an error before the ack; the parse must not
-        escape the handler and tear the connection down."""
-        library = _library(tmp_path / "programs")
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_new", "id": "n4", "base_prompt": 123}
-        asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert [f["type"] for f in sent] == ["error"]  # no 'generating' ack
-        assert "must be a string" in str(sent[-1]["message"])
-
-    def test_bad_prompt_acks_then_errors_and_audits(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        library = _library(tmp_path / "programs", _BadPromptProducer())
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"type": "music_new", "id": "n3", "base_prompt": "x"}
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert sent[0]["type"] == "generating"
-        assert sent[-1]["type"] == "error"
-        assert any("n3" in r.getMessage() for r in caplog.records)
-
-    def test_duplicate_name_rejected_before_ack(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A curated name already taken is refused BEFORE any 'generating' ack,
-        joining the blank-prompt rejection ahead of the ack rather than acking and
-        only failing once generation begins."""
-        library = _library(tmp_path / "programs")
-        ws0, _ = _capturing_ws()
-        first: dict[str, object] = {
-            "type": "music_new",
-            "id": "d0",
-            "base_prompt": "pads",
-            "name": "dup",
-        }
-        asyncio.run(MusicNewHandler(library)(first, ws0))
-
-        ws1, sent = _capturing_ws()
-        second: dict[str, object] = {
-            "type": "music_new",
-            "id": "d1",
-            "base_prompt": "more",
-            "name": "dup",
-        }
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(MusicNewHandler(library)(second, ws1))
-
-        assert [f["type"] for f in sent] == ["error"]  # no 'generating' ack precedes
-        assert "already exists" in str(sent[-1]["message"])
-        assert any("d1" in r.getMessage() for r in caplog.records)
-
-    def test_non_string_name_rejected_before_ack(self, tmp_path: Path) -> None:
-        """A non-string name is a malformed frame refused pre-ack, like a
-        non-string prompt -- the name parse now runs before the ack, not after."""
-        library = _library(tmp_path / "programs")
-        ws, sent = _capturing_ws()
-        msg: dict[str, object] = {
-            "type": "music_new",
-            "id": "n6",
-            "base_prompt": "pads",
-            "name": 123,
-        }
-        asyncio.run(MusicNewHandler(library)(msg, ws))
-
-        assert [f["type"] for f in sent] == ["error"]  # no 'generating' ack
-        assert "must be a string" in str(sent[-1]["message"])
-
-    def test_duplicate_rejection_leaks_no_reservation(self, tmp_path: Path) -> None:
-        """A pre-ack duplicate rejection holds nothing new, so authoring a distinct
-        name straight after still acks and generates -- the rejected request left
-        no phantom hold behind."""
-        library = _library(tmp_path / "programs")
-        ws0, _ = _capturing_ws()
-        taken: dict[str, object] = {
-            "type": "music_new",
-            "id": "k0",
-            "base_prompt": "pads",
-            "name": "keep",
-        }
-        asyncio.run(MusicNewHandler(library)(taken, ws0))
-
-        ws1, _ = _capturing_ws()
-        dup: dict[str, object] = {
-            "type": "music_new",
-            "id": "k1",
-            "base_prompt": "more",
-            "name": "keep",
-        }
-        asyncio.run(MusicNewHandler(library)(dup, ws1))  # rejected pre-ack
-
-        ws2, sent = _capturing_ws()
-        other: dict[str, object] = {
-            "type": "music_new",
-            "id": "k2",
-            "base_prompt": "more",
-            "name": "other",
-        }
-        asyncio.run(MusicNewHandler(library)(other, ws2))
-        assert sent[0]["type"] == "generating"
-        assert sent[-1]["type"] == "album"
-
-    def test_reservation_released_when_ack_undeliverable(self, tmp_path: Path) -> None:
-        """If the peer vanishes before the ack lands, the reservation's context
-        frees the held name so a retry is not falsely rejected as a duplicate."""
-        library = _library(tmp_path / "programs")
-
-        @final
-        class _GoneOnAck:
-            async def send_json(self, payload: dict[str, object]) -> None:
-                if payload.get("type") == "generating":
-                    raise WebSocketDisconnect(code=1000)
-
-        gone = cast("WebSocket", _GoneOnAck())
-        lost: dict[str, object] = {
-            "type": "music_new",
-            "id": "g1",
-            "base_prompt": "pads",
-            "name": "again",
-        }
-        asyncio.run(MusicNewHandler(library)(lost, gone))
-
-        ws, sent = _capturing_ws()
-        retry: dict[str, object] = {
-            "type": "music_new",
-            "id": "g2",
-            "base_prompt": "pads",
-            "name": "again",
-        }
-        asyncio.run(MusicNewHandler(library)(retry, ws))
-        assert sent[0]["type"] == "generating"
-        assert sent[-1]["type"] == "album"  # "again" was free, not a phantom dup
+def _library(root: Path) -> MusicLibrary:
+    return MusicLibrary(Catalog(FilesystemProgramStore(root).scan()), root)
 
 
 class TestMusicManifestHandler:

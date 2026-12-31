@@ -28,11 +28,7 @@ from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
-from punt_vox.daemon.programs.filesystem_store import (
-    FilesystemPartStore,
-    FilesystemProgramStore,
-)
-from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.filesystem_store import FilesystemPartStore
 from punt_vox.daemon.programs.nothing_to_play import (
     AlbumNotPlayableError,
     PlayRefusal,
@@ -92,14 +88,6 @@ def _now(service: ProgramService) -> NowPlaying:
     now = service.status().now_playing
     assert now is not None
     return now
-
-
-def _library(tmp_path: Path, service: ProgramService) -> MusicLibrary:
-    """Build a library sharing the service's catalog + store, as wiring does."""
-    root = tmp_path / "programs"
-    return MusicLibrary(
-        service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-    )
 
 
 class TestCreate:
@@ -671,43 +659,3 @@ class TestPlaybackThatRanOut:
     async def test_resume_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
         service, _ = await self._ran_out(tmp_path)
         assert service.resume() is False
-
-
-class TestConcurrentNameReservation:
-    """A curated name an in-flight ``music new`` holds blocks a colliding mint.
-
-    ``music new --name X`` holds X in the catalog's shared reservations across
-    its multi-second generation await, before X is catalogued. A concurrent
-    ``music on --name X`` shares that catalog, so its binder sees the hold and
-    auto-suffixes rather than minting a second album also named X -- which would
-    break the ``by_name`` 0-or-1 invariant. The hold releases on the
-    reservation's context exit, whether the ``new`` succeeded or failed.
-    """
-
-    async def test_in_flight_new_name_forces_the_binder_to_suffix(
-        self, tmp_path: Path
-    ) -> None:
-        async with _running(tmp_path) as (service, _):
-            library = _library(tmp_path, service)
-            with library.reserve("pads", "focus"):
-                service.creator.create(
-                    StartRequest(
-                        style="techno", vibe="calm", name="focus", prompts=_ONE
-                    )
-                )
-                names = {a.manifest.tags.name for a in service.catalog_albums()}
-            assert service.catalog.by_name("focus") is None  # by_name stays 0-or-1
-        assert ("focus" in names, "focus1" in names) == (False, True)
-
-    async def test_released_reservation_frees_the_name_for_a_later_mint(
-        self, tmp_path: Path
-    ) -> None:
-        async with _running(tmp_path) as (service, _):
-            library = _library(tmp_path, service)
-            with library.reserve("pads", "focus"):
-                pass  # an aborted/failed ``new`` releases the hold on context exit
-            service.creator.create(
-                StartRequest(style="techno", vibe="calm", name="focus", prompts=_ONE)
-            )
-            names = {a.manifest.tags.name for a in service.catalog_albums()}
-        assert names == {"focus"}  # the freed name is minted unsuffixed

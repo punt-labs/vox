@@ -14,11 +14,7 @@ from _settings_daemon import InProcessSettingsDaemon
 from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore
-from punt_vox.core.types.programs.control import (
-    CommandOutcome,
-    ProgramSummary,
-    SelectionRequest,
-)
+from punt_vox.core.types.programs.control import CommandOutcome
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.core.types.programs.status import ProgramStatus
@@ -104,7 +100,7 @@ class TestMusicPreference:
 
         pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
 
-        assert any("music on style=techno" in line for line in _lines(log))
+        assert any("music create style=techno" in line for line in _lines(log))
 
     def test_a_refused_start_is_not_traced(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -114,10 +110,10 @@ class TestMusicPreference:
 
         pref.confirm_started(CommandOutcome.rejected("no"), "techno", "wired")
 
-        assert all("music on" not in line for line in _lines(log))
+        assert all("music create" not in line for line in _lines(log))
 
     def test_a_started_creation_keeps_the_playing_style(self) -> None:
-        # ``music on`` plays nothing, so the genre that plays is unchanged.
+        # ``music create`` plays nothing, so the genre that plays is unchanged.
         pref = MusicPreference(VibeTraceLog.default(), "flamenco")
         pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
         assert pref.style == "flamenco"
@@ -127,26 +123,20 @@ class TestMusicPreference:
         pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
         assert pref.style is None
 
-    def test_confirm_selected_lookup_failure_traces_an_unknown_style(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("style", "traced"), [("techno", "techno"), (None, "-")]
+    )  # None: the albums that play have several styles
+    def test_confirm_selected_traces_the_style_that_plays(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, style: str, traced: str
     ) -> None:
-        # A failed lookup must not leave a proof line claiming a genre: the trace
-        # says style=unknown, and the fault reaches the caller to report.
         log = _redirect_trace(monkeypatch, tmp_path)
         pref = MusicPreference(VibeTraceLog.default(), "flamenco")
 
-        def down() -> tuple[ProgramSummary, ...]:
-            raise VoxdConnectionError("not running")
+        outcome = CommandOutcome(applied=True, message="", style=style)
+        pref.confirm_selected(outcome, "a3f1c9")
 
-        with pytest.raises(VoxdConnectionError):
-            pref.confirm_selected(
-                CommandOutcome.ok(""), SelectionRequest(id="a3f1c9"), down
-            )
-
-        assert pref.style is None
-        lines = _lines(log)
-        assert any("music play style=unknown" in line for line in lines)
-        assert all("music play style=flamenco" not in line for line in lines)
+        assert pref.style == style
+        assert _lines(log) == [f"[vibe-trace] music play style={traced} program=a3f1c9"]
 
 
 class TestVibeCommand:
@@ -421,7 +411,7 @@ def test_the_preference_traces_to_the_users_vibe_trace_file(
     hermetic_vibe_trace: Path,
 ) -> None:
     MusicPreference(VibeTraceLog.default()).confirm_stopped(CommandOutcome.ok(""))
-    assert _lines(hermetic_vibe_trace / "vibe-trace.log") == ["[vibe-trace] music off"]
+    assert _lines(hermetic_vibe_trace / "vibe-trace.log") == ["[vibe-trace] music stop"]
 
 
 def test_a_vibe_lands_in_the_settings_file(hermetic_config: Path) -> None:

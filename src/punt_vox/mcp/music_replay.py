@@ -1,47 +1,36 @@
-"""The replay verbs of the ``music`` tool: ``play`` a saved album, ``list`` them.
+"""The music tools that play saved albums and report on them.
 
-Both read the daemon's catalog of saved albums -- ``list`` to show it, ``play``
-to replay one and name its genre. A replay's reply depends on two daemon reads:
-the ``select`` that plays the album, and -- when the request names no style --
-the catalog lookup that names the genre now playing for the vibe hint.
-The second read is a best-effort follow-up: its fault never fails a replay the
-daemon already applied, but the reply warns that no vibe hint will follow.
+``music_play`` and ``music_stop`` change what plays, and with it the genre that a
+vibe hint names; ``music_status``, ``music_list`` and ``music_show`` only read.
 """
 
 from __future__ import annotations
 
 import json
-import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_catalog_view import SavedAlbums
+from punt_vox.core.music_state_view import MusicStateView
+from punt_vox.core.types.programs.control import SelectionRequest
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.mcp.music_args import MusicArgs
     from punt_vox.mcp.music_phrases import MusicMarquee
     from punt_vox.mcp.vibe_command import MusicPreference
 
 __all__ = ["ReplayVerbs"]
 
-logger = logging.getLogger(__name__)
-
-# The reply's note when the genre lookup failed: the style register is cleared,
-# so the next vibe change carries no vibe hint. The wire text is the one
-# clients already match on.
-_GENRE_UNKNOWN = {"warning": "genre lookup failed; vibe hint suppressed"}
-
 
 @final
 class ReplayVerbs:
-    """Replay or list saved albums on behalf of the ``music`` tool.
+    """Play and stop saved albums, and report what plays and what is saved.
 
     The gateway and the preference register arrive as factories called per
     invocation, so a test that re-points either between calls is honoured on the
-    next one. The marquee is shared with the dispatcher: one DJ voice.
+    next one.
     """
 
     __slots__ = ("_gateway_factory", "_marquee", "_pref_provider")
@@ -62,38 +51,108 @@ class ReplayVerbs:
         self._marquee = marquee
         return self
 
-    def play(self, args: MusicArgs) -> str:
-        """Replay a Selection resolved by tags, an exact album id, or last-played.
+    def play(
+        self,
+        program: str | None = None,  # None: the last one played
+        part: int | None = None,  # None: from the first track
+    ) -> str:
+        """Play a saved album, or the last one again; nothing is generated.
 
-        A call carrying no id and no tags is the bare ``play``: the daemon repeats
-        the last-played album, and with none played yet the reject is rendered with
-        the saved-album list (:meth:`_no_history`) rather than an arbitrary album.
+        Tracks play in the album's order and playback stops after the last one,
+        unless repeat is on. A track finished later takes its place by itself.
+        On success add no text: the audio panel is the whole response.
+
+        Args:
+            program: An id, a name, a style or a mood. The first of these that
+                matches, in that order, decides; a style or a mood plays every
+                album that has it. Omit it to play the last album again.
+            part: The number of the finished track to start at, from 1, as
+                ``music_show`` lists them. Omit it to start at the first.
+
+        Returns:
+            JSON string: ``{"message", "applied"}``, or an ``{"error": ...}``
+            envelope when nothing matches. With no ``program`` and nothing
+            played yet, the error lists the saved albums to pick from.
         """
-        request = args.selection()
+        request = SelectionRequest(program, part)
         gateway = self._gateway_factory()
         try:
             outcome = gateway.select(request)
-        except (ValueError, *DAEMON_ERRORS) as exc:  # bad id / no match, or fault
+        except DAEMON_ERRORS as exc:  # nothing matches, or a fault
             if request.is_empty:
                 return self._no_history(str(exc), gateway)
             return MusicFault.of(exc)
-        message = f"♪ {outcome.display(self._marquee.replay(request.name))}"
-        reply = {"message": message, "applied": outcome.applied}
+        self._pref_provider().confirm_selected(outcome, request.program)
+        message = f"♪ {outcome.display(self._marquee.replay())}"
+        return json.dumps({"message": message, "applied": outcome.applied})
+
+    def stop(self) -> str:
+        """Stop the music. An album that is being made carries on.
+
+        On success add no text: the audio panel is the whole response.
+
+        Returns:
+            JSON string: ``{"message", "applied"}``, or an ``{"error": ...}``
+            envelope on a daemon fault.
+        """
         try:
-            self._pref_provider().confirm_selected(outcome, request, gateway.catalog)
-        except DAEMON_ERRORS as exc:  # the replay applied; only its genre is unknown
-            logger.warning("music play: genre lookup failed, style cleared: %s", exc)
-            reply |= _GENRE_UNKNOWN
-        return json.dumps(reply)
+            outcome = self._gateway_factory().stop()
+        except DAEMON_ERRORS as exc:
+            return MusicFault.of(exc)
+        self._pref_provider().confirm_stopped(outcome)
+        message = f"♪ {outcome.display(self._marquee.stopped())}"
+        return json.dumps({"message": message, "applied": outcome.applied})
+
+    def status(self) -> str:
+        """Report what plays, the settings, and what is being made or went wrong.
+
+        Returns:
+            JSON string: ``{"message", "program", "music_mode"}``. The first
+            line of ``message`` says what plays, the second the settings, and
+            the rest name each album that is being made or that has failed,
+            unmade or unrecorded tracks. A ``settings_warning`` in ``program``
+            says that the settings are not saved: tell the user. A daemon fault
+            is an ``{"error": ...}`` envelope.
+        """
+        try:
+            report = self._gateway_factory().status()
+        except DAEMON_ERRORS as exc:
+            return MusicFault.of(exc)
+        state = MusicStateView.of(report).to_dict()
+        return json.dumps({"message": f"♪ {report.summary()}", **state})
 
     def saved(self) -> str:
-        """List saved albums with their tags and ready/total part counts."""
+        """List the saved albums, with their tags and their track counts.
+
+        Returns:
+            JSON string: ``{"message", "programs"}``. Each program carries its
+            ``id``, whether it is ``making`` tracks now, and how many tracks are
+            ``ready``, ``failed`` and ``unmade``, with the last reason. A daemon
+            fault is an ``{"error": ...}`` envelope.
+        """
         try:
             summaries = self._gateway_factory().catalog()
         except DAEMON_ERRORS as exc:
             return MusicFault.of(exc)
         albums = SavedAlbums.marked(summaries)
         return json.dumps({"message": albums.announced(), "programs": albums.to_wire()})
+
+    def show(self, program: str) -> str:
+        """Show the parts of one album, and which tracks failed and why.
+
+        Args:
+            program: The id or name of the album.
+
+        Returns:
+            JSON string: ``{"message", "program", "parts", "faults"}``. The
+            ``part`` number of a part is the one that ``music_play`` takes. An
+            unknown album is an ``{"error": ...}`` envelope.
+        """
+        try:
+            view = self._gateway_factory().show(program)
+        except DAEMON_ERRORS as exc:
+            return MusicFault.of(exc)
+        return json.dumps({"message": f"♪ {view.display()}", **view.to_wire()})
 
     @staticmethod
     def _no_history(message: str, gateway: ProgramGateway) -> str:

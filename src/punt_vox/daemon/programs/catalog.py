@@ -14,16 +14,14 @@ the album binder owns the mint *side-effect* (a domain object must not call
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
-from punt_vox.daemon.programs.album_reservation import NameReservations
 from punt_vox.daemon.programs.album_tag_matches import AlbumTagMatches
 from punt_vox.daemon.programs.catalog_rescan import AlbumHome, CatalogRescan
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator
+    from collections.abc import Collection
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
     from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
@@ -154,67 +152,24 @@ class Album:
 
 
 @final
-class AlbumsInFlight:
-    """The album ids ``music new`` holds while it makes their first track.
-
-    ``music new`` writes the album's folder before its track exists; a re-scan
-    in that window must not list the album, nor let it be removed, so it is
-    filed only when its creation adds it to the catalog.
-    """
-
-    __slots__ = ("_ids",)
-    _ids: set[AlbumId]
-
-    def __new__(cls) -> Self:
-        """Create an empty set of held ids."""
-        self = super().__new__(cls)
-        self._ids = set()
-        return self
-
-    @contextmanager
-    def making(self, album_id: AlbumId) -> Generator[None]:
-        """Hold ``album_id`` for the duration of the ``with`` block."""
-        self._ids.add(album_id)
-        try:
-            yield
-        finally:
-            self._ids.discard(album_id)
-
-    def ids(self) -> frozenset[AlbumId]:
-        """Return the ids held now."""
-        return frozenset(self._ids)
-
-    def __contains__(self, album_id: object) -> bool:
-        return album_id in self._ids
-
-
-@final
 class Catalog:
-    """The in-memory index over album manifests -- the sole query surface."""
+    """The in-memory index over album manifests -- every query goes through it."""
 
-    __slots__ = ("_by_id", "_changes", "_in_flight", "_rescan", "_reservations")
+    __slots__ = ("_by_id", "_changes", "_rescan")
     _by_id: dict[AlbumId, Album]
-    _in_flight: AlbumsInFlight
     _rescan: CatalogRescan | None  # None until wired to the folders on disk
-    # The single held-names authority both authoring paths consult: ``music new``
-    # holds a curated name here across its generation await, and ``music on
-    # --name`` unions these holds with the catalogued names when it mints, so
-    # neither path can duplicate a name the other has claimed but not yet filed.
-    _reservations: NameReservations
     _changes: ChangeSignal | None  # fires on add/remove; None until wired
 
     def __new__(cls, albums: tuple[Album, ...]) -> Self:
         """Create a catalog."""
         self = super().__new__(cls)
         self._by_id = {album.id: album for album in albums}
-        self._in_flight = AlbumsInFlight()
-        self._reservations = NameReservations(self.taken_names)
         self._changes = None
         self._rescan = None
         return self
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
-        """Wire the signal fired after each catalog mutation (``new`` / ``remove``)."""
+        """Wire the signal fired after an album is added or removed."""
         self._changes = changes
 
     def follow(self, folders: AlbumFolders) -> None:
@@ -232,7 +187,7 @@ class Catalog:
     def _refresh(self) -> None:
         """Bring the index in step with the folders on disk before a query."""
         if self._rescan is not None:
-            index = self._rescan.reconciled(self._by_id, self._in_flight)
+            index = self._rescan.reconciled(self._by_id)
             if index is not self._by_id:
                 self._by_id = index
                 self._notify_change()
@@ -245,46 +200,15 @@ class Catalog:
         """
         return self._by_id.get(album.id) is album
 
-    @contextmanager
-    def minting(self) -> Generator[AlbumId]:
-        """Mint a fresh id and hold it out of the index while ``music new`` runs.
-
-        ``music new`` writes the album's folder before its track exists; the
-        held id keeps a re-scan from listing it, or a remove from deleting it,
-        until :meth:`add` files the album inside the ``with`` block.
-        """
-        self._refresh()
-        album_id = AlbumId.mint(self._by_id.keys() | self._in_flight.ids())
-        with self._in_flight.making(album_id):
-            yield album_id
-
     def require(self, album_id: AlbumId) -> Album:
-        """Return the album with ``album_id``, or raise why it cannot be had.
+        """Return the album with ``album_id``.
 
         Raises:
-            ValueError: If no album has the id, or ``music new`` is still
-                making it.
+            ValueError: If no album has the id.
         """
-        if album_id in self._in_flight:
-            msg = f"album {album_id.value} is being made; wait for its track"
-            raise ValueError(msg)
-        self._refresh()
-        if (album := self._by_id.get(album_id)) is None:
+        if (album := self.by_id(album_id)) is None:
             raise ValueError(f"no album named {album_id.value!r}")
         return album
-
-    @property
-    def reservations(self) -> NameReservations:
-        """Return the shared curated-name reservation registry (``music new`` holds)."""
-        return self._reservations
-
-    def reserved_names(self) -> frozenset[str]:
-        """Return every name in use: catalogued names union in-flight ``new`` holds.
-
-        The mint-collision set ``music on --name`` auto-suffixes against, so a
-        freshly bound album never takes a name a still-generating ``new`` holds.
-        """
-        return self.taken_names() | self._reservations.held_names()
 
     def add(self, album: Album) -> None:
         """Register a freshly created album so it is queryable without a re-scan."""
@@ -307,13 +231,13 @@ class Catalog:
             self._changes.emit()
 
     def mint_id(self) -> AlbumId:
-        """Return a fresh id absent from the folders on disk and every creation.
+        """Return a fresh id that no folder on disk has.
 
         Delegates to :meth:`AlbumId.mint` after a refresh, so an id a sync just
         brought in is never minted again.
         """
         self._refresh()
-        return AlbumId.mint(self._by_id.keys() | self._in_flight.ids())
+        return AlbumId.mint(self._by_id.keys())
 
     def taken_names(self) -> frozenset[str]:
         """Return every curated album name in use (for unique-name minting)."""
@@ -358,14 +282,11 @@ class Catalog:
         """Return the album ``ref`` names, by id or by name.
 
         Raises:
-            ValueError: If there is none, or it is still being made by
-                ``music new``.
+            ValueError: If there is none.
         """
-        if (album := self.find(ref)) is not None:
-            return album
-        if (album_id := AlbumId.try_from(ref.strip())) is not None:
-            return self.require(album_id)
-        raise ValueError(f"no album named {ref!r}")
+        if (album := self.find(ref)) is None:
+            raise ValueError(f"no album named {ref!r}")
+        return album
 
     def albums(self) -> tuple[Album, ...]:
         """Return every album, newest ``created`` first."""

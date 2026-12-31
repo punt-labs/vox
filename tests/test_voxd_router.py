@@ -380,7 +380,6 @@ class TestHandlerRegistration:
             "program_list",
             "program_show",
             "program_status",
-            "music_new",
             "music_manifest",
             "music_remove",
         }

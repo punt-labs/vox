@@ -244,7 +244,7 @@ class ProgramCli:
 
         Example: vox music play "Night Drive" --part 3
         """
-        request = SelectionRequest(id=program, part=part)
+        request = SelectionRequest(program, part)
         if request.is_empty:
             self._control.replay_last(PLAY, request)
             return

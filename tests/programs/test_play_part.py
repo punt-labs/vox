@@ -78,7 +78,7 @@ async def test_with_several_albums_it_counts_through_them(tmp_path: Path) -> Non
     seed_album(tmp_path, 1, 2, album_id=_OTHER)
     async with running(tmp_path, QuietProducer()) as daemon:
         second = daemon.service.catalog_albums()[1].id.value
-        heard = await _play_part(daemon, style="techno", part=3)
+        heard = await _play_part(daemon, album_id="techno", part=3)
     assert heard == f"{second}/001.mp3"
 
 

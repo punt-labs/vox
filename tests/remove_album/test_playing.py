@@ -152,7 +152,7 @@ class TestAnotherAlbumPlays:
         for album_id in (_LIVE, _OTHER):
             seed_album(tmp_path, 1, style="dub", album_id=album_id)
         async with running(tmp_path, QuietProducer()) as daemon:
-            await daemon.ask("program_select", style="dub")
+            await daemon.ask("program_select", album_id="dub")
             await daemon.player.wait_for(1)
             silent = {_LIVE, _OTHER} - {SelectedPart.album_of(daemon.player.parts[0])}
             await daemon.remove(silent.pop())
@@ -169,7 +169,7 @@ class TestAnotherAlbumPlays:
             for album_id in (_LIVE, _OTHER)
         }
         async with running(tmp_path, QuietProducer()) as daemon:
-            await daemon.ask("program_select", style="dub")
+            await daemon.ask("program_select", album_id="dub")
             await daemon.player.wait_for(1)
             playing = SelectedPart.album_of(daemon.player.parts[0])
             (silent,) = folders.keys() - {playing}

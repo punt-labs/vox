@@ -1,7 +1,7 @@
-"""Resolve which album a turn-on binds: named resume, tag+fingerprint resume, or mint.
+"""Resolve which album a script's tracks go into: a saved one, or a new one.
 
 ``AlbumBinder`` owns album *resolution* -- the one algorithm the daemon runs
-before it seeds a Program: a ``--name`` resumes the named album, or, when another
+before it starts a creation: a title resumes the album of that name, or, when another
 album has that name, the one an earlier request for it made under the name plus a
 number, or mints one; otherwise the newest album matching the
 ``(style, vibe)`` tags *and* the incoming prompt fingerprint resumes, and a
@@ -28,7 +28,7 @@ __all__ = ["AlbumBinder"]
 
 @final
 class AlbumBinder:
-    """Resolve the album a turn-on binds, minting a fresh one when none is safe."""
+    """Resolve the album to add to, minting a fresh one when none is safe."""
 
     __slots__ = ("_catalog", "_store")
     _catalog: Catalog
@@ -97,8 +97,8 @@ class AlbumBinder:
         return len(ready) >= album.manifest.format.pool_size
 
     def _mint(self, wanted: AlbumTags, fingerprint: PromptFingerprint) -> Album:
-        """Create a fresh album, register it, suffixing around reserved names."""
-        taken = self._catalog.reserved_names()
+        """Create a fresh album, register it, suffixing around taken names."""
+        taken = self._catalog.taken_names()
         tags = wanted.made_unique(taken)
         draft = ManifestDraft(
             album_id=self._catalog.mint_id(),

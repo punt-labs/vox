@@ -149,8 +149,9 @@ class AlbumManifest:
     def copied(self, album_id: AlbumId, tags: AlbumTags) -> AlbumManifest:
         """Return the manifest of a copy of this album, with an id and tags of its own.
 
-        It is dated just before the original: ``music on`` goes on with the newest
-        album made from its prompts, and must not pay for the copy's missing tracks.
+        It is dated just before the original: ``music create`` goes on with the
+        newest album made from its prompts, and must not pay for the copy's missing
+        tracks.
         """
         record = replace(self._record, album_id=album_id, tags=tags)
         return AlbumManifest(record, self._created - timedelta(microseconds=1))

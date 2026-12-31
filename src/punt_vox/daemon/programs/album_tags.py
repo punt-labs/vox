@@ -2,8 +2,7 @@
 
 An album's identity is an :class:`AlbumId` plus a set of *tags*: ``style`` and
 ``vibe`` are the non-unique filter axes, ``name`` is the enforced-unique handle.
-:class:`TagQuery` owns the ``matches`` predicate, replacing the repeated
-``(str | None, str | None)`` tuple across the catalog queries.
+:class:`TagQuery` owns the ``matches`` predicate of the catalog queries.
 :class:`PromptFingerprint` is a stable hash of the authored prompt-set -- hidden
 album metadata that pins one pool to one coherent prompt-set, so a differing
 prompt-set never resumes and grows a foreign pool.
@@ -160,8 +159,8 @@ class AlbumTags:
         """Return the canonical stored form of a tag value (trimmed).
 
         The one place a raw tag string is normalized before it is minted or
-        queried, so the write path (``music on``) and the read path
-        (``program_select``) agree: ``" trance "`` and ``"trance"`` name the same
+        queried, so the write path (``music create``) and the read path
+        (``music play``) agree: ``" trance "`` and ``"trance"`` name the same
         tag. It only trims; case is kept as given.
         """
         return value.strip()
@@ -195,28 +194,16 @@ class AlbumTags:
 @final
 @dataclass(frozen=True, slots=True)
 class TagQuery:
-    """A tag filter over the catalog: any of ``style``/``vibe``/``name`` may wildcard.
+    """A tag filter over the catalog: either of ``style`` and ``vibe`` may wildcard.
 
     A ``None`` field matches every album on that axis; a present field must equal
-    the album's corresponding tag. An all-``None`` query matches everything. The
-    ``id`` axis is *not* here: an id is served by ``Catalog.by_id``, a direct
-    lookup, never routed through a tag filter.
+    the album's corresponding tag. An all-``None`` query matches everything. An
+    id and a name are *not* here: each names one album, which ``Catalog.find``
+    looks up directly.
     """
 
     style: str | None = None  # None wildcards the style axis
     vibe: str | None = None  # None wildcards the vibe axis
-    name: str | None = None  # None wildcards the name axis
-
-    @property
-    def is_empty(self) -> bool:
-        """Return whether every axis wildcards -- the match-everything query.
-
-        A caller distinguishes a *bare* replay (no selector) from a filtered one
-        by asking the query rather than reading its three fields itself: the
-        select path routes an empty query to the last-played album instead of
-        unioning the whole catalog.
-        """
-        return self.style is None and self.vibe is None and self.name is None
 
     def __post_init__(self) -> None:
         """Bound a present vibe filter to the same label the write path stores.
@@ -226,47 +213,17 @@ class TagQuery:
         sides in agreement, so a matching mood resumes its pool instead of
         minting a fresh one every session.
 
-        Direct construction applies *exact-empty* semantics: an empty/punctuation
-        vibe becomes the ``""`` filter (matches only ``""``-vibe pools). For the
-        *wildcard* reading -- empty collapses to ``None`` (matches any vibe) --
-        use :meth:`normalized` (the ``select`` path), not direct construction.
+        An empty or punctuation vibe becomes the ``""`` filter, which matches
+        only the albums whose vibe is ``""``; it is never a wildcard.
         """
         if self.vibe is not None:
             object.__setattr__(self, "vibe", VibeLabel(self.vibe).value)
-
-    @classmethod
-    def normalized(
-        cls, *, style: str | None, vibe: str | None, name: str | None
-    ) -> Self:
-        """Build a query with each present tag canonicalized to its stored form.
-
-        Applies the same trim :meth:`AlbumTags.canonical` applies on the write
-        path, so ``" trance "`` queried matches ``"trance"`` minted. A tag that is
-        empty after trimming collapses to ``None`` (a wildcard), never an
-        impossible ``""`` filter.
-        """
-        return cls(
-            style=cls._clean(style),
-            vibe=cls._clean(vibe),
-            name=cls._clean(name),
-        )
-
-    @staticmethod
-    def _clean(value: str | None) -> str | None:
-        """Return the canonical tag, or ``None`` when absent or blank (a wildcard)."""
-        if value is None:
-            return None
-        return AlbumTags.canonical(value) or None
 
     def matches(self, tags: AlbumTags) -> bool:
         """Return whether ``tags`` satisfies every present (non-wildcard) axis."""
         return all(
             wanted is None or wanted == actual
-            for wanted, actual in (
-                (self.style, tags.style),
-                (self.vibe, tags.vibe),
-                (self.name, tags.name),
-            )
+            for wanted, actual in ((self.style, tags.style), (self.vibe, tags.vibe))
         )
 
 

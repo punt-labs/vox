@@ -11,7 +11,7 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_create import CreateArgs
 from punt_vox.mcp.music_hint import MusicHint
 
 
@@ -57,7 +57,7 @@ class TestMusicHint:
     def test_directive_plays_the_new_album_once_a_track_is_finished(self) -> None:
         hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert hint is not None
-        assert 'music(subcommand="play", album_id=<its id>)' in hint.directive
+        assert "music_play(program=<its id>)" in hint.directive
 
     def test_hint_when_playing_names_style_and_mood(self) -> None:
         hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
@@ -68,34 +68,33 @@ class TestMusicHint:
 
     def test_directive_example_is_unambiguous_and_executable(self) -> None:
         # The agent executes the rendered call, so the example must be accurate:
-        # subcommand is a quoted string and variations reads as 12 authored
-        # prompts, never a one-element list holding the integer 12.
+        # variations reads as 12 authored prompts, never a one-element list
+        # holding the integer 12.
         styled = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert styled is not None
-        assert 'subcommand="on"' in styled.directive
+        assert "call music_create(" in styled.directive
         assert "variations=[12]" not in styled.directive
         assert "variations=[<12 genre-mood prompts>]" in styled.directive
         assert 'style="flamenco"' in styled.directive
 
-    def test_directive_names_only_parameters_the_music_tool_takes(self) -> None:
+    def test_directive_names_only_parameters_music_create_takes(self) -> None:
         # The agent copies the rendered call verbatim, so every keyword in it must
         # be a parameter of the tool it names, or the call fails validation.
         hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert hint is not None
-        call = re.search(r"music\((.*)\)", hint.directive)
+        call = re.search(r"music_create\((.*?)\)", hint.directive)
         assert call is not None
         keywords = re.findall(r"(\w+)=", call.group(1))
-        parameters = {field.name for field in fields(MusicArgs)}
+        parameters = {field.name for field in fields(CreateArgs)}
         assert keywords
         assert set(keywords) <= parameters
-        assert keywords[0] == "subcommand"
 
     def test_directive_call_passes_the_new_mood_as_vibe(self) -> None:
-        # The album's mood is only the vibe passed with on; a call without it
+        # The album's mood is only the vibe passed with its prompts; a call without it
         # makes an album with no mood, tagged and named by style alone.
         hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert hint is not None
-        call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+        call = re.search(r"music_create\((.*?)\)", hint.directive)
         assert call is not None
         assert 'vibe="relaxing"' in call.group(1)
 
@@ -104,13 +103,13 @@ class TestMusicHint:
         mood = "two clean rounds after the wintery holiday"
         hint = MusicHint.for_status(_playing(), mood, "flamenco")
         assert hint is not None
-        call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+        call = re.search(r"music_create\((.*?)\)", hint.directive)
         assert call is not None
         assert 'vibe="<the new mood in one or two words>"' in call.group(1)
         assert f'vibe="{mood}"' not in hint.directive
 
-    def test_long_mood_placeholder_is_the_one_music_on_refuses(self) -> None:
-        # Copied literally, the placeholder must fail ``music on`` visibly,
+    def test_long_mood_placeholder_is_the_one_music_create_refuses(self) -> None:
+        # Copied literally, the placeholder must fail ``music_create`` visibly,
         # never become the album's tag and name.
         hint = MusicHint.for_status(_playing(), "a long narrative mood", "flamenco")
         assert hint is not None
@@ -121,17 +120,17 @@ class TestMusicHint:
         for blank in ("", "  "):
             hint = MusicHint.for_status(_playing(), blank, "flamenco")
             assert hint is not None
-            call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+            call = re.search(r"music_create\((.*?)\)", hint.directive)
             assert call is not None
             assert "vibe=" not in call.group(1), blank
             assert '"flamenco" x "the current session mood"' in hint.directive
 
     def test_cleared_mood_omits_vibe_from_the_call(self) -> None:
         # No mood to tag with: the call makes a style-only album, which the
-        # ``music on`` reply's note explains -- never a placeholder to copy.
+        # ``music_create`` reply's note explains -- never a placeholder to copy.
         hint = MusicHint.for_status(_playing(), None, "flamenco")
         assert hint is not None
-        call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+        call = re.search(r"music_create\((.*?)\)", hint.directive)
         assert call is not None
         assert "vibe=" not in call.group(1)
         assert 'style="flamenco"' in call.group(1)
