@@ -3894,7 +3894,7 @@
     "max_params": 2.0,
     "max_complexity": 6.0,
     "complexity_excess": 1.0,
-    "module_size": 68.0,
+    "module_size": 73.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3903,8 +3903,8 @@
     "encapsulation_ratio": 1.0,
     "max_params": 4.0,
     "max_complexity": 7.0,
-    "complexity_excess": 5.0,
-    "module_size": 160.0,
+    "complexity_excess": 4.94,
+    "module_size": 162.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3962,9 +3962,9 @@
   "src/punt_vox/daemon/programs/creation/track_recovery.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 4.0,
-    "complexity_excess": 0.0,
-    "module_size": 54.0,
+    "max_complexity": 7.0,
+    "complexity_excess": 2.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

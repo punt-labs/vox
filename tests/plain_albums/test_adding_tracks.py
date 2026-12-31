@@ -341,10 +341,16 @@ async def test_a_file_that_is_renumbered_does_not_take_the_number_of_a_track_to_
 
 
 @pytest.mark.parametrize(
-    ("is_made_by_vox", "restarts"), [(True, False), (True, True), (False, False)]
+    ("is_made_by_vox", "restarts", "fails_again"),
+    [
+        (True, False, False),
+        (True, True, False),
+        (False, False, False),
+        (False, False, True),
+    ],
 )
 async def test_a_file_with_the_number_of_an_unmade_track_is_not_that_track(
-    root: Path, *, is_made_by_vox: bool, restarts: bool
+    root: Path, *, is_made_by_vox: bool, restarts: bool, fails_again: bool
 ) -> None:
     lost, provider = "techno variation 6", _Provider()
     provider.out = {lost}
@@ -367,11 +373,74 @@ async def test_a_file_with_the_number_of_an_unmade_track_is_not_that_track(
         if restarts:
             await stack.pop_all().aclose()
             daemon = await stack.enter_async_context(running(root, provider))
+        if fails_again:  # with the number of a track after the script's
+            await daemon.create("techno")
+            await _ended(daemon)
         provider.out, provider.paid = set(), []
         await daemon.create("techno")
         await _ended(daemon)
         assert provider.paid == [lost]
         assert len(_parts(folder)) == 13
+
+
+async def test_an_unmade_track_does_not_make_another_with_its_prompt_again(
+    root: Path,
+) -> None:
+    """In an album whose tracks do not say what prompt they were made from."""
+    provider = _Provider()
+    script: dict[str, object] = {
+        "base_prompt": "base",
+        "variations": [*_VARIATIONS[:11], _VARIATIONS[0]],
+    }
+    async with running(root, provider) as daemon:
+        await daemon.ask("program_create", **script)
+        await _ended(daemon)
+    (folder,) = root.iterdir()
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["parts"] = [part for part in manifest["parts"] if part["index"] != 12]
+    for part in manifest["parts"]:
+        del part["prompt"]
+        write_mp3(folder / part["file"])
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    (folder / "012.mp3").unlink()
+    provider.out, provider.paid = {_ALL[0]}, []
+    async with running(root, provider) as daemon:
+        await daemon.ask("program_create", **script)
+        await _ended(daemon)
+        provider.out = set()
+        await daemon.ask("program_create", **script)
+        await _ended(daemon)
+        assert provider.paid == [_ALL[0]]
+
+
+@pytest.mark.parametrize("is_indexed", [True, False])
+async def test_a_track_that_is_there_after_all_is_not_listed_as_unmade(
+    root: Path, *, is_indexed: bool
+) -> None:
+    lost, provider = "techno variation 6", _Provider()
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        await _ended(daemon)
+    (folder,) = root.iterdir()
+    track = folder / "006.mp3"
+    audio = track.read_bytes()
+    _unrecord(folder, lost, "own", is_indexed=True)
+    track.unlink()
+    provider.out = {lost}
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        await _ended(daemon)
+        (row,) = (await daemon.listed()).values()
+        assert (row["ready"], row["unmade"]) == (11, 1)
+        track.write_bytes(audio)
+        settle(track, age=60 if is_indexed else 0)
+        if is_indexed:
+            await until(lambda: lost in _prompts(folder))
+        provider.out, provider.paid = set(), []
+        await daemon.create("techno")
+        await _ended(daemon)
+        (row,) = (await daemon.listed()).values()
+        assert (row["ready"], row["unmade"], provider.paid) == (12, 0, [])
 
 
 async def test_another_prompt_does_not_take_the_number_of_an_unmade_track(

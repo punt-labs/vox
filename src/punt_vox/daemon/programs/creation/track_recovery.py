@@ -69,8 +69,8 @@ class TrackRecovery:
     ) -> None:
         """Record the tracks of ``request`` a stopped daemon made but did not record.
 
-        ``recorded`` is called if any track landed. One that cannot be written joins
-        the ledger's unrecorded tracks, so the next request tries again.
+        ``recorded`` is called if any landed or an unmade one is there after all. One
+        that cannot be written is kept as unrecorded, so the next request tries again.
         """
         landed = False
         for entry in request.unrecorded_audio():
@@ -82,5 +82,6 @@ class TrackRecovery:
                 ledger.lose(UnrecordedTrack.of(entry, reason))
             else:
                 landed = True
-        if landed:
+        made = {entry.prompt or "" for entry in request.store.manifest().parts}
+        if ledger.forget_unmade(made) or landed:
             recorded()

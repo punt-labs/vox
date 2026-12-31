@@ -107,6 +107,13 @@ class AlbumLedger:
             self.leave_unmade(index, reason)
             del self._held[index]
 
+    def forget_unmade(self, made: set[str]) -> bool:
+        """Forget the unmade tracks whose prompt is in ``made``; say if any was."""
+        there = [i for i, track in self._unmade.items() if track.prompt in made]
+        for index in there:
+            del self._unmade[index]
+        return bool(there)
+
     def unmade(self) -> dict[int, str]:
         """Return the tracks an outage left unmade, with the last reason each."""
         return {index: track.reason for index, track in self._unmade.items()}

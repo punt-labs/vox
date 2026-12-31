@@ -79,18 +79,21 @@ class AlbumRequest:
         lacking = self._not_in(blank, wanted, ledger.unmade_indices())
         return self._numbered(lacking, used, ledger, is_own=True)
 
-    @staticmethod
     def _not_in(
+        self,
         blank: Collection[int],
         wanted: list[tuple[int, str]],
-        unmade: Collection[str],
+        unmade: Mapping[str, int],
     ) -> list[tuple[int, str]]:
         """Return the ``wanted`` tracks that no track without a prompt stands for.
 
-        ``blank`` has the numbers of those tracks, ``unmade`` the prompts of the
-        tracks known not to be made.
+        ``blank`` has the numbers of those tracks, ``unmade`` the numbers of the
+        tracks known not to be made, by prompt. Where a file has its number in the
+        script, such a track was given one after the script's.
         """
-        return [t for t in wanted if t[0] not in blank or t[1] in unmade]
+        after = self.prompts.track_count + 1
+        lost = {(min(n, after), prompt) for prompt, n in unmade.items()}
+        return [t for t in wanted if t[0] not in blank or {t, (after, t[1])} & lost]
 
     def _numbered(
         self,
