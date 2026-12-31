@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 from _host_tools import GIT
+from e2e.silent_players import SilentPlayers
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from test_voice_selection_subprocess import espeak_env, running_voxd
@@ -55,16 +56,20 @@ panel.apply_event(PanelTopic.SPEAK, {"value": off})
 class _Session:
     """One Claude Code session in an enabled repo, driven through the CLI."""
 
-    __slots__ = ("_env", "_id", "_repo")
+    __slots__ = ("_env", "_id", "_players", "_repo")
     _env: dict[str, str]
     _id: str
+    _players: SilentPlayers
     _repo: Path
 
     def __new__(cls, tmp_path: Path) -> Self:
         self = super().__new__(cls)
         self._env = {**espeak_env(tmp_path)}
+        silent = tmp_path / "silent"
+        silent.mkdir()
+        self._players = SilentPlayers(silent)
         # The settings writer asks git whether vox.local.md is ignored.
-        self._env["PATH"] += os.pathsep + os.environ["PATH"]
+        self._env["PATH"] += os.pathsep + self._players.path
         self._id = "s"
         self._repo = tmp_path / "repo"
         self._repo.mkdir()
@@ -76,6 +81,7 @@ class _Session:
         """Return a session in a directory of the repo with settings of its own."""
         session = super().__new__(type(self))
         session._env = self._env
+        session._players = self._players
         session._id = self._id
         session._repo = self._repo / name
         session._repo.mkdir()
@@ -86,6 +92,7 @@ class _Session:
         """Return another session open in the same directory at the same time."""
         session = super().__new__(type(self))
         session._env = self._env
+        session._players = self._players
         session._id = session_id
         session._repo = self._repo
         return session
@@ -182,6 +189,18 @@ class _Session:
         answer = json.loads(done.stdout)["hookSpecificOutput"]
         updated: dict[str, object] = answer["updatedInput"]
         return updated
+
+    @property
+    def chimes(self) -> list[str]:
+        """Return the sound file of each chime voxd has played."""
+        return [call.rpartition("/")[2] for call in self._players.calls]
+
+    def wait_for_chime(self) -> None:
+        """Wait for a chime: the stop hook returns before voxd is asked for it."""
+        deadline = time.monotonic() + 30
+        while not self.chimes:
+            assert time.monotonic() < deadline, "voxd played no chime"
+            time.sleep(0.05)
 
     @property
     def turns(self) -> int:
@@ -392,15 +411,18 @@ def test_the_prompt_hook_without_voxd_is_silent_and_counts_nothing(
 
 
 def test_the_stop_hook_goes_by_the_settings_voxd_holds(tmp_path: Path) -> None:
-    """It asks for a summary, and says nothing once muted or with voxd down."""
+    """It asks for a summary, chimes once muted, and is silent with voxd down."""
     session = _Session(tmp_path)
     assert session.vox("enable").returncode == 0
     with running_voxd(session.env):
         assert json.loads(session.vox("hook", "stop").stdout)["decision"] == "block"
         session.click_voice_off(session.root)
+        assert session.chimes == []
         assert session.vox("hook", "stop").stdout == ""
+        session.wait_for_chime()
     silent = session.vox("hook", "stop")
     assert (silent.returncode, silent.stdout) == (0, "")
+    assert session.chimes == ["chime_done.mp3"]
 
 
 def test_notify_off_keeps_vox_enabled_and_voice_as_it_was(tmp_path: Path) -> None:

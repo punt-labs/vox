@@ -1,4 +1,4 @@
-"""Silent stand-ins for the installed programs that play speech or a chime."""
+"""Silent stand-ins for the programs that play speech or a chime."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from typing import Self, final
 
 __all__ = ["SilentPlayers"]
 
-_PLAYERS = ("ffplay", "afplay", "say", "espeak-ng", "espeak")
+_CHIME_PLAYERS = ("ffplay", "afplay")
+_SPEECH_PLAYERS = ("say", "espeak-ng", "espeak")
 # Notes the call and plays nothing. The voice list lets speech get as far as a player.
 _STAND_IN = """#!/bin/sh
 echo "${{0##*/}} $*" >> {calls}
@@ -36,9 +37,9 @@ class SilentPlayers:
         self._folder.mkdir()
         self._calls_file = home / "player-calls"
         stand_in = _STAND_IN.format(calls=shlex.quote(str(self._calls_file)))
-        # voxd takes a program on PATH for a usable provider, so a stand-in for one
-        # that is not installed (say on Linux) would change which voice it picks.
-        for name in filter(shutil.which, _PLAYERS):
+        # voxd takes a speech program on PATH for a usable provider, so a stand-in for
+        # one that is not installed (say on Linux) would change which voice it picks.
+        for name in (*_CHIME_PLAYERS, *filter(shutil.which, _SPEECH_PLAYERS)):
             self.add(name, stand_in)
         return self
 
