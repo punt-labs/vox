@@ -25,9 +25,11 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import TracebackType
 
-__all__ = ["TONE_SECONDS", "FakeElevenLabs"]
+__all__ = ["TONE_PITCHES", "TONE_SECONDS", "FakeElevenLabs"]
 
-TONE_SECONDS = 3.0  # how long the MP3 is that the shared fixture answers with
+# The MP3s that the shared fixture answers with: their pitches in Hz, and the length.
+TONE_PITCHES = (330, 550, 770)
+TONE_SECONDS = 3.0
 
 _HOST = "api.elevenlabs.io"
 _KEY = "made-up-key-for-the-stand-in"
@@ -124,10 +126,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._admitted(_MUSIC, _SPEECH):
             return
         if self._route == _MUSIC:
-            self._fake.record_music_request(json.loads(body))
+            mp3 = self._fake.answer_music(json.loads(body))
         else:
-            self._fake.record_speech_request(json.loads(body))
-        self._reply(HTTPStatus.OK, "audio/mpeg", self._fake.mp3)
+            mp3 = self._fake.answer_speech(json.loads(body))
+        self._reply(HTTPStatus.OK, "audio/mpeg", mp3)
 
     @property
     def _route(self) -> str:
@@ -179,16 +181,18 @@ class _Handler(BaseHTTPRequestHandler):
 
 @final
 class FakeElevenLabs:
-    """Answer each music or speech request with one MP3, and record what was asked.
+    """Answer each music or speech request with an MP3, and record what was asked.
 
+    The first request of each kind gets the first MP3, the second gets the second,
+    and so on, starting again after the last.
     ``music_requests`` and ``speech_requests`` hold the JSON body of each request
-    that got the MP3. A request for the list of voices is answered and not kept.
+    that got an MP3. A request for the list of voices is answered and not kept.
     ``refused`` names everything else that arrived.
     """
 
     __slots__ = (
         "_certificate",
-        "_mp3",
+        "_mp3s",
         "_music_requests",
         "_refused",
         "_server",
@@ -196,7 +200,7 @@ class FakeElevenLabs:
         "_thread",
         "_tls",
     )
-    _mp3: bytes
+    _mp3s: tuple[bytes, ...]
     _certificate: Path
     _tls: ssl.SSLContext
     _music_requests: list[dict[str, object]]
@@ -205,10 +209,10 @@ class FakeElevenLabs:
     _server: _Server
     _thread: Thread
 
-    def __new__(cls, mp3: bytes, folder: Path) -> Self:
-        """Serve ``mp3``; keep the throwaway certificate in ``folder``."""
+    def __new__(cls, mp3s: tuple[bytes, ...], folder: Path) -> Self:
+        """Serve ``mp3s``; keep the throwaway certificate in ``folder``."""
         self = super().__new__(cls)
-        self._mp3 = mp3
+        self._mp3s = mp3s
         self._certificate = folder / "elevenlabs.pem"
         _write_certificate(self._certificate)
         self._tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -231,10 +235,6 @@ class FakeElevenLabs:
         }
 
     @property
-    def mp3(self) -> bytes:
-        return self._mp3
-
-    @property
     def tls(self) -> ssl.SSLContext:
         return self._tls
 
@@ -250,16 +250,22 @@ class FakeElevenLabs:
     def refused(self) -> list[str]:
         return self._refused
 
-    def record_music_request(self, body: dict[str, object]) -> None:
-        """Keep the JSON body of a music request that gets the MP3."""
-        self._music_requests.append(body)
+    def answer_music(self, body: dict[str, object]) -> bytes:
+        """Keep the JSON body of a music request, and return its MP3."""
+        return self._answer(self._music_requests, body)
 
-    def record_speech_request(self, body: dict[str, object]) -> None:
-        """Keep the JSON body of a speech request that gets the MP3."""
-        self._speech_requests.append(body)
+    def answer_speech(self, body: dict[str, object]) -> bytes:
+        """Keep the JSON body of a speech request, and return its MP3."""
+        return self._answer(self._speech_requests, body)
+
+    def _answer(
+        self, requests: list[dict[str, object]], body: dict[str, object]
+    ) -> bytes:
+        requests.append(body)
+        return self._mp3s[(len(requests) - 1) % len(self._mp3s)]
 
     def record_refusal(self, what: str) -> None:
-        """Keep one thing that arrived and did not get the MP3."""
+        """Keep one thing that arrived and did not get an MP3."""
         self._refused.append(what)
 
     def __enter__(self) -> Self:

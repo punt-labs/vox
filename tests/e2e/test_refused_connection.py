@@ -46,6 +46,7 @@ def test_a_refused_command_ends_with_one_clean_error(
 ) -> None:
     done = vox.command(*words, extra=_INTRUDER)
 
+    assert vox.player_calls == []
     assert (done.returncode, done.stdout) == (1, ""), done
     # A warning from the log may come first: say asks for the settings, then speaks.
     assert done.stderr.splitlines()[-1] == f"Error: {_refusal(vox)}"
@@ -59,6 +60,7 @@ def test_a_refused_command_answers_json_with_the_same_error(
 ) -> None:
     done = vox.command(*words, "--json", extra=_INTRUDER)
 
+    assert vox.player_calls == []
     assert done.returncode == 1, done
     assert json.loads(done.stdout) == {"error": _refusal(vox)}
     assert "Traceback" not in done.stderr
@@ -72,6 +74,7 @@ def test_the_refusal_is_from_voxd_and_the_settings_read_survives_it(
 
     vox.command("say", "hello", extra=_INTRUDER)
 
+    assert vox.player_calls == []
     log = vox.log()[before:]
     # say asks twice: for the settings, which it can do without, and to speak.
     assert log.count("Auth rejected: connection from") == 2, log
@@ -96,6 +99,7 @@ async def _answer(
         ):
             await client.initialize()
             reply = await client.call_tool(tool, dict(arguments))
+    assert vox.player_calls == []
     assert not reply.is_error, reply
     assert _WRONG not in str(reply) + errors.read_text() + vox.log()
     content = reply.content[0]

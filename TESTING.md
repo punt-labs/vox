@@ -407,12 +407,15 @@ tests share one daemon; a test that restarts the daemon or breaks its files has
 its own. `test_making_a_track.py` makes a track from a script and reads the
 tags and length of the saved file. `test_making_speech.py` records a short text
 and one over the provider's limit, decodes the saved files with ffmpeg, and
-checks the requests, the joins and the silence at the end. It plays nothing.
+checks the requests, the order of the joined parts and the silence at the end. It plays nothing.
 The daemon in both files has a made-up key and uses `fake_elevenlabs.py` as its
 HTTPS proxy, which answers as ElevenLabs and refuses every other host, so no
 ElevenLabs request leaves the machine.
 `test_refused_connection.py` gives the CLI and the MCP server a wrong token and
-checks that each reports the refused handshake cleanly, without the token.
+checks that each reports the refused handshake cleanly, without the token, and
+that no player was called. In every test whose daemon comes from
+`private_vox.py`, silent stand-ins replace the installed programs that play
+speech, so a bug cannot make it speak.
 `test_installed_lux.py` checks that the installed punt-lux is the one `uv.lock` pins, and builds the Music window's scene with the installed packages.
 Set `VOX_E2E_BINARY` to test an install in another folder. The tier does not judge audio quality. It runs in the combined coverage
 job and its own CI job, and is excluded from the default tier.
