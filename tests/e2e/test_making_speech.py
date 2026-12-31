@@ -86,5 +86,4 @@ def test_text_over_the_limit_is_joined_without_a_pause(
     assert (elevenlabs.refused, " ".join(texts)) == ([], text)
     assert len(texts) == 3, [len(part) for part in texts]
     assert max(map(len, texts)) <= _LIMIT
-    # Joining the parts pads the end, and saving the speech pads it again.
-    _assert_sound_then_silence(loudness, len(texts) * _TONE_MS, 2 * _PADDING_MS)
+    _assert_sound_then_silence(loudness, len(texts) * _TONE_MS, _PADDING_MS)

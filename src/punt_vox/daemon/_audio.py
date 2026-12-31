@@ -95,9 +95,9 @@ class MP3Assembly:
 
 
 def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -> None:
-    """Join MP3 files with silence between them, and pad the end for playback.
+    """Join MP3 files with silence between them, and nothing after the last.
 
-    One segment is only padded, and may be the output file itself.
+    :meth:`MP3Assembly.export_padded` pads the end for playback.
 
     Args:
         segments: The files to join, in order.
@@ -118,5 +118,5 @@ def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -
         combined.append_file(path, silence)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    combined.export_padded(output_path)
+    combined.build().export(str(output_path), format="mp3")
     logger.info("Stitched %d segments → %s", len(segments), output_path)

@@ -9,7 +9,7 @@ from typing import Protocol, cast
 from pydub import AudioSegment
 
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
-from punt_vox.daemon._audio import stitch_audio
+from punt_vox.daemon._audio import MP3Assembly, stitch_audio
 from punt_vox.daemon.speech.normalize import normalize_for_speech
 from punt_vox.daemon.text_splitter import TextSplitter
 
@@ -74,4 +74,5 @@ def synthesize(provider: TTSProvider, text: str, directory: Path) -> Path:
     ]
     speech = directory / "speech.mp3"
     stitch_audio(paths, speech, pause_ms=150)
+    MP3Assembly(speech).export_padded(speech)
     return speech

@@ -154,8 +154,8 @@ Synthesis backend & \modpath{synthesis\_backend.py} &
              \texttt{SynthesisBackend}: builds the provider, calls it and
              pads the end of its audio \\
 MP3 joining & \modpath{\_audio.py} & \texttt{MP3Assembly} and
-             \texttt{stitch\_audio()}: join MP3 files with pauses, and add
-             trailing silence \\
+             \texttt{stitch\_audio()}: join MP3 files with pauses, and pad
+             the end of finished audio \\
 Text split & \modpath{text\_splitter.py} & \texttt{TextSplitter}: sentence-
              then word-boundary chunks under a character limit \\
 Config    & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
@@ -869,11 +869,14 @@ uses pydub's \texttt{AudioSegment}:
 \begin{itemize}
   \item Loads each MP3 chunk.
   \item Puts \field{pause\_ms} of silence between chunks.
-  \item Appends 150\,ms trailing silence, so the player does not cut the end.
   \item Exports as MP3 to \field{output\_path}.
   \item Raises \texttt{FileNotFoundError} if a chunk is
     missing; \texttt{ValueError} if the list is empty.
 \end{itemize}
+
+Joining adds nothing after the last chunk.  \texttt{SynthesisBackend.synthesize()}
+pads every text once, split or not: a 20\,ms fade, then 150\,ms of silence, so
+the player does not cut the end.
 
 pydub uses ffmpeg to decode and encode MP3.  Every synthesis to a file needs
 ffmpeg, not only a split text, because

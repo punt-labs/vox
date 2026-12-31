@@ -91,17 +91,13 @@ class TestStitchAudio:
         assert out.exists()
         assert out.stat().st_size > seg1.stat().st_size
 
-    @pytest.mark.parametrize("mode", ["pad", "stitch"])
-    def test_final_audio_fades_into_silence(self, tmp_path: Path, mode: str) -> None:
+    def test_final_audio_fades_into_silence(self, tmp_path: Path) -> None:
         source = tmp_path / "source.mp3"
         self._write_fake_mp3(source, "sine=frequency=313:sample_rate=44100")
         before = AudioSegment.from_mp3(source)
         out = tmp_path / "out.mp3"
 
-        if mode == "pad":
-            MP3Assembly(source).export_padded(out)
-        else:
-            stitch_audio([source], out)
+        MP3Assembly(source).export_padded(out)
 
         after = AudioSegment.from_mp3(out)
         junction = len(before.raw_data)
@@ -125,10 +121,6 @@ class TestStitchAudio:
         expected = AudioSegment.from_mp3(low)
         for path in segments[1:]:
             expected = expected + pause + AudioSegment.from_mp3(path)
-        tail = AudioSegment.silent(
-            duration=TRAILING_SILENCE_MS, frame_rate=expected.frame_rate
-        )
-        expected = expected.fade_out(20) + tail
         reference = io.BytesIO()
         expected.export(reference, format="mp3")
 
@@ -176,17 +168,13 @@ class TestStitchAudio:
 
         assert out.exists()
 
-    def test_stitch_appends_trailing_silence(self, tmp_path: Path) -> None:
+    def test_stitch_leaves_the_end_unpadded(self, tmp_path: Path) -> None:
         seg = tmp_path / "a.mp3"
-        self._write_fake_mp3(seg)
-        original_audio = AudioSegment.from_mp3(str(seg))
-        original_ms = len(original_audio)
-
+        self._write_fake_mp3(seg, "sine=frequency=313:sample_rate=44100")
         out = tmp_path / "stitched.mp3"
-        stitch_audio([seg], out, pause_ms=0)
 
-        stitched = AudioSegment.from_mp3(str(out))
-        stitched_ms = len(stitched)
-        # Stitched file should be longer by ~TRAILING_SILENCE_MS.
-        # Allow 50ms tolerance for MP3 frame alignment.
-        assert stitched_ms >= original_ms + TRAILING_SILENCE_MS - 50
+        stitch_audio([seg, seg], out, pause_ms=0)
+
+        stitched = AudioSegment.from_mp3(out)
+        assert len(stitched) == 2 * len(AudioSegment.from_mp3(seg))
+        assert stitched[-10:].max > 1000
