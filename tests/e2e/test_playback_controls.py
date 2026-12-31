@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import time
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
@@ -31,22 +29,10 @@ _VERBS = (
 )
 
 
-@contextmanager
-def _private_vox() -> Generator[PrivateVox]:
-    """Yield an installed vox with a home of its own; stop its daemon at the end."""
-    # A Unix socket path holds about 100 bytes, so the home must be short.
-    with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
-        private = PrivateVox(_installed_binary(), Path(home))
-        try:
-            yield private
-        finally:
-            private.stop()
-
-
 @pytest.fixture(scope="module")
 def shared_vox() -> Iterator[PrivateVox]:
     """Run one daemon for the file, with a long album and a short one."""
-    with _private_vox() as private:
+    with PrivateVox.temporary(_installed_binary()) as private:
         private.album(_LONG, tracks=3, seconds=60)
         private.album(_SHORT, tracks=2, seconds=_SHORT_S)
         private.start()
@@ -63,7 +49,7 @@ def vox(shared_vox: PrivateVox) -> PrivateVox:
 @pytest.fixture
 def own_vox() -> Iterator[PrivateVox]:
     """Run a daemon for one test that restarts it or breaks its files."""
-    with _private_vox() as private:
+    with PrivateVox.temporary(_installed_binary()) as private:
         private.start()
         yield private
 

@@ -11,19 +11,23 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
+from types import MappingProxyType
 from typing import Self, cast, final
 
 import pytest
 
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
-__all__ = ["PrivateVox"]
+__all__ = ["PrivateVox", "write_tone"]
 
 _TIMEOUT = 60.0
 _POLL_S = 0.1
+_NO_EXTRA: Mapping[str, str] = MappingProxyType({})
 
 
 def _binary(name: str) -> str:
@@ -32,6 +36,21 @@ def _binary(name: str) -> str:
     if path is None:
         pytest.fail(f"the playback tests need {name} on PATH")
     return path
+
+
+def write_tone(path: Path, pitch: int, seconds: float, *options: str) -> None:
+    """Write a sine tone to ``path``, with any more ``options`` for ffmpeg."""
+    sound = f"sine=frequency={pitch}:duration={seconds}"
+    subprocess.run(
+        [
+            *(_binary("ffmpeg"), "-loglevel", "error"),
+            *("-f", "lavfi", "-i", sound),
+            *options,
+            str(path),
+        ],
+        check=True,
+        timeout=_TIMEOUT,
+    )
 
 
 @final
@@ -45,7 +64,10 @@ class PrivateVox:
     # None while no daemon runs: before ``start`` and after ``stop``.
     _daemon: subprocess.Popen[bytes] | None
 
-    def __new__(cls, binary: Path, home: Path) -> Self:
+    def __new__(
+        cls, binary: Path, home: Path, extra: Mapping[str, str] = _NO_EXTRA
+    ) -> Self:
+        """Prepare ``home``; ``extra`` is added to the environment."""
         self = super().__new__(cls)
         self._binary = binary
         self._home = home
@@ -59,11 +81,26 @@ class PrivateVox:
             "HOME": str(home),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "AWS_EC2_METADATA_DISABLED": "true",
+            **extra,
         }
         for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE"):
             if key in os.environ:
                 self._env[key] = os.environ[key]
         return self
+
+    @classmethod
+    @contextmanager
+    def temporary(
+        cls, binary: Path, extra: Mapping[str, str] = _NO_EXTRA
+    ) -> Generator[Self]:
+        """Yield a vox whose home and daemon are gone at the end."""
+        # A Unix socket path holds about 100 bytes, so the home must be short.
+        with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
+            private = cls(binary, Path(home), extra)
+            try:
+                yield private
+            finally:
+                private.stop()
 
     @property
     def env(self) -> dict[str, str]:
@@ -83,17 +120,12 @@ class PrivateVox:
         folder.mkdir(parents=True)
         for number in range(1, tracks + 1):
             pitch = 220 * number
-            sound = f"sine=frequency={pitch}:duration={seconds}"
-            subprocess.run(
-                [
-                    *(_binary("ffmpeg"), "-loglevel", "error"),
-                    *("-f", "lavfi", "-i", sound),
-                    *("-metadata", f"track={number}"),
-                    *("-metadata", f"title={pitch} Hz"),
-                    str(folder / f"{number:02}.mp3"),
-                ],
-                check=True,
-                timeout=_TIMEOUT,
+            write_tone(
+                folder / f"{number:02}.mp3",
+                pitch,
+                seconds,
+                *("-metadata", f"track={number}"),
+                *("-metadata", f"title={pitch} Hz"),
             )
 
     def start(self) -> None:
@@ -122,21 +154,22 @@ class PrivateVox:
             self._daemon.wait(timeout=_TIMEOUT)
         self._daemon = None
 
-    def run(self, *words: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *words: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
         """Run ``vox music`` with ``words`` and return what it printed."""
         return subprocess.run(
             [str(self._binary), "music", *words],
             cwd=self._home,
             env=self._env,
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=_TIMEOUT,
             check=False,
         )
 
-    def music(self, *words: str) -> dict[str, object]:
+    def music(self, *words: str, stdin: str = "") -> dict[str, object]:
         """Run ``vox music`` with ``words`` and return its JSON reply."""
-        done = self.run(*words, "--json")
+        done = self.run(*words, "--json", stdin=stdin)
         assert done.returncode == 0, done.stdout + done.stderr
         return cast("dict[str, object]", json.loads(done.stdout))
 
