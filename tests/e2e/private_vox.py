@@ -112,6 +112,15 @@ class PrivateVox:
     def home(self) -> Path:
         return self._home
 
+    @property
+    def port(self) -> int:
+        """The port the running daemon listens on."""
+        return int(self._port_file.read_text())
+
+    @property
+    def _port_file(self) -> Path:
+        return self._home / DEFAULT_CONFIG_DIR / "run" / "serve.port"
+
     def album(self, name: str, tracks: int, seconds: float) -> None:
         """Put a folder of tones in the music directory, one MP3 per track.
 
@@ -131,7 +140,7 @@ class PrivateVox:
 
     def start(self) -> None:
         """Start the daemon and wait until it listens and lists every album."""
-        port = self._home / DEFAULT_CONFIG_DIR / "run" / "serve.port"
+        port = self._port_file
         port.unlink(missing_ok=True)
         self._daemon = subprocess.Popen(
             [self._binary.with_name("voxd"), "--port", "0"],
@@ -157,10 +166,16 @@ class PrivateVox:
 
     def run(self, *words: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
         """Run ``vox music`` with ``words`` and return what it printed."""
+        return self.command("music", *words, stdin=stdin)
+
+    def command(
+        self, *words: str, stdin: str = "", extra: Mapping[str, str] = _NO_EXTRA
+    ) -> subprocess.CompletedProcess[str]:
+        """Run ``vox`` with ``words``; ``extra`` is added to its environment only."""
         return subprocess.run(
-            [str(self._binary), "music", *words],
+            [str(self._binary), *words],
             cwd=self._home,
-            env=self._env,
+            env=self._env | dict(extra),
             input=stdin,
             capture_output=True,
             text=True,
@@ -220,10 +235,15 @@ class PrivateVox:
                 pytest.fail(f"timed out waiting for {what}\n{self._log_tail()}")
             time.sleep(_POLL_S)
 
-    def _log_tail(self) -> str:
-        """Return the end of the daemon's log, which goes away with its home."""
+    def log(self) -> str:
+        """Return the log that the daemon and its clients share, or that none is."""
         log = self._home / DEFAULT_CONFIG_DIR / "logs" / "vox.log"
         if not log.exists():
             return f"voxd wrote no log at {log}"
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-        return "\n".join(["the end of vox.log:", *lines[-_LOG_LINES:]])
+        return log.read_text(encoding="utf-8", errors="replace")
+
+    def _log_tail(self) -> str:
+        """Return the end of the log, which goes away with the home."""
+        return "\n".join(
+            ["the end of vox.log:", *self.log().splitlines()[-_LOG_LINES:]]
+        )
