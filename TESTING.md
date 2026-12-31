@@ -413,9 +413,11 @@ HTTPS proxy, which answers as ElevenLabs and refuses every other host, so no
 ElevenLabs request leaves the machine.
 `test_refused_connection.py` gives the CLI and the MCP server a wrong token and
 checks that each reports the refused handshake cleanly, without the token, and
-that no player was called. In every test whose daemon comes from
-`private_vox.py`, silent stand-ins replace the installed programs that play
-speech, so a bug cannot make it speak.
+that no player was called. In every test here that starts a daemon, the silent
+stand-ins of `silent_players.py` replace the installed programs that play speech
+or a chime, so a bug cannot make it sound. The Claude Desktop test in
+`test_installed_mcp.py` reads from them that its text reached espeak both before
+and after the MCP server restarts.
 `test_installed_lux.py` checks that the installed punt-lux is the one `uv.lock` pins, and builds the Music window's scene with the installed packages.
 Set `VOX_E2E_BINARY` to test an install in another folder. The tier does not judge audio quality. It runs in the combined coverage
 job and its own CI job, and is excluded from the default tier.

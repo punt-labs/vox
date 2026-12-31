@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import tempfile
@@ -27,21 +26,14 @@ import pytest
 
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
+from .silent_players import SilentPlayers
+
 __all__ = ["PrivateVox", "write_tone"]
 
 _TIMEOUT = 60.0
 _POLL_S = 0.1
 _LOG_LINES = 40
 _NO_EXTRA: Mapping[str, str] = MappingProxyType({})
-_PLAYERS = ("ffplay", "afplay", "say", "espeak-ng", "espeak")
-# Notes the call and plays nothing. The voice list lets speech get as far as a player.
-_STAND_IN = """#!/bin/sh
-echo "${{0##*/}} $*" >> {calls}
-if [ "$*" = --voices ]; then
-    echo "Pty Language       Age/Gender VoiceName"
-    echo " 5  en              --/M      English"
-fi
-"""
 
 
 def _binary(name: str) -> str:
@@ -71,10 +63,11 @@ def write_tone(path: Path, pitch: int, seconds: float, *options: str) -> None:
 class PrivateVox:
     """One private daemon, and the installed command line that talks to it."""
 
-    __slots__ = ("_binary", "_daemon", "_env", "_home")
+    __slots__ = ("_binary", "_daemon", "_env", "_home", "_players")
     _binary: Path
     _home: Path
     _env: dict[str, str]
+    _players: SilentPlayers
     # None while no daemon runs: before ``start`` and after ``stop``.
     _daemon: subprocess.Popen[bytes] | None
 
@@ -86,21 +79,11 @@ class PrivateVox:
         self._binary = binary
         self._home = home
         self._daemon = None
-        tools = home / "bin"
-        tools.mkdir()
-        stand_in = _STAND_IN.format(calls=shlex.quote(str(self._calls_file)))
-        # voxd takes a program on PATH for a usable provider, so a stand-in for one
-        # that is not installed (say on Linux) would change which voice it picks.
-        installed = filter(shutil.which, _PLAYERS)
-        scripts: dict[str, str] = dict.fromkeys(installed, stand_in)
-        scripts["mpv"] = f'#!/bin/sh\nexec "{_binary("mpv")}" "$@" --ao=null\n'
-        for name, script in scripts.items():
-            tool = tools / name
-            tool.write_text(script)
-            tool.chmod(0o755)
+        self._players = SilentPlayers(home)
+        self._players.add("mpv", f'#!/bin/sh\nexec "{_binary("mpv")}" "$@" --ao=null\n')
         self._env = {
             "HOME": str(home),
-            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "PATH": self._players.path,
             "AWS_EC2_METADATA_DISABLED": "true",
             **extra,
         }
@@ -140,12 +123,7 @@ class PrivateVox:
     @property
     def player_calls(self) -> list[str]:
         """Each call of a stand-in for a player: its name, then its arguments."""
-        calls = self._calls_file
-        return calls.read_text().splitlines() if calls.exists() else []
-
-    @property
-    def _calls_file(self) -> Path:
-        return self._home / "player-calls"
+        return self._players.calls
 
     @property
     def _log_file(self) -> Path:
