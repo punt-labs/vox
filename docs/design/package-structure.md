@@ -319,7 +319,6 @@ src/punt_vox/
     speech/             _speech_*.py, _currency_*.py, _code_currency.py,
                         _inline_code.py, _link_labels.py,
                         _markdown_offsets.py, normalize.py
-    tts_client.py       core.py (renamed in PR 1)
     quip_cache.py       cache.py
     _audio.py
   mcp/

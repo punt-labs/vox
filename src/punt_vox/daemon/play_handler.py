@@ -6,7 +6,7 @@ resolved and containment-checked exactly like a record name -- an absolute,
 traversing, or separated ref is refused before any file is touched, and only a
 file that exists inside the daemon-owned store is played. Playback runs through
 the shared serialized :class:`PlaybackQueue`, so no audio is killed and the
-flock ordering holds.
+recording waits its turn behind what is already queued.
 """
 
 from __future__ import annotations
