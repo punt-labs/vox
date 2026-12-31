@@ -1,0 +1,22 @@
+results:
+    - mission: m-2026-12-31-011
+      round: 1
+      created_at: "2026-12-31T05:26:27Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .tmp/music-commands/review.md
+          added: 182
+          removed: 0
+      evidence:
+        - name: ran --help for vox music and all 17 verbs; they match the approved map
+          status: pass
+        - name: 'existing music parity, docs, schema, skill and CLI tests: 246 passed; test_select_handler: 22 passed'
+          status: pass
+        - name: 13 throwaway probes against the branch code with fakes; findings 1-6 and 8 reproduced
+          status: pass
+      prose: |
+        Review complete: 10 findings, 3 medium and 7 low. Must change before merge:
+        unknown script keys ignored, blank --program makes a new album, and a
+        misleading refusal for a title in use. No live voxd or provider was used.

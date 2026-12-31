@@ -1,0 +1,66 @@
+results:
+    - mission: m-2026-12-31-012
+      round: 1
+      created_at: "2026-12-31T06:53:50Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: CHANGELOG.md
+          added: 8
+          removed: 3
+        - path: docs/testing/manual-tests.md
+          added: 3
+          removed: 2
+        - path: plugin/skills/music-create/SKILL.md
+          added: 15
+          removed: 7
+        - path: src/punt_vox/cli/music.py
+          added: 38
+          removed: 31
+        - path: src/punt_vox/core/types/programs/control.py
+          added: 90
+          removed: 10
+        - path: src/punt_vox/daemon/programs/album_binder.py
+          added: 54
+          removed: 17
+        - path: src/punt_vox/daemon/programs/creation/album_request.py
+          added: 69
+          removed: 18
+        - path: src/punt_vox/daemon/programs/creation/staged_track.py
+          added: 61
+          removed: 6
+        - path: src/punt_vox/daemon/programs/filesystem_store.py
+          added: 11
+          removed: 2
+        - path: src/punt_vox/daemon/programs/select_handler.py
+          added: 6
+          removed: 5
+        - path: tests/plain_albums/test_adding_tracks.py
+          added: 278
+          removed: 0
+        - path: tests/programs/test_album_creator.py
+          added: 98
+          removed: 4
+      evidence:
+        - name: 'A (6d2eec1f): create --program never writes over a file; failing and passing output in the commit message'
+          status: pass
+        - name: 'B (a3781cfa): before, 30 tests failed; after, 306 pass in the same seven files'
+          status: pass
+        - name: 'C (5971c722): before, 2 tests failed; after, they pass'
+          status: pass
+        - name: 'D and E (80b6e706): before, 10 tests failed; after, they pass'
+          status: pass
+        - name: 'F (07a8fdbd): before, 9 tests of the help failed; after, they pass'
+          status: pass
+        - name: 'B, one test left behind (6f1be64d): the first full make check failed on a test that still expected a blank program to replay the last album; it now expects the refusal'
+          status: pass
+        - name: 'make check on 6f1be64d: exit 0, 17715 passed, 2 skipped, all ratchets pass'
+          status: pass
+        - name: 'pytest -m subprocess on 6f1be64d: no failures, 21 skipped'
+          status: pass
+      open_questions:
+        - 'Not run: make install, vox daemon restart, make test-e2e and make test-levels; the task told the worker not to install.'
+        - prfaq.tex and prfaq.pdf are outside the write set; the fix list asked for both.
+      prose: |
+        The main files are listed above; the six commits hold the rest.

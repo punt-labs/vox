@@ -1,0 +1,256 @@
+results:
+    - mission: m-2026-12-30-014
+      round: 1
+      created_at: "2026-12-30T18:54:55Z"
+      author: edt
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/daemon/music_player/controls_place.py
+          added: 71
+          removed: 8
+        - path: src/punt_vox/daemon/music_player/design_canvas.py
+          added: 21
+          removed: 4
+        - path: src/punt_vox/daemon/music_player/music_event_receiver.py
+          added: 12
+          removed: 3
+        - path: src/punt_vox/daemon/music_player/playback_notice.py
+          added: 14
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/player.py
+          added: 6
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/player_event_codec.py
+          added: 8
+          removed: 1
+        - path: src/punt_vox/daemon/music_player/player_events.py
+          added: 87
+          removed: 7
+        - path: src/punt_vox/daemon/music_player/player_view.py
+          added: 15
+          removed: 10
+        - path: src/punt_vox/daemon/music_player/presenter_ports.py
+          added: 7
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/progress_bar.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/music_player/transport_row.py
+          added: 204
+          removed: 55
+        - path: src/punt_vox/daemon/music_player/window_look.py
+          added: 6
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/wire.py
+          added: 10
+          removed: 1
+        - path: tests/music_player/conftest.py
+          added: 5
+          removed: 4
+        - path: tests/music_player/design.py
+          added: 33
+          removed: 0
+        - path: tests/music_player/live_window.py
+          added: 23
+          removed: 4
+        - path: tests/music_player/test_controls_place.py
+          added: 86
+          removed: 9
+        - path: tests/music_player/test_design_canvas.py
+          added: 13
+          removed: 1
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 10
+          removed: 4
+        - path: tests/music_player/test_lux_subscription.py
+          added: 3
+          removed: 0
+        - path: tests/music_player/test_playback_faults.py
+          added: 15
+          removed: 11
+        - path: tests/music_player/test_playback_notice.py
+          added: 9
+          removed: 0
+        - path: tests/music_player/test_playback_settings_clicks.py
+          added: 210
+          removed: 0
+        - path: tests/music_player/test_player_event_codec.py
+          added: 5
+          removed: 30
+        - path: tests/music_player/test_player_events.py
+          added: 4
+          removed: 1
+        - path: tests/music_player/test_player_view.py
+          added: 21
+          removed: 0
+        - path: tests/music_player/test_presenter_ports.py
+          added: 1
+          removed: 0
+        - path: tests/music_player/test_progress_clock.py
+          added: 8
+          removed: 0
+        - path: tests/music_player/test_scene.py
+          added: 11
+          removed: 4
+        - path: tests/music_player/test_transport_row.py
+          added: 197
+          removed: 86
+      evidence:
+        - name: 'make check on ef9a86df: exit 0, 17517 passed, 2 skipped, all ratchets pass'
+          status: pass
+        - name: 'pytest tests/music_player on ef9a86df''s code: 899 passed; 7 of them failed on the old Next rule'
+          status: pass
+        - name: 'Real window, private Lux, real mpv without sound: 8 of 8 picture and click tests passed, dark and light'
+          status: pass
+        - name: 'Real speed at 1.5x: 9.02 s of track in 6.00 s (dark), 8.95 s in 6.00 s (light)'
+          status: pass
+        - name: 22 pictures of 11 states looked at; places within 1.5 px of the design in the dark playing picture
+          status: pass
+      prose: |
+        Commits: c83717a8 places and signs, ce54e854 controls work and show state,
+        83ed292a speed text from the settings, ef9a86df Next from has_next; merges
+        f758c169, a6b3fba7 and ff82895b (player and commands up to ea0d35ca).
+        Line counts are against ea0d35ca.
+
+        The first wiring was written before its tests. Those tests were then run on
+        the unwired source, where 48 failed and 2 files did not import. The Next
+        rule was changed test first.
+
+        Not checked in the real window: the warning after a failed save (tests only);
+        clicking shuffle while a track plays (clicked with nothing playing); the click
+        on Next that goes from the last track to the first with repeat on (seen lit and
+        clickable, not clicked); and the length of the bar in pixels at 1.5x (the
+        position it is drawn from was measured).
+    - mission: m-2026-12-30-014
+      round: 2
+      created_at: "2026-12-30T19:59:56Z"
+      author: edt
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/punt_vox/daemon/music_player/controls_place.py
+          added: 71
+          removed: 8
+        - path: src/punt_vox/daemon/music_player/design_canvas.py
+          added: 21
+          removed: 4
+        - path: src/punt_vox/daemon/music_player/music_event_receiver.py
+          added: 16
+          removed: 4
+        - path: src/punt_vox/daemon/music_player/playback_notice.py
+          added: 14
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/player.py
+          added: 6
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/player_event_codec.py
+          added: 8
+          removed: 1
+        - path: src/punt_vox/daemon/music_player/player_events.py
+          added: 87
+          removed: 7
+        - path: src/punt_vox/daemon/music_player/player_view.py
+          added: 20
+          removed: 11
+        - path: src/punt_vox/daemon/music_player/presenter_ports.py
+          added: 7
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/progress_bar.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/music_player/transport_row.py
+          added: 210
+          removed: 55
+        - path: src/punt_vox/daemon/music_player/window_look.py
+          added: 6
+          removed: 0
+        - path: src/punt_vox/daemon/music_player/wire.py
+          added: 10
+          removed: 1
+        - path: tests/music_player/conftest.py
+          added: 5
+          removed: 4
+        - path: tests/music_player/design.py
+          added: 33
+          removed: 0
+        - path: tests/music_player/live_window.py
+          added: 23
+          removed: 4
+        - path: tests/music_player/test_controls_place.py
+          added: 86
+          removed: 9
+        - path: tests/music_player/test_design_canvas.py
+          added: 13
+          removed: 1
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 10
+          removed: 4
+        - path: tests/music_player/test_lux_subscription.py
+          added: 3
+          removed: 0
+        - path: tests/music_player/test_music_event_receiver.py
+          added: 31
+          removed: 0
+        - path: tests/music_player/test_playback_faults.py
+          added: 13
+          removed: 8
+        - path: tests/music_player/test_playback_notice.py
+          added: 9
+          removed: 0
+        - path: tests/music_player/test_playback_settings_clicks.py
+          added: 238
+          removed: 0
+        - path: tests/music_player/test_player_event_codec.py
+          added: 5
+          removed: 30
+        - path: tests/music_player/test_player_events.py
+          added: 4
+          removed: 1
+        - path: tests/music_player/test_player_view.py
+          added: 35
+          removed: 0
+        - path: tests/music_player/test_presenter_ports.py
+          added: 1
+          removed: 0
+        - path: tests/music_player/test_progress_clock.py
+          added: 8
+          removed: 0
+        - path: tests/music_player/test_scene.py
+          added: 11
+          removed: 4
+        - path: tests/music_player/test_transport_row.py
+          added: 207
+          removed: 87
+      evidence:
+        - name: 'make check on b0312055: exit 0, 17548 passed, 2 skipped, all ratchets pass'
+          status: pass
+        - name: 'Unsaved notice: window test failed before 7c66cc03 was merged and passes after; seen to come and go in the real window'
+          status: pass
+        - name: 'Skips grey while mpv is down: 9 failures and 1 import error before, pass after; mpv killed in the real window, skips grey, then +10s works again'
+          status: pass
+        - name: 'Refused Next is logged as No next track.: 2 failures before, pass after'
+          status: pass
+        - name: 'Real window, private Lux, real mpv without sound: 14 of 14 picture and click tests passed, dark and light'
+          status: pass
+        - name: 'Real speed at 1.5x: 9.01 s of track in 6.01 s (dark), 8.97 s in 6.00 s (light)'
+          status: pass
+        - name: 28 pictures of 14 states looked at; places within 1.5 px of the design, measured in round 1
+          status: pass
+      prose: |
+        Head b0312055. Round 2 commits: eeedde97 grey skips, bd9319ac true reason for
+        a refused Next, 62410dbb corrects the status call of bd9319ac, which did not
+        pass mypy, b0312055 test of the unsaved notice. Merges: 842307a7 (f7bd622e)
+        and 837beeb7 (7c66cc03). Line counts are against 7c66cc03.
+
+        The skips are also grey while mpv cannot be started or does not take a track,
+        since the click is lost there too.
+
+        Lux in the pictures: 0.41.0, installed 2026-12-30 10:47 from the worktree
+        terminals-survive-upgrade, whose newest commit is af67e96c6. Whether that
+        build held uncommitted changes is not known.
+
+        Not checked in the real window: Next after the playing track has left its
+        album (tests only); the length of the bar in pixels at 1.5x (the position it
+        is drawn from was measured). The distances from the design were not measured
+        again on this Lux.

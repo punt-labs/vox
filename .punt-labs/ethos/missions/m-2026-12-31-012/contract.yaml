@@ -1,0 +1,43 @@
+mission_id: m-2026-12-31-012
+status: closed
+type: implement
+created_at: "2026-12-31T03:14:47Z"
+updated_at: "2026-12-31T06:55:28Z"
+closed_at: "2026-12-31T06:55:28Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-31T03:14:47Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-1858
+write_set:
+    - src/punt_vox
+    - plugin
+    - tests
+    - docs
+    - README.md
+    - TESTING.md
+    - CHANGELOG.md
+    - DESIGN.md
+    - .punt-labs/vox/CLAUDE.md
+    - .punt-labs/oo-ratchet
+success_criteria:
+    - each finding is fixed at a named commit or answered
+    - the repository's checks pass
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Fix every finding in .tmp/music-commands/review.md for music-commands in src/punt_vox,plugin,tests,docs,README.md,TESTING.md,CHANGELOG.md,DESIGN.md,.punt-labs/vox/CLAUDE.md,.punt-labs/oo-ratchet, or say why not. Commit on the branch. If there are no findings, change nothing. Run in the same checkout as the stage before; if a .tmp file this stage reads is missing, stop.
+
+    Read <repo>/.tmp/claude-1000/s/991676035478/scratchpad/music-commands-context.md first: it holds the command map, what is left out, and the rules. First commit within 30 minutes.
+pipeline: build-2026-12-31-d290c6
+depends_on:
+    - m-2026-12-31-011

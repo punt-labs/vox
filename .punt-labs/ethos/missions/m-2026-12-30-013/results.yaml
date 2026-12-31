@@ -1,0 +1,293 @@
+results:
+    - mission: m-2026-12-30-013
+      round: 1
+      created_at: "2026-12-30T18:26:34Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/mpv-program-player.md
+          added: 34
+          removed: 11
+        - path: docs/mpv-program-player.tex
+          added: 45
+          removed: 8
+        - path: docs/spoken-programs-design.md
+          added: 80
+          removed: 52
+        - path: docs/vox-music-player-transport.md
+          added: 10
+          removed: 3
+        - path: docs/vox-music-player-transport.tex
+          added: 79
+          removed: 25
+        - path: docs/vox-music-player.md
+          added: 4
+          removed: 3
+        - path: docs/vox-music-player.tex
+          added: 28
+          removed: 6
+        - path: src/punt_vox/client/gateway.py
+          added: 29
+          removed: 0
+        - path: src/punt_vox/client/programs.py
+          added: 33
+          removed: 0
+        - path: src/punt_vox/core/types/programs/__init__.py
+          added: 6
+          removed: 0
+        - path: src/punt_vox/core/types/programs/mpv_event.py
+          added: 17
+          removed: 2
+        - path: src/punt_vox/core/types/programs/playback_position.py
+          added: 17
+          removed: 4
+        - path: src/punt_vox/core/types/programs/playback_settings.py
+          added: 135
+          removed: 0
+        - path: src/punt_vox/core/types/programs/status.py
+          added: 32
+          removed: 15
+        - path: src/punt_vox/core/types/programs/wire.py
+          added: 23
+          removed: 0
+        - path: src/punt_vox/daemon/programs/active_context.py
+          added: 44
+          removed: 6
+        - path: src/punt_vox/daemon/programs/handler_set.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/daemon/programs/idle_playback.py
+          added: 8
+          removed: 2
+        - path: src/punt_vox/daemon/programs/loop.py
+          added: 16
+          removed: 11
+        - path: src/punt_vox/daemon/programs/mpv/mpv_program_player.py
+          added: 31
+          removed: 8
+        - path: src/punt_vox/daemon/programs/mpv/position_reader.py
+          added: 52
+          removed: 6
+        - path: src/punt_vox/daemon/programs/on_handler.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/daemon/programs/play_order.py
+          added: 116
+          removed: 0
+        - path: src/punt_vox/daemon/programs/playback_choices.py
+          added: 148
+          removed: 0
+        - path: src/punt_vox/daemon/programs/playback_signal.py
+          added: 17
+          removed: 16
+        - path: src/punt_vox/daemon/programs/playback_source.py
+          added: 8
+          removed: 3
+        - path: src/punt_vox/daemon/programs/player.py
+          added: 13
+          removed: 2
+        - path: src/punt_vox/daemon/programs/selection_playback.py
+          added: 70
+          removed: 58
+        - path: src/punt_vox/daemon/programs/service.py
+          added: 94
+          removed: 123
+        - path: src/punt_vox/daemon/programs/settings_file.py
+          added: 80
+          removed: 0
+        - path: src/punt_vox/daemon/programs/settings_handler.py
+          added: 44
+          removed: 0
+        - path: src/punt_vox/daemon/programs/settings_store.py
+          added: 29
+          removed: 0
+        - path: src/punt_vox/daemon/programs/status_projection.py
+          added: 14
+          removed: 6
+        - path: src/punt_vox/daemon/programs/status_sources.py
+          added: 25
+          removed: 5
+        - path: src/punt_vox/daemon/programs/transport.py
+          added: 163
+          removed: 0
+        - path: src/punt_vox/daemon/programs/transport_handler.py
+          added: 12
+          removed: 3
+        - path: src/punt_vox/daemon/programs/wiring.py
+          added: 11
+          removed: 3
+        - path: tests/programs/_live_service.py
+          added: 97
+          removed: 0
+        - path: tests/programs/test_play_order.py
+          added: 225
+          removed: 56
+        - path: tests/programs/test_playing_through.py
+          added: 329
+          removed: 0
+        - path: tests/programs/test_position_skip.py
+          added: 126
+          removed: 0
+        - path: tests/programs/test_saved_settings.py
+          added: 170
+          removed: 0
+        - path: tests/programs/test_settings_saver.py
+          added: 119
+          removed: 0
+        - path: tests/programs/test_speed.py
+          added: 90
+          removed: 0
+        - path: tests/test_client_programs.py
+          added: 62
+          removed: 0
+      evidence:
+        - name: whole default pytest suite, exit 0, 2 skipped
+          status: pass
+        - name: 'tests/levels against a real mpv and a real voxd with silent output: 38 passed'
+          status: pass
+        - name: 'make test-call-e2e: 47 tests, exit 0'
+          status: pass
+        - name: 'make type: mypy clean, pyright 0 errors; ruff check and format clean'
+          status: pass
+        - name: 'check-oo, check-coupling, check-suppressions, check-layers, check-design, check-design-rings, check-goal, check-comments, check-docstrings: exit 0'
+          status: pass
+        - name: 'fuzz -t on the three changed models: exit 0; ProB on two of them: no counter example, no deadlock'
+          status: pass
+        - name: 'make docs: 0 issues'
+          status: pass
+      prose: |
+        Six commits: 9cb5ecd5, 523a3666, cf0ab1a5, 0478a7b7, 147d20a1, 9d715510.
+        The output of the failing tests is in each code commit's message.
+
+        Changed outside the write set, because the change needs it:
+        core/program_gateway.py, daemon/music_player/command_ports.py (agreed in the
+        task), pyproject.toml, docs/design/package-structure.csv, rings.toml,
+        tests/layer_map.json, tests/_playback_doubles.py, tests/_program_fakes.py,
+        tests/levels, and tests that call the changed interfaces in tests/music_player,
+        tests/remove_album, tests/test_voxd_daemon.py and tests/test_voxd_router.py.
+        The ratchet baseline files are changed and not committed.
+        Smaller edits to other tests in tests/programs are not listed above.
+
+        Not done: the full make check, make test-e2e with an installed wheel, and any
+        listening by ear.
+    - mission: m-2026-12-30-013
+      round: 2
+      created_at: "2026-12-30T19:38:11Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/mpv-program-player.md
+          added: 7
+          removed: 3
+        - path: docs/spoken-programs-design.md
+          added: 1
+          removed: 1
+        - path: docs/vox-music-player-transport.md
+          added: 8
+          removed: 4
+        - path: docs/vox-music-player-transport.tex
+          added: 67
+          removed: 53
+        - path: src/punt_vox/core/types/programs/status.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/daemon/programs/active_context.py
+          added: 14
+          removed: 3
+        - path: src/punt_vox/daemon/programs/lifecycle_signal.py
+          added: 3
+          removed: 1
+        - path: src/punt_vox/daemon/programs/loop.py
+          added: 4
+          removed: 2
+        - path: src/punt_vox/daemon/programs/mpv/mpv_program_player.py
+          added: 5
+          removed: 6
+        - path: src/punt_vox/daemon/programs/mpv/position_reader.py
+          added: 12
+          removed: 8
+        - path: src/punt_vox/daemon/programs/play_order.py
+          added: 28
+          removed: 12
+        - path: src/punt_vox/daemon/programs/playback_choices.py
+          added: 35
+          removed: 13
+        - path: src/punt_vox/daemon/programs/selection.py
+          added: 8
+          removed: 0
+        - path: src/punt_vox/daemon/programs/selection_playback.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/programs/service.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/daemon/programs/settings_file.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/daemon/programs/settings_store.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/daemon/programs/transport.py
+          added: 9
+          removed: 7
+        - path: tests/programs/test_mpv_program_player.py
+          added: 21
+          removed: 14
+        - path: tests/programs/test_play_order.py
+          added: 34
+          removed: 4
+        - path: tests/programs/test_playing_through.py
+          added: 96
+          removed: 7
+        - path: tests/programs/test_position_skip.py
+          added: 23
+          removed: 5
+        - path: tests/programs/test_saved_settings.py
+          added: 18
+          removed: 0
+        - path: tests/programs/test_selection_playback.py
+          added: 31
+          removed: 4
+        - path: tests/programs/test_service.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_settings_saver.py
+          added: 24
+          removed: 5
+      evidence:
+        - name: 'make check on 1ffdc73e, exit 0: 17390 passed, 2 skipped; mypy clean, pyright 0 errors and 23 warnings; every ratchet passes'
+          status: pass
+        - name: 'tests/levels with a real mpv and voxd, silent output, on the code of 4f75b3da: 40 passed'
+          status: pass
+        - name: 'test_a_call_holds_the_music_through_a_skip_and_a_change: passed in 7 of 7 runs, 6 of them beside a model check'
+          status: pass
+        - name: 'fuzz -t on the transport model: exit 0; ProB: 367585 states, no violation, no deadlock; 5 temporal formulas hold'
+          status: pass
+      prose: |
+        1. An album that ends on a track that cannot play says why (551567eb).
+           Failed first: 3 tests of TestAnEndThatCouldNotPlay. Also run with a real mpv
+           and a damaged file.
+        2. A track that left its album is followed by the next higher place (f7bd622e,
+           model in 1ffdc73e). Failed first: 6. Stand-in player and ProB only.
+        3. Settings that could not be read are not saved over (f75ebb0d). Failed
+           first: test_settings_that_could_not_be_read_at_the_start_are_not_overwritten.
+           The file is read again before every save until that works, not only once,
+           because the same outage can last through the first save. Until then the
+           change is in force and the reply warns.
+        4. A skip forward in the last second does nothing (1eedd150). Failed first:
+           one stand-in test, and one with a real mpv (29.09 after 29.31).
+        5. The speed test measures once playback has moved on (4f75b3da). Tolerance
+           unchanged. The evaluator's failure was not reproduced here.
+
+        Outside the write set: tests/levels/test_skips.py, tests/levels/test_speed.py
+        and the OO baseline files.
+
+        Known limits: if saved settings are read late by a background retry, a playing
+        program of another kind takes up its saved speed at its next track. If a plain
+        folder's tracks are renumbered while one plays and that one then leaves, its
+        place is the number it had when it started.
+
+        Not done: make test-e2e with an installed wheel, any listening by ear, and the
+        model's mutants, two variants and remaining formulas on the changed model.

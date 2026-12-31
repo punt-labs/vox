@@ -1,0 +1,64 @@
+results:
+    - mission: m-2026-12-31-010
+      round: 1
+      created_at: "2026-12-31T05:18:03Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: CHANGELOG.md
+          added: 17
+          removed: 8
+        - path: README.md
+          added: 43
+          removed: 28
+        - path: plugin/commands/music.md
+          added: 112
+          removed: 88
+        - path: src/punt_vox/assets/agent-guide.md
+          added: 41
+          removed: 40
+        - path: src/punt_vox/cli/music.py
+          added: 145
+          removed: 164
+        - path: src/punt_vox/daemon/programs/show_handler.py
+          added: 121
+          removed: 0
+        - path: src/punt_vox/mcp/music_create.py
+          added: 142
+          removed: 0
+        - path: src/punt_vox/mcp/music_tool.py
+          added: 47
+          removed: 120
+        - path: tests/e2e/test_playback_controls.py
+          added: 68
+          removed: 10
+        - path: tests/programs/test_show_handler.py
+          added: 172
+          removed: 0
+        - path: tests/test_music_command_docs.py
+          added: 78
+          removed: 0
+        - path: tests/test_music_surface_parity.py
+          added: 145
+          removed: 214
+      evidence:
+        - name: 'step 1 (a820688e): before, 2 collection errors and 16 failures; after, the same tests pass'
+          status: pass
+        - name: 'step 2 (fc8b9adc): before, 7 collection errors; after, the same tests pass; the hook and its test were edited together, so that test has no recorded failing run'
+          status: pass
+        - name: 'step 3 (7899d4f0): before, KeyError for program_play, program_create and program_remove; after, the same tests pass'
+          status: pass
+        - name: 'step 4 (e88d9fb2): before, 38 failures in the documentation and skill tests; after, the same tests pass'
+          status: pass
+        - name: 'make check on the committed tree: exit 0, 17641 passed, 2 skipped, all ratchets pass'
+          status: pass
+        - name: 'pytest -m subprocess: no failures, 21 skipped; run before the last edit, which changed one unit test only'
+          status: pass
+      open_questions:
+        - The e2e tests (make install, vox daemon restart, make test-e2e) and make test-levels have not been run; the task told the worker not to install.
+        - 'pyproject.toml and prfaq.tex changed outside the write set: two ratchet entries that follow added and removed modules, and two command names.'
+      prose: |
+        The main files are listed above; the four commits hold the rest. The first
+        full make check failed on a race in a new test of the show handler. The test
+        now holds the read open; 3000 repeats at 16 workers pass.

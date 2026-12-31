@@ -1,0 +1,103 @@
+results:
+    - mission: m-2026-12-30-015
+      round: 1
+      created_at: "2026-12-30T21:03:06Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: README.md
+          added: 15
+          removed: 5
+        - path: docs/testing/manual-tests.md
+          added: 40
+          removed: 2
+        - path: plugin/commands/music-dev.md
+          added: 39
+          removed: 14
+        - path: plugin/commands/music.md
+          added: 39
+          removed: 14
+        - path: plugin/hooks/suppress-output.sh
+          added: 10
+          removed: 14
+        - path: src/punt_vox/cli/music.py
+          added: 105
+          removed: 10
+        - path: src/punt_vox/cli/music_control.py
+          added: 19
+          removed: 1
+        - path: src/punt_vox/cli/music_control_verb.py
+          added: 6
+          removed: 2
+        - path: src/punt_vox/mcp/music_args.py
+          added: 27
+          removed: 4
+        - path: src/punt_vox/mcp/music_tool.py
+          added: 10
+          removed: 5
+        - path: src/punt_vox/mcp/music_transport.py
+          added: 65
+          removed: 10
+        - path: tests/e2e/private_vox.py
+          added: 180
+          removed: 0
+        - path: tests/e2e/test_playback_controls.py
+          added: 243
+          removed: 0
+        - path: tests/test_cli_music.py
+          added: 6
+          removed: 1
+        - path: tests/test_cli_music_control.py
+          added: 114
+          removed: 0
+        - path: tests/test_music_surface_parity.py
+          added: 61
+          removed: 2
+        - path: tests/test_server_music_tool.py
+          added: 1
+          removed: 1
+        - path: tests/test_server_music_transport.py
+          added: 71
+          removed: 4
+      evidence:
+        - name: 'make check on 4fc99d64: exit 0, 17372 passed, 2 skipped'
+          status: pass
+        - name: 'Installed command, private install and voxd, silent real mpv: tests/e2e, 25 passed in 147 s on the c9820d81 code, 14 of them in test_playback_controls.py; not rerun on 4fc99d64, which changes types only'
+          status: pass
+        - name: 'Real mpv: tests/levels test_position_status, test_position and test_skips, 11 passed on ea0d35ca; test_saved_settings, 3 passed with the c9820d81 code'
+          status: pass
+        - name: 'Criterion 1, the five commands and --json: tests/test_cli_music_control.py and tests/e2e/test_playback_controls.py'
+          status: pass
+        - name: 'Criterion 2, the agent tool and /music: tests/test_server_music_transport.py, tests/test_music_surface_parity.py, and test_the_agent_tool_changes_the_same_settings over the installed vox mcp'
+          status: pass
+        - name: 'Criterion 3, one settings line in status: tests/programs/test_status.py, and test_the_settings_are_read_and_changed_with_nothing_playing'
+          status: pass
+        - name: 'Criterion 4, each verb playing and not playing, and a restart: tests/e2e/test_playback_controls.py, test_the_settings_survive_a_restart_both_on_and_off'
+          status: pass
+        - name: 'Criterion 5, guide, README and manual tests: commit ccee5b23, repository guide refreshed in 4444a1f7, markdownlint 0 issues'
+          status: pass
+        - name: 'Criterion 6, failing output before each change: in the commit messages; all 13 original installed-command cases failed on the unchanged code'
+          status: pass
+      open_questions:
+        - The mpv step and the 27-minute packaging-e2e limit in .github/workflows/test.yml have not run in CI; they need a push.
+        - The tier table in CLAUDE.md needs the new counts and the new e2e description; the leader edits that file.
+      prose: |
+        Changed outside the contract's write set, with the leader's agreement or
+        named to the leader: .github/workflows/test.yml, TESTING.md,
+        .punt-labs/vox/CLAUDE.md, .punt-labs/oo-ratchet/ (four files),
+        src/punt_vox/assets/agent-guide.md, playback_settings.py and status.py in
+        src/punt_vox/core/types/programs/, src/punt_vox/core/program_gateway.py,
+        client/programs.py and client/gateway.py in src/punt_vox/,
+        tests/_program_fakes.py, tests/test_client_programs.py,
+        tests/test_suppress_output.py, tests/fixtures/mic_tool_schemas.json,
+        tests/test_program_status_creation.py,
+        tests/music_player/test_playback_faults.py, and in tests/programs/ and
+        tests/levels/ the tests that compared the one-line status or read the
+        settings through the client.
+
+        The playback tests share one private voxd. The restart test and the
+        failed-save test have their own.
+
+        make check failed on 4444a1f7 with 9 pyright errors, because its two fix
+        commits had been checked with mypy only. 4fc99d64 fixes them.
