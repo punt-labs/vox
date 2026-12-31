@@ -14,7 +14,8 @@ from punt_vox.core.types.programs.program_view import (
 )
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon._parse import WireMessage
-from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioTags
+from punt_vox.daemon.programs.audio_tags import AudioTags
+from punt_vox.daemon.programs.mp3_file import AUDIO_FAULTS, read_tags
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -115,7 +116,7 @@ def _track(fault: PartFault) -> int:
 def _title(directory: Path, entry: PartEntry) -> str:
     """Return the title in the part's file; its number when the file has none."""
     try:
-        tags = AudioTags.of(directory / entry.file)
+        tags = read_tags(directory / entry.file)
     except AUDIO_FAULTS:
         tags = AudioTags()  # the player logs why; the part is still worth listing
     return tags.track_title(entry.file, entry.index)

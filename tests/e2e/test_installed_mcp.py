@@ -30,6 +30,8 @@ from mcp.client.stdio import stdio_client
 
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
+from .silent_players import SilentPlayers
+
 pytestmark = pytest.mark.e2e
 
 _PROTOCOL_VERSION = "2024-11-05"
@@ -279,9 +281,10 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
     )
     for folder in (home, first, restarted):
         folder.mkdir()
+    players = SilentPlayers(desktop_sandbox)
     env = {
         "HOME": str(home),
-        "PATH": os.environ["PATH"],
+        "PATH": players.path,
         "XDG_CONFIG_HOME": str(home / ".config"),
         "AWS_EC2_METADATA_DISABLED": "true",
     }
@@ -336,6 +339,7 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 spoken = first_speech.content[0]
                 assert spoken.type == "text"
                 assert json.loads(spoken.text)[0]["provider"] == "espeak"
+                assert players.espeak_texts == ["Desktop proof."]
                 selected = await client.call_tool("provider", {"name": "espeak"})
                 choice = selected.content[0]
                 assert choice.type == "text"
@@ -374,6 +378,7 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
                 audio = speech.content[0]
                 assert audio.type == "text"
                 assert json.loads(audio.text)[0]["provider"] == "espeak"
+                assert players.espeak_texts == ["Desktop proof."] * 2
                 status = await client.call_tool("status")
                 shown = status.content[0]
                 assert shown.type == "text"

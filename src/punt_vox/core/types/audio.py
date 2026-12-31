@@ -91,15 +91,13 @@ class AudioRequest:
         return normalized
 
     @staticmethod
-    def generate_filename(text: str, prefix: str = "") -> str:
+    def generate_filename(text: str) -> str:
         """Generate a deterministic MP3 filename from text content.
 
         Uses an MD5 hash of the text to produce a stable, filesystem-safe
-        filename. An optional prefix is prepended for disambiguation.
+        filename.
         """
         digest = hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()[:12]
-        if prefix:
-            return f"{prefix}{digest}.mp3"
         return f"{digest}.mp3"
 
 

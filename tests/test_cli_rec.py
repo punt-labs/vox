@@ -20,7 +20,6 @@ import pytest
 import typer
 from _cli_introspect import app_help_texts, command_opts, option_help, speech_context
 from typer.testing import CliRunner
-from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
 from punt_vox.cli.io import OutputFlags
@@ -29,7 +28,11 @@ from punt_vox.cli.rec import RecCli, RecordGateway
 from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
+from punt_vox.core.client_errors import (
+    FetchWriteError,
+    VoxdConnectionError,
+    VoxdProtocolError,
+)
 
 _AUTH_VALUE = "tok"
 
@@ -313,9 +316,9 @@ def test_play_daemon_error_is_clean_exit() -> None:
         cli.play("missing.mp3")
 
 
-def test_play_websocket_error_is_clean_error() -> None:
+def test_play_connection_error_is_clean_error() -> None:
     gateway = MagicMock()
-    gateway.play.side_effect = WebSocketException("connection closed")
+    gateway.play.side_effect = VoxdConnectionError("connection closed")
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):

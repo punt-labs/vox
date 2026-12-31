@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.album_tags import UNPROMPTED, AlbumTags
-from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioLength, AudioTags
+from punt_vox.daemon.programs.mp3_file import AUDIO_FAULTS, read_length, read_tags
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Container, Iterable
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.audio_tags import AudioTags
 
 __all__ = [
     "REFRESH_SECONDS",
@@ -119,8 +120,8 @@ class FolderTracks:
                 if not are_settled((path,)):
                     is_settled = False
                     continue
-                length = AudioLength(path).read()
-                files.append(TaggedFile(path.name, AudioTags.of(path), length))
+                length = read_length(path)
+                files.append(TaggedFile(path.name, read_tags(path), length))
             except AUDIO_FAULTS as exc:
                 faults = unread if cls._is_of_host(exc) else broken
                 faults[path.name] = str(exc)

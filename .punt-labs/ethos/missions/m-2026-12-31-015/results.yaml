@@ -1,0 +1,13 @@
+results:
+    - mission: m-2026-12-31-015
+      round: 1
+      created_at: "2026-12-31T16:17:34Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Pull request 1020 squash-merged as ebc2e140d82331b51f7936d7fcf33b3d7c5f6ad3 on 2026-12-31
+          status: pass
+        - name: PL-1858 set to Done; PL-1773 has a comment and stays open
+          status: pass

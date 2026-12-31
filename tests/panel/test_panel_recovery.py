@@ -429,6 +429,7 @@ class TestTheLog:
     async def test_another_fault_and_one_after_a_success_are_errors(
         self, panel: Panel, clock: ManualClock, caplog: pytest.LogCaptureFixture
     ) -> None:
+        caplog.set_level(logging.ERROR)
         faults = ("bad reply", "worse reply", None, "worse reply")
         for choice, fault in enumerate(faults):
             panel.lux.breaks = None if fault is None else ValueError(fault)

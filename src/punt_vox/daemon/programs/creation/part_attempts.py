@@ -12,7 +12,6 @@ from punt_vox.daemon.programs.creation.unrecorded_track import (
     UnrecordedTrack,
     UnrecordedTrackError,
 )
-from punt_vox.daemon.programs.made_track import MadeTrack
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.producer_errors import (
@@ -203,8 +202,15 @@ class PartAttempts:
 
     async def _finished(self, spec: PartSpec, staged: StagedTrack) -> None:
         """Save the finished part, and write its length and prompt to the manifest."""
-        made = MadeTrack(spec.index, staged.path, spec.prompt)
-        self._record(await asyncio.to_thread(made.entry), staged)
+        length = await asyncio.to_thread(self._store.length_of, staged.path)
+        entry = PartEntry(
+            spec.index,
+            staged.path.name,
+            PartStatus.READY,
+            duration_ms=length,
+            prompt=spec.prompt,
+        )
+        self._record(entry, staged)
         logger.info("music: made part %d", spec.index)
 
     def _failed(self, spec: PartSpec, reason: str) -> None:

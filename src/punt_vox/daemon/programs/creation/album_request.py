@@ -10,8 +10,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.album_tags import PromptFingerprint
-from punt_vox.daemon.programs.audio_file import AudioTags
-from punt_vox.daemon.programs.made_track import MadeTrack
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.part_tags import PartTags
 from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.track_naming import DistinctNames, TrackPrompt
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.daemon.programs.album_tags import AlbumTags
     from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
-    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["AlbumRequest"]
@@ -176,7 +175,8 @@ class AlbumRequest:
         for file in sorted(files, reverse=True):
             is_track = file.suffix == ".mp3" and file.name not in known
             if is_track and file.is_file(follow_symlinks=False):
-                strays.setdefault(AudioTags.readable(file).prompt, []).append(file)
+                prompt = self.store.tags_of(file).prompt
+                strays.setdefault(prompt, []).append(file)
         return strays
 
     def _free(self, unmade: Collection[int]) -> Iterator[int]:
@@ -216,7 +216,13 @@ class AlbumRequest:
         is recorded rather than made again.
         """
         return tuple(
-            MadeTrack(i, file, self.prompts.prompt_for(self._place(i))).entry()
+            PartEntry(
+                i,
+                file.name,
+                PartStatus.READY,
+                duration_ms=self.store.length_of(file),
+                prompt=self.prompts.prompt_for(self._place(i)),
+            )
             for i, file in self.found.items()
         )
 
@@ -267,4 +273,4 @@ class AlbumRequest:
         for index in range(1, total + 1):
             target = self.store.write_target(index)
             if index not in being_made and target.is_file():
-                yield AudioTags.readable(target).title
+                yield self.store.tags_of(target).title

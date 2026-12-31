@@ -18,6 +18,7 @@ from punt_vox.daemon.programs.album_tags import (
 from punt_vox.daemon.programs.creation import AlbumRequest
 from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mp3_file import write_tags
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.part_tags import PartTags
@@ -98,7 +99,7 @@ class TestUnrecordedAudio:
     ) -> None:
         request = _request(tmp_path)
         target = write_audio(request.store.write_target(3), ms=2_000)
-        request.specs_for((3,))[0].tags.write_to(target)
+        write_tags(request.specs_for((3,))[0].tags, target)
         (entry,) = _lacking(request).unrecorded_audio()
         assert (entry.index, entry.prompt) == (3, twelve_prompts().prompt_for(2))
         assert entry.duration_ms == pytest.approx(2_000, abs=60)
@@ -111,7 +112,7 @@ class TestUnrecordedAudio:
     def test_a_symlink_is_not_recovered(self, tmp_path: Path) -> None:
         request = _request(tmp_path)
         real = write_audio(tmp_path / "elsewhere.mp3")
-        request.specs_for((3,))[0].tags.write_to(real)
+        write_tags(request.specs_for((3,))[0].tags, real)
         request.store.write_target(3).symlink_to(real)
         assert _lacking(request).unrecorded_audio() == ()
 

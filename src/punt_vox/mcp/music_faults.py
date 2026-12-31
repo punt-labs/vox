@@ -1,7 +1,7 @@
 """The fault contract every music tool answers a failure with.
 
 Each verb reaches ``voxd`` over the same transport, so each can fail the same
-four ways and must report that failure the same way: a JSON ``{"error": ...}``
+three ways and must report that failure the same way: a JSON ``{"error": ...}``
 envelope the caller reads, never a log line it cannot see. The verb groups all
 need both halves of that contract -- the faults to catch and the envelope to
 answer with -- so both live here once and the groups cannot drift into
@@ -15,14 +15,12 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["DAEMON_ERRORS", "MusicFault"]
 
-DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, OSError)
 """The transport faults a verb catches: voxd unreachable, or answering badly."""
 
 

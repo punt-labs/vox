@@ -19,7 +19,7 @@ Every module belongs to one cell of a grid with two axes.
 |-----------|---------|-------|
 | `core` | every program | Data types (`core/types/`), configuration, paths and directories, atomic files, logging, front matter, the keys file, the hook-context wire types, the lux connection |
 | `client` | every front end | The voxd client: `VoxClient`, `VoxClientSync`, the transport, the gateways, the short control request |
-| `daemon` | `voxd` | The daemon, the providers, synthesis orchestration (`tts_client`), the quip cache, speech normalization, the music Programs, the workers, the call |
+| `daemon` | `voxd` | The daemon, the providers, synthesis orchestration (`synthesis`), the quip cache, speech normalization, the music Programs, the workers, the call |
 | `mcp` | `vox mcp` | The FastMCP server and its tools |
 | `cli` | `vox` | The typer commands and `commands/` |
 | `setup` | `vox enable`, `vox doctor`, `vox daemon install` | Enablement, `vox doctor`, the desktop entry, the vendored guide, the service installer (`service/`) |
@@ -132,22 +132,22 @@ them), so that import becomes `daemon -> daemon` and breaks nothing.
 
 ### The cells
 
-Counts from the CSV, including the four deleted modules in their components:
+Counts from the CSV, including the eight deleted modules in their components:
 
 | Cell | Modules | Cell | Modules |
 |------|--------:|------|--------:|
-| `core_domain` | 60 | `mcp_domain` | 4 |
-| `core_application` | 5 | `mcp_application` | 3 |
-| `core_adapters` | 48 | `mcp_entry` | 14 |
-| `client_adapters` | 20 | `cli_domain` | 1 |
-| `client_entry` | 1 | `cli_application` | 37 |
-| `daemon_domain` | 135 | `cli_adapters` | 8 |
-| `daemon_application` | 28 | `cli_entry` | 27 |
-| `daemon_adapters` | 302 | `setup_domain` | 18 |
-| `daemon_entry` | 9 | `setup_application` | 17 |
-| `panel_adapters` | 26 | `setup_adapters` | 50 |
-| `plugins_claude_code_domain` | 7 | `plugins_claude_code_adapters` | 12 |
-| `plugins_claude_code_entry` | 3 | `testing` | 1 |
+| `core_domain` | 80 | `mcp_domain` | 3 |
+| `core_application` | 3 | `mcp_application` | 3 |
+| `core_adapters` | 46 | `mcp_entry` | 22 |
+| `client_adapters` | 25 | `cli_domain` | 1 |
+| `client_entry` | 1 | `cli_application` | 38 |
+| `daemon_domain` | 139 | `cli_adapters` | 9 |
+| `daemon_application` | 37 | `cli_entry` | 35 |
+| `daemon_adapters` | 307 | `setup_domain` | 20 |
+| `daemon_entry` | 10 | `setup_application` | 18 |
+| `panel_adapters` | 29 | `setup_adapters` | 50 |
+| `plugins_claude_code_domain` | 8 | `plugins_claude_code_adapters` | 16 |
+| `plugins_claude_code_entry` | 3 | | |
 
 `client_entry` is `punt_vox/__init__.py`, the library API (`VoxClient`,
 `VoxClientSync`, the voxd errors, the Program wire types). It stays at the
@@ -155,7 +155,7 @@ package root: PL-PA-1 requires the library import.
 
 oo-ratchet places a module in a declared layer by a dotted prefix, and the
 root package has no dot, so no prefix can name it. The pyproject therefore
-holds 23 tables, with no `client_entry` table. `tests/test_layer_policy.py`
+holds 22 tables, with no `client_entry` table. `tests/test_layer_policy.py`
 gates the root in its place: it resolves every `punt_vox.*` import in
 `punt_vox/__init__.py` and fails when one names a layer `client_entry` may
 not import.
@@ -319,7 +319,6 @@ src/punt_vox/
     speech/             _speech_*.py, _currency_*.py, _code_currency.py,
                         _inline_code.py, _link_labels.py,
                         _markdown_offsets.py, normalize.py
-    tts_client.py       core.py (renamed in PR 1)
     quip_cache.py       cache.py
     _audio.py
   mcp/

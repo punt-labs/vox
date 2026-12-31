@@ -23,11 +23,11 @@ from punt_vox.daemon.programs import album_indexer
 from punt_vox.daemon.programs.album_indexer import AlbumIndexer
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
-from punt_vox.daemon.programs.audio_file import AudioLength
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.folder_tracks import FolderTracks
+from punt_vox.daemon.programs.mp3_file import read_length
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
@@ -112,15 +112,14 @@ def music(root: Path, monkeypatch: pytest.MonkeyPatch) -> _Music:
 @contextmanager
 def _unreadable(path: Path) -> Generator[None]:
     """Fail to read ``path`` as mutagen does without permission to open it."""
-    read = AudioLength.read
 
-    def refused(length: AudioLength) -> int:
-        if length.path == path:
+    def refused(audio: Path) -> int:
+        if audio == path:
             raise MutagenError(PermissionError(errno.EACCES, "Permission denied"))
-        return read(length)
+        return read_length(audio)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(AudioLength, "read", refused)
+        patch.setattr("punt_vox.daemon.programs.folder_tracks.read_length", refused)
         yield
 
 

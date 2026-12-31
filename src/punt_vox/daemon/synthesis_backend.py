@@ -12,14 +12,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from punt_vox.core import usage
+from punt_vox.daemon._audio import MP3Assembly
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.providers import get_provider
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
+    from pathlib import Path
 
-    from punt_vox.core.types.provider_protocols import SynthesisSpec, TTSProvider
+    from punt_vox.core.types.provider_protocols import (
+        AudioRequest,
+        AudioResult,
+        SynthesisSpec,
+        TTSProvider,
+    )
 
 __all__ = ["SynthesisBackend"]
 
@@ -38,6 +45,15 @@ class SynthesisBackend:
         uses its own default.
         """
         return get_provider(name, model=model)
+
+    @staticmethod
+    def synthesize(
+        provider: TTSProvider, request: AudioRequest, path: Path
+    ) -> AudioResult:
+        """Speak ``request`` into ``path``, and pad the end for playback."""
+        result = provider.synthesize(request, path)
+        MP3Assembly(path).export_padded(path)
+        return result
 
     @staticmethod
     def key_scope(name: str, api_key: str | None) -> ApiKeyEnv:

@@ -21,12 +21,12 @@ from _cli_introspect import app_help_texts
 from _cli_text import plain
 from _program_fakes import PROGRAM_VIEW, FakeProgramGateway
 from typer.testing import CliRunner
-from websockets.exceptions import WebSocketException
 
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.cli.output_formatter import OutputFormatter
+from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
@@ -180,10 +180,10 @@ def test_play_reports_rejected() -> None:
     assert payload["applied"] is False  # type: ignore[index]
 
 
-def test_play_websocket_error_is_clean_error() -> None:
-    """A mid-request WebSocket close on play is a clean CLI error, not raw."""
+def test_play_connection_error_is_clean_error() -> None:
+    """A connection lost mid-request on play is a clean CLI error, not raw."""
     gateway = MagicMock()
-    gateway.select.side_effect = WebSocketException("connection closed")
+    gateway.select.side_effect = VoxdConnectionError("connection closed")
     cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
@@ -227,10 +227,10 @@ def test_play_no_argument_without_history_errors_and_lists(
     assert fake.verbs() == ["select", "catalog"]  # never a play of album #1
 
 
-def test_status_websocket_handshake_error_is_clean_error() -> None:
+def test_status_handshake_error_is_clean_error() -> None:
     """A stale-token handshake failure on status surfaces cleanly, not raw."""
     gateway = MagicMock()
-    gateway.status.side_effect = WebSocketException("invalid status 401")
+    gateway.status.side_effect = VoxdConnectionError("invalid status 401")
     cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
@@ -268,10 +268,10 @@ def test_stop_is_idempotent_when_already_stopped() -> None:
     assert text == "Music stopped."
 
 
-def test_stop_websocket_error_is_clean_error() -> None:
-    """A mid-request WebSocket close on stop is a clean CLI error, not raw."""
+def test_stop_connection_error_is_clean_error() -> None:
+    """A connection lost mid-request on stop is a clean CLI error, not raw."""
     gateway = MagicMock()
-    gateway.stop.side_effect = WebSocketException("connection closed")
+    gateway.stop.side_effect = VoxdConnectionError("connection closed")
     cli = ProgramCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):

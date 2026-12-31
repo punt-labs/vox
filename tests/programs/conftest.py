@@ -24,6 +24,7 @@ from punt_vox.daemon.programs import Part
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.audio_tags import AudioTags
 from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.creation import Creations
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
@@ -192,6 +193,12 @@ class InMemoryPartStore:
     def write_target(self, index: int) -> Path:
         # Synthetic path -- a faked Producer never writes it.
         return Path(f"{index:03d}.mp3")
+
+    def tags_of(self, audio: Path) -> AudioTags:
+        return AudioTags()
+
+    def length_of(self, audio: Path) -> int | None:
+        return None
 
     def record(self, entry: PartEntry) -> None:
         self._manifest = self._manifest.with_part(entry)

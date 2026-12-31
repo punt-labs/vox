@@ -13,8 +13,6 @@ import logging
 from collections.abc import Callable
 from typing import Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.synthesis import SynthesisSpec
 
@@ -85,7 +83,7 @@ class SegmentBatch:
             )
         except VoxdConnectionError as exc:
             return self._error(str(exc), results)
-        except (VoxdProtocolError, WebSocketException, OSError, ValueError) as exc:
+        except (VoxdProtocolError, OSError, ValueError) as exc:
             logger.exception("%s failed", error_label)
             return self._error(str(exc), results)
         return json.dumps(results)

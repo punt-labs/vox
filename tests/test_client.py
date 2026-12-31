@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from websockets.exceptions import ConnectionClosedError
 
 from punt_vox import VoiceTarget
 from punt_vox.client.driver import SyncDriver
@@ -36,7 +37,9 @@ from punt_vox.core.types.programs.control import (
 )
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.session_view import ViewRequest
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_request import SelectionRequest as VoiceSelectionRequest
 from punt_vox.core.types.voice_tuning import VoiceTuning
 
 _AUTH_VALUE = "tok"
@@ -1685,9 +1688,14 @@ class TestVoxClientReconnect:
     """Test automatic reconnection."""
 
     @pytest.mark.asyncio
-    async def test_reconnect_on_dead_connection(self) -> None:
+    @pytest.mark.parametrize(
+        "fault",
+        [OSError("closed"), ConnectionClosedError(None, None)],
+        ids=["socket", "websocket"],
+    )
+    async def test_reconnect_on_dead_connection(self, fault: Exception) -> None:
         mock_ws_old = _make_mock_ws()
-        mock_ws_old.ping = AsyncMock(side_effect=OSError("closed"))
+        mock_ws_old.ping = AsyncMock(side_effect=fault)
 
         mock_ws_new = _make_mock_ws()
         mock_ws_new.recv = AsyncMock(
@@ -1718,8 +1726,41 @@ class TestVoxClientReconnect:
 # ---------------------------------------------------------------------------
 
 
+_CLI_AND_PANEL_REQUESTS: dict[str, Callable[[VoxClientSync], object]] = {
+    "play": lambda c: c.play("a1b2c3.mp3"),
+    "record": lambda c: c.record("hello"),
+    "fetch_into": lambda c: c.fetch_into("a1b2c3.mp3", io.BytesIO()),
+    "rec_list": lambda c: c.rec_list(),
+    "rec_remove": lambda c: c.rec_remove("a1b2c3.mp3"),
+    "music_get": lambda c: c.music_get("trance", Path("unused")),
+    "music_remove": lambda c: c.music_remove("trance"),
+    "session_view": lambda c: c.session_view(ViewRequest(repo="/repo", session=None)),
+    "select_voice": lambda c: c.select_voice(VoiceSelectionRequest()),
+    "voices": lambda c: c.voices(VoiceTarget("polly", None)),
+}
+
+
 class TestVoxClientSync:
     """Test synchronous wrapper."""
+
+    @pytest.mark.parametrize("failing", ["send", "recv"])
+    @pytest.mark.parametrize("name", _CLI_AND_PANEL_REQUESTS)
+    def test_a_lost_websocket_is_a_voxd_connection_error(
+        self, name: str, failing: str
+    ) -> None:
+        """The CLI and the panel catch no websocket error, so none may escape."""
+        mock_ws = _make_mock_ws()
+        lost = AsyncMock(side_effect=ConnectionClosedError(None, None))
+        mock_ws.attach_mock(lost, failing)
+        with (
+            patch(
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
+                new_callable=AsyncMock,
+                return_value=mock_ws,
+            ),
+            pytest.raises(VoxdConnectionError, match="connection to voxd lost"),
+        ):
+            _CLI_AND_PANEL_REQUESTS[name](VoxClientSync(port=8421, token=_AUTH_VALUE))
 
     def test_health(self) -> None:
         health_resp = {

@@ -1,4 +1,4 @@
-"""The persistence seam: the ``ProgramStore`` and ``PartStore`` protocols.
+"""The ``ProgramStore`` and ``PartStore`` protocols: how albums reach the disk.
 
 All album and Part persistence lives behind these two protocols (PY-IC-9,
 PY-DP-11). The catalog, creation and playback depend only on these interfaces,
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+    from punt_vox.daemon.programs.audio_tags import AudioTags
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.catalog_rescan import FolderStamps
     from punt_vox.daemon.programs.part import Part
@@ -37,6 +38,18 @@ class PartStore(Protocol):
 
     def write_target(self, index: int) -> Path:
         """Return where the audio for a new Part at ``index`` should be written."""
+        ...
+
+    def tags_of(self, audio: Path) -> AudioTags:
+        """Return the tags of the file ``audio``, or none when it cannot be read.
+
+        ``audio`` need not be in the album yet, nor listed in its manifest.
+        """
+        ...
+
+    # None: the audio could not be measured, which stops nothing.
+    def length_of(self, audio: Path) -> int | None:
+        """Return how long the file ``audio`` plays, in milliseconds."""
         ...
 
     def record(self, entry: PartEntry) -> None:

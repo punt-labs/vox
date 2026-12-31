@@ -6,8 +6,6 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.cli.commands.shell_session import ShellSession
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
@@ -28,8 +26,8 @@ class ShellSettings:
 
     __slots__ = ("_session",)
 
-    # Everything a read of voxd can raise: its own errors, a websocket, the socket.
-    FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+    # Everything a read of voxd can raise: its own errors, the socket.
+    FAULTS = (VoxdConnectionError, VoxdProtocolError, OSError)
 
     _session: ShellSession
 

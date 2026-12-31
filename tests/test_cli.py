@@ -21,7 +21,6 @@ from _config_resolvers import resolver_at
 from _git_sandbox import break_head, init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
-from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
 from punt_vox.cli.commands.worker_requests import WorkerRequests
@@ -4117,7 +4116,7 @@ class TestDaemonLifecycleCommands:
 class TestStatusHeldChoiceFaults:
     @pytest.mark.parametrize(
         "fault",
-        [VoxdConnectionError("down"), WebSocketException("closed"), OSError("reset")],
+        [VoxdConnectionError("down"), VoxdProtocolError("garbled"), OSError("reset")],
     )
     @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_a_transport_fault_reports_no_choice_not_a_traceback(

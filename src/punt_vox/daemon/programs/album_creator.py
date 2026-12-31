@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.audio_tags import AudioTags
     from punt_vox.daemon.programs.catalog import Album, Catalog
     from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
@@ -42,7 +43,8 @@ class FollowedAlbum:
 
     A creation runs for minutes, and its album's folder can be renamed meanwhile.
     The catalog finds the folder by the album's id, so each call goes to it. Every
-    method raises ``AlbumNotFoundError`` once the catalog no longer has the album.
+    method raises ``AlbumNotFoundError`` once the catalog no longer has the album,
+    but for the two that are given the file to read.
     """
 
     __slots__ = ("_album_id", "_catalog", "_locator", "_store")
@@ -99,6 +101,15 @@ class FollowedAlbum:
     def write_target(self, index: int) -> Path:
         """Return where the audio of the Part at ``index`` belongs now."""
         return self._here().write_target(index)
+
+    def tags_of(self, audio: Path) -> AudioTags:
+        """Return the tags of ``audio``, or none, wherever the album is now."""
+        return self._store.tags_of(audio)
+
+    # None: the audio could not be measured, which stops nothing.
+    def length_of(self, audio: Path) -> int | None:
+        """Return the milliseconds ``audio`` plays, wherever the album is now."""
+        return self._store.length_of(audio)
 
     def record(self, entry: PartEntry) -> None:
         """Append ``entry`` to the manifest and persist it durably."""

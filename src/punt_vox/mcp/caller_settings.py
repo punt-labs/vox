@@ -5,8 +5,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.session_view import SessionView, ViewRequest
@@ -32,8 +30,8 @@ class CallerSettings:
 
     __slots__ = ("_caller", "_read")
 
-    # Everything a read of voxd can raise: its own errors, a websocket, the socket.
-    FAULTS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
+    # Everything a read of voxd can raise: a lost connection, a bad reply, the OS.
+    FAULTS = (VoxdConnectionError, VoxdProtocolError, OSError)
 
     _caller: CurrentCaller
     _read: Callable[[ViewRequest], SessionView]

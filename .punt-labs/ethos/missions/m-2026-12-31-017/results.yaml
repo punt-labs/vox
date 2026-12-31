@@ -1,0 +1,223 @@
+results:
+    - mission: m-2026-12-31-017
+      round: 1
+      created_at: "2026-12-31T18:14:48Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 17
+          removed: 17
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 6
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 42
+          removed: 42
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 3
+          removed: 3
+        - path: docs/architecture.tex
+          added: 1
+          removed: 1
+        - path: docs/design/package-structure.csv
+          added: 4
+          removed: 3
+        - path: docs/design/package-structure.md
+          added: 14
+          removed: 14
+        - path: pyproject.toml
+          added: 3
+          removed: 2
+        - path: src/punt_vox/daemon/_audio.py
+          added: 33
+          removed: 1
+        - path: src/punt_vox/daemon/music_player/track_reader.py
+          added: 4
+          removed: 8
+        - path: src/punt_vox/daemon/programs/album_creator.py
+          added: 12
+          removed: 1
+        - path: src/punt_vox/daemon/programs/album_manifest_file.py
+          added: 16
+          removed: 2
+        - path: src/punt_vox/daemon/programs/audio_file.py
+          added: 0
+          removed: 157
+        - path: src/punt_vox/daemon/programs/audio_tags.py
+          added: 42
+          removed: 0
+        - path: src/punt_vox/daemon/programs/creation/album_request.py
+          added: 12
+          removed: 6
+        - path: src/punt_vox/daemon/programs/creation/part_attempts.py
+          added: 9
+          removed: 3
+        - path: src/punt_vox/daemon/programs/filesystem_store.py
+          added: 21
+          removed: 12
+        - path: src/punt_vox/daemon/programs/folder_tracks.py
+          added: 4
+          removed: 3
+        - path: src/punt_vox/daemon/programs/made_track.py
+          added: 0
+          removed: 35
+        - path: src/punt_vox/daemon/programs/mp3_file.py
+          added: 167
+          removed: 0
+        - path: src/punt_vox/daemon/programs/music_producer.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/daemon/programs/part_tags.py
+          added: 12
+          removed: 51
+        - path: src/punt_vox/daemon/programs/show_handler.py
+          added: 3
+          removed: 2
+        - path: src/punt_vox/daemon/programs/store.py
+          added: 13
+          removed: 0
+        - path: src/punt_vox/daemon/providers/chunked.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/providers/elevenlabs_client.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/providers/openai.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/providers/stream_file.py
+          added: 30
+          removed: 43
+        - path: src/punt_vox/daemon/synthesis.py
+          added: 8
+          removed: 3
+        - path: src/punt_vox/daemon/synthesis_backend.py
+          added: 10
+          removed: 0
+        - path: src/punt_vox/daemon/temp_synthesis.py
+          added: 3
+          removed: 5
+        - path: src/punt_vox/daemon/tts_client.py
+          added: 12
+          removed: 37
+        - path: src/punt_vox/mcp/caller_settings.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/mcp/held_provider.py
+          added: 1
+          removed: 3
+        - path: src/punt_vox/mcp/music_faults.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/mcp/rec_store.py
+          added: 1
+          removed: 3
+        - path: src/punt_vox/mcp/status.py
+          added: 1
+          removed: 3
+        - path: src/punt_vox/mcp/synthesis_batch.py
+          added: 1
+          removed: 3
+        - path: src/punt_vox/mcp/vibe_command.py
+          added: 1
+          removed: 3
+        - path: tests/_audio_files.py
+          added: 2
+          removed: 1
+        - path: tests/conftest.py
+          added: 2
+          removed: 1
+        - path: tests/layer_map.json
+          added: 3
+          removed: 3
+        - path: tests/music_player/conftest.py
+          added: 7
+          removed: 0
+        - path: tests/music_player/test_parts_details.py
+          added: 5
+          removed: 4
+        - path: tests/plain_albums/test_album_indexer.py
+          added: 5
+          removed: 6
+        - path: tests/programs/conftest.py
+          added: 7
+          removed: 0
+        - path: tests/programs/creation_fakes.py
+          added: 10
+          removed: 2
+        - path: tests/programs/test_album_creator.py
+          added: 7
+          removed: 0
+        - path: tests/programs/test_album_request.py
+          added: 3
+          removed: 2
+        - path: tests/programs/test_audio_file.py
+          added: 0
+          removed: 109
+        - path: tests/programs/test_creations.py
+          added: 6
+          removed: 7
+        - path: tests/programs/test_mp3_file.py
+          added: 181
+          removed: 0
+        - path: tests/programs/test_part_tags.py
+          added: 7
+          removed: 8
+        - path: tests/programs/test_producer.py
+          added: 5
+          removed: 3
+        - path: tests/remove_album/test_moved_while_made.py
+          added: 3
+          removed: 2
+        - path: tests/roundtrip/oracle.py
+          added: 2
+          removed: 1
+        - path: tests/test_music_socket_fault.py
+          added: 96
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 1
+          removed: 1
+        - path: tests/test_rings.py
+          added: 1
+          removed: 14
+        - path: tests/test_stream_file.py
+          added: 8
+          removed: 8
+        - path: tests/test_tts_client.py
+          added: 25
+          removed: 4
+        - path: tests/test_voxd_synthesis.py
+          added: 17
+          removed: 7
+        - path: tests/test_voxd_temp_synthesis.py
+          added: 5
+          removed: 6
+      evidence:
+        - name: 'before: tests/test_rings.py with MISFILED_IO emptied: 1 failed, 1 passed (part_tags, audio_file, _audio, music_faults named)'
+          status: pass
+        - name: 'after: tests/test_rings.py passes with DOMAIN_IO holding only the wire.py json codec'
+          status: pass
+        - name: 'deliberate break of mp3_file.write_tags (no genre frame; mutagen error not converted): 2 of the new tests failed; restored'
+          status: pass
+        - name: 'deliberate break of client/exchange.py (catches only OSError): 3 of 4 socket-fault cases failed; restored'
+          status: pass
+        - name: 'make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<main pyproject.toml> at 7f890e23: exit 0; 17784 passed, 2 skipped; every ratchet passed'
+          status: pass
+        - name: 'first make check failed: test_only_a_real_join_is_logged read pydub log records; reproduced with --log-level=DEBUG (2 failed), fixed in 7f890e23 (2 passed the same way)'
+          status: pass
+        - name: 'goal counts: design 81 to 80; coupling 13, suppressions 48, oo 0, layers 0 unchanged; design-advisory 267 to 271 (advisory)'
+          status: pass
+      prose: |
+        MP3 tags are read and written in daemon/programs/mp3_file.py, and MP3 audio is
+        joined and padded in daemon/_audio.py; both are adapters. AudioTags, Picture and
+        PartTags are domain values with no library import. AudioLength and MadeTrack were
+        removed: each only read a file, and PartStore now answers tags_of and length_of.
+        WebSocketException left the mcp component, because the client already turns it
+        into VoxdConnectionError on every path. The pull request needs the label
+        layers-policy-change.

@@ -142,8 +142,7 @@ the top-level modules first, then the package contents.
 \midrule
 \endhead
 Types      & \modpath{types.py}      & Provider protocol and shared
-             domain types (\texttt{TTSProvider}, \texttt{AudioProvider},
-             \texttt{MergeStrategy}) \\
+             domain types (\texttt{TTSProvider}, \texttt{AudioProvider}) \\
 Audio types & \modpath{types\_audio.py} & Audio request/result value
              objects: \texttt{AudioRequest}, \texttt{AudioResult},
              \texttt{HealthCheck} \\
@@ -151,9 +150,12 @@ Error types & \modpath{types\_errors.py} & Domain error hierarchy
              (\texttt{VoiceNotFoundError} and siblings) \\
 Synthesis types & \modpath{types\_synthesis.py} & \texttt{SynthesisSpec}
              --- validated voice-settings bundle passed to the daemon \\
-TTS client & \modpath{tts\_client.py} & \texttt{TTSClient}---provider-agnostic
-             orchestration: batch synthesis, pair
-             stitching, audio merge \\
+Synthesis backend & \modpath{synthesis\_backend.py} &
+             \texttt{SynthesisBackend}: builds the provider, calls it and
+             pads the end of its audio \\
+MP3 joining & \modpath{\_audio.py} & \texttt{MP3Assembly} and
+             \texttt{stitch\_audio()}: join MP3 files with pauses, and pad
+             the end of finished audio \\
 Text split & \modpath{text\_splitter.py} & \texttt{TextSplitter}: sentence-
              then word-boundary chunks under a character limit \\
 Config    & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
@@ -225,10 +227,6 @@ Logging    & \modpath{logging\_config.py} & Unified owner: the daemon is the
              single writer of \texttt{vox.log}; clients ship records over the
              \texttt{voxd} WebSocket, falling back to \texttt{vox-fallback.log}
              when it is unreachable \\
-Watcher    & \modpath{watcher.py}    & \texttt{SessionWatcher}---daemon thread
-             tailing Claude session JSONL files for real-time
-             signal classification and autonomous chime/speech
-             in continuous mode \\
 Client     & \modpath{client/}       & WebSocket client for \texttt{voxd}:
              \texttt{VoxClient} (async, \modpath{client/vox\_client.py}) /
              \texttt{VoxClientSync} (sync, \modpath{client/sync.py}),
@@ -481,30 +479,35 @@ Three primary data paths define the system's runtime behavior.
 \subsection{TTS Request Path (Text $\to$ Audio File $\to$ Playback)}
 
 \begin{enumerate}
-  \item Agent calls MCP tool (e.g., \tool{unmute(text="Hello")}).
-  \item Server resolves provider: explicit parameter $\to$ session
-    config $\to$ auto-detection (environment variable $\to$ API key
-    probe $\to$ platform fallback).
-  \item Server resolves voice: explicit parameter $\to$ session config
-    $\to$ language-aware default $\to$ provider default.
-  \item Server builds \texttt{AudioRequest} list (one per segment).
-  \item Server predicts output paths and returns immediately to the
-    agent with predicted \texttt{AudioResult} metadata.
-  \item Background daemon thread: \texttt{TTSClient.synthesize\_batch()}
-    calls the provider's \texttt{synthesize()} for each request.
-  \item If multiple segments: \texttt{stitch\_audio()} concatenates
-    MP3 files with configurable inter-segment silence (default
-    500\,ms) plus 150\,ms trailing silence.
-  \item \texttt{enqueue(path)} copies the file to
-    \texttt{\~{}/.punt-labs/vox/pending/}, spawns a detached subprocess.
-  \item Subprocess acquires \texttt{flock(LOCK\_EX)} on
-    \texttt{\~{}/.punt-labs/vox/playback.lock}, plays via
-    \texttt{afplay} (macOS) or \texttt{ffplay} (cross-platform),
-    deletes the pending copy on completion.
+  \item The agent calls an MCP tool (e.g., \tool{unmute(text="Hello")}).
+  \item The MCP server checks the settings and the segments; plain text becomes
+    one segment.  It adds the session's repository and, where the call gives
+    none, its vibe tags.
+  \item The server sends \texttt{voxd} one \texttt{synthesize} request per
+    segment, each after the answer to the one before.
+  \item \texttt{voxd} drops the request if a voice call is live.  Otherwise it
+    fills an unset provider, model and voice from the choice it holds for the
+    repository, or for the machine when the repository has none.
+  \item If the provider is \texttt{say} or \texttt{espeak} and can speak
+    straight to the device, \texttt{voxd} plays the text under the playback
+    mutex, answers \texttt{done}, and the path ends here.
+  \item \texttt{SynthesisPipeline.synthesize\_to\_file()} normalizes the text
+    and looks in the cache.  A hit is copied to a temporary file.
+  \item On a miss, \texttt{SynthesisBackend.synthesize()} calls the provider's
+    \texttt{synthesize()}, which writes a temporary MP3 file, and pads the end
+    of the audio.  A provider splits a text over its character limit and joins
+    the chunks with \texttt{stitch\_audio()}, with no pause between them.  The
+    result is stored in the cache, unless the request carries its own API key.
+  \item \texttt{PlaybackQueue.enqueue()} adds the file to an in-memory queue.
+    One consumer plays the files in order with \texttt{afplay} (macOS) or
+    \texttt{ffplay} (other platforms) and deletes each temporary file after it.
+  \item \texttt{voxd} answers \texttt{playing} when the file takes the output,
+    or \texttt{queued} if it still waits 20 seconds after the request arrived.
 \end{enumerate}
 
-The agent receives the MCP response at step~5.  Steps~6--9 happen
-asynchronously.  The agent never blocks on synthesis or playback.
+The MCP call returns after the last segment's answer in step~9 (step~5 for
+direct play).  The agent waits for synthesis, but not for a file to finish
+playing.
 
 \subsection{Notification Path (Hook Event $\to$ Audio)}
 
@@ -594,7 +597,7 @@ required members:
 No provider SDK imports appear outside the provider's own file.
 Providers do import shared utilities (\texttt{TextSplitter} from
 \texttt{text\_splitter.py}, \texttt{stitch\_audio} from
-\texttt{tts\_client.py}) for chunking, but
+\texttt{\_audio.py}) for chunking, but
 the SDK libraries (\texttt{elevenlabs}, \texttt{openai},
 \texttt{boto3}) are confined to their respective files.
 
@@ -725,8 +728,8 @@ circuit breaker.
 % ===================================================================
 
 The MCP server registers as key \texttt{mic}.  It exposes speech and state
-tools (\tool{unmute}, \tool{record},
-\tool{vibe}, \tool{who}), notification tools (\tool{notify},
+tools (\tool{unmute}, \tool{rec}, \tool{vibe}, \tool{voice},
+\tool{model}, \tool{provider}, \tool{enablement}), notification tools (\tool{notify},
 \tool{speak}, \tool{status}), and seventeen music tools, one for each
 verb of \texttt{vox music}.  All tools return JSON strings.
 
@@ -742,24 +745,23 @@ verb of \texttt{vox music}.  All tools return JSON strings.
 \endhead
 \tool{unmute} & \texttt{(text?, voice?, language?, segments?,
   rate=90, pause\_ms=500, ephemeral=true, stability?, similarity?,
-  style?, speaker\_boost?, vibe\_tags?, provider?, model?)} ---
+  style?, speaker\_boost?, vibe\_tags?)} ---
   Synthesize and play audio.  \field{segments} is a list of
   \texttt{\{text, voice?, language?, vibe\_tags?\}} dicts for
-  multi-voice sequential playback.  Returns immediately; synthesis
-  and playback happen in a background daemon thread.
+  multi-voice sequential playback.  Returns once the audio is playing
+  or queued.  \field{pause\_ms} and \field{ephemeral} have no effect.
   \field{vibe\_tags} apply to this call only. \\
-\tool{record} & \texttt{(text?, voice?, language?, segments?,
-  rate=90, pause\_ms=500, output\_path?, output\_dir?,
-  stability?, similarity?, style?, speaker\_boost?)} --- Like
-  \tool{unmute} but writes to persistent path (default
-  \texttt{\~{}/Music/vox/}), no playback. \\
+\tool{rec} & \texttt{(subcommand, text?, voice?, language?, segments?,
+  rate=90, name?, stability?, similarity?, style?, speaker\_boost?, ref?)}
+  --- \texttt{new} synthesizes into the recordings store of \texttt{voxd}
+  and plays nothing; \texttt{list}, \texttt{play}, \texttt{get} and
+  \texttt{remove} act on stored recordings. \\
 \tool{vibe}   & \texttt{(mood?, tags?, mode?)} --- Set session
   mood, expressive tags, or vibe mode
   (\texttt{auto}/\texttt{manual}/\texttt{off}).  Applies to the
   calling session only. \\
-\tool{who}    & \texttt{(language?)} --- List available voices:
-  6 random featured voices with personality blurbs, plus full
-  roster.  Filters by language if provided. \\
+\tool{voice}, \tool{model}, \tool{provider} & \texttt{(name?)} --- Switch
+  the voice, model or provider; with no name, list the choices. \\
 \tool{notify} & \texttt{(mode)} --- Set Notify:
   \texttt{y} (On), \texttt{n} (Off) or \texttt{c}
   (Continuous).  Off leaves Vox enabled and never changes
@@ -794,19 +796,16 @@ verb of \texttt{vox music}.  All tools return JSON strings.
 \end{longtable}
 \end{center}
 
-\subsection{Background Synthesis Pattern}
+\subsection{Synthesis Replies}
 
-Both \tool{unmute} and \tool{record} return immediately with
-\emph{predicted} results.  The server computes deterministic output
-paths (MD5 hash of text $\to$ 12-hex-char filename) and returns
-metadata before synthesis begins.  A daemon thread performs the
-actual provider API call and playback.
+\tool{unmute} and \tool{rec} wait for synthesis.  \tool{rec} returns when
+the recording is in the store.  \tool{unmute} returns when \texttt{voxd}
+answers \texttt{playing} or \texttt{queued} for the last segment, so it does
+not wait for a file to finish playing.  A local provider that speaks straight to the
+device has no file, and \texttt{voxd} answers when the speech has ended.
 
-This means the agent sees the response in milliseconds, but audio
-may not play for several seconds (depending on provider latency).
-If synthesis fails in the background thread, the error is logged
-but not reported to the agent.  The agent has no mechanism to
-detect synthesis failure after the tool call returns.
+A synthesis failure is returned to the agent as an \texttt{error} field, with
+the results of any segments that succeeded before it.
 
 \subsection{Transport}
 
@@ -846,72 +845,73 @@ This function is provider-agnostic and used by both ElevenLabs
 
 \subsection{Segment Processing}
 
-Multi-segment requests (via the \field{segments} parameter) are
-processed sequentially:
+The MCP server handles the \field{segments} parameter; \texttt{voxd} sees one
+request per segment:
 
 \begin{enumerate}
-  \item Each segment resolves its own voice and language
-    independently, with per-segment overrides falling back to
-    top-level defaults.
-  \item Per-segment \field{vibe\_tags} override the top-level
-    default (only for providers that support expressive tags).
-  \item Segments are synthesized to individual temp files.
-  \item \texttt{stitch\_audio()} concatenates all segment files
-    with \field{pause\_ms} silence between each (default 500\,ms).
-  \item 150\,ms trailing silence is appended to prevent MP3 frame
-    truncation artifacts.
+  \item The whole list is checked before the first request is sent.
+  \item Each segment may set its own voice, language and
+    \field{vibe\_tags}; what it leaves out comes from the call.
+  \item Segments are sent in order, each after the answer to the one before.
+    Every segment is its own file in the playback queue: segments are not
+    joined, and \field{pause\_ms} is accepted but has no effect.
+  \item If a segment fails, the rest are not sent.  The reply carries the error
+    and the results of the segments before it.
 \end{enumerate}
 
 \subsection{Audio Stitching}
 
-\texttt{stitch\_audio(segments, output\_path, pause\_ms)} uses
-pydub's \texttt{AudioSegment}:
+A provider splits a text that is over its character limit and synthesizes each
+chunk to a file.  \texttt{stitch\_audio(segments, output\_path, pause\_ms)}
+then joins the chunks of that one text, with \field{pause\_ms} set to 0.  It
+uses pydub's \texttt{AudioSegment}:
 
 \begin{itemize}
-  \item Loads each MP3 segment file.
-  \item Inserts \texttt{AudioSegment.silent(duration=pause\_ms)}
-    between segments.
-  \item Appends 150\,ms trailing silence.
+  \item Loads each MP3 chunk.
+  \item Puts \field{pause\_ms} of silence between chunks.
   \item Exports as MP3 to \field{output\_path}.
-  \item Raises \texttt{FileNotFoundError} if any segment is
-    missing; \texttt{ValueError} if the segment list is empty.
+  \item Raises \texttt{FileNotFoundError} if a chunk is
+    missing; \texttt{ValueError} if the list is empty.
 \end{itemize}
 
-pydub delegates to ffmpeg for MP3 decode/encode.  This is the only
-place in the system that requires ffmpeg at runtime (playback uses
-\texttt{afplay} or \texttt{ffplay}, but stitching uses ffmpeg
-via pydub).
+Joining adds nothing after the last chunk.  \texttt{SynthesisBackend.synthesize()}
+pads every text once, split or not: a 20\,ms fade, then 150\,ms of silence, so
+the player does not cut the end.
+
+pydub uses ffmpeg to decode and encode MP3.  Every synthesis to a file needs
+ffmpeg, not only a split text, because
+\texttt{SynthesisBackend.synthesize()} decodes the provider's file to pad its
+end.
 
 \subsection{Playback Queue}
 
-Playback is serialized across all concurrent callers via POSIX
-file locking:
+\texttt{voxd} plays files one at a time.  \texttt{PlaybackQueue} holds an
+in-memory queue, and one consumer task plays each item while it holds the
+playback mutex.  Direct play by a local provider and streamed call audio take
+the same mutex, so they do not overlap queued speech.
 
 \begin{center}
 \begin{tabular}{lp{8cm}}
 \toprule
 \textbf{Component} & \textbf{Details} \\
 \midrule
-Lock file      & \texttt{\~{}/.punt-labs/vox/playback.lock} \\
-Lock type      & \texttt{fcntl.flock(fd, LOCK\_EX)} (blocking) \\
-Timeout        & 120 seconds \\
-Player (macOS) & \texttt{afplay} \\
-Player (other) & \texttt{ffplay -nodisp -autoexit -loglevel quiet} \\
-Pending dir    & \texttt{\~{}/.punt-labs/vox/pending/} \\
+Queue          & \texttt{asyncio.Queue} in \texttt{daemon/playback.py}; lost
+                 when \texttt{voxd} stops \\
+Mutex          & \texttt{asyncio.Lock}, inside the \texttt{voxd} process \\
+Timeout        & The file's length plus 10 seconds, and at least 120 seconds \\
+Player (macOS) & \texttt{afplay -v 0.8} \\
+Player (other) & \texttt{ffplay -nodisp -autoexit -volume 80} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-{\emergencystretch=3em\relax
-\texttt{enqueue(path)} copies the audio file to the pending
-directory (so the source file may be deleted while it waits), then
-spawns a fully detached subprocess that acquires the lock, plays,
-and deletes the pending copy.  The parent returns immediately.\par}
+Synthesized speech waits in the queue as a temporary file, which is deleted
+when its item ends, whether it played, failed or was dropped.
 
-\textbf{What this does not do:} there is no priority queue, no
-cancellation, no skip-ahead.  If three audio files are enqueued,
-they play in FIFO order.  There is no way to interrupt a playing
-file or flush the queue.
+\textbf{What this does not do:} there is no priority queue and no
+skip-ahead.  Queued files play in the order they arrived.  No command stops a
+speech file that is playing.  A voice call drops the speech and chimes that were
+queued before it.
 
 \subsection{Background Music}
 \label{sec:music}
@@ -1260,9 +1260,6 @@ Unintended audio & Audio plays without user consent, e.g.,
 Cost accumulation & Rapid synthesis calls exhaust provider
   quotas. & No rate limiting in Vox.  Provider-side quotas are
   the only protection. \\
-Pending file race & Concurrent processes write to
-  \texttt{pending/} with colliding filenames. & Filenames include
-  PID prefix.  \texttt{flock} serializes playback. \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1310,9 +1307,8 @@ logged at any level.
 \subsection{macOS}
 
 \begin{itemize}
-  \item \textbf{Playback.}  \texttt{afplay} is the primary
-    player, available on all macOS installations.
-    \texttt{ffplay} is the fallback (requires Homebrew ffmpeg).
+  \item \textbf{Playback.}  \texttt{afplay}, available on all
+    macOS installations.  There is no fallback player.
   \item \textbf{Offline fallback.}  The \texttt{say} provider
     uses the system's built-in speech synthesis.  Voice names
     are macOS-specific (e.g., \texttt{samantha}, \texttt{alex}).
@@ -1327,9 +1323,8 @@ logged at any level.
 
 \begin{itemize}
   \item \textbf{Playback.}  \texttt{ffplay} from the
-    \texttt{ffmpeg} package.  No \texttt{afplay} equivalent.
-    \texttt{resolve\_player()} raises \texttt{FileNotFoundError}
-    if neither is available.
+    \texttt{ffmpeg} package.  No \texttt{afplay} equivalent.  If it is
+    missing, \texttt{voxd} logs a failed playback.
   \item \textbf{Offline fallback.}  The \texttt{espeak} provider
     wraps \texttt{espeak-ng} (preferred) or \texttt{espeak}.
   \item \textbf{File locking.}  \texttt{fcntl.flock()} works on
@@ -1491,28 +1486,22 @@ exponential backoff, and no circuit breaker.
 
 \subsection{No Playback Cancellation}
 
-Once audio is enqueued, it plays to completion.  There is no skip,
+Once audio is enqueued, it plays to completion unless a voice call drops it
+before it starts.  For speech there is no skip,
 pause, cancel, or flush-queue mechanism.  If three long audio
 clips are enqueued, they play sequentially with no way to
 interrupt.
 
-\subsection{Background Failure Opacity}
+\subsection{Late Playback Failures}
 
-The \tool{unmute} and \tool{record} MCP tools return predicted
-results before synthesis completes.  If synthesis fails in the
-background thread (provider error, network timeout, disk full),
-the error is logged to stderr but not reported to the agent.  The
-agent has no mechanism to detect or recover from synthesis
-failures after the tool call returns.  The session watcher's
-autonomous speech also fails silently (bare
-\texttt{except Exception} with logging).
-
-\subsection{NFS File Locking}
-
-The playback serialization relies on \texttt{fcntl.flock()}.  On
-NFS mounts, \texttt{flock} may not provide mutual exclusion.  If
-\texttt{\~{}/.punt-labs/vox/} is on an NFS filesystem, concurrent
-playback from multiple machines could overlap.
+A synthesis failure (provider error, network timeout, disk full) reaches the
+agent: \texttt{voxd} answers with an error, and \tool{unmute} and \tool{rec}
+return it.  A playback failure may not.  \texttt{voxd} answers
+\texttt{playing} when the file takes the output, just before the player
+starts, and the client then closes the connection.  A player that fails after
+that is recorded in \texttt{vox.log}, not in the tool's
+reply.  The same holds for audio still queued when \texttt{voxd} answered
+\texttt{queued}.
 
 \subsection{No Headless Audio Detection}
 
@@ -1540,8 +1529,9 @@ the process restarts (next Claude Code session).
 \midrule
 \texttt{test\_types.py}             & Domain type validation,
   \texttt{generate\_filename()} determinism \\
-\texttt{test\_tts\_client.py}       & \texttt{TTSClient} batch/pair synthesis,
-  stitching \\
+\texttt{test\_synthesis\_backend.py} & Provider call and end padding \\
+\texttt{test\_\_audio.py}           & Joining MP3 files, pauses, trailing
+  silence \\
 \texttt{test\_text\_splitter.py}   & Sentence and word-boundary chunking,
   each chunk within the limit \\
 \texttt{test\_config.py}            & Config read/write, worktree

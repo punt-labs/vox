@@ -30,7 +30,6 @@ from punt_vox.daemon.providers.openai import OpenAIProvider
 from punt_vox.daemon.providers.polly import PollyProvider, VoiceConfig
 from punt_vox.daemon.providers.say import SayProvider, SayVoiceConfig
 from punt_vox.daemon.record_store import RecordStore
-from punt_vox.daemon.tts_client import TTSClient
 from punt_vox.daemon.workers.branch_status import BranchStatus
 from punt_vox.daemon.workers.contracts import HarnessProfile
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
@@ -476,12 +475,6 @@ def polly_provider(mock_boto_client: MagicMock) -> PollyProvider:
     )
     provider._voices._loaded_at = 1.0  # pyright: ignore[reportPrivateUsage]
     return provider
-
-
-@pytest.fixture
-def tts_client(polly_provider: PollyProvider) -> TTSClient:
-    """Create a TTSClient backed by a mock PollyProvider."""
-    return TTSClient(polly_provider)
 
 
 def _make_openai_speech_response() -> MagicMock:

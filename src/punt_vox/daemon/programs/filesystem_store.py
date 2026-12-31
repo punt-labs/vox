@@ -4,8 +4,8 @@ These are the *only* modules that touch the disk for album data: all ``pathlib``
 access, directory globbing, and atomic manifest writes live here. Each album is a
 ``<slug>-<id>`` directory under a shared root, holding a ``manifest.json`` (UTF-8)
 and its ``NNN.mp3`` Part files. Manifest writes are atomic and fsynced (temp file
-+ ``os.replace``) so a crash mid-write never leaves a torn manifest. This is the
-seam that dereferences an opaque locator to a ``Path``.
++ ``os.replace``) so a crash mid-write never leaves a torn manifest.
+``FilesystemProgramStore`` turns an album's opaque locator into a ``Path``.
 """
 
 from __future__ import annotations
@@ -18,21 +18,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.types.programs.identifiers import ProgramName
-from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.path_status import PathStatus
 from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.daemon.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.catalog_rescan import AlbumHome
+from punt_vox.daemon.programs.mp3_file import readable_tags, recorded_length
 from punt_vox.daemon.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.audio_tags import AudioTags
     from punt_vox.daemon.programs.catalog_rescan import ManifestStamp
     from punt_vox.daemon.programs.part import Part
 
@@ -78,6 +78,17 @@ class FilesystemPartStore:
         """Return the ``NNN.mp3`` audio path for a new Part at ``index``."""
         return self._directory / f"{index:03d}.mp3"
 
+    @staticmethod
+    def tags_of(audio: Path) -> AudioTags:
+        """Return the ID3 tags of ``audio``, or none, with the reason logged."""
+        return readable_tags(audio)
+
+    @staticmethod
+    # None: the audio could not be measured, which stops nothing.
+    def length_of(audio: Path) -> int | None:
+        """Return the milliseconds ``audio`` plays; a fault is logged."""
+        return recorded_length(audio)
+
     def manifest(self) -> AlbumManifest:
         """Return the current manifest."""
         return self._manifest
@@ -98,15 +109,15 @@ class FilesystemPartStore:
             AlbumNotFoundError: If the album's manifest has gone.
             OSError: If the manifest cannot be read or written.
         """
-        saved = AlbumManifestFile(self._directory / _MANIFEST_NAME).read_saved()
-        updated = AlbumManifest.from_json(saved).with_part(entry)
-        AtomicFile(self._directory / _MANIFEST_NAME).replace(updated.to_json())
+        file = AlbumManifestFile(self._directory / _MANIFEST_NAME)
+        updated = AlbumManifest.from_json(file.read_saved()).with_part(entry)
+        file.write(updated)
         self._manifest = updated
 
     def save_manifest(self) -> None:
-        """Write the current manifest atomically via :class:`AtomicFile`."""
+        """Write the current manifest atomically."""
         self.prepare()
-        AtomicFile(self._directory / _MANIFEST_NAME).replace(self._manifest.to_json())
+        AlbumManifestFile(self._directory / _MANIFEST_NAME).write(self._manifest)
 
 
 @final
@@ -294,7 +305,7 @@ class FilesystemProgramStore:
             OSError: If the folder has gone or cannot be written.
         """
         path = self._contained_dir(directory)
-        AtomicFile(path / _MANIFEST_NAME).replace(manifest.to_json())
+        AlbumManifestFile(path / _MANIFEST_NAME).write(manifest)
 
     def delete(self, directory: str) -> None:
         """Remove a scan/create-validated album directory and every Part within it.
@@ -323,10 +334,8 @@ class FilesystemProgramStore:
             logger.debug("skipping album dir outside root: %s", directory)
             return None
         try:
-            obj = JsonObject.parse(
-                AlbumManifestFile(manifest_path).read_text(), "manifest"
-            )
-            return Album(AlbumManifest.from_wire(obj), directory.name, self)
+            text = AlbumManifestFile(manifest_path).read_text()
+            return Album(AlbumManifest.from_json(text), directory.name, self)
         except (ValueError, OSError) as exc:
             logger.error("skipping corrupt manifest in %s: %s", directory.name, exc)
             return None

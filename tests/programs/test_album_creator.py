@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+    from punt_vox.daemon.programs.audio_tags import AudioTags
     from punt_vox.daemon.programs.catalog import Album
     from punt_vox.daemon.programs.part import Part
     from punt_vox.daemon.programs.part_entry import PartEntry
@@ -97,6 +98,12 @@ class _ManifestFailsOnceHeld:
 
     def write_target(self, index: int) -> Path:
         return self._inner.write_target(index)
+
+    def tags_of(self, audio: Path) -> AudioTags:
+        return self._inner.tags_of(audio)
+
+    def length_of(self, audio: Path) -> int | None:
+        return self._inner.length_of(audio)
 
     def record(self, entry: PartEntry) -> None:
         self._inner.record(entry)

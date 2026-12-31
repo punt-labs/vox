@@ -23,7 +23,7 @@ from punt_vox.daemon.providers.chunked import ChunkedSynthesis
 from punt_vox.daemon.providers.lazy_sdk import LazySdk
 from punt_vox.daemon.providers.provider_faults import TRANSPORT_ERRORS
 from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
-from punt_vox.daemon.providers.stream_file import StreamFile
+from punt_vox.daemon.providers.stream_file import write_stream
 from punt_vox.daemon.speech.normalize import strip_vibe_tags
 
 logger = logging.getLogger(__name__)
@@ -88,7 +88,7 @@ class OpenAIProvider(TTSProvider):
         cls,
         *,
         model: str | None = None,
-        # The test seam: absent, the real SDK client is built on first use.
+        # A test's stand-in; absent, the real SDK client is built on first use.
         client: openai.OpenAI | None = None,
     ) -> Self:
         """Create an open aiprovider."""
@@ -273,7 +273,7 @@ class OpenAIProvider(TTSProvider):
         credential-absent case at F2; this catches the
         credential-present-but-rejected case at F3.
 
-        The audio lands through :class:`StreamFile`: renamed into place only
+        The audio lands through :func:`write_stream`: renamed into place only
         once whole, and an empty body is rejected rather than cached.
         """
         try:
@@ -288,7 +288,7 @@ class OpenAIProvider(TTSProvider):
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError) as exc:
             raise self._refused(exc) from exc
-        StreamFile(output_path).write((response.content,))
+        write_stream((response.content,), output_path)
         logger.info(
             "API call: provider=openai, voice=%s, chars=%d",
             voice,

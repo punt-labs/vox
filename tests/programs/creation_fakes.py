@@ -10,6 +10,7 @@ from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_tags import AlbumTags
 from punt_vox.daemon.programs.creation import AlbumRequest
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mp3_file import write_tags
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.audio_tags import AudioTags
     from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.producer import PartSpec
     from punt_vox.daemon.programs.store import PartStore
@@ -104,6 +106,12 @@ class FaultyRecordStore:
     def write_target(self, index: int) -> Path:
         return self._inner.write_target(index)
 
+    def tags_of(self, audio: Path) -> AudioTags:
+        return self._inner.tags_of(audio)
+
+    def length_of(self, audio: Path) -> int | None:
+        return self._inner.length_of(audio)
+
     def record(self, entry: PartEntry) -> None:
         if self._faulty.get(entry.index, 0) > 0:
             self._faulty[entry.index] -= 1
@@ -162,7 +170,7 @@ class GatedProducer:
         finally:
             self.in_flight -= 1
         target.write_bytes(b"audio")
-        spec.tags.write_to(target)
+        write_tags(spec.tags, target)
         return Part(target.name, spec.index)
 
 
@@ -189,7 +197,7 @@ class ScriptedProducer:
         if error is not None:
             raise error
         target.write_bytes(b"audio")
-        spec.tags.write_to(target)
+        write_tags(spec.tags, target)
         return Part(target.name, spec.index)
 
 

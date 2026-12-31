@@ -226,7 +226,7 @@ src/punt_vox/core/voice_choice.py,core,domain,src/punt_vox/core/voice_choice.py
 src/punt_vox/core/voice_target.py,core,domain,src/punt_vox/core/voice_target.py
 src/punt_vox/core/voices.py,core,domain,src/punt_vox/core/voices.py
 src/punt_vox/daemon/__init__.py,daemon,application,src/punt_vox/daemon/__init__.py
-src/punt_vox/daemon/_audio.py,daemon,domain,src/punt_vox/daemon/_audio.py
+src/punt_vox/daemon/_audio.py,daemon,adapters,src/punt_vox/daemon/_audio.py
 src/punt_vox/daemon/_parse.py,daemon,adapters,src/punt_vox/daemon/_parse.py
 src/punt_vox/daemon/api_key_env.py,daemon,adapters,src/punt_vox/daemon/api_key_env.py
 src/punt_vox/daemon/audio_context.py,daemon,adapters,src/punt_vox/daemon/audio_context.py
@@ -522,7 +522,7 @@ src/punt_vox/daemon/system_playback_host.py,daemon,adapters,src/punt_vox/daemon/
 src/punt_vox/daemon/system_routes.py,daemon,adapters,src/punt_vox/daemon/system_routes.py
 src/punt_vox/daemon/temp_synthesis.py,daemon,application,src/punt_vox/daemon/temp_synthesis.py
 src/punt_vox/daemon/text_splitter.py,daemon,application,src/punt_vox/daemon/text_splitter.py
-src/punt_vox/daemon/tts_client.py,daemon,application,src/punt_vox/daemon/tts_client.py
+src/punt_vox/daemon/tts_client.py,daemon,application,deleted
 src/punt_vox/daemon/turn.py,daemon,application,src/punt_vox/daemon/turn.py
 src/punt_vox/daemon/types.py,daemon,domain,src/punt_vox/daemon/types.py
 src/punt_vox/daemon/voice_agent/__init__.py,daemon,adapters,src/punt_vox/daemon/voice_agent/__init__.py
@@ -884,9 +884,10 @@ src/punt_vox/plugins/claude_code/claude_process.py,plugins_claude_code,adapters,
 src/punt_vox/mcp/rec_store.py,mcp,entry,src/punt_vox/mcp/rec_store.py
 src/punt_vox/daemon/music_player/track_reader.py,daemon,adapters,src/punt_vox/daemon/music_player/track_reader.py
 src/punt_vox/daemon/programs/album_details.py,daemon,domain,src/punt_vox/daemon/programs/album_details.py
-src/punt_vox/daemon/programs/audio_file.py,daemon,domain,src/punt_vox/daemon/programs/audio_file.py
+src/punt_vox/daemon/programs/audio_tags.py,daemon,domain,src/punt_vox/daemon/programs/audio_tags.py
+src/punt_vox/daemon/programs/mp3_file.py,daemon,adapters,src/punt_vox/daemon/programs/mp3_file.py
 src/punt_vox/daemon/programs/authored_track.py,daemon,domain,deleted
-src/punt_vox/daemon/programs/made_track.py,daemon,domain,src/punt_vox/daemon/programs/made_track.py
+src/punt_vox/daemon/programs/made_track.py,daemon,domain,deleted
 src/punt_vox/daemon/programs/musical_key.py,daemon,domain,src/punt_vox/daemon/programs/musical_key.py
 src/punt_vox/daemon/programs/short_title.py,daemon,domain,src/punt_vox/daemon/programs/short_title.py
 src/punt_vox/daemon/programs/track_naming.py,daemon,domain,src/punt_vox/daemon/programs/track_naming.py

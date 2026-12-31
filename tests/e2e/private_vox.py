@@ -1,8 +1,11 @@
 """The installed ``vox`` and ``voxd`` in a home of their own, playing in silence.
 
 The daemon runs on a free port with a temporary home, so the user's own daemon,
-music and settings are never touched. A wrapper named ``mpv`` comes first on its
-``PATH`` and runs the real mpv with the null audio device.
+music and settings are never touched. Its ``PATH`` starts with a folder that holds
+a wrapper for ``mpv``, which runs the real one with the null audio device, and a
+silent stand-in for each installed program that plays speech or a chime. A phone
+call is not silenced: it opens the audio device without a program, so no test here
+may place one.
 """
 
 from __future__ import annotations
@@ -11,19 +14,26 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
+from types import MappingProxyType
 from typing import Self, cast, final
 
 import pytest
 
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
-__all__ = ["PrivateVox"]
+from .silent_players import SilentPlayers
+
+__all__ = ["PrivateVox", "write_tone"]
 
 _TIMEOUT = 60.0
 _POLL_S = 0.1
+_LOG_LINES = 40
+_NO_EXTRA: Mapping[str, str] = MappingProxyType({})
 
 
 def _binary(name: str) -> str:
@@ -34,36 +44,67 @@ def _binary(name: str) -> str:
     return path
 
 
+def write_tone(path: Path, pitch: int, seconds: float, *options: str) -> None:
+    """Write a sine tone to ``path``, with any more ``options`` for ffmpeg."""
+    sound = f"sine=frequency={pitch}:duration={seconds}"
+    subprocess.run(
+        [
+            *(_binary("ffmpeg"), "-loglevel", "error"),
+            *("-f", "lavfi", "-i", sound),
+            *options,
+            str(path),
+        ],
+        check=True,
+        timeout=_TIMEOUT,
+    )
+
+
 @final
 class PrivateVox:
     """One private daemon, and the installed command line that talks to it."""
 
-    __slots__ = ("_binary", "_daemon", "_env", "_home")
+    __slots__ = ("_binary", "_daemon", "_env", "_home", "_players")
     _binary: Path
     _home: Path
     _env: dict[str, str]
+    _players: SilentPlayers
     # None while no daemon runs: before ``start`` and after ``stop``.
     _daemon: subprocess.Popen[bytes] | None
 
-    def __new__(cls, binary: Path, home: Path) -> Self:
+    def __new__(
+        cls, binary: Path, home: Path, extra: Mapping[str, str] = _NO_EXTRA
+    ) -> Self:
+        """Prepare ``home``; ``extra`` is added to the environment."""
         self = super().__new__(cls)
         self._binary = binary
         self._home = home
         self._daemon = None
-        tools = home / "bin"
-        tools.mkdir()
-        mpv = tools / "mpv"
-        mpv.write_text(f'#!/bin/sh\nexec "{_binary("mpv")}" "$@" --ao=null\n')
-        mpv.chmod(0o755)
+        self._players = SilentPlayers(home)
+        self._players.add("mpv", f'#!/bin/sh\nexec "{_binary("mpv")}" "$@" --ao=null\n')
         self._env = {
             "HOME": str(home),
-            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "PATH": self._players.path,
             "AWS_EC2_METADATA_DISABLED": "true",
+            **extra,
         }
         for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE"):
             if key in os.environ:
                 self._env[key] = os.environ[key]
         return self
+
+    @classmethod
+    @contextmanager
+    def temporary(
+        cls, binary: Path, extra: Mapping[str, str] = _NO_EXTRA
+    ) -> Generator[Self]:
+        """Yield a vox whose home and daemon are gone at the end."""
+        # A Unix socket path holds about 100 bytes, so the home must be short.
+        with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
+            private = cls(binary, Path(home), extra)
+            try:
+                yield private
+            finally:
+                private.stop()
 
     @property
     def env(self) -> dict[str, str]:
@@ -74,26 +115,49 @@ class PrivateVox:
     def home(self) -> Path:
         return self._home
 
+    @property
+    def port(self) -> int:
+        """The port the running daemon listens on."""
+        return int(self._port_file.read_text())
+
+    @property
+    def player_calls(self) -> list[str]:
+        """Each call of a stand-in for a player: its name, then its arguments."""
+        return self._players.calls
+
+    @property
+    def espeak_texts(self) -> list[str]:
+        """Each text espeak was asked to speak."""
+        return self._players.espeak_texts
+
+    @property
+    def _log_file(self) -> Path:
+        return self._home / DEFAULT_CONFIG_DIR / "logs" / "vox.log"
+
+    @property
+    def _port_file(self) -> Path:
+        return self._home / DEFAULT_CONFIG_DIR / "run" / "serve.port"
+
     def album(self, name: str, tracks: int, seconds: float) -> None:
-        """Put a folder of tones in the music directory, one MP3 per track."""
+        """Put a folder of tones in the music directory, one MP3 per track.
+
+        Each is titled with its pitch: ``220 Hz``, ``440 Hz`` and so on.
+        """
         folder = self._home / "Music" / "vox" / name
         folder.mkdir(parents=True)
         for number in range(1, tracks + 1):
-            sound = f"sine=frequency={220 * number}:duration={seconds}"
-            subprocess.run(
-                [
-                    *(_binary("ffmpeg"), "-loglevel", "error"),
-                    *("-f", "lavfi", "-i", sound),
-                    *("-metadata", f"track={number}"),
-                    str(folder / f"{number:02}.mp3"),
-                ],
-                check=True,
-                timeout=_TIMEOUT,
+            pitch = 220 * number
+            write_tone(
+                folder / f"{number:02}.mp3",
+                pitch,
+                seconds,
+                *("-metadata", f"track={number}"),
+                *("-metadata", f"title={pitch} Hz"),
             )
 
     def start(self) -> None:
         """Start the daemon and wait until it listens and lists every album."""
-        port = self._home / DEFAULT_CONFIG_DIR / "run" / "serve.port"
+        port = self._port_file
         port.unlink(missing_ok=True)
         self._daemon = subprocess.Popen(
             [self._binary.with_name("voxd"), "--port", "0"],
@@ -117,21 +181,28 @@ class PrivateVox:
             self._daemon.wait(timeout=_TIMEOUT)
         self._daemon = None
 
-    def run(self, *words: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *words: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
         """Run ``vox music`` with ``words`` and return what it printed."""
+        return self.command("music", *words, stdin=stdin)
+
+    def command(
+        self, *words: str, stdin: str = "", extra: Mapping[str, str] = _NO_EXTRA
+    ) -> subprocess.CompletedProcess[str]:
+        """Run ``vox`` with ``words``; ``extra`` is added to its environment only."""
         return subprocess.run(
-            [str(self._binary), "music", *words],
+            [str(self._binary), *words],
             cwd=self._home,
-            env=self._env,
+            env=self._env | dict(extra),
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=_TIMEOUT,
             check=False,
         )
 
-    def music(self, *words: str) -> dict[str, object]:
+    def music(self, *words: str, stdin: str = "") -> dict[str, object]:
         """Run ``vox music`` with ``words`` and return its JSON reply."""
-        done = self.run(*words, "--json")
+        done = self.run(*words, "--json", stdin=stdin)
         assert done.returncode == 0, done.stdout + done.stderr
         return cast("dict[str, object]", json.loads(done.stdout))
 
@@ -174,7 +245,24 @@ class PrivateVox:
         deadline = time.monotonic() + _TIMEOUT
         while not ready():
             if self._daemon is not None and self._daemon.poll() is not None:
-                pytest.fail(f"voxd exited while the test waited for {what}")
+                pytest.fail(
+                    f"voxd exited while the test waited for {what}\n{self.log_tail()}"
+                )
             if time.monotonic() > deadline:
-                pytest.fail(f"timed out waiting for {what}")
+                pytest.fail(f"timed out waiting for {what}\n{self.log_tail()}")
             time.sleep(_POLL_S)
+
+    def log(self) -> str:
+        """Return the log that the daemon and its clients share, or that none is."""
+        log = self._log_file
+        if not log.exists():
+            return f"voxd wrote no log at {log}"
+        return log.read_text(encoding="utf-8", errors="replace")
+
+    def log_tail(self) -> str:
+        """Return the end of the log, which goes away with the home."""
+        if not self._log_file.exists():
+            return self.log()
+        return "\n".join(
+            ["the end of vox.log:", *self.log().splitlines()[-_LOG_LINES:]]
+        )

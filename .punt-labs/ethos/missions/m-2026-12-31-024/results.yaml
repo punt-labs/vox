@@ -1,0 +1,326 @@
+results:
+    - mission: m-2026-12-31-024
+      round: 1
+      created_at: "2026-12-31T18:50:30Z"
+      author: rmh
+      verdict: escalate
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 2
+          removed: 9
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 9
+          removed: 19
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 0
+          removed: 1
+        - path: TESTING.md
+          added: 9
+          removed: 8
+        - path: docs/architecture.tex
+          added: 13
+          removed: 9
+        - path: docs/design/package-structure.csv
+          added: 1
+          removed: 1
+        - path: docs/design/package-structure.md
+          added: 2
+          removed: 2
+        - path: docs/spoken-programs-design.md
+          added: 4
+          removed: 4
+        - path: docs/testing/manual-tests.md
+          added: 1
+          removed: 1
+        - path: src/punt_vox/cli/guard.py
+          added: 1
+          removed: 4
+        - path: src/punt_vox/cli/shell_settings.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/core/types/audio.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/core/types/provider_protocols.py
+          added: 1
+          removed: 12
+        - path: src/punt_vox/daemon/_audio.py
+          added: 1
+          removed: 2
+        - path: src/punt_vox/daemon/programs/filesystem_store.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/programs/part_tags.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/programs/store.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/providers/elevenlabs_client.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/providers/openai.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/synthesis.py
+          added: 11
+          removed: 7
+        - path: src/punt_vox/daemon/synthesis_backend.py
+          added: 15
+          removed: 9
+        - path: src/punt_vox/daemon/temp_synthesis.py
+          added: 8
+          removed: 10
+        - path: src/punt_vox/daemon/tts_client.py
+          added: 0
+          removed: 209
+        - path: src/punt_vox/panel/selection_pick.py
+          added: 0
+          removed: 3
+        - path: tests/conftest.py
+          added: 0
+          removed: 8
+        - path: tests/layer_map.json
+          added: 0
+          removed: 1
+        - path: tests/panel/test_panel_recovery.py
+          added: 1
+          removed: 0
+        - path: tests/roundtrip/oracle.py
+          added: 8
+          removed: 10
+        - path: tests/test__audio.py
+          added: 147
+          removed: 2
+        - path: tests/test_cli.py
+          added: 1
+          removed: 2
+        - path: tests/test_cli_music.py
+          added: 9
+          removed: 9
+        - path: tests/test_cli_rec.py
+          added: 7
+          removed: 4
+        - path: tests/test_client.py
+          added: 43
+          removed: 2
+        - path: tests/test_elevenlabs_provider.py
+          added: 25
+          removed: 0
+        - path: tests/test_polly_provider.py
+          added: 68
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 0
+          removed: 1
+        - path: tests/test_synthesis_backend.py
+          added: 20
+          removed: 1
+        - path: tests/test_test_changed.py
+          added: 17
+          removed: 16
+        - path: tests/test_tts_client.py
+          added: 0
+          removed: 575
+        - path: tests/test_types.py
+          added: 0
+          removed: 18
+        - path: tests/test_voxd_synthesis.py
+          added: 29
+          removed: 43
+        - path: tests/test_voxd_temp_synthesis.py
+          added: 4
+          removed: 6
+      evidence:
+        - name: 'make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<main pyproject.toml> at 879e64ba: exit 0; 17781 passed, 2 skipped; every enforced ratchet passed'
+          status: pass
+        - name: 'make test-roundtrip before (7f890e23) and after the TTSClient deletion: 9 passed each time, identical word error rates and durations'
+          status: pass
+        - name: 'client/transport.py ping catch narrowed to OSError: the websocket case of test_reconnect_on_dead_connection failed with ConnectionClosedError; restored, 2 passed'
+          status: pass
+        - name: 'new test_a_lost_websocket_is_a_voxd_connection_error: 10 client requests, lost on send and on receive, 20 cases passed'
+          status: pass
+        - name: 'goal counts, 7f890e23 to 879e64ba: design 80, coupling 13, suppressions 48, oo 0, layers 0 unchanged; design-advisory 271 to 269 (advisory)'
+          status: pass
+        - name: 'criterion not met: CLAUDE.md lines 102, 103 and 290 still name MergeStrategy and tts_client.py'
+          status: fail
+      open_questions:
+        - 'CLAUDE.md lines 102, 103 and 290 need the leader''s edit: the worker may not change CLAUDE.md on another agent''s word.'
+      prose: |
+        TTSClient, its batch and pair methods, MergeStrategy and the prefix argument
+        of generate_filename are deleted (97de6a3c). The unreachable websocket catches
+        are gone, the reconnect test covers a closed websocket, and the documents name
+        current code (879e64ba). CLAUDE.md is the one document left. No enforced count
+        fell, so no allow or ceiling changed.
+    - mission: m-2026-12-31-024
+      round: 2
+      created_at: "2026-12-31T19:12:12Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 2
+          removed: 9
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 9
+          removed: 19
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 0
+          removed: 1
+        - path: TESTING.md
+          added: 12
+          removed: 11
+        - path: docs/architecture.tex
+          added: 111
+          removed: 124
+        - path: docs/design/package-structure.csv
+          added: 1
+          removed: 1
+        - path: docs/design/package-structure.md
+          added: 2
+          removed: 3
+        - path: docs/spoken-programs-design.md
+          added: 4
+          removed: 4
+        - path: docs/testing/manual-tests.md
+          added: 1
+          removed: 1
+        - path: src/punt_vox/cli/guard.py
+          added: 1
+          removed: 4
+        - path: src/punt_vox/cli/shell_settings.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/core/types/audio.py
+          added: 2
+          removed: 4
+        - path: src/punt_vox/core/types/provider_protocols.py
+          added: 1
+          removed: 12
+        - path: src/punt_vox/daemon/_audio.py
+          added: 1
+          removed: 2
+        - path: src/punt_vox/daemon/play_handler.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/programs/filesystem_store.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/programs/part_tags.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/daemon/programs/store.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/providers/elevenlabs_client.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/daemon/providers/openai.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/synthesis.py
+          added: 11
+          removed: 7
+        - path: src/punt_vox/daemon/synthesis_backend.py
+          added: 15
+          removed: 9
+        - path: src/punt_vox/daemon/temp_synthesis.py
+          added: 8
+          removed: 10
+        - path: src/punt_vox/daemon/tts_client.py
+          added: 0
+          removed: 209
+        - path: src/punt_vox/panel/selection_pick.py
+          added: 0
+          removed: 3
+        - path: tests/conftest.py
+          added: 0
+          removed: 8
+        - path: tests/layer_map.json
+          added: 0
+          removed: 1
+        - path: tests/panel/test_panel_recovery.py
+          added: 1
+          removed: 0
+        - path: tests/programs/test_audio_tags.py
+          added: 23
+          removed: 0
+        - path: tests/roundtrip/oracle.py
+          added: 8
+          removed: 10
+        - path: tests/test__audio.py
+          added: 147
+          removed: 2
+        - path: tests/test_cli.py
+          added: 1
+          removed: 2
+        - path: tests/test_cli_music.py
+          added: 9
+          removed: 9
+        - path: tests/test_cli_rec.py
+          added: 7
+          removed: 4
+        - path: tests/test_client.py
+          added: 43
+          removed: 2
+        - path: tests/test_elevenlabs_provider.py
+          added: 25
+          removed: 0
+        - path: tests/test_polly_provider.py
+          added: 68
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 0
+          removed: 1
+        - path: tests/test_synthesis_backend.py
+          added: 44
+          removed: 1
+        - path: tests/test_test_changed.py
+          added: 17
+          removed: 16
+        - path: tests/test_tts_client.py
+          added: 0
+          removed: 575
+        - path: tests/test_types.py
+          added: 0
+          removed: 18
+        - path: tests/test_voxd_synthesis.py
+          added: 29
+          removed: 43
+        - path: tests/test_voxd_temp_synthesis.py
+          added: 4
+          removed: 6
+      evidence:
+        - name: 'make check LAYERS_BASE=--allow-config-change DESIGN_LAYERS=<main pyproject.toml> at d17157fa: exit 0; 17786 passed, 2 skipped; every enforced ratchet passed'
+          status: pass
+        - name: 'make test-roundtrip before (7f890e23) and after the TTSClient deletion: 9 passed each time, identical word error rates and durations'
+          status: pass
+        - name: 'client/transport.py ping catch narrowed to OSError: the websocket case of test_reconnect_on_dead_connection failed with ConnectionClosedError; restored, 2 passed'
+          status: pass
+        - name: 'new test_a_lost_websocket_is_a_voxd_connection_error: 10 client requests, lost on send and on receive, 20 cases passed'
+          status: pass
+        - name: 'goal counts, 7f890e23 to 879e64ba: design 80, coupling 13, suppressions 48, oo 0, layers 0 unchanged; design-advisory 271 to 269 (advisory)'
+          status: pass
+        - name: 'undecodable provider file: with the unlink in synthesize_to_temp removed the new test fails on a leftover .mp3 file; restored, it passes'
+          status: pass
+      prose: |
+        TTSClient, its batch and pair methods, MergeStrategy and the prefix argument
+        of generate_filename are deleted (97de6a3c, 879e64ba). d17157fa adds tests for
+        AudioTags.track_title and for undecodable provider audio, and corrects
+        docs/architecture.tex against the code. CLAUDE.md was edited by the leader
+        (9e90d19a) and is not in files_changed; docs/architecture.pdf is rebuilt and
+        is binary, so it has no line counts.

@@ -13,8 +13,6 @@ import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
-from websockets.exceptions import WebSocketException
-
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -40,7 +38,6 @@ __all__ = ["PickOutcome", "SelectionPick"]
 _COMMIT_FAULTS: tuple[type[Exception], ...] = (
     VoxdConnectionError,
     VoxdProtocolError,
-    WebSocketException,
     OSError,
     ValueError,
 )

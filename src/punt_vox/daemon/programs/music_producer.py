@@ -13,6 +13,7 @@ import secrets
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.track_request import TrackRequest
+from punt_vox.daemon.programs.mp3_file import write_tags
 from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.producer_errors import (
@@ -153,7 +154,7 @@ class MusicProducer:
             partial.unlink(missing_ok=True)
             raise
         try:
-            spec.tags.write_to(partial)
+            write_tags(spec.tags, partial)
         finally:
             partial.replace(target)
 

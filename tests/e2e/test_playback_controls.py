@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import time
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
@@ -31,22 +29,10 @@ _VERBS = (
 )
 
 
-@contextmanager
-def _private_vox() -> Generator[PrivateVox]:
-    """Yield an installed vox with a home of its own; stop its daemon at the end."""
-    # A Unix socket path holds about 100 bytes, so the home must be short.
-    with tempfile.TemporaryDirectory(prefix="vox-", dir="/tmp") as home:
-        private = PrivateVox(_installed_binary(), Path(home))
-        try:
-            yield private
-        finally:
-            private.stop()
-
-
 @pytest.fixture(scope="module")
 def shared_vox() -> Iterator[PrivateVox]:
     """Run one daemon for the file, with a long album and a short one."""
-    with _private_vox() as private:
+    with PrivateVox.temporary(_installed_binary()) as private:
         private.album(_LONG, tracks=3, seconds=60)
         private.album(_SHORT, tracks=2, seconds=_SHORT_S)
         private.start()
@@ -63,7 +49,7 @@ def vox(shared_vox: PrivateVox) -> PrivateVox:
 @pytest.fixture
 def own_vox() -> Iterator[PrivateVox]:
     """Run a daemon for one test that restarts it or breaks its files."""
-    with _private_vox() as private:
+    with PrivateVox.temporary(_installed_binary()) as private:
         private.start()
         yield private
 
@@ -247,6 +233,15 @@ def test_show_lists_the_parts_under_the_numbers_that_play_takes(
 
     assert vox.music("play", _LONG, "--part", "3")["applied"] is True
     vox.wait_for(lambda: vox.track() == 3, "the third track")
+
+
+def test_show_reads_titles_and_lengths_from_the_files(vox: PrivateVox) -> None:
+    parts = cast("list[dict[str, object]]", vox.music("show", _SHORT)["parts"])
+
+    assert [part["title"] for part in parts] == ["220 Hz", "440 Hz"]
+    # An MP3 holds whole frames of 26 ms, and the encoder may pad by one or two.
+    length = pytest.approx(_SHORT_S * 1000, abs=60)
+    assert [part["duration_ms"] for part in parts] == [length, length]
 
 
 def test_get_copies_an_album_and_remove_deletes_it(own_vox: PrivateVox) -> None:
