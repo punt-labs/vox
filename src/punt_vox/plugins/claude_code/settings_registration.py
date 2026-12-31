@@ -1,7 +1,9 @@
 """Additively register vox's repo-scoped permission rules in settings.json.
 
 ``tool-enable-disable.md`` § 2.8 lets ``enable`` touch one file outside vox's own
-subtree -- ``<repo>/.claude/settings.json`` -- and only additively. The
+subtree, the scope's settings file under ``<repo>/.claude/``. It adds vox's
+rules and removes only the rules vox wrote and no longer grants
+(:data:`~punt_vox.plugins.claude_code.permission_rules.VOX_RETIRED_RULES`). The
 deterministic entry set
 (:data:`punt_vox.plugins.claude_code.permission_rules.VOX_RULES`) is vox's
 identity in that file: a broad ``permissions.allow`` rule per surface (CLI,
@@ -28,11 +30,14 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.new_file_mode import NewFileMode
 from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.plugins.claude_code.permission_rules import VOX_RULES
+from punt_vox.plugins.claude_code.permission_rules import (
+    VOX_RETIRED_RULES,
+    VOX_RULES,
+)
 from punt_vox.plugins.claude_code.settings_json import SettingsJson
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from punt_vox.plugins.claude_code.settings_document import SettingsDocument
 
@@ -43,26 +48,34 @@ __all__ = ["SettingsRegistration"]
 class SettingsRegistration:
     """Register or deregister a deterministic permission-entry set in a settings file.
 
-    Bind the settings path and the rule tiers at construction. :meth:`register`
-    appends the missing entries to each ``permissions.<tier>`` preserving order;
-    :meth:`deregister` removes every exact match. Both take the sibling lock for
-    the whole read-modify-write, so a parallel ``enable`` never loses an update.
+    Bind the settings path, the owned rules and the retired rules at
+    construction. :meth:`register` adds the missing owned entries to each
+    ``permissions.<tier>`` preserving order; :meth:`deregister` removes every
+    owned one. Both remove the retired entries, and both take the sibling lock
+    for the whole read-modify-write, so a parallel ``enable`` never loses an
+    update.
     """
 
-    __slots__ = ("_lock", "_path", "_rules")
+    __slots__ = ("_lock", "_path", "_retired", "_rules")
 
     _path: Path
     _lock: SiblingLock
     _rules: Mapping[str, tuple[str, ...]]
+    _retired: Mapping[str, tuple[str, ...]]
 
     def __new__(
-        cls, settings_path: Path, rules: Mapping[str, tuple[str, ...]] = VOX_RULES
+        cls,
+        settings_path: Path,
+        rules: Mapping[str, tuple[str, ...]] = VOX_RULES,
+        *,
+        retired: Mapping[str, tuple[str, ...]] = VOX_RETIRED_RULES,
     ) -> Self:
         """Create a settings registration."""
         self = super().__new__(cls)
         self._path = settings_path
         self._lock = SiblingLock(settings_path)
         self._rules = rules
+        self._retired = retired
         return self
 
     @property
@@ -81,13 +94,13 @@ class SettingsRegistration:
         return self._rules
 
     def register(self) -> bool:
-        """Add each owned rule to its tier in sorted position if absent.
+        """Add each owned rule in sorted position if absent; drop retired ones.
 
         Order-preserving and idempotent: an entry already present is skipped,
-        existing entries are never moved, and each missing entry is inserted
+        entries that stay are never reordered, and each missing entry is inserted
         before the first existing entry that sorts after it (TED-25).
         """
-        return self._rewrite(self._with_entries)
+        return self._rewrite(self._rules, self._retired)
 
     def refuse_unregistrable(self) -> None:
         """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
@@ -103,38 +116,28 @@ class SettingsRegistration:
             return
         with PinnedDirectory.opened(directory) as pinned:
             document = self._load(pinned)
-        for tier in self._rules:
+        for tier in (*self._rules, *self._retired):
             document.rules(tier)
 
     def deregister(self) -> bool:
-        """Remove every owned rule from its tier. Return whether changed.
+        """Remove every owned and retired rule. Return whether changed.
 
         Exact value-match removal -- the identity is the entry set itself, so no tag
         schema is needed. Unrelated entries are left untouched.
         """
-        return self._rewrite(self._without_entries)
+        tiers = dict.fromkeys((*self._rules, *self._retired))
+        dropped = {
+            tier: (*self._rules.get(tier, ()), *self._retired.get(tier, ()))
+            for tier in tiers
+        }
+        return self._rewrite({}, dropped)
 
-    @staticmethod
-    def _with_entries(current: list[str], owned: tuple[str, ...]) -> list[str]:
-        """Return *current* with each missing owned rule inserted in sorted order."""
-        result = list(current)
-        for entry in sorted(owned):
-            if entry in result:
-                continue
-            idx = next(
-                (i for i, existing in enumerate(result) if existing > entry),
-                len(result),
-            )
-            result.insert(idx, entry)
-        return result
-
-    @staticmethod
-    def _without_entries(current: list[str], owned: tuple[str, ...]) -> list[str]:
-        """Return *current* without any owned rule."""
-        return [entry for entry in current if entry not in owned]
-
-    def _rewrite(self, edit: Callable[[list[str], tuple[str, ...]], list[str]]) -> bool:
-        """Apply *edit* to each owned tier under the lock. Return whether changed.
+    def _rewrite(
+        self,
+        added: Mapping[str, tuple[str, ...]],
+        dropped: Mapping[str, tuple[str, ...]],
+    ) -> bool:
+        """Edit each named tier under the lock. Return whether changed.
 
         A tier whose edit changes nothing is left as it was, so removing rules
         never creates an absent tier.
@@ -150,12 +153,10 @@ class SettingsRegistration:
         ):
             document = self._load(directory)
             changed = False
-            for tier, owned in self._rules.items():
-                current = document.rules(tier)
-                updated = edit(current, owned)
-                if updated != current:
-                    document.set_rules(tier, updated)
-                    changed = True
+            for tier in dict.fromkeys((*added, *dropped)):
+                changed |= document.edit_rules(
+                    tier, added.get(tier, ()), dropped.get(tier, ())
+                )
             if changed:
                 directory.replace_text(
                     self._path.name,
