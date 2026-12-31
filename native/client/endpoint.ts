@@ -5,6 +5,7 @@ import { Socket } from 'node:net';
 import { lstat, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 function portNumber(value: string) {
@@ -41,13 +42,26 @@ async function verifyPublisher(pid: string, signal: AbortSignal) {
 
 async function verifyPeer(peer: Socket, pid: string, uid: number, port: number, signal: AbortSignal) {
   const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
-  const { stdout } = await promisify(execFile)(lsof, [
-    '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
-  ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 });
-  // Match the server half of this connection, not another client or a listener.
-  const fields = stdout.trim().split('\n');
   const reversed = `n127.0.0.1:${port}->127.0.0.1:${peer.localPort}`;
-  if (fields[0] !== `p${pid}` || !fields.includes(reversed)) throw Error('unverified peer');
+  while (!peer.destroyed) {
+    await verifyPublisher(pid, signal);
+    const { stdout } = await promisify(execFile)(lsof, [
+      '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
+    ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 }).catch(error => {
+      // No matching descriptors yet. Never retry a diagnostic or partial result.
+      if (error.code === 1 && error.stdout === '' && error.stderr === '') return { stdout: '' };
+      throw error;
+    });
+    if (peer.destroyed || peer.remotePort !== port) break;
+    if (stdout) {
+      const fields = stdout.trim().split('\n');
+      if (fields[0] !== `p${pid}`) break;
+      if (fields.includes(reversed)) return;
+    }
+    // TCP connect can precede accept. Only repeat the observation, not the dial.
+    await delay(100, undefined, { signal });
+  }
+  throw Error('unverified peer');
 }
 
 type Endpoint = { port: number; token: string; peer?: Socket };
@@ -72,8 +86,6 @@ async function published(signal: AbortSignal): Promise<Endpoint> {
   try {
     peer.connect(port, '127.0.0.1');
     await once(peer, 'connect', { signal });
-    // Re-check identity after dialing: the PID may have changed hands.
-    await verifyPublisher(pid, signal);
     await verifyPeer(peer, pid, uid, port, signal);
     signal.throwIfAborted();
     const token = await publication(run, 'token');

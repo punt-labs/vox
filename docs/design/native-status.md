@@ -28,7 +28,7 @@ No automatic work runs on load.
   settings file produces `settings_unreadable: true` and a warning, not the
   private path. Unknown settings have unknown modes and null mood/tags, with
   an explicit error. `voxd_error` covers both refusals and internal faults
-  without echoing server text. No retries or polling.
+  without echoing server text. No RPC retries or status polling.
 - Remaining status work: provider, model, voice, selection and provider health,
   style, program/music state, vibe trace, log health and level, deciding file
   and shared-guide diagnostics. No setup, distribution, notifications, panel,
@@ -46,7 +46,10 @@ reversed IPv4 address/port pair at both ends before reading the token. The HTTP
 upgrade adds the token only on assignment of that same client socket. There is
 no second dial. Failure, cancellation or timeout disposes of the connection;
 a later explicit status request discovers the publication again. Missing or
-ambiguous evidence (including a connection not yet accepted) fails closed.
+ambiguous evidence fails closed. TCP connect can finish before voxd accepts.
+While the established server tuple is absent, the client waits 100 ms between
+identity and socket checks on that same unauthenticated connection, subject
+to cancellation and the original three-second deadline.
 This trusts OS process and socket reporting, not a cryptographic server identity;
 it does not defend against a malicious same-user process. A trusted launch environment may supply
 `VOXD_PORT` **and** `VOXD_TOKEN` together; partial overrides and non-local

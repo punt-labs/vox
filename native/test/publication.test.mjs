@@ -31,8 +31,8 @@ function workspace(t) {
   return { home, repo, nested, run: `${home}/.punt-labs/vox/run` };
 }
 
-async function start({ home, repo, run }) {
-  const reservation = createServer().listen(0, '127.0.0.1');
+async function start({ home, repo, run }, requestedPort = 0) {
+  const reservation = createServer().listen(requestedPort, '127.0.0.1');
   await once(reservation, 'listening');
   const port = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
@@ -53,7 +53,7 @@ async function start({ home, repo, run }) {
     }
     assert.equal(readFileSync(`${run}/serve.pid`, 'utf8').trim(), String(daemon.pid));
     assert.equal(readFileSync(`${run}/serve.port`, 'utf8').trim(), String(port));
-    return { pid: daemon.pid, port, stop };
+    return { pid: daemon.pid, port, stop, signal: name => daemon.kill(name) };
   } catch (error) {
     await stop();
     throw error;
@@ -96,12 +96,54 @@ test('both origins require a current token and rediscover a restarted private vo
     assert.equal(result.error, 'voxd_unavailable');
     assert.equal(result.notify, 'unknown');
   }
-  const second = await start(space);
+  const second = await start(space, first.port);
   try {
     assert.notEqual(second.pid, first.pid);
     for (const host of origins) assert.equal((await status(host, 'isolated', repo)).configured, false);
   } finally { await second.stop(); }
 });
+
+for (const outcome of ['resume', 'cancelled', 'voxd_timeout']) {
+  test(`accept pending: ${outcome} on one connection`, async t => {
+    const space = workspace(t);
+    const daemon = await start(space);
+    const controller = new AbortController();
+    let timer, bytesBeforeResume;
+    try {
+      assert.equal((await status('pi', 'baseline', space.repo)).configured, false);
+      assert.ok(daemon.signal('SIGSTOP'));
+      await delay(50);
+      const connect = Socket.prototype.connect;
+      const dial = t.mock.method(Socket.prototype, 'connect', function (...args) {
+        this.once('connect', () => {
+          timer = setTimeout(() => {
+            bytesBeforeResume = this.bytesWritten;
+            if (outcome === 'resume') daemon.signal('SIGCONT');
+            if (outcome === 'cancelled') controller.abort();
+          }, 550);
+        });
+        return connect.apply(this, args);
+      });
+      const result = await status('pi', 'pending', space.repo, controller.signal);
+      assert.equal(dial.mock.callCount(), 1);
+      const peer = dial.mock.calls[0].this;
+      assert.equal(peer.destroyed, true);
+      if (outcome === 'resume') {
+        assert.equal(result.configured, false);
+        assert.equal(result.error, undefined);
+        assert.equal(bytesBeforeResume, 0);
+      } else {
+        assert.equal(peer.bytesWritten, 0);
+        assert.equal(result.error, outcome);
+        assert.equal(result.notify, 'unknown');
+      }
+    } finally {
+      clearTimeout(timer);
+      daemon.signal('SIGCONT');
+      await daemon.stop();
+    }
+  });
+}
 
 // Pause at the token read without faking ps, lsof, or the publisher's identity.
 function interceptToken(t, run, beforeOpen) {
