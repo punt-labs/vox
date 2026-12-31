@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from enum import Enum, StrEnum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from punt_vox.core.types.audio import AudioRequest, AudioResult
@@ -24,7 +24,6 @@ __all__ = [
     "AudioRequest",
     "AudioResult",
     "HealthCheck",
-    "MergeStrategy",
     "MusicProvider",
     "MusicRequest",
     "MusicResult",
@@ -105,16 +104,6 @@ class HealthCheck:
     passed: bool
     message: str
     required: bool = field(default=True)
-
-
-class MergeStrategy(Enum):
-    """Controls whether batch operations produce one file per input or one.
-
-    merged file for the entire batch.
-    """
-
-    ONE_FILE_PER_INPUT = "separate"
-    ONE_FILE_PER_BATCH = "single"
 
 
 @runtime_checkable

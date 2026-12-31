@@ -165,6 +165,74 @@ class TestPollyProviderSynthesize:
         call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
         assert call_kwargs["TextType"] == "ssml"
         assert '<prosody rate="60%">' in call_kwargs["Text"]
+        assert "Hallo" in call_kwargs["Text"]
+
+    def test_synthesize_creates_parent_dirs(
+        self, polly_provider: PollyProvider, tmp_path: Path
+    ) -> None:
+        request = AudioRequest(text="hello", voice="joanna")
+        out = tmp_path / "nested" / "dir" / "test.mp3"
+
+        result = polly_provider.synthesize(request, out)
+
+        assert result.path.exists()
+
+    def test_strips_vibe_tags(
+        self,
+        mock_boto_client: MagicMock,
+        polly_provider: PollyProvider,
+        tmp_output_dir: Path,
+    ) -> None:
+        """Polly should never see bracketed vibe tags in the SSML text."""
+        request = AudioRequest(text="[serious] Hello world", voice="joanna")
+        out = tmp_output_dir / "stripped.mp3"
+
+        result = polly_provider.synthesize(request, out)
+
+        call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
+        assert "[serious]" not in call_kwargs["Text"]
+        assert "Hello world" in call_kwargs["Text"]
+        assert result.text == "Hello world"
+
+    def test_preserves_non_tag_brackets(
+        self,
+        mock_boto_client: MagicMock,
+        polly_provider: PollyProvider,
+        tmp_output_dir: Path,
+    ) -> None:
+        """Brackets with uppercase or numbers should survive stripping."""
+        request = AudioRequest(text="See [Figure 1] for details", voice="joanna")
+        out = tmp_output_dir / "preserved.mp3"
+
+        result = polly_provider.synthesize(request, out)
+
+        call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
+        assert "[Figure 1]" in call_kwargs["Text"]
+        assert result.text == "See [Figure 1] for details"
+
+    def test_strips_multiple_tags(
+        self,
+        mock_boto_client: MagicMock,
+        polly_provider: PollyProvider,
+        tmp_output_dir: Path,
+    ) -> None:
+        """Multiple vibe tags at various positions should all be stripped."""
+        request = AudioRequest(
+            text="[warm] Start [excited] middle [calm] end",
+            voice="joanna",
+        )
+        out = tmp_output_dir / "multi.mp3"
+
+        result = polly_provider.synthesize(request, out)
+
+        call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
+        assert "[warm]" not in call_kwargs["Text"]
+        assert "[excited]" not in call_kwargs["Text"]
+        assert "[calm]" not in call_kwargs["Text"]
+        assert "Start" in call_kwargs["Text"]
+        assert "middle" in call_kwargs["Text"]
+        assert "end" in call_kwargs["Text"]
+        assert result.text == "Start middle end"
 
     def test_synthesize_escapes_ssml_text(
         self,

@@ -20,10 +20,13 @@ import pytest
 from _speech_defaults import use_fake_selector
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
-from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
+from punt_vox.core.types.provider_protocols import (
+    AudioRequest,
+    AudioResult,
+    TTSProvider,
+)
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
-from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.direct_play import DirectPlayInvocation
@@ -39,7 +42,6 @@ from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
-from punt_vox.daemon.tts_client import TTSClient
 
 logger = logging.getLogger(__name__)
 
@@ -983,6 +985,7 @@ class TestSynthesizeFailFast:
 
         provider = MagicMock()
         provider.name = "espeak"
+        provider.synthesize = fake_synth
 
         with (
             patch(
@@ -990,19 +993,10 @@ class TestSynthesizeFailFast:
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.quip_cache.CacheKey.store") as mock_store,
-            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.MP3Assembly"),
+            pytest.raises(RuntimeError, match="missing or empty"),
         ):
-            mock_client = MagicMock()
-            mock_client.synthesize = fake_synth
-            mock_client_cls.return_value = mock_client
-
-            with pytest.raises(RuntimeError, match="missing or empty"):
-                asyncio.run(
-                    pipeline.synthesize_to_file(
-                        "hello",
-                        _default_spec(),
-                    )
-                )
+            asyncio.run(pipeline.synthesize_to_file("hello", _default_spec()))
 
         mock_store.assert_not_called()
         assert "path" in captured_temp
@@ -1029,17 +1023,16 @@ class TestSynthesizeFailFast:
 
         provider = MagicMock()
         provider.name = "elevenlabs"
+        provider.synthesize = failing_synth
 
         with (
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
+            pytest.raises(type(error)),
         ):
-            mock_client_cls.return_value.synthesize = failing_synth
-            with pytest.raises(type(error)):
-                asyncio.run(pipeline.synthesize_to_file("hello", _default_spec()))
+            asyncio.run(pipeline.synthesize_to_file("hello", _default_spec()))
 
         assert list(tmp_path.iterdir()) == []
 
@@ -1073,14 +1066,14 @@ class TestSynthesizeFailFast:
 
         provider = MagicMock()
         provider.name = "elevenlabs"
+        provider.synthesize = slow_synth
         with (
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.MP3Assembly"),
         ):
-            mock_client_cls.return_value.synthesize = slow_synth
             asyncio.run(_drive())
 
         assert list(tmp_path.iterdir()) == []
@@ -1118,15 +1111,14 @@ class TestSynthesizeFailFast:
 
         provider = MagicMock()
         provider.name = "elevenlabs"
+        provider.synthesize = failing_synth
         with (
             caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.output_discard"),
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
-            mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
 
         assert "_ReprQuotesTheKeyError: header cannot be encoded" in caplog.text
@@ -1165,15 +1157,14 @@ class TestSynthesizeFailFast:
 
         provider = MagicMock()
         provider.name = "elevenlabs"
+        provider.synthesize = failing_synth
         with (
             caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.output_discard"),
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
-            mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
 
         [message] = [
@@ -1222,21 +1213,15 @@ class TestSynthesizeCacheObservability:
             synth_calls.append(getattr(request, "text", ""))
             output_path.write_bytes(mp3)
 
-        mock_client = MagicMock()
-        mock_client.synthesize = fake_synth
+        provider = MagicMock()
+        provider.synthesize = fake_synth
         pipeline = _make_pipeline()
 
         async def _drive() -> list[SynthesisOutcome]:
             return [await pipeline.synthesize_to_file(t, s) for t, s in requests]
 
-        with (
-            patch(
-                "punt_vox.daemon.synthesis_backend.get_provider",
-                return_value=MagicMock(),
-            ),
-            patch(
-                "punt_vox.daemon.synthesis_backend.TTSClient", return_value=mock_client
-            ),
+        with patch(
+            "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
         ):
             outcomes = asyncio.run(_drive())
         return outcomes, synth_calls
@@ -1252,13 +1237,12 @@ class TestSynthesizeCacheObservability:
         def synthesize(_: AudioRequest, path: Path) -> None:
             path.write_bytes(_get_valid_mp3_bytes())
 
-        mock_client = MagicMock()
-        mock_client.synthesize.side_effect = synthesize
+        provider = MagicMock()
+        provider.synthesize.side_effect = synthesize
         error = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
         with (
-            patch("punt_vox.daemon.synthesis_backend.get_provider"),
             patch(
-                "punt_vox.daemon.synthesis_backend.TTSClient", return_value=mock_client
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.shutil.copy2", side_effect=error) as copy,
             pytest.raises(OSError) as raised,
@@ -1268,7 +1252,7 @@ class TestSynthesizeCacheObservability:
             )
 
         assert raised.value is error
-        mock_client.synthesize.assert_called_once()
+        provider.synthesize.assert_called_once()
         copy.assert_called_once()
         assert list(cache_dir.iterdir()) == []
         assert list(tmp_path.glob("*.mp3")) == []
@@ -1485,9 +1469,11 @@ class _RecordingBackend:
         self._calls.append(f"provider:{name}")
         return self._provider
 
-    def client(self, name: str, model: str | None) -> TTSClient:
-        self._calls.append(f"client:{name}")
-        return TTSClient(self._provider, stitch_audio)
+    def synthesize(
+        self, provider: TTSProvider, request: AudioRequest, path: Path
+    ) -> AudioResult:
+        self._calls.append(f"synthesize:{provider.name}")
+        return self._real.synthesize(provider, request, path)
 
     def key_scope(self, name: str, api_key: str | None) -> ApiKeyEnv:
         self._calls.append(f"key_scope:{name}")

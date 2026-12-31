@@ -522,7 +522,7 @@ src/punt_vox/daemon/system_playback_host.py,daemon,adapters,src/punt_vox/daemon/
 src/punt_vox/daemon/system_routes.py,daemon,adapters,src/punt_vox/daemon/system_routes.py
 src/punt_vox/daemon/temp_synthesis.py,daemon,application,src/punt_vox/daemon/temp_synthesis.py
 src/punt_vox/daemon/text_splitter.py,daemon,application,src/punt_vox/daemon/text_splitter.py
-src/punt_vox/daemon/tts_client.py,daemon,application,src/punt_vox/daemon/tts_client.py
+src/punt_vox/daemon/tts_client.py,daemon,application,deleted
 src/punt_vox/daemon/turn.py,daemon,application,src/punt_vox/daemon/turn.py
 src/punt_vox/daemon/types.py,daemon,domain,src/punt_vox/daemon/types.py
 src/punt_vox/daemon/voice_agent/__init__.py,daemon,adapters,src/punt_vox/daemon/voice_agent/__init__.py

@@ -556,7 +556,6 @@
   "punt_vox.daemon.system_routes": "daemon_adapters",
   "punt_vox.daemon.temp_synthesis": "daemon_application",
   "punt_vox.daemon.text_splitter": "daemon_application",
-  "punt_vox.daemon.tts_client": "daemon_application",
   "punt_vox.daemon.turn": "daemon_application",
   "punt_vox.daemon.types": "daemon_domain",
   "punt_vox.daemon.voice_agent": "daemon_adapters",

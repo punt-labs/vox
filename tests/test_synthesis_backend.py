@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from pydub import AudioSegment
 
-from punt_vox.core.types.provider_protocols import SynthesisSpec
+from punt_vox.core.types.provider_protocols import AudioRequest, SynthesisSpec
+from punt_vox.daemon.providers.polly import PollyProvider
 from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 
@@ -27,6 +30,22 @@ def test_provider_returns_the_named_provider(
 def test_provider_refuses_an_unknown_name() -> None:
     with pytest.raises(ValueError, match="no-such-provider"):
         SynthesisBackend.provider("no-such-provider", None)
+
+
+def test_synthesize_returns_the_provider_s_result_and_pads_its_audio(
+    polly_provider: PollyProvider, tmp_path: Path
+) -> None:
+    request = AudioRequest(text="안녕하세요", voice="seoyeon", rate=75)
+    unpadded = polly_provider.synthesize(request, tmp_path / "unpadded.mp3")
+    out = tmp_path / "speech.mp3"
+
+    result = SynthesisBackend.synthesize(polly_provider, request, out)
+
+    assert result == replace(unpadded, path=out)
+    padding_ms = len(AudioSegment.from_mp3(out)) - len(
+        AudioSegment.from_mp3(unpadded.path)
+    )
+    assert padding_ms == 150
 
 
 def test_key_scope_without_a_caller_key_leaves_the_environment_alone() -> None:

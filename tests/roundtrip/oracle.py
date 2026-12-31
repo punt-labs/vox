@@ -8,15 +8,10 @@ from typing import Protocol, cast
 
 from pydub import AudioSegment
 
-from punt_vox.core.types.provider_protocols import (
-    AudioRequest,
-    MergeStrategy,
-    TTSProvider,
-)
+from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.speech.normalize import normalize_for_speech
 from punt_vox.daemon.text_splitter import TextSplitter
-from punt_vox.daemon.tts_client import TTSClient
 
 THRESHOLD = 0.02
 # espeak-ng en-us at 131 WPM / small.en CPU int8 WER: garden 0, river 0,
@@ -73,7 +68,10 @@ def synthesize(provider: TTSProvider, text: str, directory: Path) -> Path:
         else AudioRequest(text=chunk, language="en", rate=90)
         for chunk in chunks
     ]
-    results = TTSClient(provider, stitch_audio).synthesize_batch(
-        requests, directory, MergeStrategy.ONE_FILE_PER_BATCH, pause_ms=150
-    )
-    return results[0].path
+    paths = [
+        provider.synthesize(request, directory / f"{i:04d}.mp3").path
+        for i, request in enumerate(requests)
+    ]
+    speech = directory / "speech.mp3"
+    stitch_audio(paths, speech, pause_ms=150)
+    return speech

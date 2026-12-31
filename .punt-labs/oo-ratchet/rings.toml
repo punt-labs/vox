@@ -326,7 +326,6 @@ application = [
     "punt_vox.daemon.synthesis",
     "punt_vox.daemon.temp_synthesis",
     "punt_vox.daemon.text_splitter",
-    "punt_vox.daemon.tts_client",
     "punt_vox.daemon.turn",
     "punt_vox.daemon.voice_selection",
     "punt_vox.daemon.voice_selection.book",

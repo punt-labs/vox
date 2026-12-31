@@ -17,7 +17,6 @@ import pytest
 
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.temp_synthesis import synthesize_to_temp
-from punt_vox.daemon.tts_client import TTSClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,7 +30,7 @@ def temp_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 async def _synthesis(write: bytes, voice: str = "matilda") -> Path:
-    """Synthesize with a client that writes *write* to the output file."""
+    """Synthesize by writing *write* to the output file."""
 
     def synthesize(_request: object, path: Path) -> None:
         path.write_bytes(write)
@@ -42,10 +41,9 @@ async def _synthesis(write: bytes, voice: str = "matilda") -> Path:
 async def _synthesis_running(
     synthesize: Callable[[object, Path], None], voice: str = "matilda"
 ) -> Path:
-    """Synthesize with a client that runs *synthesize* in the worker thread."""
-    client = MagicMock(spec=TTSClient)
-    client.synthesize.side_effect = synthesize
-    return await synthesize_to_temp(client, MagicMock(voice=voice), 5, OutputDiscard)
+    """Synthesize by running *synthesize* in the worker thread."""
+    speak = MagicMock(side_effect=synthesize)
+    return await synthesize_to_temp(speak, MagicMock(voice=voice), 5, OutputDiscard)
 
 
 class _UnprintableError(Exception):

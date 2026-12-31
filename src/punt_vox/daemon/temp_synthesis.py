@@ -14,13 +14,12 @@ if TYPE_CHECKING:
         AudioRequest,
         AudioResult,
     )
-    from punt_vox.daemon.tts_client import TTSClient
 
 __all__ = ["synthesize_to_temp"]
 
 
 async def synthesize_to_temp(
-    client: TTSClient,
+    synthesize: Callable[[AudioRequest, Path], AudioResult],
     request: AudioRequest,
     chars_in: int,
     discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]],
@@ -34,17 +33,16 @@ async def synthesize_to_temp(
     thread is done: the thread cannot be stopped, and it may write the file
     after the cancel lands.
 
-    *chars_in* is the caller's text length before normalization: what an
-    operator sent. *discards* builds the done-callback that removes an abandoned
-    output once its worker thread finishes. The composition root supplies it, so
-    this application module never names the adapter that touches the file system
-    after a cancel.
+    *synthesize* writes the request's audio to the path it is given, and runs in
+    a worker thread. *chars_in* is the caller's text length before
+    normalization: what an operator sent. *discards* builds the done-callback
+    that removes an abandoned output once its worker thread finishes. The
+    composition root supplies it, so this application module never names the
+    adapter that touches the file system after a cancel.
     """
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
         output_path = Path(tmp.name)
-    work = asyncio.ensure_future(
-        asyncio.to_thread(client.synthesize, request, output_path)
-    )
+    work = asyncio.ensure_future(asyncio.to_thread(synthesize, request, output_path))
     try:
         # Shielded, so a cancel reaches this await and not the thread's
         # future, which then still completes when the thread does.

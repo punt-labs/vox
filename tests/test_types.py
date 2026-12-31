@@ -13,7 +13,6 @@ from punt_vox.core.types.provider_protocols import (
     AudioRequest,
     AudioResult,
     HealthCheck,
-    MergeStrategy,
     MusicProvider,
     MusicRequest,
     MusicResult,
@@ -37,14 +36,6 @@ class TestHealthCheck:
         check = HealthCheck(passed=True, message="ok")
         with pytest.raises(AttributeError):
             check.passed = False  # type: ignore[misc]
-
-
-class TestMergeStrategy:
-    def test_separate_value(self) -> None:
-        assert MergeStrategy.ONE_FILE_PER_INPUT.value == "separate"
-
-    def test_single_value(self) -> None:
-        assert MergeStrategy.ONE_FILE_PER_BATCH.value == "single"
 
 
 class TestAudioRequest:
@@ -165,15 +156,6 @@ class TestGenerateFilename:
     def test_ends_with_mp3(self) -> None:
         name = generate_filename("test")
         assert name.endswith(".mp3")
-
-    def test_prefix(self) -> None:
-        name = generate_filename("test", prefix="pair_")
-        assert name.startswith("pair_")
-        assert name.endswith(".mp3")
-
-    def test_no_prefix(self) -> None:
-        name = generate_filename("test")
-        assert not name.startswith("pair_")
 
 
 class TestMusicRequest:

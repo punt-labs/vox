@@ -119,5 +119,4 @@ def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     combined.export_padded(output_path)
-    if len(segments) > 1:
-        logger.info("Stitched %d segments → %s", len(segments), output_path)
+    logger.info("Stitched %d segments → %s", len(segments), output_path)

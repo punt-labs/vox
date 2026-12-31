@@ -19,7 +19,7 @@ Every module belongs to one cell of a grid with two axes.
 |-----------|---------|-------|
 | `core` | every program | Data types (`core/types/`), configuration, paths and directories, atomic files, logging, front matter, the keys file, the hook-context wire types, the lux connection |
 | `client` | every front end | The voxd client: `VoxClient`, `VoxClientSync`, the transport, the gateways, the short control request |
-| `daemon` | `voxd` | The daemon, the providers, synthesis orchestration (`tts_client`), the quip cache, speech normalization, the music Programs, the workers, the call |
+| `daemon` | `voxd` | The daemon, the providers, synthesis orchestration (`synthesis`), the quip cache, speech normalization, the music Programs, the workers, the call |
 | `mcp` | `vox mcp` | The FastMCP server and its tools |
 | `cli` | `vox` | The typer commands and `commands/` |
 | `setup` | `vox enable`, `vox doctor`, `vox daemon install` | Enablement, `vox doctor`, the desktop entry, the vendored guide, the service installer (`service/`) |
@@ -132,7 +132,7 @@ them), so that import becomes `daemon -> daemon` and breaks nothing.
 
 ### The cells
 
-Counts from the CSV, including the seven deleted modules in their components:
+Counts from the CSV, including the eight deleted modules in their components:
 
 | Cell | Modules | Cell | Modules |
 |------|--------:|------|--------:|

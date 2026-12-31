@@ -588,6 +588,31 @@ class TestElevenLabsProviderDefaultModel:
         provider = ElevenLabsProvider(model="eleven_turbo_v2_5", client=MagicMock())
         assert provider.supports_expressive_tags is False
 
+    @pytest.mark.parametrize(
+        ("model", "text", "spoken"),
+        [
+            ("eleven_v3", "[serious] Hello world", "[serious] Hello world"),
+            ("eleven_flash_v2_5", "[warm] Hello world", "Hello world"),
+        ],
+        ids=["v3-preserves-tags", "flash-strips-tags"],
+    )
+    def test_only_a_model_that_interprets_tags_receives_them(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        tmp_output_dir: Path,
+        model: str,
+        text: str,
+        spoken: str,
+    ) -> None:
+        provider = ElevenLabsProvider(model=model, client=mock_elevenlabs_client)
+        request = AudioRequest(text=text, voice="matilda")
+
+        result = provider.synthesize(request, tmp_output_dir / "out.mp3")
+
+        call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
+        assert call_kwargs["text"] == spoken
+        assert result.text == spoken
+
     def test_model_supports_expressive_tags_classmethod_v3(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

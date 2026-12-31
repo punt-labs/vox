@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
+from functools import partial
 from typing import TYPE_CHECKING, Protocol, Self
 
 from punt_vox.core.types.provider_protocols import SynthesisSpec, TTSProvider
@@ -21,10 +22,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.direct_play import KeyScope
-    from punt_vox.core.types.provider_protocols import AudioResult
+    from punt_vox.core.types.provider_protocols import AudioRequest, AudioResult
     from punt_vox.daemon.call_line import Admission
     from punt_vox.daemon.playback_result import PlaybackResult
-    from punt_vox.daemon.tts_client import TTSClient
 
 __all__ = [
     "LOCAL_PROVIDERS",
@@ -68,8 +68,10 @@ class _SynthesisBackend(Protocol):
         """Return the named provider; a None model means its default."""
         ...
 
-    def client(self, name: str, model: str | None) -> TTSClient:
-        """Return a client of the named provider; a None model means its default."""
+    def synthesize(
+        self, provider: TTSProvider, request: AudioRequest, path: Path
+    ) -> AudioResult:
+        """Speak ``request`` into ``path``, and pad the end for playback."""
         ...
 
     def key_scope(self, name: str, api_key: str | None) -> KeyScope:
@@ -121,7 +123,7 @@ class SynthesisPipeline:
     ) -> Self:
         """Create a synthesis pipeline.
 
-        *backend* supplies the provider, its client, key scope, cache and usage span.
+        *backend* supplies the provider, key scope, cache and usage span.
         *discards* builds the callback that removes a cancelled request's output
         once its worker thread finishes.
         """
@@ -166,9 +168,11 @@ class SynthesisPipeline:
                 if cached is not None:
                     return cached
                 with backend.key_scope(name, spec.api_key).applied():
-                    client = backend.client(name, spec.model)
+                    speak = partial(
+                        backend.synthesize, backend.provider(name, spec.model)
+                    )
                     path = await synthesize_to_temp(
-                        client, request, len(text), self._discards
+                        speak, request, len(text), self._discards
                     )
                     outcome = SynthesisOutcome(path=path, cached=False)
                     # ``store`` removes the audio itself when it fails or is cancelled.

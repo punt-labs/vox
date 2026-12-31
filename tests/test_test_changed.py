@@ -14,43 +14,44 @@ from tools.test_changed import changed_files, imports_module, main, select_tests
 @pytest.mark.parametrize(
     "source",
     [
-        "import punt_vox.daemon.tts_client",
-        "import punt_vox.daemon.tts_client as tts_client",
-        "from punt_vox.daemon.tts_client import TTSClient",
-        "from punt_vox.daemon import tts_client",
-        "from punt_vox.daemon import (\n tts_client as c,\n config,\n)",
+        "import punt_vox.daemon.text_splitter",
+        "import punt_vox.daemon.text_splitter as text_splitter",
+        "from punt_vox.daemon.text_splitter import TextSplitter",
+        "from punt_vox.daemon import text_splitter",
+        "from punt_vox.daemon import (\n text_splitter as c,\n config,\n)",
     ],
 )
 def test_matches_import_forms(source: str) -> None:
-    assert imports_module(source, {"punt_vox.daemon.tts_client"})
+    assert imports_module(source, {"punt_vox.daemon.text_splitter"})
 
 
 @pytest.mark.parametrize(
-    "source", ["", "import punt_vox.tts_client_extra", "from other import tts_client"]
+    "source",
+    ["", "import punt_vox.text_splitter_extra", "from other import text_splitter"],
 )
 def test_ignores_unrelated_imports(source: str) -> None:
-    assert not imports_module(source, {"punt_vox.daemon.tts_client"})
+    assert not imports_module(source, {"punt_vox.daemon.text_splitter"})
 
 
 def test_bad_python_fails_closed() -> None:
     with pytest.raises(SyntaxError):
-        imports_module("from (", {"punt_vox.daemon.tts_client"})
+        imports_module("from (", {"punt_vox.daemon.text_splitter"})
 
 
 def test_selects_changed_tests_and_importers(tmp_path: Path) -> None:
     tests = tmp_path / "tests"
     tests.mkdir()
-    client_test = tests / "test_tts_client.py"
-    client_test.write_text("from punt_vox.daemon import tts_client\n")
+    client_test = tests / "test_text_splitter.py"
+    client_test.write_text("from punt_vox.daemon import text_splitter\n")
     (tests / "test_other.py").touch()
     assert select_tests(
         tmp_path,
         [
-            "src/punt_vox/daemon/tts_client.py",
+            "src/punt_vox/daemon/text_splitter.py",
             "tests/test_other.py",
             "tests/test_deleted.py",
         ],
-    ) == ["tests/test_other.py", "tests/test_tts_client.py"]
+    ) == ["tests/test_other.py", "tests/test_text_splitter.py"]
 
 
 @pytest.mark.parametrize(
@@ -75,12 +76,12 @@ def test_git_diff_is_nul_delimited(
     monkeypatch: pytest.MonkeyPatch, ref: str | None
 ) -> None:
     output = MagicMock(
-        return_value=b"tests/test_one two.py\0src/punt_vox/daemon/tts_client.py\0"
+        return_value=b"tests/test_one two.py\0src/punt_vox/daemon/text_splitter.py\0"
     )
     monkeypatch.setattr("tools.test_changed.subprocess.check_output", output)
     assert changed_files(ref) == [
         "tests/test_one two.py",
-        "src/punt_vox/daemon/tts_client.py",
+        "src/punt_vox/daemon/text_splitter.py",
     ]
     command = output.call_args.args[0]
     assert ("--cached" if ref is None else "origin/main...HEAD") in command
@@ -97,7 +98,7 @@ def test_git_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
         changed_files("bad-ref")
 
 
-@pytest.mark.parametrize("selected", [[], None, ["tests/test_tts_client.py"]])
+@pytest.mark.parametrize("selected", [[], None, ["tests/test_text_splitter.py"]])
 @pytest.mark.parametrize("status", [0, 1, 5])
 @pytest.mark.parametrize("workers", [None, "auto"])
 def test_cli_runs_only_selected_tests(

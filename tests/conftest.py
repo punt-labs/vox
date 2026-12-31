@@ -24,14 +24,12 @@ from punt_vox.core import dirs
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.hook_log_context import HookLogContext
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.daemon.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.daemon.providers.openai import OpenAIProvider
 from punt_vox.daemon.providers.polly import PollyProvider, VoiceConfig
 from punt_vox.daemon.providers.say import SayProvider, SayVoiceConfig
 from punt_vox.daemon.record_store import RecordStore
-from punt_vox.daemon.tts_client import TTSClient
 from punt_vox.daemon.workers.branch_status import BranchStatus
 from punt_vox.daemon.workers.contracts import HarnessProfile
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
@@ -477,12 +475,6 @@ def polly_provider(mock_boto_client: MagicMock) -> PollyProvider:
     )
     provider._voices._loaded_at = 1.0  # pyright: ignore[reportPrivateUsage]
     return provider
-
-
-@pytest.fixture
-def tts_client(polly_provider: PollyProvider) -> TTSClient:
-    """Create a TTSClient backed by a mock PollyProvider."""
-    return TTSClient(polly_provider, stitch_audio)
 
 
 def _make_openai_speech_response() -> MagicMock:
