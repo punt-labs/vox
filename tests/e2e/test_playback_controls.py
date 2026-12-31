@@ -249,6 +249,15 @@ def test_show_lists_the_parts_under_the_numbers_that_play_takes(
     vox.wait_for(lambda: vox.track() == 3, "the third track")
 
 
+def test_show_reads_titles_and_lengths_from_the_files(vox: PrivateVox) -> None:
+    parts = cast("list[dict[str, object]]", vox.music("show", _SHORT)["parts"])
+
+    assert [part["title"] for part in parts] == ["220 Hz", "440 Hz"]
+    # An MP3 holds whole frames of 26 ms, and the encoder may pad by one or two.
+    length = pytest.approx(_SHORT_S * 1000, abs=60)
+    assert [part["duration_ms"] for part in parts] == [length, length]
+
+
 def test_get_copies_an_album_and_remove_deletes_it(own_vox: PrivateVox) -> None:
     own_vox.stop()
     own_vox.album(_SHORT, tracks=2, seconds=_SHORT_S)

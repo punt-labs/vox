@@ -75,16 +75,21 @@ class PrivateVox:
         return self._home
 
     def album(self, name: str, tracks: int, seconds: float) -> None:
-        """Put a folder of tones in the music directory, one MP3 per track."""
+        """Put a folder of tones in the music directory, one MP3 per track.
+
+        Each is titled with its pitch: ``220 Hz``, ``440 Hz`` and so on.
+        """
         folder = self._home / "Music" / "vox" / name
         folder.mkdir(parents=True)
         for number in range(1, tracks + 1):
-            sound = f"sine=frequency={220 * number}:duration={seconds}"
+            pitch = 220 * number
+            sound = f"sine=frequency={pitch}:duration={seconds}"
             subprocess.run(
                 [
                     *(_binary("ffmpeg"), "-loglevel", "error"),
                     *("-f", "lavfi", "-i", sound),
                     *("-metadata", f"track={number}"),
+                    *("-metadata", f"title={pitch} Hz"),
                     str(folder / f"{number:02}.mp3"),
                 ],
                 check=True,
