@@ -158,7 +158,7 @@ function interceptToken(t, run, beforeOpen) {
 
 const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
 for (const utility of ['/bin/ps', lsof]) {
-  for (const failure of ['missing', 'non-executable']) {
+  for (const failure of ['missing', 'non-executable', 'synchronous EPERM']) {
     test(`${failure} ${utility} retains activation without reading or sending credentials`, async t => {
       const space = workspace(t);
       mkdirSync(`${space.repo}/.punt-labs/vox`, { recursive: true });
@@ -175,6 +175,9 @@ for (const utility of ['/bin/ps', lsof]) {
         t.mock.method(ChildProcess.prototype, 'spawn', function (options) {
           if (options.file !== utility) return original.call(this, options);
           attempts.push(options.args);
+          if (failure === 'synchronous EPERM') {
+            throw Object.assign(Error('spawn EPERM'), { code: 'EPERM', errno: -1, syscall: 'spawn' });
+          }
           return original.call(this, { ...options, file: substitute });
         });
         const result = await status('pi', 'verification', space.repo);
@@ -186,6 +189,7 @@ for (const utility of ['/bin/ps', lsof]) {
           assert.equal(peer.bytesWritten, 0);
         }
         assert.equal(result.enabled, true);
+        assert.equal(result.enablement_status, 'enabled_project');
         assert.equal(result.notify, 'unknown');
         assert.equal(result.error, 'voxd_unverified');
         if (utility === lsof) assert.ok(attempts[0].includes('-w'));
