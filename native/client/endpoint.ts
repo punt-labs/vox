@@ -28,12 +28,24 @@ async function publication(run: string, kind: 'port' | 'pid' | 'token') {
   }
 }
 
+export class VerificationToolUnavailable extends Error {}
+
+// Classify only utility launch failures, never missing publication files or a stale PID.
+function verificationFailure(error: NodeJS.ErrnoException): never {
+  switch (error.code) {
+    case 'ENOENT': case 'EACCES': case 'EPERM': case 'ENOEXEC': case 'ENOTDIR':
+      throw new VerificationToolUnavailable();
+    default:
+      throw error;
+  }
+}
+
 // Match ProcessIdentity.is_voxd: the console script must be the program
 // or the script operand of Python, never just a later command argument.
 async function verifyPublisher(pid: string, signal: AbortSignal) {
   const { stdout } = await promisify(execFile)('/bin/ps', ['-ww', '-p', pid, '-o', 'command='], {
     cwd: '/', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, signal, timeout: 500, maxBuffer: 4096,
-  });
+  }).catch(verificationFailure);
   const [program, script] = stdout.trim().split(/\s+/);
   if (program && basename(program) === 'voxd') return;
   if (program && /^python[0-9.]*t?$/i.test(basename(program)) && script && basename(script) === 'voxd') return;
@@ -46,11 +58,11 @@ async function verifyPeer(peer: Socket, pid: string, uid: number, port: number, 
   while (!peer.destroyed) {
     await verifyPublisher(pid, signal);
     const { stdout } = await promisify(execFile)(lsof, [
-      '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
+      '-w', '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
     ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 }).catch(error => {
       // No matching descriptors yet. Never retry a diagnostic or partial result.
       if (error.code === 1 && error.stdout === '' && error.stderr === '') return { stdout: '' };
-      throw error;
+      return verificationFailure(error);
     });
     if (peer.destroyed || peer.remotePort !== port) break;
     if (stdout) {

@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import WebSocket from 'ws';
 import { activation, unknownActivation } from './activation.ts';
-import { endpoint } from './endpoint.ts';
+import { endpoint, VerificationToolUnavailable } from './endpoint.ts';
 import { decodeView, maximumBytes, DaemonError } from './view.ts';
 
 export const descriptor = {
@@ -110,6 +110,7 @@ export async function status(host: 'pi' | 'opencode', id: unknown, directory: Di
   } catch (error) {
     const reason = abort?.aborted ? 'cancelled' : signal.aborted ? `${phase}_timeout`
       : phase === 'directory' ? 'directory_unidentified'
+      : error instanceof VerificationToolUnavailable ? 'voxd_unverified'
       : error instanceof DaemonError ? 'voxd_error'
       : error instanceof InvalidView ? 'invalid_session_view' : 'voxd_unavailable';
     return { ...state, ...unknownView, error: reason };

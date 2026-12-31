@@ -62,7 +62,17 @@ budget covers directory, activation and daemon lookup. Timeouts name the phase
 (`directory_timeout`, `activation_timeout`, `voxd_timeout`); a daemon timeout
 does not discard completed activation.
 
-Run `make native-deps` then `make test-native` with Node 24.12+ and `lsof`.
+Publication discovery requires executable `/bin/ps` and `/usr/sbin/lsof`
+(macOS) or `/usr/bin/lsof` (Linux). The client uses `lsof -w` to suppress
+unrelated mount warnings. If a utility is missing or cannot be executed,
+`voxd_unverified` means the client could not verify the daemon, not that
+it is down. Activation is retained, daemon settings stay unknown and no
+token is sent. Restore the system utilities (on Ubuntu, packages `procps`
+and `lsof`) or allow the host to execute them at those exact paths, then
+rerun status. Changing `PATH` has no effect. Missing publication files,
+connection failures and mismatched identities still give `voxd_unavailable`.
+
+Run `make native-deps` then `make test-native` with Node 24.12+ and both utilities.
 The publication test starts only a disposable loopback `.venv/bin/voxd` with
 silent output outside the workspace, ignoring `TMPDIR`. A synthetic ancestor
 control demonstrates why a nested `.git` alone does not isolate settings. Both
