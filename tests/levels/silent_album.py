@@ -10,11 +10,13 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 import pytest
+from _playback_rate import Reading
 from programs.conftest import QuietProducer, make_creations, seed_album
 
 from levels import meter
@@ -28,7 +30,15 @@ from punt_vox.daemon.programs.sleeper import RealSleeper
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-__all__ = ["ALBUM", "PLAYED_S", "TRACK_S", "SilentAlbum", "playing", "serving"]
+__all__ = [
+    "ALBUM",
+    "MAX_WAIT_S",
+    "PLAYED_S",
+    "TRACK_S",
+    "SilentAlbum",
+    "playing",
+    "serving",
+]
 
 ALBUM = AlbumId("a3f1c9")
 
@@ -37,6 +47,12 @@ TRACK_S = 30.0
 
 PLAYED_S = 1.5
 """How far into the first track mpv has played when a test gets the album."""
+
+MAX_WAIT_S = 0.03
+"""The longest wait for mpv's answer that still tells when it was measured."""
+
+_TRIES = 5
+"""How often a position is read before mpv is said to be too slow."""
 
 
 @final
@@ -80,6 +96,34 @@ class SilentAlbum:
         """
         at = await self.read("time-pos")
         return at if isinstance(at, float) else math.inf
+
+    async def reading(self) -> Reading:
+        """Return the position with the clock before and after it was read.
+
+        A busy machine may hold up an answer, so one that took too long is asked
+        for again. The test fails when every one did.
+        """
+        waits: list[float] = []
+        for _ in range(_TRIES):
+            asked = time.monotonic()
+            position = await self.position()
+            answered = time.monotonic()
+            if answered - asked <= MAX_WAIT_S:
+                return Reading(asked, position, answered)
+            waits.append(round(answered - asked, 3))
+        pytest.fail(
+            f"too slow to judge: mpv's answers took {waits} s, over {MAX_WAIT_S} s each"
+        )
+
+    async def check_shown(self, within: float) -> None:
+        """Fail unless the status shows where mpv is, give or take *within* seconds."""
+        heard = await self.reading()
+        position = self.service.status().position
+        assert position is not None, "the status shows no position"
+        least, most = (position.at(t) / 1000 for t in (heard.asked, heard.answered))
+        assert least - within <= heard.position <= most + within, (
+            f"the status shows {least} to {most} s, and mpv is elsewhere: {heard}"
+        )
 
     async def play_past(self, seconds: float) -> None:
         """Wait until mpv has played ``seconds`` of the loaded file."""

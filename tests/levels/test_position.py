@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from levels.silent_album import TRACK_S, SilentAlbum, playing
+from levels.silent_album import MAX_WAIT_S, TRACK_S, SilentAlbum, playing
 from punt_vox.daemon.programs.mpv import position_reader
 
 if TYPE_CHECKING:
@@ -31,9 +31,6 @@ logger = logging.getLogger(__name__)
 
 _MAX_ERROR_MS = 250
 """The largest error of a shown position; the display counts whole seconds."""
-
-_MAX_WAIT_S = 0.03
-"""The longest wait for mpv's answer that still tells when it was measured."""
 
 
 async def _shown(album: SilentAlbum) -> PlaybackPosition:
@@ -53,7 +50,7 @@ async def _error_ms(album: SilentAlbum) -> float | None:
     asked = time.monotonic()
     heard = await album.read("audio-pts")
     waited = time.monotonic() - asked
-    if waited > _MAX_WAIT_S:
+    if waited > MAX_WAIT_S:
         return None
     assert isinstance(heard, float)
     position = album.service.status().position

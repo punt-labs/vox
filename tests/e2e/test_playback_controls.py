@@ -73,7 +73,10 @@ def _settings(vox: PrivateVox) -> tuple[object, object, object]:
 
 
 def _reading(vox: PrivateVox) -> Reading:
-    """Return the position, which a whole ``vox`` process is started to read."""
+    """Return the position with the clock before and after the read.
+
+    Each read starts a whole ``vox`` process, so the two can be a second apart.
+    """
     asked = time.monotonic()
     position = vox.elapsed()
     return Reading(asked, position, time.monotonic())
