@@ -36,10 +36,6 @@ class AlbumTagMatches:
         """Return the matching albums, newest first."""
         return self._albums
 
-    def newest(self) -> Album | None:
-        """Return the newest matching album, if any."""
-        return self._albums[0] if self._albums else None
-
     def resume(self, fingerprint: PromptFingerprint) -> Album | None:
         """Return the newest match with the same prompt fingerprint, if any."""
         for album in self._albums:

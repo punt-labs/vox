@@ -72,6 +72,12 @@ Before asking anything, collect what the request and the session already say.
    from other prompts is refused as in use: report it and ask for another
    title.
 
+### Adding to a saved album asks nothing
+
+With `--program`, or when the user names a saved album to add to, take the style
+and the mood from that album's `music_list` row (`style` and `vibe`), not from
+the session. Do not ask the user anything. Go straight to Phase 3.
+
 ### A vibe change asks nothing
 
 When this skill runs because a `vibe` reply returned a `music_hint`, the style

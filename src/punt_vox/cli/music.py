@@ -185,8 +185,12 @@ class ProgramCli:
         the program was made from makes a new track, which gets the next free
         number. The tracks and files that are there stay as they are.
 
-        Exit code 0: voxd read the script. The tracks may still fail, and "no
-        tracks to make" means that nothing was started.
+        The same script makes nothing the second time, except tracks that an
+        outage left unmade. For another take, give a new --title.
+
+        Exit code 0: voxd read the script. The tracks may still fail. "No tracks
+        to make" means that nothing was started, and with --json "applied" is
+        false.
 
         Example: vox music create --title "Night Drive" < script.json
         """
@@ -236,7 +240,8 @@ class ProgramCli:
         PROGRAM is an id, name, style or mood. The first of these that matches
         decides; a style or mood plays every program that has it.
 
-        Exit code 0: voxd took the request.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
 
         Example: vox music play "Night Drive" --part 3
         """
@@ -256,7 +261,8 @@ class ProgramCli:
     def advance(self) -> None:
         """Go to the next track; refused after the last one unless repeat is on.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(STEP, lambda g: g.advance())
 
@@ -265,35 +271,40 @@ class ProgramCli:
 
         With shuffle on, the previous track is the one heard before.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(PREV, lambda g: g.prev())
 
     def back(self) -> None:
         """Go back 10 seconds in the track, at most to its start.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(BACK, lambda g: g.skip_back())
 
     def forward(self) -> None:
         """Go forward 10 seconds in the track, at most to its end.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(FORWARD, lambda g: g.skip_forward())
 
     def pause(self) -> None:
         """Pause what plays, and keep its place.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(PAUSE, lambda g: g.pause())
 
     def resume(self) -> None:
         """Go on from where 'pause' stopped.
 
-        Exit code 0: voxd answered; the reply says if it refused.
+        Exit code 0: voxd answered. If it refused, the reply says why, and with
+        --json "applied" is false.
         """
         self._control.command(RESUME, lambda g: g.resume())
 

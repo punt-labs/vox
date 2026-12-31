@@ -12,7 +12,7 @@ finishes a task, you want to hear it on A.
 ## What plays where
 
 This setup is for **playback that voxd drives**: `vox say`, task
-notifications, chimes, and `/music` all play on the daemon host (machine A) —
+notifications, chimes, and `/vox:music` all play on the daemon host (machine A) —
 that is the whole point, so you hear your agent on the machine with speakers.
 `vox rec new`, `vox rec play`, and `vox rec get` also work against a remote
 daemon — see [Recording and playback over a remote daemon](#recording-and-playback-over-a-remote-daemon)

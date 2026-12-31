@@ -233,7 +233,7 @@ class PromptFingerprint(HexToken):
 
     Two albums authored from the same prompt-set share a fingerprint; any change
     to the base or a variation yields a different one. It is hidden album
-    metadata -- never a user-facing tag -- so ``catalog.resume``/``newest`` resume
+    metadata -- never a user-facing tag -- so ``catalog.resume`` resumes
     only a pool whose fingerprint equals the incoming prompt-set's. Validation and
     the value-object dunders come from :class:`HexToken`; this subclass adds only
     the prompt-set hashing factory.

@@ -2,7 +2,7 @@
 
 Asserts the query invariants by name: ``by_id`` is a direct lookup; ``by_name``
 returns 0 or 1 (names unique); ``by_tags`` returns many albums sharing
-``(style, vibe)`` newest-first; ``newest`` picks the latest tz-aware ``created``;
+``(style, vibe)`` newest-first, by tz-aware ``created``;
 ``resume`` matches only the same prompt-fingerprint; ``add`` makes a new album
 queryable.
 """
@@ -150,12 +150,6 @@ class TestByTags:
             (_album("a3f1c9", "trance", "calm"), _album("7b2e04", "lofi", "focus"))
         )
         assert len(catalog.by_tags(TagQuery())) == 2
-
-    def test_newest_picks_the_latest_created(self) -> None:
-        older = _album("a3f1c9", "trance", "calm", created=_BASE)
-        newer = _album("7b2e04", "trance", "calm", created=_BASE + timedelta(days=1))
-        catalog = Catalog((older, newer))
-        assert catalog.newest(TagQuery(style="trance")) == newer
 
 
 class TestResumeFingerprint:

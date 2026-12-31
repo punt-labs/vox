@@ -169,7 +169,8 @@ tools backed by voxd.
 - **R-T.1** The full `mic` tool surface MUST be available as native
   opencode tools with argument and output parity: `unmute`, `model`,
   `provider`, `voice`, `speak`, `notify`, `vibe`, `status`, `rec`
-  (all subcommands), `music` (all subcommands), and `enablement`.
+  (all subcommands), the `music_*` tools (one for each verb of
+  `/vox:music`), and `enablement`.
   Host-specific display conventions MAY differ; capabilities and
   semantics MUST NOT.
 - **R-T.2** Tool implementations MUST be thin voxd clients (R-C.1):
@@ -181,7 +182,7 @@ tools backed by voxd.
   opencode's rendering makes a convention impossible, the deviation is
   documented in the deposited agent guide, not silently improvised.
 - **R-T.4** Slash-command equivalents of the Claude Code commands
-  (`/unmute`, `/mute`, `/vibe`, `/music`, `/vox:*` pickers) MUST ship
+  (`/unmute`, `/mute`, `/vibe`, `/vox:music`, `/vox:*` pickers) MUST ship
   in opencode's command format, routing to the native tools.
 
 ### Acceptance

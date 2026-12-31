@@ -146,6 +146,23 @@ def test_play_help_says_what_the_program_may_be() -> None:
     assert "id, name, style or mood" in " ".join(result.output.split())
 
 
+@pytest.mark.parametrize(
+    "verb",
+    ["create", "play", "next", "prev", "back", "forward", "pause", "resume"],
+)
+def test_the_help_says_how_a_script_sees_a_refusal(verb: str) -> None:
+    """The exit code of a refusal is 0, so the field is the only sign of it."""
+    result = CliRunner().invoke(_build_music_app(), [verb, "--help"])
+    assert 'with --json "applied" is false' in " ".join(result.output.split())
+
+
+def test_create_help_says_how_to_get_another_take() -> None:
+    result = CliRunner().invoke(_build_music_app(), ["create", "--help"])
+    text = " ".join(result.output.split())
+    assert "The same script makes nothing the second time" in text
+    assert "give a new --title" in text
+
+
 @pytest.mark.parametrize("option", ["--style", "--vibe", "--name"])
 def test_play_has_no_tag_options(option: str) -> None:
     result = CliRunner().invoke(_build_music_app(), ["play", option, "x"])

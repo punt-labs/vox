@@ -7,7 +7,7 @@ list, play, and switch consult, and the only place creation and playback meet.
 An :class:`Album` is a manifest paired with its *opaque* directory locator --
 never a live ``Path``;
 the store dereferences the locator. Query resolution lives here: the catalog
-owns the *queries* (``by_id``/``by_name``/``resume``/``newest``/``select``);
+owns the *queries* (``by_id``/``by_name``/``resume``/``select``);
 the album binder owns the mint *side-effect* (a domain object must not call
 ``store.create``).
 """
@@ -297,14 +297,6 @@ class Catalog:
         """Return every album matching ``query``, newest ``created`` first."""
         self._refresh()
         return AlbumTagMatches(self._by_id.values(), query).albums
-
-    def newest(self, query: TagQuery) -> Album | None:
-        """Return the most recent album matching ``query``, or ``None``.
-
-        ``None`` is the documented "no match" contract -- the caller mints fresh.
-        """
-        self._refresh()
-        return AlbumTagMatches(self._by_id.values(), query).newest()
 
     def resume(self, query: TagQuery, fingerprint: PromptFingerprint) -> Album | None:
         """Return the newest album matching ``query`` and sharing ``fingerprint``.

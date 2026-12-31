@@ -142,10 +142,11 @@ and does not overwrite.
 
 `vox music create` with one prompt makes one track into a fresh album, without
 disturbing what plays (costs ElevenLabs credits). It returns before the track is
-made, which takes a minute or more:
+made, which takes a minute or more. The title has the time in it, because the same
+script under the same title makes nothing on a second run:
 
 ```bash
-album=manual-flight
+album="manual-flight-$(date +%Y%m%d-%H%M%S)"
 echo '{"base_prompt": "warm analog synth pads, slow, D minor, no drums"}' | vox music create --title "$album"
 vox music show "$album"       # repeat until part 1 is listed
 vox music play "$album"       # plays the album on the daemon host
