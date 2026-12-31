@@ -212,9 +212,9 @@
   "src/punt_vox/cli/commands/shell_session.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 1.0,
-    "max_complexity": 3.0,
-    "complexity_excess": 0.0,
-    "module_size": 23.0,
+    "max_complexity": 6.0,
+    "complexity_excess": 1.0,
+    "module_size": 37.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -264,7 +264,7 @@
     "max_params": 2.0,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 42.0,
+    "module_size": 43.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -311,10 +311,10 @@
   },
   "src/punt_vox/cli/commands/voice_call_flags.py": {
     "encapsulation_ratio": 1.0,
-    "max_params": 5.0,
-    "max_complexity": 9.0,
-    "complexity_excess": 4.0,
-    "module_size": 43.0,
+    "max_params": 4.0,
+    "max_complexity": 7.0,
+    "complexity_excess": 2.0,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -331,10 +331,10 @@
   },
   "src/punt_vox/cli/commands/voice_call_group.py": {
     "encapsulation_ratio": 1.0,
-    "max_params": 3.0,
+    "max_params": 4.0,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 148.0,
+    "module_size": 163.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

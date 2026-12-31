@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.cli.commands.shell_session import ShellSession
 from punt_vox.cli.commands.voice_call_follow import CallFollower
 from punt_vox.cli.commands.voice_call_startup import CallStartup
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
@@ -20,6 +19,7 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 if TYPE_CHECKING:
     from collections.abc import Coroutine
 
+    from punt_vox.cli.commands.shell_session import ShellSession
     from punt_vox.cli.commands.voice_call_control import CallControl
     from punt_vox.cli.commands.voice_call_options import VoiceCallOptions
 
@@ -43,7 +43,7 @@ class VoiceCall:
         self._poll_s = poll_s
         return self
 
-    def start(self, options: VoiceCallOptions) -> None:
+    def start(self, options: VoiceCallOptions, origin: ShellSession) -> None:
         """Start a call (mic or recorded turns) and follow it to its end.
 
         Raises:
@@ -52,7 +52,7 @@ class VoiceCall:
                 ``CallFollower.hang_up`` for Ctrl-C while the call starts.
         """
         follower = CallFollower(self._control, self._poll_s)
-        fields = {**options.wire(), **ShellSession.from_environment().wire()}
+        fields = {**options.wire(), **origin.wire()}
         CallStartup(self._control, follower).start(fields, options.notice())
 
     def stop(self) -> None:

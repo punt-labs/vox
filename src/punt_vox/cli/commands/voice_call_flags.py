@@ -43,7 +43,6 @@ class VoiceCallFlags:
         headset: bool,
         aec: bool,
         brief: Path | None = None,
-        no_brief: bool = False,
     ) -> VoiceCallOptions:
         """Return the start options for these flags.
 
@@ -53,8 +52,6 @@ class VoiceCallFlags:
         """
         if headset and aec:
             raise typer.BadParameter("--headset and --aec are mutually exclusive")
-        if brief is not None and no_brief:
-            raise typer.BadParameter("--brief and --no-brief are mutually exclusive")
         echo_control: EchoControl | None = (
             "headset" if headset else "aec" if aec else None
         )

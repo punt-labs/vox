@@ -1,9 +1,8 @@
 """The ``vox call`` group: it carries the bare call's options as one value.
 
-Bare ``vox call`` takes six options, and a subcommand placed after them must
-refuse them. Declaring all six on the group callback pushes it past the
-parameter cap and spreads one decision over six arguments. :class:`VoiceCallGroup`
-lists them with the group's own parameters for parsing and help, then folds the
+A subcommand must refuse launch options placed before it. Declaring them
+all on the group callback would spread one decision over many arguments.
+:class:`VoiceCallGroup` lists them for parsing and help, then folds the
 parsed values into one :class:`CallFlagValues` that the callback reads.
 """
 
@@ -16,6 +15,8 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, final, override
 
 import typer
 from typer.core import TyperGroup
+
+from punt_vox.cli.commands.shell_session import ShellSession
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -30,7 +31,7 @@ __all__ = ["CallFlagValues", "VoiceCallGroup"]
 
 @dataclass(frozen=True, slots=True)
 class CallFlagValues:
-    """The six bare ``vox call`` options, exactly as parsed."""
+    """The bare ``vox call`` options, including every occurrence of --session."""
 
     script: Path | None  # Absent: the call listens to the microphone.
     headset: bool
@@ -39,6 +40,19 @@ class CallFlagValues:
     no_brief: bool
     max_duration: float | None  # Absent: the call runs until it ends.
 
+    session: tuple[str, ...] = ()  # Collect repeats so Click cannot pick the last.
+
+    def origin(self) -> ShellSession:
+        """Resolve the launch origin before opening any input files.
+
+        Raises:
+            typer.BadParameter: For an invalid or ambiguous explicit session.
+        """
+        try:
+            return ShellSession.for_call(self.session)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--session") from exc
+
     def start_options(self, flags: VoiceCallFlags) -> VoiceCallOptions:
         """Return the start options, reading the named files through *flags*.
 
@@ -46,12 +60,10 @@ class CallFlagValues:
             typer.BadParameter: For a conflicting flag pair, or a file that
                 cannot be read or parsed.
         """
+        if self.brief is not None and self.no_brief:
+            raise typer.BadParameter("--brief and --no-brief are mutually exclusive")
         return flags.options(
-            self.script,
-            headset=self.headset,
-            aec=self.aec,
-            brief=self.brief,
-            no_brief=self.no_brief,
+            self.script, headset=self.headset, aec=self.aec, brief=self.brief
         ).limited(self.max_duration)
 
     def refuse_for_subcommand(self) -> None:
@@ -67,6 +79,7 @@ class CallFlagValues:
             "--brief": self.brief is not None,
             "--no-brief": self.no_brief,
             "--max-duration": self.max_duration is not None,
+            "--session": bool(self.session),
         }
         if option := next((flag for flag, given in used.items() if given), None):
             raise typer.BadParameter(
@@ -88,6 +101,7 @@ class VoiceCallGroup(TyperGroup):
         "brief",
         "no_brief",
         "max_duration",
+        "session",
     )
     _META_KEY: ClassVar[str] = "punt_vox.voice_call.flags"
 
@@ -124,7 +138,7 @@ class VoiceCallGroup(TyperGroup):
     @staticmethod
     @cache
     def _flag_params() -> tuple[Parameter, ...]:
-        """Build the six call options once, the way Typer builds any option.
+        """Build the call options once, the way Typer builds any option.
 
         A single-command app also carries Typer's shell-completion options;
         only the call options are kept, in declaration order.
@@ -178,6 +192,14 @@ class VoiceCallGroup(TyperGroup):
     @staticmethod
     def _session_template(
         *,
+        session: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--session",
+                metavar="ID",
+                help="Use pi:<id> or opencode:<id> instead of the Claude session.",
+            ),
+        ] = None,
         brief: Annotated[
             Path | None,
             typer.Option(
@@ -206,4 +228,4 @@ class VoiceCallGroup(TyperGroup):
             ),
         ] = None,
     ) -> None:
-        """Declare the brief and duration options; never called, only read."""
+        """Declare the session, brief and duration options; never called, only read."""
