@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -11,7 +12,13 @@ from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 
 
-def test_provider_returns_the_named_provider() -> None:
+def test_provider_returns_the_named_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Both the availability check and the provider look for eSpeak on PATH.
+    (tmp_path / "espeak-ng").touch(mode=0o700)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+
     provider = SynthesisBackend.provider("espeak", None)
 
     assert provider.name == "espeak"

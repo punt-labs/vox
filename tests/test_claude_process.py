@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -53,8 +54,8 @@ def test_ps_answers_where_there_is_no_proc() -> None:
 
 
 def test_a_process_that_has_gone_has_no_parent() -> None:
-    gone = subprocess.Popen(["/bin/true"])
-    gone.wait()
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    assert gone.wait() == 0
     assert ClaudeProcess._parent(gone.pid) == 0
 
 
