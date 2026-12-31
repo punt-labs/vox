@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 import pytest
 import typer
 from _cli_introspect import app_help_texts
+from _cli_text import plain
 from _program_fakes import PROGRAM_VIEW, FakeProgramGateway
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
@@ -143,7 +144,7 @@ def test_play_sends_the_program_as_typed(program: str) -> None:
 
 def test_play_help_says_what_the_program_may_be() -> None:
     result = CliRunner().invoke(_build_music_app(), ["play", "--help"])
-    assert "id, name, style or mood" in " ".join(result.output.split())
+    assert "id, name, style or mood" in " ".join(plain(result.output).split())
 
 
 @pytest.mark.parametrize(
@@ -153,12 +154,12 @@ def test_play_help_says_what_the_program_may_be() -> None:
 def test_the_help_says_how_a_script_sees_a_refusal(verb: str) -> None:
     """The exit code of a refusal is 0, so the field is the only sign of it."""
     result = CliRunner().invoke(_build_music_app(), [verb, "--help"])
-    assert 'with --json "applied" is false' in " ".join(result.output.split())
+    assert 'with --json "applied" is false' in " ".join(plain(result.output).split())
 
 
 def test_create_help_says_how_to_get_another_take() -> None:
     result = CliRunner().invoke(_build_music_app(), ["create", "--help"])
-    text = " ".join(result.output.split())
+    text = " ".join(plain(result.output).split())
     assert "The same script makes nothing the second time" in text
     assert "give a new --title" in text
 
