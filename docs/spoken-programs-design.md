@@ -131,7 +131,7 @@ reason the other kinds cannot use it. What this design removes is in section
 | Catalog root, program directories, manifests | Changed | `FilesystemProgramStore`, `FilesystemPartStore`, `ProgramStore`, `PartStore` (gains `withdraw`), `AlbumManifest`, `PartEntry`, `ManifestDraft`, `AlbumManifestFile` |
 | Program identity and naming | Reused | `AlbumId`, `AlbumTags`, `NameReservations`, `AlbumReservation` |
 | The catalog | Reused | `Catalog`, `Album`, `TagQuery` |
-| ID3 tags on every part file | Changed | `PartTags` (`part_tags.py`): a spoken part writes a track number with no track total |
+| ID3 tags on every part file | Changed | `PartTags` (`part_tags.py`), written by `write_tags` (`mp3_file.py`): a spoken part writes a track number with no track total |
 | Playback state in `vox status` | Changed | `ProgramStatus` becomes `PlaybackView`; `NowPlaying`, `StatusProjection`; new `PartView` |
 | A program and its running creations for `show` | New | `ProgramView`, `CreationView` (`types_programs/`) |
 | Change notification to the Lux player | Reused | `ChangeSignal`, `ChangeListener` |
@@ -1204,9 +1204,9 @@ podcast:
 4. It joins the segments in order with `MP3Assembly` (`_audio.py`). One
    segment needs no join.
 5. It writes the audio to a temporary file in the program directory, tags it
-   with `PartTags`, and returns the `Part`, the probed duration and the sum of
-   every segment's receipt, including the receipts read back with segments
-   kept from an earlier attempt. `CreationRunner` renames it onto `NNN.mp3`
+   with `write_tags` from its `PartTags`, and returns the `Part`, the probed
+   duration and the sum of every segment's receipt, including the receipts
+   read back with segments kept from an earlier attempt. `CreationRunner` renames it onto `NNN.mp3`
    and deletes `NNN.segments/<creation>/` after the manifest write.
 
 A failure in step 3 leaves the finished segments and their receipts on disk,

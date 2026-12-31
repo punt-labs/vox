@@ -88,7 +88,7 @@ class OpenAIProvider(TTSProvider):
         cls,
         *,
         model: str | None = None,
-        # The test seam: absent, the real SDK client is built on first use.
+        # A test's stand-in; absent, the real SDK client is built on first use.
         client: openai.OpenAI | None = None,
     ) -> Self:
         """Create an open aiprovider."""

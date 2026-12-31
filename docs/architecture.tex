@@ -142,8 +142,7 @@ the top-level modules first, then the package contents.
 \midrule
 \endhead
 Types      & \modpath{types.py}      & Provider protocol and shared
-             domain types (\texttt{TTSProvider}, \texttt{AudioProvider},
-             \texttt{MergeStrategy}) \\
+             domain types (\texttt{TTSProvider}, \texttt{AudioProvider}) \\
 Audio types & \modpath{types\_audio.py} & Audio request/result value
              objects: \texttt{AudioRequest}, \texttt{AudioResult},
              \texttt{HealthCheck} \\
@@ -151,9 +150,12 @@ Error types & \modpath{types\_errors.py} & Domain error hierarchy
              (\texttt{VoiceNotFoundError} and siblings) \\
 Synthesis types & \modpath{types\_synthesis.py} & \texttt{SynthesisSpec}
              --- validated voice-settings bundle passed to the daemon \\
-TTS client & \modpath{tts\_client.py} & \texttt{TTSClient}---provider-agnostic
-             orchestration: batch synthesis, pair
-             stitching, audio merge \\
+Synthesis backend & \modpath{synthesis\_backend.py} &
+             \texttt{SynthesisBackend}: builds the provider, calls it and
+             pads the end of its audio \\
+MP3 joining & \modpath{\_audio.py} & \texttt{MP3Assembly} and
+             \texttt{stitch\_audio()}: join MP3 files with pauses, and add
+             trailing silence \\
 Text split & \modpath{text\_splitter.py} & \texttt{TextSplitter}: sentence-
              then word-boundary chunks under a character limit \\
 Config    & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
@@ -490,8 +492,9 @@ Three primary data paths define the system's runtime behavior.
   \item Server builds \texttt{AudioRequest} list (one per segment).
   \item Server predicts output paths and returns immediately to the
     agent with predicted \texttt{AudioResult} metadata.
-  \item Background daemon thread: \texttt{TTSClient.synthesize\_batch()}
-    calls the provider's \texttt{synthesize()} for each request.
+  \item In \texttt{voxd}: \texttt{SynthesisBackend.synthesize()} calls the
+    provider's \texttt{synthesize()} for each request and pads the end of
+    the audio.
   \item If multiple segments: \texttt{stitch\_audio()} concatenates
     MP3 files with configurable inter-segment silence (default
     500\,ms) plus 150\,ms trailing silence.
@@ -1540,8 +1543,9 @@ the process restarts (next Claude Code session).
 \midrule
 \texttt{test\_types.py}             & Domain type validation,
   \texttt{generate\_filename()} determinism \\
-\texttt{test\_tts\_client.py}       & \texttt{TTSClient} batch/pair synthesis,
-  stitching \\
+\texttt{test\_synthesis\_backend.py} & Provider call and end padding \\
+\texttt{test\_\_audio.py}           & Joining MP3 files, pauses, trailing
+  silence \\
 \texttt{test\_text\_splitter.py}   & Sentence and word-boundary chunking,
   each chunk within the limit \\
 \texttt{test\_config.py}            & Config read/write, worktree

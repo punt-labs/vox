@@ -8,7 +8,7 @@ and the naming of a bad bundle live in
 ElevenLabs-specific -- the key and the account's health.
 
 This is the one module that imports the ElevenLabs SDK. What the providers need
-of it -- the client type their test seam takes, the request and response models
+of it -- the client type their tests stand in for, the request and response models
 they build and read -- is re-exported here, and every error the SDK raises
 leaves as a vox type, so nothing past the providers knows the SDK exists.
 """
@@ -80,7 +80,7 @@ class ElevenLabsClient:
         # Absent: read ELEVENLABS_API_KEY now. Never left to the SDK, whose own
         # default is read when its module is imported, before voxd loads keys.
         api_key: str | None = None,
-        # The test seam: absent, the real client is built lazily.
+        # A test's stand-in; absent, the real client is built lazily.
         sdk: ElevenLabs | None = None,
     ) -> Self:
         """Create an eleven labs client."""

@@ -2,9 +2,9 @@
 
 A music player groups and labels tracks by these; without them every Part imports
 as "Unknown Artist / Unknown Album" with its bare ``NNN`` filename as the title.
-:class:`PartTags` is the value object one Part carries from the authoring seam --
-where the variation, album name, and style are known -- to the write that lands
-right after the audio bytes.
+:class:`PartTags` is what one Part carries from ``AlbumRequest``, where the
+variation, album name, and style are known, to ``write_tags``, which runs right
+after the audio bytes are written.
 """
 
 from __future__ import annotations

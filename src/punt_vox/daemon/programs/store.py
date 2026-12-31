@@ -1,4 +1,4 @@
-"""The persistence seam: the ``ProgramStore`` and ``PartStore`` protocols.
+"""The ``ProgramStore`` and ``PartStore`` protocols: how albums reach the disk.
 
 All album and Part persistence lives behind these two protocols (PY-IC-9,
 PY-DP-11). The catalog, creation and playback depend only on these interfaces,

@@ -4,8 +4,8 @@ These are the *only* modules that touch the disk for album data: all ``pathlib``
 access, directory globbing, and atomic manifest writes live here. Each album is a
 ``<slug>-<id>`` directory under a shared root, holding a ``manifest.json`` (UTF-8)
 and its ``NNN.mp3`` Part files. Manifest writes are atomic and fsynced (temp file
-+ ``os.replace``) so a crash mid-write never leaves a torn manifest. This is the
-seam that dereferences an opaque locator to a ``Path``.
++ ``os.replace``) so a crash mid-write never leaves a torn manifest.
+``FilesystemProgramStore`` turns an album's opaque locator into a ``Path``.
 """
 
 from __future__ import annotations

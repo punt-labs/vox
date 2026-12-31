@@ -107,9 +107,10 @@ tests/
 
   # Domain types, orchestration, text
   test_types.py              # Domain types re-exported from types.py
-  test_types_synthesis.py    # AudioRequest / AudioResult / MergeStrategy
+  test_types_synthesis.py    # AudioRequest / AudioResult
   test_types_health.py       # HealthCheck domain type
-  test_tts_client.py         # TTSClient orchestration: batching, SSML, stitching, merge
+  test_synthesis_backend.py  # Provider call, end padding, key scope
+  test__audio.py             # MP3 joining (stitch_audio) and end padding
   test_text_splitter.py      # Sentence and word-boundary text chunking
   test_synthesis_batch.py    # Parallel sentence-chunk batching
   test_chunked.py            # Chunked (long-text) synthesis splitting
@@ -305,7 +306,7 @@ overlap, so the counts are not additive.
 No marker, no external service dependency. This is the vast majority of the
 suite (17,773 of 18,738 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
-subprocesses -- `test_tts_client.py` invokes `ffmpeg` directly outside the
+subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
 import-lightness probe -- but none reach the network or a credentialed API, so
 the tier's contract ("safe to run anywhere, no external service dependency") holds. Tests that spawn a real *shell script* under test move to
@@ -315,8 +316,8 @@ in-process code stay here.
 | What it covers | Representative files |
 |-----------------|----------------------|
 | Pure functions, domain types | `test_types*.py`, `test_normalize.py` |
-| Mocked-provider-boundary synthesis | `test_polly_provider.py`, `test_openai_provider.py`, `test_elevenlabs_provider.py`, `test_say_provider.py`, `test_espeak_provider.py`, `test_tts_client.py` |
-| Real pydub/ffmpeg encode, mocked network | `test_chunked.py`, `test_tts_client.py`, `test_public_api.py` (see [The MP3 Problem](#the-mp3-problem) -- within the mocked-provider fixture path the one real ffmpeg encode is cached once per session, not per test; tests that call `ffmpeg` directly, outside that fixture path, pay their own per-invocation cost) |
+| Mocked-provider-boundary synthesis | `test_polly_provider.py`, `test_openai_provider.py`, `test_elevenlabs_provider.py`, `test_say_provider.py`, `test_espeak_provider.py`, `test_synthesis_backend.py` |
+| Real pydub/ffmpeg encode, mocked network | `test_chunked.py`, `test__audio.py`, `test_public_api.py` (see [The MP3 Problem](#the-mp3-problem) -- within the mocked-provider fixture path the one real ffmpeg encode is cached once per session, not per test; tests that call `ffmpeg` directly, outside that fixture path, pay their own per-invocation cost) |
 | WebSocket client/daemon wire protocol (in-process) | `test_client*.py`, `test_wire_reply.py`, `test_voxd_*.py` |
 | Hook dispatch logic (config/audio patched) | `test_hooks.py`, `test_hook_envelope.py`, `test_hook_payload.py`, `test_nudge_hook.py` |
 | Static shell-script assertions (no subprocess) | `test_hook_scripts.py` -- reads and greps the `.sh` files as text; does not execute them |
@@ -458,7 +459,6 @@ Each provider fixture injects a mock client at construction time:
 | `elevenlabs_provider` | `elevenlabs.ElevenLabs()` | `ElevenLabsProvider`, voice resolution, streaming reassembly |
 | `say_provider` | `platform.system()`, `shutil.which()` | `SayProvider`, voice resolution, command building |
 | `espeak_provider` | `_find_espeak_binary()` | `EspeakProvider`, voice resolution, argument construction |
-| `tts_client` | Only the provider (via `polly_provider`) | `TTSClient` orchestration: batching, stitching, merge strategies |
 
 Mock responses use `side_effect=lambda` instead of `return_value` so each call gets a fresh response object. This prevents shared mutable state between assertions.
 
@@ -490,7 +490,7 @@ other tools have their own files: `rec` (recordings) and the `music_*` tools
 file and monkeypatches the module-level config path, so tools read/write real
 YAML frontmatter in an isolated temp directory.
 
-Provider construction is patched (`get_provider`, `TTSClient`) so no API clients are created. The tests verify argument threading (voice, language, rate, vibe tags), config side effects, and error messages.
+The `voxd` client and the music gateway are replaced by fakes, so no daemon is reached. The tests verify argument threading (voice, language, rate, vibe tags), config side effects, and error messages.
 
 ## CLI Testing
 
@@ -605,7 +605,8 @@ pinned deterministic CPU/int8 Whisper small.en transcription. The first model
 download needs network; recognition is then offline. The model cache is resolved
 before test HOME isolation; both CI workflows set and cache the same absolute
 `HF_HUB_CACHE`. Normalization, splitting
-at a 240-character budget, and stitching run through vox's real `TTSClient`.
+at a 240-character budget, and stitching run through vox's own
+`normalize_for_speech`, `TextSplitter` and `stitch_audio`.
 The oracle rejects silent/empty decoded audio and WER above **0.02** offline
 (measured 0, 0, 0, 1/74 across four passages; margin 0.0065), or 0.05 for live
 TTS. One wrong word in the shortest reference costs 0.10, above the limit.

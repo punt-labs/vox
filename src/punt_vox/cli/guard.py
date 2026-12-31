@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NoReturn, Self, final
 
 import typer
-from websockets.exceptions import WebSocketException
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
@@ -24,12 +23,10 @@ if TYPE_CHECKING:
 
 __all__ = ["GATEWAY_ERRORS", "CliGuard"]
 
-# A client error, a raw WebSocket failure (stale-token handshake / mid-request
-# close, matching the MCP tools), or a bad name (ValueError) fails cleanly.
+# A client error, a file or socket fault, or a bad name (ValueError) fails cleanly.
 GATEWAY_ERRORS = (
     VoxdConnectionError,
     VoxdProtocolError,
-    WebSocketException,
     OSError,
     ValueError,
 )
