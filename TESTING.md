@@ -286,7 +286,7 @@ The tiers below reflect that shape, not a copy of biff's.
 | Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,787 |
 | `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 791 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
-| `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags and length; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 54 |
+| `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags and length; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 55 |
 | `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 49 |
 | `live_call` | An installed `voxd` places a scripted `vox call` to the real ElevenLabs agent with the real research tools; judged on the call's final transcript and tool results (greeting, `read_docs`, `search_web`, plain words, silence, clean end); needs credentials, `say`, `ffmpeg`; spends credits and plays audio | `make verify-call` after `make install` and `vox daemon restart` | No: run by the leader before every real-call demo | 6 expectations |
 | `roundtrip` | Real TTS → Whisper/Scribe WER, cloud credential rejection, and agent speech | See [Integration Tests](#integration-tests) | Offline PR/push; live nightly/manual | 41 |
@@ -298,13 +298,13 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-17,787 default / 18,775 collected across all markers. Cross-cutting markers
+17,787 default / 18,776 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (17,787 of 18,775 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (17,787 of 18,776 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
@@ -404,7 +404,8 @@ that survive a restart. `test_playback_controls.py` runs the installed `voxd`
 on a free port in a temporary home, with the real mpv on a null audio device,
 so it needs `mpv` and `ffmpeg` and never touches your own daemon or music. Its
 tests share one daemon; a test that restarts the daemon or breaks its files has
-its own. `test_making_a_track.py` makes a track from a script and reads the
+its own. `test_album_cover.py` plays an album and checks that voxd saves the
+cover in its MP3 file. `test_making_a_track.py` makes a track from a script and reads the
 tags and length of the saved file. `test_making_speech.py` records a short text
 and one over the provider's limit, decodes the saved files with ffmpeg, and
 checks the requests, the order of the joined parts and the silence at the end. It plays nothing.
