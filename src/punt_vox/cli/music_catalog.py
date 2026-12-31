@@ -13,6 +13,7 @@ import typer
 from punt_vox.cli.guard import CliGuard
 from punt_vox.client.catalog_gateway import ClientCatalogGateway
 from punt_vox.client.sync import VoxClientSync
+from punt_vox.core.types.programs.control import not_blank
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,7 +21,27 @@ if TYPE_CHECKING:
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.catalog_gateway import CatalogGateway
 
-__all__ = ["CatalogCli"]
+__all__ = ["CatalogCli", "SavedProgram", "given"]
+
+
+def given(param: typer.CallbackParam, value: str | None) -> str | None:
+    """Return *value* (None: the user gave none); a blank one is a usage error.
+
+    Raises:
+        typer.BadParameter: If the value is blank.
+    """
+    if value is None:
+        return None
+    try:
+        return not_blank(value, param.name or "value")
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+SavedProgram = Annotated[
+    str, typer.Argument(help="Id or name of a program.", callback=given)
+]
+"""The argument of each verb that acts on one saved program."""
 
 
 @final
@@ -56,7 +77,7 @@ class CatalogCli:
 
     def get(
         self,
-        program: Annotated[str, typer.Argument(help="Id or name of a program.")],
+        program: SavedProgram,
         directory: Annotated[
             str,
             typer.Argument(metavar="DIR", help="Directory to copy it into."),
@@ -75,10 +96,7 @@ class CatalogCli:
         )
         self._formatter.emit(export.payload(), export.summary())
 
-    def remove(
-        self,
-        program: Annotated[str, typer.Argument(help="Id or name of a program.")],
-    ) -> None:
+    def remove(self, program: SavedProgram) -> None:
         """Delete a program; if it is being made or playing, that stops first.
 
         Exit code 0: the program is gone.

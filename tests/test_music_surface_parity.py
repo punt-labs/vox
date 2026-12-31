@@ -330,14 +330,13 @@ def test_both_surfaces_ask_for_the_same_track() -> None:
     assert (selection.program, selection.part) == ("a3f1c9", 3)
 
 
-def test_a_blank_program_replays_the_last_played_on_both_surfaces() -> None:
-    """``play "  "`` names nothing, so it is the bare replay-last request."""
+def test_no_program_replays_the_last_played_on_both_surfaces() -> None:
     cli_gateway = FakeProgramGateway()
     cli, _ = _cli(cli_gateway)
-    cli.play("   ")
+    cli.play()
 
     tool_gateway = FakeProgramGateway()
-    _call("play", tool_gateway, program="   ")
+    _call("play", tool_gateway)
 
     for gateway in (cli_gateway, tool_gateway):
         selection = gateway.calls[0].selection
@@ -345,17 +344,17 @@ def test_a_blank_program_replays_the_last_played_on_both_surfaces() -> None:
         assert selection.is_empty
 
 
-def test_a_blank_style_and_title_are_absent_on_both_surfaces(
+def test_a_blank_style_is_absent_on_both_surfaces(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     script = {"base_prompt": "warm pads", "style": "   "}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(script)))
     cli_gateway = FakeProgramGateway()
     cli, _ = _cli(cli_gateway)
-    cli.create(title="  ")
+    cli.create()
 
     tool_gateway = FakeProgramGateway()
-    _call("create", tool_gateway, base_prompt="warm pads", style="   ", title="  ")
+    _call("create", tool_gateway, base_prompt="warm pads", style="   ")
 
     assert cli_gateway.calls[0].request == tool_gateway.calls[0].request
 

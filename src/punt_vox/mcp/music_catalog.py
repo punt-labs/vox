@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.control import not_blank
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
@@ -41,7 +42,8 @@ class CatalogVerbs:
             ``{"error": ...}`` envelope.
         """
         try:
-            export = self._gateway_factory().get(program, directory)
+            name = not_blank(program, "program")
+            export = self._gateway_factory().get(name, directory)
         except (ValueError, *DAEMON_ERRORS) as exc:
             return MusicFault.of(exc)
         return json.dumps(export.payload())
@@ -56,7 +58,7 @@ class CatalogVerbs:
             JSON string: ``{"removed"}``, or an ``{"error": ...}`` envelope.
         """
         try:
-            self._gateway_factory().remove(program)
+            self._gateway_factory().remove(not_blank(program, "program"))
         except (ValueError, *DAEMON_ERRORS) as exc:
             return MusicFault.of(exc)
         return json.dumps({"removed": program})

@@ -1,7 +1,7 @@
 """Tests for :class:`CreateArgs` -- the script a ``music_create`` call carries.
 
 Each call becomes one frozen :class:`CreateArgs`, which asks for a creation in
-the form the CLI's script takes: a blank value is absent, never an explicit
+the form the CLI's script takes: a blank tag is absent, never an explicit
 ``""`` that the daemon would store.
 """
 
@@ -14,8 +14,8 @@ from punt_vox.mcp.music_create import CreateArgs
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
-def test_blank_values_are_absent(blank: str) -> None:
-    args = CreateArgs("pads", style=blank, vibe=blank, title=blank, program=blank)
+def test_blank_tags_are_absent(blank: str) -> None:
+    args = CreateArgs("pads", style=blank, vibe=blank)
     assert args.request() == CreateArgs("pads").request()
 
 

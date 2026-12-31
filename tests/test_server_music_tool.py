@@ -151,11 +151,29 @@ def test_a_title_names_the_new_album() -> None:
     assert _request(program).name == "Midnight Drive"
 
 
-def test_a_blank_style_and_title_are_absent() -> None:
+def test_a_blank_style_is_absent() -> None:
     program = FakeProgramGateway()
-    _create(program, style="  ", title="")
-    request = _request(program)
-    assert (request.style, request.name) == (None, None)
+    _create(program, style="  ")
+    assert _request(program).style is None
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+@pytest.mark.parametrize("field", ["title", "program"])
+def test_create_refuses_a_blank_title_or_program(field: str, blank: str) -> None:
+    program = FakeProgramGateway()
+    reply = _create(program, **{field: blank})
+    assert f"the {field} is blank" in str(reply["error"])
+    assert program.calls == []
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+@pytest.mark.parametrize("verb", ["play", "show", "get", "remove"])
+def test_a_blank_program_is_refused(verb: str, blank: str) -> None:
+    program, catalog = FakeProgramGateway(), FakeCatalogGateway()
+    tool: Callable[..., str] = music_tools(program, catalog)[f"music_{verb}"]
+    reply = json.loads(tool(blank, *(["/out"] if verb == "get" else [])))
+    assert "the program is blank" in reply["error"]
+    assert (program.calls, catalog.calls) == ([], [])
 
 
 def test_a_program_is_added_to_and_keeps_its_tags() -> None:

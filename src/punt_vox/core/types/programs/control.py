@@ -8,13 +8,34 @@ catalogue entry -- plain value objects with no I/O, shared by CLI, MCP, and fake
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Self, final
+from typing import ClassVar, Self, cast, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.core.types.programs.wire import JsonObject
 
-__all__ = ["CommandOutcome", "ProgramSummary", "SelectionRequest", "StartRequest"]
+__all__ = [
+    "CommandOutcome",
+    "ProgramSummary",
+    "SelectionRequest",
+    "StartRequest",
+    "not_blank",
+]
+
+
+def not_blank(value: str, what: str) -> str:
+    """Return the program or title *value* trimmed; *what* says which it is.
+
+    A blank one is most often an empty shell variable. Taken as absent, it would
+    make a new album or play another one, so it is refused.
+
+    Raises:
+        ValueError: If the value is blank.
+    """
+    if not (text := value.strip()):
+        msg = f"the {what} is blank: name one, or leave it out where it is optional"
+        raise ValueError(msg)
+    return text
 
 
 @final
@@ -41,6 +62,12 @@ class StartRequest:
     # What the agent-facing guidance writes where a short mood belongs. Copied
     # verbatim it would become the album's tag and name, so it is refused.
     VIBE_PLACEHOLDER: ClassVar[str] = "<the new mood in one or two words>"
+    SCRIPT_KEYS: ClassVar[tuple[str, ...]] = (
+        "base_prompt",
+        "variations",
+        "style",
+        "vibe",
+    )
 
     style: str | None = None
     # The album's own mood; None tags and names the album by its style
@@ -50,8 +77,41 @@ class StartRequest:
     program: str | None = None  # id or name of the album to add to; None: by name
 
     @classmethod
+    def from_script(cls, script: object) -> Self:
+        """Return the request that a script written by the user asks for.
+
+        Raises:
+            ValueError: If the script has no prompts, a malformed one, or a key
+                that would otherwise be ignored.
+        """
+        cls._require_known_keys(script)
+        request = cls.from_wire(script)
+        if request.prompts is None:
+            msg = (
+                "pipe in a script: a JSON object with a base_prompt, and 12 variations "
+                "for 12 tracks"
+            )
+            raise ValueError(msg)
+        return request
+
+    @classmethod
+    def _require_known_keys(cls, script: object) -> None:
+        """Raise ``ValueError`` on a key no script has; what is no object has none."""
+        keys = cast("dict[str, object]", script) if isinstance(script, dict) else {}
+        unknown = next((key for key in keys if key not in cls.SCRIPT_KEYS), None)
+        if unknown is None:
+            return
+        advice = (
+            f"use the option --{unknown}"
+            if unknown in {"program", "title"}
+            else f"its keys are {', '.join(cls.SCRIPT_KEYS)}"
+        )
+        msg = f"a script has no key {unknown!r}: {advice}"
+        raise ValueError(msg)
+
+    @classmethod
     def from_wire(cls, payload: object) -> Self:
-        """Return the request a script, or a message in the script's form, asks for.
+        """Return the request that a message in the form of a script asks for.
 
         Raises:
             ValueError: If the payload is not an object, a field has the wrong
@@ -82,8 +142,9 @@ class StartRequest:
         return fields
 
     def __post_init__(self) -> None:
-        """Trim every tag, so no request can carry a blank one.
+        """Trim every field, so no request can carry a blank one.
 
+        A blank tag is absent; a blank title or program is refused.
         Canonicalisation belongs to the request, not to each surface that builds
         one: a caller that trimmed its own tags was one edit away from
         forgetting, and a forgotten trim is a CLI/MCP divergence no type check
@@ -93,12 +154,14 @@ class StartRequest:
             ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
                 guidance instead of replaced by the album's mood, or the style
                 has no usable text (``"!!!"``) to tag and name the album by, or
-                both a program to add to and a title for a new one are given.
+                the title or the program is blank, or both are given.
         """
-        object.__setattr__(self, "program", self.canonical_tag(self.program))
+        if self.program is not None:
+            object.__setattr__(self, "program", not_blank(self.program, "program"))
+        if self.name is not None:
+            object.__setattr__(self, "name", not_blank(self.name, "title"))
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
-        object.__setattr__(self, "name", self.canonical_tag(self.name))
         if self.program is not None and self.name is not None:
             msg = "pass a program or a title, not both: a title names a new album"
             raise ValueError(msg)
@@ -153,7 +216,7 @@ class StartRequest:
     def canonical_tag(value: str | None) -> str | None:
         """Return a trimmed tag, or ``None`` when it is absent or blank.
 
-        The one boundary normaliser every request applies to a style/name/vibe
+        The one boundary normaliser every request applies to a style or vibe
         tag, so a whitespace-only tag is treated as absent everywhere -- never an
         explicit ``""`` the daemon stores while the panel reads it as no tag, and
         never a source of CLI/MCP divergence.
@@ -173,8 +236,13 @@ class SelectionRequest:
     part: int | None = None
 
     def __post_init__(self) -> None:
-        """Trim the word, so that ``play "  "`` is the bare ``play``."""
-        object.__setattr__(self, "program", StartRequest.canonical_tag(self.program))
+        """Trim the word.
+
+        Raises:
+            ValueError: If it is blank: only leaving it out is the bare ``play``.
+        """
+        if self.program is not None:
+            object.__setattr__(self, "program", not_blank(self.program, "program"))
 
     def wire_fields(self) -> dict[str, object]:
         """Return the ``program_play`` fields this request sets."""

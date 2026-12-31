@@ -1569,14 +1569,11 @@ class TestMusicPlayTool:
 
         assert fake.verbs() == ["select"]
 
-    def test_a_blank_program_replays_the_last(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A blank program reaches the daemon as none, never as a name to find."""
+    def test_no_program_replays_the_last(self, monkeypatch: pytest.MonkeyPatch) -> None:
         fake = FakeProgramGateway()
         _install_fake(monkeypatch, fake)
 
-        music_play("  ")
+        music_play()
 
         assert fake.calls[0].selection == SelectionRequest()
 

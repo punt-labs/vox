@@ -418,11 +418,35 @@ def test_create_program_names_the_one_to_add_to(
     assert (request.program, request.name) == ("a3f1c9", None)
 
 
-def test_create_treats_a_blank_style_and_title_as_absent(
+def test_create_treats_a_blank_style_as_absent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    request = _created(monkeypatch, {"style": "   "}, title="  ")
-    assert (request.style, request.name) == (None, None)
+    assert _created(monkeypatch, {"style": "   "}).style is None
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("create", "--program"),
+        ("create", "--title"),
+        ("play",),
+        ("show",),
+        ("remove",),
+        ("get", "--", "/out"),
+    ],
+)
+def test_a_blank_program_or_title_is_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], blank: str
+) -> None:
+    """A script whose variable is empty must not buy or play something else."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(ProgramCli, "_default_gateway", staticmethod(lambda: fake))
+    line = [args[0], blank, args[2]] if args[0] == "get" else [*args, blank]
+    result = CliRunner().invoke(_build_music_app(), line, input='{"base_prompt": "x"}')
+    assert result.exit_code == 2, result.output
+    assert "is blank" in result.output
+    assert fake.calls == []
 
 
 def test_create_reports_the_started_tracks_in_json(
@@ -535,7 +559,12 @@ def _refused(
     ("stdin", "reason"),
     [
         ("", "base_prompt"),
-        ("{not json", "Expecting property name"),
+        ("{not json", "the script on stdin is not valid JSON: Expecting property"),
+        ("{not json", "line 1 column 2"),
+        ('{"base_prompt": "x", "variation": ["a"]}', "no key 'variation'"),
+        ('{"base_prompt": "x", "title": "Mix"}', "use the option --title"),
+        ('{"base_prompt": "x", "program": "a3f1c9"}', "use the option --program"),
+        ('{"base_prompt": "x", "name": "Mix"}', "no key 'name'"),
         ("[1, 2]", "must be a JSON object"),
         ('"a bare string"', "must be a JSON object"),
         ("42", "must be a JSON object"),
@@ -554,7 +583,7 @@ def _refused(
 def test_create_refuses_a_bad_script_before_any_request(
     monkeypatch: pytest.MonkeyPatch, stdin: str, reason: str
 ) -> None:
-    assert reason in _refused(monkeypatch, stdin)
+    assert reason in " ".join(_refused(monkeypatch, stdin).split())
 
 
 def test_create_refuses_a_program_and_a_title_together(

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.music_state_view import MusicStateView
-from punt_vox.core.types.programs.control import SelectionRequest
+from punt_vox.core.types.programs.control import SelectionRequest, not_blank
 from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
@@ -74,7 +74,10 @@ class ReplayVerbs:
             envelope when nothing matches. With no ``program`` and nothing
             played yet, the error lists the saved albums to pick from.
         """
-        request = SelectionRequest(program, part)
+        try:
+            request = SelectionRequest(program, part)
+        except ValueError as exc:  # a blank program
+            return MusicFault.of(exc)
         gateway = self._gateway_factory()
         try:
             outcome = gateway.select(request)
@@ -149,8 +152,8 @@ class ReplayVerbs:
             unknown album is an ``{"error": ...}`` envelope.
         """
         try:
-            view = self._gateway_factory().show(program)
-        except DAEMON_ERRORS as exc:
+            view = self._gateway_factory().show(not_blank(program, "program"))
+        except (ValueError, *DAEMON_ERRORS) as exc:
             return MusicFault.of(exc)
         return json.dumps({"message": f"♪ {view.display()}", **view.to_wire()})
 

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self, final
 
 import typer
 
-from punt_vox.cli.music_catalog import CatalogCli
+from punt_vox.cli.music_catalog import CatalogCli, SavedProgram, given
 from punt_vox.cli.music_control import ProgramControl
 from punt_vox.cli.music_control_verb import (
     BACK,
@@ -81,14 +81,11 @@ def _piped_script() -> StartRequest:
         ValueError: If nothing is piped in, or it is not a usable script.
     """
     raw = "" if sys.stdin.isatty() else sys.stdin.read().strip()
-    request = StartRequest.from_wire(json.loads(raw)) if raw else StartRequest()
-    if request.prompts is None:
-        msg = (
-            "pipe in a script: a JSON object with a base_prompt, and 12 variations "
-            "for 12 tracks"
-        )
-        raise ValueError(msg)
-    return request
+    try:
+        return StartRequest.from_script(json.loads(raw or "{}"))
+    except json.JSONDecodeError as exc:
+        msg = f"the script on stdin is not valid JSON: {exc}"
+        raise ValueError(msg) from exc
 
 
 @final
@@ -168,10 +165,13 @@ class ProgramCli:
         self,
         program: Annotated[
             str | None,
-            typer.Option("--program", help="Id or name of a program to add to."),
+            typer.Option(
+                "--program", help="Id or name of a program to add to.", callback=given
+            ),
         ] = None,
         title: Annotated[
-            str | None, typer.Option("--title", help="Title of a new program.")
+            str | None,
+            typer.Option("--title", help="Title of a new program.", callback=given),
         ] = None,
     ) -> None:
         """Make a program from the script on stdin; play nothing.
@@ -190,11 +190,8 @@ class ProgramCli:
 
         Example: vox music create --title "Night Drive" < script.json
         """
-        script = self._control.guarded(_piped_script)
-        # An option decides over whatever the script itself says.
-        named = program is not None or title is not None
         request = self._control.guarded(
-            lambda: replace(script, program=program, name=title) if named else script
+            lambda: replace(_piped_script(), program=program, name=title)
         )
         self._control.command(CREATE, lambda g: g.start(request), request.notes())
 
@@ -208,10 +205,7 @@ class ProgramCli:
         payload = {"message": summary, "programs": albums.to_wire()}
         self._formatter.emit(payload, summary)
 
-    def show(
-        self,
-        program: Annotated[str, typer.Argument(help="Id or name of a program.")],
-    ) -> None:
+    def show(self, program: SavedProgram) -> None:
         """Show the parts of one program, and which tracks failed and why.
 
         A part's number is the one that 'play --part' takes.
@@ -227,7 +221,8 @@ class ProgramCli:
         program: Annotated[
             str | None,
             typer.Argument(
-                help="What to play: an id, name, style or mood, tried in that order."
+                help="What to play: an id, name, style or mood, tried in that order.",
+                callback=given,
             ),
         ] = None,
         *,

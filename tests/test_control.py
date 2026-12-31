@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
 
 
@@ -16,11 +18,15 @@ def test_an_outcome_without_a_style_names_none() -> None:
     assert "style" not in CommandOutcome.ok("done").to_dict()
 
 
-def test_a_blank_program_is_the_bare_play() -> None:
-    request = SelectionRequest("  ", 2)
-    assert request == SelectionRequest(None, 2)
+def test_no_program_is_the_bare_play() -> None:
+    request = SelectionRequest(None, 2)
     assert request.is_empty
     assert request.wire_fields() == {"part": 2}
+
+
+def test_a_blank_program_is_not_the_bare_play() -> None:
+    with pytest.raises(ValueError, match="the program is blank"):
+        SelectionRequest("  ", 2)
 
 
 def test_a_program_is_trimmed() -> None:
