@@ -211,7 +211,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,783 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,788 |
 | `subprocess` | Real local shell, Node, and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 791 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 31 |
@@ -222,7 +222,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 | `sdk` | Real paid Claude Agent SDK session; reserved/empty | `uv run pytest -m sdk` | No | 0 |
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
-Counts are collected test cases as of this revision: 17,783 default / 18,748
+Counts are collected test cases as of this revision: 17,788 default / 18,753
 collected across all markers. `slow` is cross-cutting, not a separate
 numbered layer.
 
