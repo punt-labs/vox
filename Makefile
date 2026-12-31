@@ -9,6 +9,20 @@ export PYTEST_WORKERS
 test: ## Run the default tier in parallel
 	uv run pytest -n $(PYTEST_WORKERS)
 
+.PHONY: native-lock native-deps test-native test-native-hosts
+native-lock: ## Refresh the native client lockfile intentionally
+	npm --prefix native install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+native-deps: ## Prepare local marker oracle and locked native dependencies
+	uv run --locked python --version
+	npm --prefix native ci --ignore-scripts --no-audit --no-fund
+
+test-native: ## Type-check and exercise native status against private peers
+	npm --prefix native test
+
+test-native-hosts: test-native ## Exercise installed hosts in disposable macOS sandboxes
+	node --test native/test/hosts.mjs
+
 .PHONY: test-push test-changed hooks
 test-push: ## Run all local credential-free tiers in parallel
 	uv run pytest -n $(PYTEST_WORKERS) -m "not integration and not sdk and not e2e and not roundtrip and not quarantine"
