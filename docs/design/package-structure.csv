@@ -226,7 +226,7 @@ src/punt_vox/core/voice_choice.py,core,domain,src/punt_vox/core/voice_choice.py
 src/punt_vox/core/voice_target.py,core,domain,src/punt_vox/core/voice_target.py
 src/punt_vox/core/voices.py,core,domain,src/punt_vox/core/voices.py
 src/punt_vox/daemon/__init__.py,daemon,application,src/punt_vox/daemon/__init__.py
-src/punt_vox/daemon/_audio.py,daemon,domain,src/punt_vox/daemon/_audio.py
+src/punt_vox/daemon/_audio.py,daemon,adapters,src/punt_vox/daemon/_audio.py
 src/punt_vox/daemon/_parse.py,daemon,adapters,src/punt_vox/daemon/_parse.py
 src/punt_vox/daemon/api_key_env.py,daemon,adapters,src/punt_vox/daemon/api_key_env.py
 src/punt_vox/daemon/audio_context.py,daemon,adapters,src/punt_vox/daemon/audio_context.py

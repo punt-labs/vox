@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.provider_protocols import AudioResult
     from punt_vox.daemon.call_line import Admission
     from punt_vox.daemon.playback_result import PlaybackResult
+    from punt_vox.daemon.tts_client import TTSClient
 
 __all__ = [
     "LOCAL_PROVIDERS",
@@ -65,6 +66,10 @@ class _SynthesisBackend(Protocol):
 
     def provider(self, name: str, model: str | None) -> TTSProvider:
         """Return the named provider; a None model means its default."""
+        ...
+
+    def client(self, name: str, model: str | None) -> TTSClient:
+        """Return a client of the named provider; a None model means its default."""
         ...
 
     def key_scope(self, name: str, api_key: str | None) -> KeyScope:
@@ -116,7 +121,7 @@ class SynthesisPipeline:
     ) -> Self:
         """Create a synthesis pipeline.
 
-        *backend* supplies the provider, key scope, cache and usage span.
+        *backend* supplies the provider, its client, key scope, cache and usage span.
         *discards* builds the callback that removes a cancelled request's output
         once its worker thread finishes.
         """
@@ -161,9 +166,9 @@ class SynthesisPipeline:
                 if cached is not None:
                     return cached
                 with backend.key_scope(name, spec.api_key).applied():
-                    provider = backend.provider(name, spec.model)
+                    client = backend.client(name, spec.model)
                     path = await synthesize_to_temp(
-                        provider, request, len(text), self._discards
+                        client, request, len(text), self._discards
                     )
                     outcome = SynthesisOutcome(path=path, cached=False)
                     # ``store`` removes the audio itself when it fails or is cancelled.

@@ -1,7 +1,8 @@
-"""Incremental PCM assembly for MP3 stitching."""
+"""Decode, join and pad MP3 files."""
 
 from __future__ import annotations
 
+import logging
 import warnings
 from typing import TYPE_CHECKING, Self, final
 
@@ -16,6 +17,8 @@ from pydub import AudioSegment as AudioSegment  # noqa: E402
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 _TRAILING_SILENCE_MS = 150
 _TAIL_FADE_MS = 20
@@ -89,3 +92,32 @@ class MP3Assembly:
     def _read_segment(path: Path) -> AudioSegment:
         """Decode the MP3 at *path*; pydub's open raises FileNotFoundError naming it."""
         return AudioSegment.from_mp3(str(path))
+
+
+def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -> None:
+    """Join MP3 files with silence between them, and pad the end for playback.
+
+    One segment is only padded, and may be the output file itself.
+
+    Args:
+        segments: The files to join, in order.
+        output_path: Where to write the result; its folder is created.
+        pause_ms: Silence between segments, in milliseconds.
+
+    Raises:
+        FileNotFoundError: If a segment does not exist.
+        ValueError: If there are no segments.
+    """
+    if not segments:
+        raise ValueError("segments must not be empty")
+
+    silence = AudioSegment.silent(duration=pause_ms)
+    paths = iter(segments)
+    combined = MP3Assembly(next(paths))
+    for path in paths:
+        combined.append_file(path, silence)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    combined.export_padded(output_path)
+    if len(segments) > 1:
+        logger.info("Stitched %d segments → %s", len(segments), output_path)

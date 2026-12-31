@@ -23,6 +23,7 @@ from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_tuning import VoiceTuning
+from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.direct_play import DirectPlayInvocation
@@ -38,6 +39,7 @@ from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.daemon.synthesis_cache import SynthesisCache
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.tts_client import TTSClient
 
 logger = logging.getLogger(__name__)
 
@@ -988,7 +990,7 @@ class TestSynthesizeFailFast:
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.quip_cache.CacheKey.store") as mock_store,
-            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
             mock_client = MagicMock()
             mock_client.synthesize = fake_synth
@@ -1033,7 +1035,7 @@ class TestSynthesizeFailFast:
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             with pytest.raises(type(error)):
@@ -1076,7 +1078,7 @@ class TestSynthesizeFailFast:
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = slow_synth
             asyncio.run(_drive())
@@ -1122,7 +1124,7 @@ class TestSynthesizeFailFast:
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
@@ -1169,7 +1171,7 @@ class TestSynthesizeFailFast:
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
             patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_backend.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
@@ -1232,7 +1234,9 @@ class TestSynthesizeCacheObservability:
                 "punt_vox.daemon.synthesis_backend.get_provider",
                 return_value=MagicMock(),
             ),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient", return_value=mock_client),
+            patch(
+                "punt_vox.daemon.synthesis_backend.TTSClient", return_value=mock_client
+            ),
         ):
             outcomes = asyncio.run(_drive())
         return outcomes, synth_calls
@@ -1253,7 +1257,9 @@ class TestSynthesizeCacheObservability:
         error = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
         with (
             patch("punt_vox.daemon.synthesis_backend.get_provider"),
-            patch("punt_vox.daemon.temp_synthesis.TTSClient", return_value=mock_client),
+            patch(
+                "punt_vox.daemon.synthesis_backend.TTSClient", return_value=mock_client
+            ),
             patch("punt_vox.daemon.quip_cache.shutil.copy2", side_effect=error) as copy,
             pytest.raises(OSError) as raised,
         ):
@@ -1478,6 +1484,10 @@ class _RecordingBackend:
     def provider(self, name: str, model: str | None) -> TTSProvider:
         self._calls.append(f"provider:{name}")
         return self._provider
+
+    def client(self, name: str, model: str | None) -> TTSClient:
+        self._calls.append(f"client:{name}")
+        return TTSClient(self._provider, stitch_audio)
 
     def key_scope(self, name: str, api_key: str | None) -> ApiKeyEnv:
         self._calls.append(f"key_scope:{name}")

@@ -7,22 +7,20 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox.daemon.tts_client import TTSClient
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.types.provider_protocols import (
         AudioRequest,
         AudioResult,
-        TTSProvider,
     )
+    from punt_vox.daemon.tts_client import TTSClient
 
 __all__ = ["synthesize_to_temp"]
 
 
 async def synthesize_to_temp(
-    provider: TTSProvider,
+    client: TTSClient,
     request: AudioRequest,
     chars_in: int,
     discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]],
@@ -45,7 +43,7 @@ async def synthesize_to_temp(
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
         output_path = Path(tmp.name)
     work = asyncio.ensure_future(
-        asyncio.to_thread(TTSClient(provider).synthesize, request, output_path)
+        asyncio.to_thread(client.synthesize, request, output_path)
     )
     try:
         # Shielded, so a cancel reaches this await and not the thread's

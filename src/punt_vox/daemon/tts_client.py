@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import tempfile
 from collections.abc import Callable, Iterable
 from functools import partial
@@ -16,11 +15,11 @@ from punt_vox.core.types.provider_protocols import (
     TTSProvider,
     generate_filename,
 )
-from punt_vox.daemon._audio import AudioSegment, MP3Assembly
 
-logger = logging.getLogger(__name__)
+__all__ = ["Stitch", "TTSClient"]
 
-__all__ = ["TTSClient", "stitch_audio"]
+type Stitch = Callable[[list[Path], Path, int], None]
+"""Join MP3 files into one, with the given milliseconds of silence between them."""
 
 
 class TTSClient:
@@ -30,20 +29,22 @@ class TTSClient:
     handles batching, pair stitching, and merging.
     """
 
-    __slots__ = ("_provider",)
+    __slots__ = ("_provider", "_stitch")
 
     _provider: TTSProvider
+    _stitch: Stitch
 
-    def __new__(cls, provider: TTSProvider) -> Self:
-        """Create a client that synthesizes through *provider*."""
+    def __new__(cls, provider: TTSProvider, stitch: Stitch) -> Self:
+        """Create a client that speaks through *provider* and joins with *stitch*."""
         self = super().__new__(cls)
         self._provider = provider
+        self._stitch = stitch
         return self
 
     def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize a single text to an audio file."""
         result = self._provider.synthesize(request, output_path)
-        MP3Assembly(output_path).export_padded(output_path)
+        self._stitch([output_path], output_path, 0)
         return result
 
     def synthesize_batch(
@@ -98,7 +99,7 @@ class TTSClient:
             result_1 = self._provider.synthesize(first, path_1)
             result_2 = self._provider.synthesize(second, path_2)
 
-            stitch_audio([path_1, path_2], output_path, pause_ms)
+            self._stitch([path_1, path_2], output_path, pause_ms)
 
         voice_parts = [v for v in (result_1.voice, result_2.voice) if v]
         combined_voice = "+".join(voice_parts) if voice_parts else None
@@ -145,8 +146,8 @@ class TTSClient:
             results.append(self.synthesize(req, path))
         return results
 
-    @staticmethod
     def _merge_batch(
+        self,
         segments: Iterable[tuple[str, Callable[[Path], AudioResult]]],
         output_dir: Path,
         pause_ms: int,
@@ -167,7 +168,7 @@ class TTSClient:
                 paths.append(path)
             text = " | ".join(texts)
             output_path = output_dir / generate_filename(text, prefix=f"{kind}_")
-            stitch_audio(paths, output_path, pause_ms)
+            self._stitch(paths, output_path, pause_ms)
 
         candidates = results if paired else results[:1]
         provider_id = next(
@@ -206,29 +207,3 @@ class TTSClient:
     ) -> Callable[[Path], AudioResult]:
         first, second = pair
         return partial(self.synthesize_pair, first, second, pause_ms=pause_ms)
-
-
-def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -> None:
-    """Concatenate MP3 files with silence between each segment.
-
-    Args:
-        segments: Ordered list of MP3 file paths to concatenate.
-        output_path: Where to write the stitched MP3.
-        pause_ms: Duration of silence between segments in milliseconds.
-
-    Raises:
-        FileNotFoundError: If any segment file does not exist.
-        ValueError: If segments list is empty.
-    """
-    if not segments:
-        raise ValueError("segments must not be empty")
-
-    silence = AudioSegment.silent(duration=pause_ms)
-    paths = iter(segments)
-    combined = MP3Assembly(next(paths))
-    for path in paths:
-        combined.append_file(path, silence)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    combined.export_padded(output_path)
-    logger.info("Stitched %d segments → %s", len(segments), output_path)

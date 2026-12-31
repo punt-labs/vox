@@ -236,7 +236,7 @@
   "punt_vox.core.voice_target": "core_domain",
   "punt_vox.core.voices": "core_domain",
   "punt_vox.daemon": "daemon_application",
-  "punt_vox.daemon._audio": "daemon_domain",
+  "punt_vox.daemon._audio": "daemon_adapters",
   "punt_vox.daemon._parse": "daemon_adapters",
   "punt_vox.daemon.api_key_env": "daemon_adapters",
   "punt_vox.daemon.audio_context": "daemon_adapters",

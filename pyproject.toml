@@ -493,6 +493,7 @@ imports = []
 
 [tool.oo-ratchet.layers.daemon_adapters]
 prefixes = [
+    "daemon._audio",
     "daemon._parse",
     "daemon.api_key_env",
     "daemon.audio_context",
@@ -727,7 +728,6 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_domain]
 prefixes = [
-    "daemon._audio",
     "daemon.audit_log_level",
     "daemon.cache_reply_types",
     "daemon.call_line",

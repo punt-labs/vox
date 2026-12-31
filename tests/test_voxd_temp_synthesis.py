@@ -11,12 +11,13 @@ import logging
 import tempfile
 import threading
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.temp_synthesis import synthesize_to_temp
+from punt_vox.daemon.tts_client import TTSClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,11 +43,9 @@ async def _synthesis_running(
     synthesize: Callable[[object, Path], None], voice: str = "matilda"
 ) -> Path:
     """Synthesize with a client that runs *synthesize* in the worker thread."""
-    with patch("punt_vox.daemon.temp_synthesis.TTSClient") as client_cls:
-        client_cls.return_value.synthesize.side_effect = synthesize
-        return await synthesize_to_temp(
-            MagicMock(), MagicMock(voice=voice), 5, OutputDiscard
-        )
+    client = MagicMock(spec=TTSClient)
+    client.synthesize.side_effect = synthesize
+    return await synthesize_to_temp(client, MagicMock(voice=voice), 5, OutputDiscard)
 
 
 class _UnprintableError(Exception):

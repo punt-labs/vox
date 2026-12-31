@@ -12,9 +12,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, final
 
 from punt_vox.core import usage
+from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.api_key_env import ApiKeyEnv
 from punt_vox.daemon.providers import get_provider
 from punt_vox.daemon.synthesis_cache import SynthesisCache
+from punt_vox.daemon.tts_client import TTSClient
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -38,6 +40,14 @@ class SynthesisBackend:
         uses its own default.
         """
         return get_provider(name, model=model)
+
+    @staticmethod
+    def client(name: str, model: str | None) -> TTSClient:
+        """Return a client that speaks through the named provider and pads its audio.
+
+        ``model`` is ``None`` when the request names no model.
+        """
+        return TTSClient(SynthesisBackend.provider(name, model), stitch_audio)
 
     @staticmethod
     def key_scope(name: str, api_key: str | None) -> ApiKeyEnv:

@@ -24,6 +24,7 @@ from punt_vox.core import dirs
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.hook_log_context import HookLogContext
 from punt_vox.core.types.health import HealthStatus
+from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.daemon.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.daemon.providers.openai import OpenAIProvider
@@ -481,7 +482,7 @@ def polly_provider(mock_boto_client: MagicMock) -> PollyProvider:
 @pytest.fixture
 def tts_client(polly_provider: PollyProvider) -> TTSClient:
     """Create a TTSClient backed by a mock PollyProvider."""
-    return TTSClient(polly_provider)
+    return TTSClient(polly_provider, stitch_audio)
 
 
 def _make_openai_speech_response() -> MagicMock:

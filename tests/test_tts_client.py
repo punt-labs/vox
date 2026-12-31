@@ -20,8 +20,9 @@ from punt_vox.core.types.provider_protocols import (
     MergeStrategy,
     generate_filename,
 )
+from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.daemon.tts_client import TTSClient, stitch_audio
+from punt_vox.daemon.tts_client import TTSClient
 
 TRAILING_SILENCE_MS = 150
 
@@ -322,7 +323,7 @@ class TestStitchAudio:
 
             provider = MagicMock()
             provider.synthesize.side_effect = synthesize
-            TTSClient(provider).synthesize(AudioRequest(text="test"), out)
+            TTSClient(provider, stitch_audio).synthesize(AudioRequest(text="test"), out)
         else:
             stitch_audio([source], out)
 
@@ -378,6 +379,25 @@ class TestStitchAudio:
         stitch_audio([seg], out, pause_ms=0)
 
         assert out.exists()
+
+    @pytest.mark.parametrize(("count", "logged"), [(1, []), (2, [2])])
+    def test_only_a_real_join_is_logged(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        count: int,
+        logged: list[int],
+    ) -> None:
+        seg = tmp_path / "seg.mp3"
+        AudioSegment.silent(duration=200).export(str(seg), format="mp3")
+        out = tmp_path / "stitched.mp3"
+
+        with caplog.at_level("INFO", logger="punt_vox.daemon._audio"):
+            stitch_audio([seg] * count, out)
+
+        assert [r.args[0] for r in caplog.records if isinstance(r.args, tuple)] == (
+            logged
+        )
 
     def test_stitch_empty_raises(self, tmp_path: Path) -> None:
         out = tmp_path / "stitched.mp3"
@@ -499,7 +519,7 @@ class TestVibeTagStripping:
     ) -> None:
         """ElevenLabs eleven_v3 preserves tags — the model interprets them."""
         provider = ElevenLabsProvider(model="eleven_v3", client=mock_elevenlabs_client)
-        client = TTSClient(provider)
+        client = TTSClient(provider, stitch_audio)
         request = AudioRequest(text="[serious] Hello world", voice="matilda")
         out = tmp_output_dir / "kept.mp3"
 
@@ -518,7 +538,7 @@ class TestVibeTagStripping:
         provider = ElevenLabsProvider(
             model="eleven_flash_v2_5", client=mock_elevenlabs_client
         )
-        client = TTSClient(provider)
+        client = TTSClient(provider, stitch_audio)
         request = AudioRequest(text="[warm] Hello world", voice="matilda")
         out = tmp_output_dir / "stripped.mp3"
 

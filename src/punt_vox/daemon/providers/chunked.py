@@ -8,8 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.daemon._audio import stitch_audio
 from punt_vox.daemon.text_splitter import TextSplitter
-from punt_vox.daemon.tts_client import stitch_audio
 
 __all__ = ["ChunkedSynthesis"]
 
