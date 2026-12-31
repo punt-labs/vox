@@ -1,4 +1,4 @@
-"""What a ``music on`` started: the tracks being made, or why there are none."""
+"""What a ``music create`` started: the tracks being made, or why there are none."""
 
 from __future__ import annotations
 

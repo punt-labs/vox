@@ -10,7 +10,6 @@ from punt_vox.mcp.music_phrases import (
     GENERATING_NO_STYLE,
     GENERATING_WITH_STYLE,
     REPLAY_RADIO,
-    REPLAY_WITH_NAME,
     SKIP,
     STOPPED,
     MusicMarquee,
@@ -20,7 +19,6 @@ ALL_POOLS: tuple[tuple[str, ...], ...] = (
     GENERATING_WITH_STYLE,
     GENERATING_NO_STYLE,
     STOPPED,
-    REPLAY_WITH_NAME,
     REPLAY_RADIO,
     SKIP,
 )
@@ -53,12 +51,6 @@ class TestPools:
             line = _PREFIX + phrase.format(style=style)
             assert len(line) <= _MAX_COLS
 
-    def test_interpolated_name_fits_budget(self) -> None:
-        name = "midnight-crate-sessions-vol-3"  # a generously long real handle
-        for phrase in REPLAY_WITH_NAME:
-            line = _PREFIX + phrase.format(name=name)
-            assert len(line) <= _MAX_COLS
-
 
 class TestGenerating:
     """``generating`` fills in a style, or falls back to the no-style pool."""
@@ -69,7 +61,7 @@ class TestGenerating:
 
     @pytest.mark.parametrize("phrase", GENERATING_WITH_STYLE + GENERATING_NO_STYLE)
     def test_no_line_promises_playback(self, phrase: str) -> None:
-        # ``music on`` makes tracks and plays nothing; its line must not say
+        # ``music_create`` makes tracks and plays nothing; its line must not say
         # a beat is coming or the decks are spinning.
         playback_words = ("beat", "deck", "spin", "cue", "drop", "incoming")
         assert not any(word in phrase for word in playback_words)
@@ -95,20 +87,11 @@ class TestStopped:
 
 
 class TestReplay:
-    """``replay`` names a track, or falls back to the radio (no-name) pool."""
+    """``replay`` draws the line of a radio; voxd names a single album itself."""
 
-    def test_with_name_interpolates(self) -> None:
-        marquee = MusicMarquee(chooser=_first)
-        assert marquee.replay("deep cuts") == "now spinning: deep cuts"
-
-    def test_with_name_member_of_pool(self) -> None:
+    def test_member_of_pool(self) -> None:
         marquee = MusicMarquee()
-        line = marquee.replay("deep cuts")
-        assert line in {p.format(name="deep cuts") for p in REPLAY_WITH_NAME}
-
-    def test_no_name_uses_radio_pool(self) -> None:
-        marquee = MusicMarquee()
-        assert marquee.replay(None) in REPLAY_RADIO
+        assert marquee.replay() in REPLAY_RADIO
 
 
 class TestSkip:

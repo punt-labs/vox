@@ -20,6 +20,7 @@ from punt_vox.client.settings_exchange import SettingsExchange
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.dirs import find_repo_root
 from punt_vox.core.logging_config import configure_client_logging
+from punt_vox.core.types.programs import Format
 from punt_vox.core.usage import McpTool
 from punt_vox.mcp.audio_tools import RecArgs, RecTool
 from punt_vox.mcp.call_gate import MicCallGate
@@ -27,8 +28,7 @@ from punt_vox.mcp.caller_settings import CallerSettings
 from punt_vox.mcp.enablement import EnablementTool
 from punt_vox.mcp.flat_tool import FlatTool
 from punt_vox.mcp.modes import ModeTools
-from punt_vox.mcp.music_args import MusicArgs
-from punt_vox.mcp.music_tool import MusicTool
+from punt_vox.mcp.music_tool import ProgramTools
 from punt_vox.mcp.status import StatusTool
 from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.mcp.unmute_tool import UnmuteArgs, UnmuteTool
@@ -116,14 +116,14 @@ _vibe_tool = VibeMcpTool(
 )
 
 
-# The single `music` tool: one subcommand-dispatched verb (on/off/play/next/
-# list/new/get/remove); the classes live in mcp/music_tool.py.
+# The music tools, one for each verb; the classes live in mcp/music_tool.py.
 def _catalog_gateway() -> CatalogGateway:
     """Build the production catalog gateway -- a fresh WebSocket client per call."""
     return ClientCatalogGateway(VoxClientSync())
 
 
-_music_tool = MusicTool(
+_music_tools = ProgramTools(
+    Format.PLAYLIST,
     lambda: _program_tools,
     _catalog_gateway,
     lambda: _music_pref,
@@ -204,15 +204,7 @@ _TOOLS: tuple[tuple[McpTool, Callable[..., str]], ...] = (
         ).function(),
     ),
     (McpTool.vibe, _vibe_tool.vibe),
-    (
-        McpTool.music,
-        FlatTool(
-            MusicArgs,
-            _music_tool.dispatch,
-            MusicArgs.TOOL_DESCRIPTION,
-            McpTool.music.value,
-        ).function(),
-    ),
+    *_music_tools.registrations(),
     (McpTool.enablement, _enablement_tool.dispatch),
     (McpTool.model, _model_tool.dispatch),
     (McpTool.provider, _provider_tool.dispatch),

@@ -1,9 +1,9 @@
-"""The catalog-authoring seam the ``vox music`` new/get/remove verbs call.
+"""The operations on saved albums that ``vox music get`` and ``remove`` call.
 
-Distinct from :class:`~punt_vox.core.program_gateway.ProgramGateway` (playback
-control): these operations mutate the saved-album catalog, not the running
-Program. The surface is a thin adapter over this Protocol; production backs it
-with :class:`~punt_vox.client.catalog_gateway.ClientCatalogGateway` (WebSocket to
+Distinct from :class:`~punt_vox.core.program_gateway.ProgramGateway`, which
+creates and plays programs. Each surface is a thin adapter over this Protocol;
+production backs it with
+:class:`~punt_vox.client.catalog_gateway.ClientCatalogGateway` (WebSocket to
 ``voxd``), while a test injects an in-memory fake. The daemon owns the catalog
 and every path decision.
 """
@@ -14,28 +14,18 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_vox.core.types.export_result import ExportResult
-    from punt_vox.core.types.programs.prompts import PromptSet
 
 __all__ = ["CatalogGateway"]
 
 
 @runtime_checkable
 class CatalogGateway(Protocol):
-    """The catalog-authoring operations ``music new``/``get``/``remove`` issue."""
+    """Copy and delete saved albums, each named by its id or its name."""
 
-    def new(self, prompts: PromptSet, name: str | None) -> str:
-        """Create one track from *prompts* into a fresh album; return its id.
-
-        *prompts* is the one-track :class:`PromptSet` both surfaces build via
-        :meth:`PromptSet.single`, so the daemon receives the authored-input object
-        rather than a bare string.
-        """
+    def get(self, program: str, directory: str) -> ExportResult:
+        """Copy *program* into *directory*; return the export and its skips."""
         ...
 
-    def get(self, album_id: str, dest_dir: str) -> ExportResult:
-        """Copy album *album_id* into *dest_dir*; return the export and its skips."""
-        ...
-
-    def remove(self, album_id: str) -> None:
-        """Delete album *album_id* from the catalog (a live album is refused)."""
+    def remove(self, program: str) -> None:
+        """Delete *program*; if it is being made or playing, that stops first."""
         ...

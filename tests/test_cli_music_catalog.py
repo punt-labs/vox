@@ -1,8 +1,8 @@
-"""Tests for the ``vox music`` catalog verbs (cli_music_catalog.CatalogCli).
+"""Tests for the ``vox music`` catalog verbs (cli.music_catalog.CatalogCli).
 
 CatalogCli is a humble object: each verb is driven directly with an in-memory
-catalog gateway and a mock formatter -- no daemon -- so the emitted payload, the
-title canonicalisation, and the clean-error paths are asserted without a wire.
+catalog gateway and a mock formatter -- no daemon -- so the emitted payload and
+the clean-error paths are asserted without a wire.
 It holds no program gateway at all, so a catalog verb cannot disturb playback by
 construction; the cross-surface counterpart is asserted in the parity tests.
 """
@@ -15,17 +15,19 @@ from unittest.mock import MagicMock
 
 import pytest
 import typer
+from typer.testing import CliRunner
 
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.core.types.programs.prompts import PromptSet
 
 
 @final
 class InMemoryCatalogGateway:
-    """A filesystem-backed ``CatalogGateway`` fake for the authoring verbs."""
+    """A filesystem-backed ``CatalogGateway`` fake for the catalog verbs."""
 
     __slots__ = ("_albums", "_calls", "_missing", "_playing")
     _albums: dict[str, str]
@@ -51,27 +53,21 @@ class InMemoryCatalogGateway:
         """Return the recorded ``(verb, arg)`` calls for assertions."""
         return self._calls
 
-    def new(self, prompts: PromptSet, name: str | None) -> str:
-        self._calls.append(("new", prompts.base))
-        album_id = name or f"{len(self._albums):06x}"
-        self._albums[album_id] = f"album-{album_id}"
-        return album_id
-
-    def get(self, album_id: str, dest_dir: str) -> AlbumExport:
-        self._calls.append(("get", album_id))
-        if album_id not in self._albums:
-            raise VoxdProtocolError(f"no album named '{album_id}'")
-        target = Path(dest_dir) / self._albums[album_id]
+    def get(self, program: str, directory: str) -> AlbumExport:
+        self._calls.append(("get", program))
+        if program not in self._albums:
+            raise VoxdProtocolError(f"no album named '{program}'")
+        target = Path(directory) / self._albums[program]
         target.mkdir(parents=True)  # exist_ok=False -> a collision raises
-        return AlbumExport(target, self._missing.get(album_id, ()))
+        return AlbumExport(program, target, self._missing.get(program, ()))
 
-    def remove(self, album_id: str) -> None:
-        self._calls.append(("remove", album_id))
-        if album_id not in self._albums:
-            raise VoxdProtocolError(f"no album named '{album_id}'")
-        if album_id in self._playing:
-            raise VoxdProtocolError(f"album {album_id} is playing; stop it first")
-        del self._albums[album_id]
+    def remove(self, program: str) -> None:
+        self._calls.append(("remove", program))
+        if program not in self._albums:
+            raise VoxdProtocolError(f"no album named '{program}'")
+        if program in self._playing:
+            raise VoxdProtocolError(f"album {program} is playing; stop it first")
+        del self._albums[program]
 
 
 def _cli(catalog: InMemoryCatalogGateway) -> tuple[CatalogCli, MagicMock]:
@@ -85,96 +81,29 @@ def _emitted(formatter: MagicMock) -> tuple[object, str]:
 
 
 # ---------------------------------------------------------------------------
-# new -- catalog authoring (verbatim prompt, bare id, program untouched)
-# ---------------------------------------------------------------------------
-
-
-def test_new_passes_prompt_verbatim_and_prints_bare_id() -> None:
-    catalog = InMemoryCatalogGateway()
-    cli, formatter = _cli(catalog)
-
-    cli.new("warm analog pads, slow, D minor, instrumental, loopable")
-
-    assert catalog.calls == [
-        ("new", "warm analog pads, slow, D minor, instrumental, loopable")
-    ]
-    payload, text = _emitted(formatter)
-    assert payload == {"album_id": text}  # human text is exactly the bare id
-
-
-def test_new_forwards_the_title_as_the_album_name() -> None:
-    """``vox music new --title`` hands the title to the catalog as the name."""
-    cli, formatter = _cli(InMemoryCatalogGateway())
-
-    cli.new("warm pads", title="Warm Pads")
-
-    payload, _ = _emitted(formatter)
-    # The fake keys the album on the name it was handed; the CLI prints that id.
-    assert payload == {"album_id": "Warm Pads"}
-
-
-def test_new_trims_the_title_before_binding_it() -> None:
-    cli, formatter = _cli(InMemoryCatalogGateway())
-
-    cli.new("warm pads", title="  Warm Pads  ")
-
-    payload, _ = _emitted(formatter)
-    assert payload == {"album_id": "Warm Pads"}
-
-
-@pytest.mark.parametrize("blank", ["", "   "])
-def test_new_treats_a_blank_title_as_absent(blank: str) -> None:
-    """A whitespace title must not bind a whitespace album handle."""
-    cli, formatter = _cli(InMemoryCatalogGateway())
-
-    cli.new("warm pads", title=blank)
-
-    payload, _ = _emitted(formatter)
-    # The fake content-addresses to "000000" when the name is None.
-    assert payload == {"album_id": "000000"}
-
-
-def test_new_bad_prompt_is_clean_error() -> None:
-    gateway = MagicMock()
-    gateway.new.side_effect = VoxdProtocolError("bad_prompt")
-    formatter = MagicMock(spec=OutputFormatter)
-    cli = CatalogCli(formatter, lambda: gateway)
-
-    with pytest.raises(typer.Exit):
-        cli.new("copyrighted work")
-
-
-# ---------------------------------------------------------------------------
 # get -- copy an album directory out, refuse a collision
 # ---------------------------------------------------------------------------
 
 
-def test_get_creates_album_directory_in_cwd(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    cli, formatter = _cli(InMemoryCatalogGateway({"7f3a91": "warm-pads-7f3a91"}))
-
-    cli.get("7f3a91")
-
-    written = tmp_path / "warm-pads-7f3a91"
-    assert written.is_dir()
-    _, text = _emitted(formatter)
-    assert text == str(written)
-
-
-def test_get_exports_into_the_named_destination(tmp_path: Path) -> None:
-    """``--dest`` names the export directory, matching ``mic:music get``."""
+def test_get_copies_into_the_directory_named(tmp_path: Path) -> None:
     cli, formatter = _cli(InMemoryCatalogGateway({"7f3a91": "warm-pads-7f3a91"}))
     elsewhere = tmp_path / "crate"
 
-    cli.get("7f3a91", dest=str(elsewhere))
+    cli.get("7f3a91", str(elsewhere))
 
     written = elsewhere / "warm-pads-7f3a91"
     assert written.is_dir()
     payload, text = _emitted(formatter)
     assert payload == {"album_id": "7f3a91", "path": str(written)}
     assert text == str(written)
+
+
+@pytest.mark.parametrize("args", [["a3f1c9"], ["a3f1c9", "--dest", "out"]])
+def test_get_needs_the_directory_as_its_second_argument(args: list[str]) -> None:
+    formatter = OutputFormatter()
+    app = ProgramCli.build_app(formatter, OutputFlags(formatter))
+
+    assert CliRunner().invoke(app, ["get", *args]).exit_code == 2
 
 
 def test_get_names_parts_skipped_as_missing(tmp_path: Path) -> None:
@@ -184,7 +113,7 @@ def test_get_names_parts_skipped_as_missing(tmp_path: Path) -> None:
     )
     cli, formatter = _cli(gateway)
 
-    cli.get("7f3a91", dest=str(tmp_path))
+    cli.get("7f3a91", str(tmp_path))
 
     written = tmp_path / "warm-pads-7f3a91"
     payload, text = _emitted(formatter)
@@ -196,29 +125,23 @@ def test_get_names_parts_skipped_as_missing(tmp_path: Path) -> None:
     assert text == f"{written}\nskipped (missing on disk): 002.mp3"
 
 
-def test_get_collision_is_clean_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
+def test_get_collision_is_clean_error(tmp_path: Path) -> None:
     (tmp_path / "warm-pads-7f3a91").mkdir()
     cli, _ = _cli(InMemoryCatalogGateway({"7f3a91": "warm-pads-7f3a91"}))
 
     with pytest.raises(typer.Exit):
-        cli.get("7f3a91")
+        cli.get("7f3a91", str(tmp_path))
 
 
-def test_get_unknown_album_is_clean_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
+def test_get_unknown_album_is_clean_error(tmp_path: Path) -> None:
     cli, _ = _cli(InMemoryCatalogGateway())
 
     with pytest.raises(typer.Exit):
-        cli.get("missing")
+        cli.get("missing", str(tmp_path))
 
 
 # ---------------------------------------------------------------------------
-# remove -- delete an idle album, refuse a playing one
+# remove -- delete an idle album, report the daemon's refusal
 # ---------------------------------------------------------------------------
 
 

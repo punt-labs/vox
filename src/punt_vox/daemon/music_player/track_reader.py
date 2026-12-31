@@ -148,9 +148,8 @@ class TrackReader:
 
     @staticmethod
     def _details(tags: AudioTags, part: PartEntry, length: int | None) -> TrackDetails:
-        """Return the track as shown; a title that is the file's name is no name."""
-        nameless = tags.title in {"", part.file, part.file.partition(".")[0]}
-        title = f"Track {part.index}" if nameless else tags.title
+        """Return the track as shown."""
+        title = tags.track_title(part.file, part.index)
         tempo_and_key = ", ".join(filter(None, (tags.tempo, tags.key)))
         return TrackDetails(title, tempo_and_key, length, part.file)
 

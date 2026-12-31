@@ -40,7 +40,7 @@ Ask for a spoken summary of what just happened:
 - **Optional for Claude Code** --- Claude Code runs normally when vox is not installed
 - **Claude Code plugin** --- slash commands, hooks, and an MCP server named `mic`
 - **Audio daemon** --- `voxd` plays one sound at a time, drops identical requests from several sessions, and caches results
-- **Background music** --- `/music on` generates up to 12 instrumental tracks with the ElevenLabs Music API; see [Background Music](#background-music)
+- **Background music** --- `/vox:music create` generates up to 12 instrumental tracks with the ElevenLabs Music API; see [Background Music](#background-music)
 - **Music Player (lux)** --- a clickable album list and play controls in the [lux](https://github.com/punt-labs/lux) display; see [Music Player](#music-player)
 - **Control Panel (lux)** --- a lux menu entry for the Notify, Voice and Speaker settings; see [Control Panel](#control-panel)
 - **Voice calls** --- talk to Vox and delegate coding to persistent workers; see [Vox Call](#vox-call)
@@ -122,23 +122,27 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/vibe <mood>` | Set the session mood |
 | `/vibe auto` | Let the agent set the mood from the session (default) |
 | `/vibe off` | Turn the vibe off; the voice is neutral |
-| `/music on` | Start generated background music in the current style |
-| `/music on style techno` | Start music with a style; the style persists across calls |
-| `/music on --title focus-beats` | Generate and save under a title, or replay it if it exists |
-| `/music next` | Go to the next track now; refused after the last one unless repeat is on |
-| `/music prev` | Go to the previous track (with shuffle on, the one heard before), or start this one again if there is none |
-| `/music back` | Go back 10 seconds in the track |
-| `/music forward` | Go forward 10 seconds in the track |
-| `/music pause` | Pause playback |
-| `/music resume` | Resume playback |
-| `/music shuffle on` | Play tracks in random order; `off` returns to the album order, no value shows the setting |
-| `/music repeat on` | Start the album again after its last track; `off` stops there, no value shows the setting |
-| `/music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
-| `/music play <name>` | Replay a saved album by name (zero credits) |
-| `/music play` | Replay the last-played album |
-| `/music list` | List saved albums |
-| `/music status` | Show the current music state (same as `/music`) |
-| `/music stop` | Stop background music |
+| `/vox:music create` | Make an album in the style and mood of the session; it plays nothing |
+| `/vox:music create style techno` | Make an album in a style |
+| `/vox:music create --title focus-beats` | Make an album with a title |
+| `/vox:music create --program focus-beats` | Add tracks to a saved album |
+| `/vox:music play <program>` | Play a saved album by id or name, or every album of a style or mood (zero credits) |
+| `/vox:music play` | Replay the last-played album |
+| `/vox:music pause` | Pause playback |
+| `/vox:music resume` | Resume playback |
+| `/vox:music stop` | Stop background music |
+| `/vox:music next` | Go to the next track now; refused after the last one unless repeat is on |
+| `/vox:music prev` | Go to the previous track (with shuffle on, the one heard before), or start this one again if there is none |
+| `/vox:music back` | Go back 10 seconds in the track |
+| `/vox:music forward` | Go forward 10 seconds in the track |
+| `/vox:music shuffle on` | Play tracks in random order; `off` returns to the album order, no value shows the setting |
+| `/vox:music repeat on` | Start the album again after its last track; `off` stops there, no value shows the setting |
+| `/vox:music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
+| `/vox:music status` | Show the current music state (same as no argument) |
+| `/vox:music list` | List saved albums |
+| `/vox:music show <program>` | Show the parts of one album, and which tracks failed and why |
+| `/vox:music get <program> <dir>` | Copy an album into a directory |
+| `/vox:music remove <program>` | Delete an album; stops making or playing it first |
 | `/call --headset` | Talk to voxd's call agent, which delegates coding to persistent workers |
 | `/call --no-brief` | Place the call without a brief from this session; by default the session briefs the call with its open questions, shows you the brief, and reads your answers back afterwards |
 | `/call status` | Show voxd's call: state, tool calls, transcript so far |
@@ -207,13 +211,13 @@ failure cases and a script that reads partial results.
 
 | Command | What it does |
 |---------|--------------|
-| `vox music play --style techno` | Play a style radio |
-| `vox music play focus-beats` | Replay a saved album by name (zero credits) |
-| `vox music play 7f3a91` | Replay a saved album by id |
+| `vox music create --title night-pads < script.json` | Make an album from the script you write; it plays nothing |
+| `vox music create --program 7f3a91 < script.json` | Add to a saved album a track for each prompt that none of its tracks was made from |
+| `vox music play 7f3a91` | Play a saved album by id (zero credits) |
+| `vox music play focus-beats` | Play a saved album by name |
+| `vox music play techno` | Play every album of a style or a mood |
 | `vox music play 7f3a91 --part 3` | Start at the album's third finished track |
 | `vox music play` | Replay the last-played album |
-| `cat pool.json \| vox music on --style techno` | Start music from a 12-track pool you write (`{base_prompt, variations}`) |
-| `vox music new "warm analog pads, D minor" --title night-pads` | Generate one track from your exact prompt into a new album |
 | `vox music next` | Go to the next track; refused after the last one unless repeat is on |
 | `vox music prev` | Go to the previous track (with shuffle on, the one heard before), or start this one again if there is none |
 | `vox music back` | Go back 10 seconds in the track |
@@ -225,10 +229,21 @@ failure cases and a script that reads partial results.
 | `vox music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
 | `vox music status` | Show what is playing |
 | `vox music list` | List saved albums |
-| `vox music get 7f3a91` | Copy an album into the current directory |
-| `vox music get 7f3a91 --dest ~/Music` | Copy an album into a directory you name |
+| `vox music show 7f3a91` | Show the parts of one album, and which tracks failed and why |
+| `vox music get 7f3a91 ~/Music` | Copy an album into a directory |
 | `vox music remove 7f3a91` | Delete an album; stops making or playing it first |
 | `vox music stop` | Stop background music |
+
+The script of `create` is a JSON object. `base_prompt` alone makes one track;
+with `variations`, a list of 12, it makes 12. `style` and `vibe` are the album's
+genre and mood:
+
+```json
+{"base_prompt": "warm analog pads, D minor, instrumental", "style": "ambient", "vibe": "calm"}
+```
+
+When one word matches both an album's name and a style, `play` takes the name:
+an id comes first, then a name, a style and a mood.
 
 #### Voice Calls
 
@@ -517,7 +532,7 @@ database and creates no salt. Diagnostic logging remains available.
 
 All three ways use the same `voxd` audio daemon, so vox also works outside Claude Code:
 
-- **Claude Code plugin** --- the `mic` MCP server gives the agent voice, `/vibe`, and `/music` tools, plus notification hooks. See [Slash Commands](#slash-commands).
+- **Claude Code plugin** --- the `mic` MCP server gives the agent voice, vibe, and music tools, plus notification hooks. See [Slash Commands](#slash-commands).
 - **Python library** --- `from punt_vox import VoxClient`. See [API](#api).
 - **CLI** --- `vox say "Build finished"`, `vox rec new "..."`, `vox music play`. See [CLI](#cli).
 
@@ -527,9 +542,9 @@ You can run Claude Code on a headless server or cloud VM and hear the audio on y
 
 ## Background Music
 
-`/music on` makes an album of instrumental music, up to 12 tracks in one style, and plays nothing itself. `/music play` plays the album as soon as its first track is finished. Tracks play in the album's order, and playback stops after the last one. Turn repeat on to start the album again, or shuffle on for a random order. Shuffle, repeat and speed are saved and survive a restart. A track that is finished while the album plays takes its place in the order. Playing costs **zero credits**.
+`/vox:music create` makes an album of instrumental music, up to 12 tracks in one style, and plays nothing itself. `/vox:music play` plays the album as soon as its first track is finished. Tracks play in the album's order, and playback stops after the last one. Turn repeat on to start the album again, or shuffle on for a random order. Shuffle, repeat and speed are saved and survive a restart. A track that is finished while the album plays takes its place in the order. Playing costs **zero credits**.
 
-vox passes prompts to the ElevenLabs Music API; it does not decide what a genre sounds like. On `/music on` the agent writes a base prompt for the genre plus 12 variations, so the pool holds 12 different tracks in one style.
+vox passes prompts to the ElevenLabs Music API; it does not decide what a genre sounds like. On `/vox:music create` the agent writes a base prompt for the genre plus 12 variations, so the pool holds 12 different tracks in one style.
 
 Each album is saved under `~/Music/vox/<name>/`, named by `--title` or else by the style, with ID3 tags (artist, album, title, genre, track number, and the tempo and key when the prompt gives them) on every track, so the music shows up in macOS Music.app, Rhythmbox, and other players. Only making a track costs credits.
 

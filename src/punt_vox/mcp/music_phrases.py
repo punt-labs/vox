@@ -1,11 +1,11 @@
 """Server-authored DJ-booth phrasing for the ``♪`` music panel line.
 
-The music MCP tools hold the real action plus its ``style``/``name``, so they
-are the correct author of the flavored panel line -- the ``suppress-output``
-hook is a display surface, not a content generator.  Each pool is an immutable
-tuple keyed by action bucket; :class:`MusicMarquee` selects one per call and
-fills in ``{style}``/``{name}``.  The line carries no ``♪`` prefix -- the tool
-adds it once at emit -- and stays short so the prefixed panel line is ≤ 80 cols.
+The music MCP tools hold the real action plus its ``style``, so they are the
+correct author of the flavored panel line -- the ``suppress-output`` hook
+displays text and writes none.  Each pool is an immutable tuple keyed by action
+bucket; :class:`MusicMarquee` selects one per call and fills in ``{style}``.  The
+line carries no ``♪`` prefix -- the tool adds it once at emit -- and stays
+short so the prefixed panel line is ≤ 80 cols.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import random
 from collections.abc import Callable, Sequence
 from typing import Self, final
 
-# ``music on`` starts a creation and plays nothing, so these lines speak of
+# ``create`` starts a creation and plays nothing, so these lines speak of
 # recording, never of a beat about to play.
 GENERATING_WITH_STYLE: tuple[str, ...] = (
     "recording a {style} album",
@@ -37,14 +37,6 @@ STOPPED: tuple[str, ...] = (
     "decks off",
     "last call",
     "killing the lights",
-)
-
-REPLAY_WITH_NAME: tuple[str, ...] = (
-    "now spinning: {name}",
-    "{name} on the decks",
-    "{name} on repeat",
-    "pulling {name} from the crate",
-    "{name} — encore",
 )
 
 REPLAY_RADIO: tuple[str, ...] = (
@@ -79,19 +71,17 @@ class MusicMarquee:
         return self
 
     def generating(self, style: str | None) -> str:
-        """Return a music-on line, filling in ``{style}`` when one is given."""
+        """Return a line for a new creation, naming its ``style`` when given."""
         if style:
             return self._choose(GENERATING_WITH_STYLE).format(style=style)
         return self._choose(GENERATING_NO_STYLE)
 
     def stopped(self) -> str:
-        """Return a music-off line."""
+        """Return a line for music that stopped."""
         return self._choose(STOPPED)
 
-    def replay(self, name: str | None) -> str:
-        """Return a replay line: named when ``name`` is given, else radio."""
-        if name:
-            return self._choose(REPLAY_WITH_NAME).format(name=name)
+    def replay(self) -> str:
+        """Return a line for a play of several albums; voxd names a single one."""
         return self._choose(REPLAY_RADIO)
 
     def skip(self) -> str:

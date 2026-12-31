@@ -14,10 +14,9 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
-from punt_vox.daemon.programs.album_tags import AlbumTags
+from punt_vox.daemon.programs.album_tags import UNPROMPTED, AlbumTags
 from punt_vox.daemon.programs.folder_tracks import (
     REFRESH_SECONDS,
-    UNPROMPTED,
     FolderTracks,
     are_settled,
     track_number,
@@ -89,10 +88,10 @@ class _Round:
         return cls(
             {folder: album.manifest for folder, album in found.items()},
             {
-                folder: frozenset(t.entry.file for t in creations.unrecorded(album.id))
+                folder: frozenset(t.file for t in creations.unrecorded(album.id))
                 for folder, album in found.items()
             },
-            set(catalog.reserved_names()),
+            set(catalog.taken_names()),
             {album.id for album in found.values()},
         )
 

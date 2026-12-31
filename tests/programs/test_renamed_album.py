@@ -8,7 +8,6 @@ then list and play with no restart.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import shutil
 from pathlib import Path
@@ -343,7 +342,7 @@ class TestCatalogRescan:
         store = FilesystemProgramStore(root)
         index = {album.id: album for album in store.scan()}
 
-        assert CatalogRescan(store).reconciled(index, frozenset()) is index
+        assert CatalogRescan(store).reconciled(index) is index
 
     def test_an_unmoved_album_stays_the_same_object(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
@@ -353,7 +352,7 @@ class TestCatalogRescan:
         index = {album.id: album for album in store.scan()}
         seed_album(root, 1, style="dub", album_id="7b2e04")
 
-        reconciled = rescan.reconciled(index, frozenset())
+        reconciled = rescan.reconciled(index)
 
         assert reconciled[AlbumId("a3f1c9")] is index[AlbumId("a3f1c9")]
 
@@ -365,7 +364,7 @@ class TestCatalogRescan:
         (known,) = store.scan()
         (root / old).rename(root / "night-drive-a3f1c9")
 
-        moved = rescan.reconciled({known.id: known}, frozenset())[known.id]
+        moved = rescan.reconciled({known.id: known})[known.id]
 
         assert (moved is known, known.locator) == (True, "night-drive-a3f1c9")
 
@@ -378,7 +377,7 @@ class TestCatalogRescan:
         (root / torn / "manifest.json").write_text("{")
         seed_album(root, 1, style="dub", album_id="7b2e04")
 
-        reconciled = rescan.reconciled(index, frozenset())
+        reconciled = rescan.reconciled(index)
 
         assert set(reconciled) == {AlbumId("a3f1c9"), AlbumId("7b2e04")}
 
@@ -391,7 +390,7 @@ class TestCatalogRescan:
         rescan = CatalogRescan(_UnlistableFolders())
 
         with caplog.at_level(logging.WARNING):
-            reconciled = rescan.reconciled(index, frozenset())
+            reconciled = rescan.reconciled(index)
 
         assert (reconciled is index, [r.getMessage() for r in caplog.records]) == (
             True,
@@ -408,12 +407,12 @@ class TestCatalogRescan:
         logger = "punt_vox.daemon.programs.catalog_rescan"
 
         with caplog.at_level(logging.INFO, logger=logger):
-            rescan.reconciled({}, frozenset())  # the listing fails
+            rescan.reconciled({})  # the listing fails
             folders.listing_fails = False
-            rescan.reconciled({}, frozenset())  # the listing works, the scan fails
-            rescan.reconciled({}, frozenset())
+            rescan.reconciled({})  # the listing works, the scan fails
+            rescan.reconciled({})
             folders.scan_fails = False
-            rescan.reconciled({}, frozenset())  # both work
+            rescan.reconciled({})  # both work
 
         assert [r.levelname for r in caplog.records if r.name == logger] == [
             "WARNING",
@@ -579,43 +578,6 @@ class TestListDuringRename:
         assert len(listings) == 1
 
 
-class TestMusicNewInFlight:
-    """An album ``music new`` is still making is neither listed nor removable."""
-
-    async def test_it_is_not_listed_until_its_track_is_made(
-        self, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "programs"
-        producer = GatedProducer()
-        subsystem = _subsystem(root, producer)
-        making = asyncio.create_task(
-            _send(subsystem, "music_new", {"base_prompt": "pads", "name": "pads"})
-        )
-        while not producer.started:
-            await asyncio.sleep(0)
-        listed = [r["id"] for r in await _list(subsystem)]
-        producer.release_all()
-        await making
-
-        assert (listed, len(await _list(subsystem))) == ([], 1)
-
-    async def test_removing_it_is_refused(self, tmp_path: Path) -> None:
-        root = tmp_path / "programs"
-        producer = GatedProducer()
-        subsystem = _subsystem(root, producer)
-        making = asyncio.create_task(
-            _send(subsystem, "music_new", {"base_prompt": "pads", "name": "pads"})
-        )
-        while not producer.started:
-            await asyncio.sleep(0)
-        (folder,) = _folders(root)
-        reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
-        producer.release_all()
-        await making
-
-        assert (reply["type"], _folders(root)) == ("error", [folder])
-
-
 class TestRemoveAfterRename:
     """``music remove`` deletes by album id, wherever its folder is."""
 
@@ -634,7 +596,7 @@ class TestRemoveAfterRename:
 
         monkeypatch.setattr(FilesystemProgramStore, "delete", renaming)
 
-        reply = await _send(subsystem, "music_remove", {"album": "a3f1c9"})
+        reply = await _send(subsystem, "program_remove", {"program": "a3f1c9"})
 
         assert (reply["type"], _folders(root)) == ("removed", [])
 

@@ -112,13 +112,17 @@ async def test_an_outage_is_visible_then_recovered_then_played(tmp_path: Path) -
     subsystem = _subsystem(tmp_path / "programs", outage.producer)
     handlers = subsystem.handlers()
 
-    first = await _ask(handlers, "program_on", style="trance", vibe="calm", **_PROMPTS)
+    first = await _ask(
+        handlers, "program_create", style="trance", vibe="calm", **_PROMPTS
+    )
     (stuck,) = await _albums(handlers)
     status = await _ask(handlers, "program_status")
     outage.recover()
-    second = await _ask(handlers, "program_on", style="trance", vibe="calm", **_PROMPTS)
+    second = await _ask(
+        handlers, "program_create", style="trance", vibe="calm", **_PROMPTS
+    )
     (done,) = await _albums(handlers)
-    await _ask(handlers, "program_select", album_id=first["album_id"])
+    await _ask(handlers, "program_play", program=first["album_id"])
     await subsystem.service.run_once()
 
     notes = cast("dict[str, list[str]]", status["status"])["creation"]
@@ -129,7 +133,7 @@ async def test_an_outage_is_visible_then_recovered_then_played(tmp_path: Path) -
         "401 unauthorized",
     )
     assert [note.split(": ", 1)[1] for note in notes] == [
-        "12 track(s) not made (401 unauthorized); run music on to retry"
+        "12 track(s) not made (401 unauthorized); run music create to retry"
     ]
     assert second["album_id"] == first["album_id"]
     assert (done["ready"], done["unmade"]) == (12, 0)
@@ -141,7 +145,7 @@ async def test_a_running_creation_is_listed_as_being_made(tmp_path: Path) -> Non
     subsystem = _subsystem(tmp_path / "programs", producer)
     handlers = subsystem.handlers()
 
-    await _ask(handlers, "program_on", style="trance", vibe="calm", **_PROMPTS)
+    await _ask(handlers, "program_create", style="trance", vibe="calm", **_PROMPTS)
     rows = cast(
         "list[dict[str, object]]", (await _ask(handlers, "program_list"))["programs"]
     )

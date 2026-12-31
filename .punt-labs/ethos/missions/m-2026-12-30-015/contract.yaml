@@ -1,0 +1,49 @@
+mission_id: m-2026-12-30-015
+status: closed
+type: implement
+created_at: "2026-12-30T16:03:17Z"
+updated_at: "2026-12-30T21:08:50Z"
+closed_at: "2026-12-30T21:08:50Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rop
+    pinned_at: "2026-12-30T16:03:17Z"
+    hash: 6e1a3cdfadb9e663c7a9ff6b37cad82ad05a05e94bb6f458ca592d20d1e5839b
+inputs:
+    ticket: PL-2540
+write_set:
+    - src/punt_vox/cli/
+    - src/punt_vox/mcp/
+    - src/punt_vox/setup/
+    - src/punt_vox/__main__.py
+    - plugin/commands/music.md
+    - plugin/commands/music-dev.md
+    - plugin/hooks/
+    - README.md
+    - docs/testing/manual-tests.md
+    - tests/test_cli_music.py
+    - tests/test_cli_music_control.py
+    - tests/test_music_args.py
+    - tests/test_music_surface_parity.py
+    - tests/test_music_state_view.py
+    - tests/test_music_phrases.py
+    - tests/test_server_music_tool.py
+    - tests/test_server_music_transport.py
+    - tests/e2e/
+success_criteria:
+    - vox music shuffle, repeat, speed, back and forward work as the brief says, with --json
+    - The music agent tool and /music take the same five words with the same meaning
+    - Status reports shuffle, repeat and speed in one short line
+    - Each new verb is tested through the installed command, playing and not playing, and a setting is shown to survive a daemon restart
+    - The deposited guide, README and manual tests describe the new behaviour, including that an album stops after its last track unless repeat is on
+    - Every behaviour has a test that failed before the change
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Part C of shuffle, repeat, speed and 10-second skips: the command line, the music agent tool, the slash command and the guides. Worktree playback-controls-commands.'

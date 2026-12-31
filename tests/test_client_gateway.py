@@ -144,7 +144,7 @@ def test_select_forwards_the_request() -> None:
     """select() forwards the selection request unchanged."""
     programs = AsyncMock()
     programs.select.return_value = CommandOutcome.ok("ok")
-    request = SelectionRequest(style="trance", vibe="calm")
+    request = SelectionRequest("trance", 2)
 
     _gateway(programs).select(request)
 

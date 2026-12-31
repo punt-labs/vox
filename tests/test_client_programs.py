@@ -100,8 +100,8 @@ async def test_a_refusal_without_a_message_still_says_it_was_rejected() -> None:
         ("prev", "program_prev"),
         ("pause", "program_pause"),
         ("resume", "program_resume"),
-        ("skip_back", "program_skip_back"),
-        ("skip_forward", "program_skip_forward"),
+        ("skip_back", "program_back"),
+        ("skip_forward", "program_forward"),
     ],
 )
 async def test_each_transport_verb_sends_its_own_command(verb: str, wire: str) -> None:
@@ -117,7 +117,7 @@ async def test_start_sends_every_authored_field_and_reads_what_it_started() -> N
     prompts = PromptSet(base="calm", variations=tuple(f"v{i}" for i in range(12)))
     transport = _Transport(
         {
-            "type": "program_on",
+            "type": "program_create",
             "id": "x",
             "started": [0, 1],
             "album": "mix",
@@ -130,7 +130,7 @@ async def test_start_sends_every_authored_field_and_reads_what_it_started() -> N
     )
 
     sent = transport.sent[0]
-    assert sent["type"] == "program_on"
+    assert sent["type"] == "program_create"
     assert (sent["style"], sent["vibe"], sent["name"]) == ("trance", "calm", "mix")
     assert sent["base_prompt"] == "calm"
     assert sent["variations"] == list(prompts.variations)
@@ -139,7 +139,7 @@ async def test_start_sends_every_authored_field_and_reads_what_it_started() -> N
 
 
 async def test_start_leaves_absent_fields_off_the_wire() -> None:
-    transport = _Transport({"type": "program_on", "id": "x"})
+    transport = _Transport({"type": "program_create", "id": "x"})
 
     await transport.client().start(StartRequest())
 
@@ -147,31 +147,39 @@ async def test_start_leaves_absent_fields_off_the_wire() -> None:
 
 
 async def test_started_holding_a_non_integer_is_a_protocol_error() -> None:
-    transport = _Transport({"type": "program_on", "id": "x", "started": [0, True]})
+    transport = _Transport({"type": "program_create", "id": "x", "started": [0, True]})
 
     with pytest.raises(VoxdProtocolError, match="started"):
         await transport.client().start(StartRequest())
 
 
-async def test_select_sends_the_album_id_and_tags() -> None:
-    transport = _Transport({"type": "program_select", "id": "x"})
+async def test_select_sends_the_program_and_the_part() -> None:
+    transport = _Transport({"type": "program_play", "id": "x"})
 
-    await transport.client().select(
-        SelectionRequest(id="a3f1c9", style="trance", vibe="calm", name="mix")
-    )
+    await transport.client().select(SelectionRequest("a3f1c9", 3))
 
     sent = transport.sent[0]
-    assert sent["type"] == "program_select"
-    assert sent["album_id"] == "a3f1c9"
-    assert (sent["style"], sent["vibe"], sent["name"]) == ("trance", "calm", "mix")
+    assert sent["type"] == "program_play"
+    assert (sent["program"], sent["part"]) == ("a3f1c9", 3)
 
 
 async def test_select_leaves_absent_fields_off_the_wire() -> None:
-    transport = _Transport({"type": "program_select", "id": "x"})
+    transport = _Transport({"type": "program_play", "id": "x"})
 
-    await transport.client().select(SelectionRequest(style="trance"))
+    await transport.client().select(SelectionRequest("trance"))
 
-    assert set(transport.sent[0]) == {"type", "id", "style"}
+    assert set(transport.sent[0]) == {"type", "id", "program"}
+
+
+async def test_select_reads_the_style_that_plays() -> None:
+    reply: dict[str, object] = {
+        "type": "program_play",
+        "id": "x",
+        "message": "",
+        "style": "trance",
+    }
+    outcome = await _Transport(reply).client().select(SelectionRequest("trance"))
+    assert outcome.style == "trance"
 
 
 async def test_catalog_parses_summaries() -> None:

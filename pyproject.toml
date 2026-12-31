@@ -561,6 +561,7 @@ prefixes = [
     "daemon.programs.select_handler",
     "daemon.programs.settings_file",
     "daemon.programs.settings_handler",
+    "daemon.programs.show_handler",
     "daemon.programs.status_handler",
     "daemon.programs.stop_handler",
     "daemon.programs.transport_handler",
@@ -803,7 +804,6 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_domain]
 prefixes = [
-    "mcp.music_args",
     "mcp.music_faults",
     "mcp.music_hint",
     "mcp.music_phrases",

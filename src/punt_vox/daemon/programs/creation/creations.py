@@ -102,18 +102,28 @@ class Creations:
         """
         self._parts_at_once()
 
-    def start(self, album_id: AlbumId, request: AlbumRequest) -> tuple[int, ...]:
+    def start(
+        self, album_id: AlbumId, request: AlbumRequest, *, adds: bool = False
+    ) -> tuple[int, ...]:
         """Start making the album's missing tracks; return their indices at once.
 
         Returns without waiting for any track. An album with nothing missing
-        starts nothing and returns an empty tuple.
+        starts nothing and returns an empty tuple. ``adds`` says the album may hold
+        tracks of other scripts or files of the user's: its tracks are then told
+        apart by their prompts, not by their numbers.
+
+        Raises:
+            OSError: If the settings file cannot be read or the album's folder
+                cannot be listed. Nothing is made then.
         """
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.
         parts_at_once = self._parts_at_once()
         self._admit(parts_at_once)
         ledger = self._ledgers.get(album_id) or AlbumLedger()
-        self._recovery.restore(ledger, request, self._changes.emit)
+        self._recovery.repair(ledger, request.store, self._changes.emit)
+        request = request.lacking(ledger, adds=adds)
+        self._recovery.recover(ledger, request, self._changes.emit)
         indices = request.missing(ledger.taken())
         if not indices:
             self._file(album_id, ledger)
@@ -121,7 +131,7 @@ class Creations:
         # Build every spec before holding an index: a read that fails here
         # must leave nothing held with no task to release it.
         specs = request.specs_for(indices, ledger.held())
-        ledger.hold({spec.index: spec.tags.title for spec in specs})
+        ledger.hold(specs)
         self._ledgers[album_id] = ledger
         attempts = PartAttempts(
             self._producer, self._sleeper, request.store, self._scrub
@@ -207,7 +217,7 @@ class Creations:
         A track's own failures, and a store write that failed for one track,
         are handled inside the run; what reaches here is a bug in the run
         itself. The tracks it never reached stay unmade -- no manifest entry --
-        so ``music list`` counts them and a later ``music on`` makes them; only
+        so ``music list`` counts them and a later ``music create`` makes them; only
         this task's held indices are released, so the album is not "being made".
         """
         self._tasks.pop(task)

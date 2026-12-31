@@ -1,4 +1,4 @@
-"""The ``program_*`` and ``music_*`` wire handlers, bound to one service and library."""
+"""The ``program_*`` wire handlers, bound to one service and library."""
 
 from __future__ import annotations
 
@@ -6,15 +6,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
-from punt_vox.daemon.programs.library_handlers import (
-    MusicManifestHandler,
-    MusicNewHandler,
-    MusicRemoveHandler,
-)
+from punt_vox.daemon.programs.library_handlers import GetHandler, RemoveHandler
 from punt_vox.daemon.programs.list_handler import ListHandler
-from punt_vox.daemon.programs.on_handler import OnHandler
-from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.on_handler import CreateHandler
+from punt_vox.daemon.programs.select_handler import PlayHandler
 from punt_vox.daemon.programs.settings_handler import SettingsHandler
+from punt_vox.daemon.programs.show_handler import ShowHandler
 from punt_vox.daemon.programs.status_handler import StatusHandler
 from punt_vox.daemon.programs.stop_handler import StopHandler
 from punt_vox.daemon.programs.transport_handler import TransportHandler
@@ -32,7 +29,7 @@ __all__ = ["ProgramHandlerSet"]
 class ProgramHandlerSet:
     """The wire roster: playback verbs on the service, catalog verbs on the library.
 
-    ``program_on`` is the one handler that reaches creation, and it goes through
+    ``program_create`` is the one handler that reaches creation, and it goes through
     the service, which starts a creation and leaves playback alone.
     """
 
@@ -45,16 +42,16 @@ class ProgramHandlerSet:
         library = self.library
         reader = AlbumListReader()  # one scan at a time, whoever asks
         return {
-            "program_on": OnHandler(service),
+            "program_create": CreateHandler(service),
             "program_stop": StopHandler(service),
             **TransportHandler.handlers(service),
             "program_settings": SettingsHandler(service),
-            "program_select": SelectHandler(service),
+            "program_play": PlayHandler(service),
             "program_list": ListHandler(service, reader),
+            "program_show": ShowHandler(service, library, reader),
             "program_status": StatusHandler(service, reader),
-            "music_new": MusicNewHandler(library),
-            "music_manifest": MusicManifestHandler(library),
-            "music_remove": MusicRemoveHandler(
+            "program_get": GetHandler(library),
+            "program_remove": RemoveHandler(
                 library, service.release, service.creator.forget
             ),
         }

@@ -8,10 +8,16 @@ the same albums with the same fields.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+import pytest
+
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.types import AlbumListRow
+
+_EMPTY = ProgramSummary(id="a", style="klezmer", vibe="bright", format="music", ready=0)
 
 
 def _summary(album_id: str, name: str | None = None) -> ProgramSummary:
@@ -141,7 +147,27 @@ class TestFailedTracksInTheListing:
         )
         assert SavedAlbums([album]).announced().splitlines()[1] == (
             "  klezmer--bright [a] — 11/11 part(s), 1 not made"
-            " (429 Too Many Requests); run music on to retry [music]"
+            " (429 Too Many Requests); run music create to retry [music]"
+        )
+
+    @pytest.mark.parametrize(
+        ("album", "rest"),
+        [
+            (_EMPTY, ", no tracks were made; run music create again"),
+            (replace(_EMPTY, making=True), ", being made"),
+            (
+                replace(_EMPTY, unmade=1, last_unmade="offline"),
+                ", 1 not made (offline); run music create to retry",
+            ),
+            (replace(_EMPTY, unrecorded=("track 1 was made, not saved",)), ""),
+        ],
+        ids=["nothing-known", "being-made", "unmade", "not-recorded"],
+    )
+    def test_an_album_with_no_tracks_says_what_to_do(
+        self, album: ProgramSummary, rest: str
+    ) -> None:
+        assert album.display_line() == (
+            f"klezmer--bright [a] — 0/0 part(s){rest} [music]"
         )
 
     def test_a_line_without_failures_says_nothing_of_them(self) -> None:

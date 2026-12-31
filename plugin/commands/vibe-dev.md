@@ -1,7 +1,7 @@
 ---
 description: "Set session mood for TTS voice"
 argument-hint: "<mood> | auto | off"
-allowed-tools: ["mcp__plugin_vox-dev_mic__vibe", "mcp__plugin_vox-dev_mic__status", "mcp__plugin_vox-dev_mic__music", "Skill", "Read", "Glob"]
+allowed-tools: ["mcp__plugin_vox-dev_mic__vibe", "mcp__plugin_vox-dev_mic__status", "mcp__plugin_vox-dev_mic__music_create", "mcp__plugin_vox-dev_mic__music_list", "mcp__plugin_vox-dev_mic__music_play", "Skill", "Read", "Glob"]
 ---
 
 # /vibe command
@@ -65,7 +65,7 @@ grind. Skip the update when the mood hasn't changed.
 If background music is *playing*, a vibe change asks for an album in the new
 mood — but the `vibe` tool makes and plays nothing. Its reply carries a
 `music_hint`: an instruction telling you to author the new mood's prompts,
-make a new album with `music` `on`, and play it once it has a finished track.
+make a new album with `music_create`, and play it once it has a finished track.
 The album playing now keeps playing until then. The mood *colors* the genre;
 the genre never changes.
 
@@ -93,20 +93,20 @@ you set the vibe:
 2. Run the `music-create-dev` skill with that style and the new mood. Both are known, so it asks the user nothing: it writes the
    `base_prompt` and 12 `variations` for `(new mood × that style)` from the
    genre's template, shading the genre without replacing it.
-3. The skill calls `music(subcommand="on", style="<that style>",
+3. The skill calls `music_create(style="<that style>",
    vibe="<the new mood in one or two words>", base_prompt="…",
    variations=[… 12 …])`, with no `title` (the previous album's title would
    resume that album). The new album is tagged and auto-named from the
-   `vibe` passed with `on`, never the session's stored mood, so pass the new
+   `vibe` passed to `music_create`, never the session's stored mood, so pass the new
    mood as a short tag ("wintery"), not the whole narrative. That starts a creation of the new
    album and plays nothing; the reply names it (`album`, `album_id`). If the album already exists it is resumed, and
    only its missing tracks are made; a reply of "no tracks to make" means
    none are missing.
-4. Call `music(subcommand="list")` until the album the reply named
+4. Call `music_list()` until the album the reply named
    (`album_id`) shows a finished track, then
-   `music(subcommand="play", album_id="<that id>")`. Stop checking when its
-   row's `making` is false; report any `not made` tracks (`music on` with the
-   same prompts retries them) and what `list` shows when none finished.
+   `music_play(program="<that id>")`. Stop checking when its
+   row's `making` is false; report any `not made` tracks (`music_create` with the
+   same prompts, and that id as `program`, retries them) and what `list` shows when none finished.
 
 No `music_hint` (music off) → do nothing music-wise. No text output after the
 vibe change itself — the panel confirms with the vibe shift.
@@ -132,11 +132,11 @@ Three event shapes, and what a matching pair proves:
   `music_playing` is a tri-state: `true`/`false` from the daemon's playback
   status, or `unknown` when the status read failed (daemon down/protocol error)
   — an outage never reads as a false `false`.
-- `[vibe-trace] music on style=flamenco vibe=relaxing playing=flamenco` — the
-  `music` tool started a creation; `playing` is the style still playing.
+- `[vibe-trace] music create style=flamenco vibe=relaxing playing=flamenco` — the
+  `music_create` tool started a creation; `playing` is the style still playing.
 
 - **Auto-vibe works** when a `nudge fired` is followed by a `vibe set … mode=auto`.
   A `nudge fired` with no following `vibe set` = the agent ignored the nudge.
 - **Vibe → music works** when a `vibe set … music_playing=true` is followed by a
-  `music on`. A playing `vibe set` with no following `music on` = the agent
+  `music create`. A playing `vibe set` with no following `music create` = the agent
   dropped the hint.

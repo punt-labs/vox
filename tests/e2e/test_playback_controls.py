@@ -1,4 +1,4 @@
-"""Shuffle, repeat, speed and the skips through the installed command."""
+"""The music verbs through the installed command and the installed MCP server."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import time
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import cast
 
 import pytest
 from _playback_rate import Reading, Stretch
@@ -24,6 +25,10 @@ pytestmark = pytest.mark.e2e
 _LONG = "long-tones"
 _SHORT = "short-tones"
 _SHORT_S = 2.0
+_VERBS = (
+    *("create", "play", "pause", "resume", "stop", "next", "prev", "back", "forward"),
+    *("shuffle", "repeat", "speed", "status", "list", "show", "get", "remove"),
+)
 
 
 @contextmanager
@@ -226,24 +231,77 @@ def test_shuffle_plays_every_track_once_and_leaves_the_playing_one_alone(
     assert vox.music("next")["message"] == "No next track."
 
 
-async def test_the_agent_tool_changes_the_same_settings(vox: PrivateVox) -> None:
-    server = StdioServerParameters(
+def test_the_command_has_exactly_the_agreed_verbs(vox: PrivateVox) -> None:
+    refused = {verb for verb in _VERBS if vox.run(verb, "--help").returncode != 0}
+
+    assert refused == set()
+    assert [vox.run(old).returncode for old in ("on", "new")] == [2, 2]
+
+
+def test_show_lists_the_parts_under_the_numbers_that_play_takes(
+    vox: PrivateVox,
+) -> None:
+    shown = vox.music("show", _LONG)
+    parts = cast("list[dict[str, object]]", shown["parts"])
+    assert [part["part"] for part in parts] == [1, 2, 3]
+
+    assert vox.music("play", _LONG, "--part", "3")["applied"] is True
+    vox.wait_for(lambda: vox.track() == 3, "the third track")
+
+
+def test_get_copies_an_album_and_remove_deletes_it(own_vox: PrivateVox) -> None:
+    own_vox.stop()
+    own_vox.album(_SHORT, tracks=2, seconds=_SHORT_S)
+    own_vox.start()
+    target = own_vox.home / "copies"
+    target.mkdir()
+
+    copy = Path(str(own_vox.music("get", _SHORT, str(target))["path"]))
+    assert copy.is_relative_to(target)
+    assert len(list(copy.glob("*.mp3"))) == 2
+
+    own_vox.music("remove", _SHORT)
+    assert own_vox.music("list")["programs"] == []
+    assert len(list(copy.glob("*.mp3"))) == 2
+
+
+def _agent_server(vox: PrivateVox) -> StdioServerParameters:
+    """Return how to start the installed MCP server against this daemon."""
+    return StdioServerParameters(
         command=str(_installed_binary()),
         args=["mcp", "--sessionless"],
         env=vox.env,
         cwd=vox.home,
     )
-    calls: tuple[dict[str, object], ...] = (
-        {"subcommand": "shuffle", "enabled": True},
-        {"subcommand": "repeat", "enabled": True},
-        {"subcommand": "speed", "speed": 1.25},
-        {"subcommand": "back"},
+
+
+async def test_the_agent_has_exactly_one_tool_for_each_agreed_verb(
+    vox: PrivateVox,
+) -> None:
+    async with (
+        stdio_client(_agent_server(vox)) as (rx, tx),
+        ClientSession(rx, tx) as client,
+    ):
+        await client.initialize()
+        names = [tool.name for tool in (await client.list_tools()).tools]
+
+    music = sorted(name for name in names if name.startswith("music"))
+    assert music == sorted(f"music_{verb}" for verb in _VERBS)
+
+
+async def test_the_agent_tool_changes_the_same_settings(vox: PrivateVox) -> None:
+    server = _agent_server(vox)
+    calls: tuple[tuple[str, dict[str, object]], ...] = (
+        ("music_shuffle", {"enabled": True}),
+        ("music_repeat", {"enabled": True}),
+        ("music_speed", {"speed": 1.25}),
+        ("music_back", {}),
     )
     messages: list[str] = []
     async with stdio_client(server) as (rx, tx), ClientSession(rx, tx) as client:
         await client.initialize()
-        for call in calls:
-            reply = (await client.call_tool("music", call)).content[0]
+        for tool, arguments in calls:
+            reply = (await client.call_tool(tool, arguments)).content[0]
             assert reply.type == "text"
             messages.append(json.loads(reply.text)["message"])
 

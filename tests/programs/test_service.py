@@ -26,21 +26,16 @@ from _waiting import until
 
 from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.control import StartRequest
-from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
-from punt_vox.daemon.programs.filesystem_store import (
-    FilesystemPartStore,
-    FilesystemProgramStore,
-)
-from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.filesystem_store import FilesystemPartStore
 from punt_vox.daemon.programs.nothing_to_play import (
     AlbumNotPlayableError,
     PlayRefusal,
 )
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
-from .creation_fakes import GatedProducer
+from .creation_fakes import GatedProducer, twelve_prompts
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -52,8 +47,10 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.producer import Producer
     from punt_vox.daemon.programs.service import ProgramService
 
-_ONE = PromptSet(base="one", variations=())
-_TWO = PromptSet(base="two", variations=())
+_ONE = twelve_prompts("one")
+_TWO = twelve_prompts("two")
+_ALPHA = twelve_prompts("alpha")
+_BETA = twelve_prompts("beta")
 _POOL_SIZE = Format.PLAYLIST.pool_size
 
 
@@ -91,14 +88,6 @@ def _now(service: ProgramService) -> NowPlaying:
     now = service.status().now_playing
     assert now is not None
     return now
-
-
-def _library(tmp_path: Path, service: ProgramService) -> MusicLibrary:
-    """Build a library sharing the service's catalog + store, as wiring does."""
-    root = tmp_path / "programs"
-    return MusicLibrary(
-        service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-    )
 
 
 class TestCreate:
@@ -317,7 +306,7 @@ class TestResumeVsMint:
         # made from a foreign prompt set -- that blends two prompt sets into
         # one album. A mismatch mints a fresh, auto-suffixed album instead.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)  # partial: 2 of 12
         async with _running(tmp_path, GatedProducer()) as (service, _):
             service.creator.create(
@@ -325,7 +314,7 @@ class TestResumeVsMint:
                     style="techno",
                     vibe="calm",
                     name="mix",
-                    prompts=PromptSet(base="beta", variations=()),
+                    prompts=_BETA,
                 ),
             )
             by_name = {a.manifest.tags.name: a for a in service.catalog_albums()}
@@ -333,7 +322,7 @@ class TestResumeVsMint:
             # The original mix is untouched: still 2 parts, still alpha.
             assert by_name["mix"].manifest.prompt_fingerprint == fp_alpha
             assert len(by_name["mix"].ready_parts()) == 2
-            fp_beta = PromptFingerprint.from_prompts("beta", ())
+            fp_beta = PromptFingerprint.from_prompts(_BETA.base, _BETA.variations)
             assert by_name["mix1"].manifest.prompt_fingerprint == fp_beta
 
     async def test_named_partial_matching_fingerprint_resumes(
@@ -341,7 +330,7 @@ class TestResumeVsMint:
     ) -> None:
         # A partial named album resumes when the incoming prompts match it.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
             made = service.creator.create(
@@ -349,35 +338,33 @@ class TestResumeVsMint:
                     style="techno",
                     vibe="calm",
                     name="mix",
-                    prompts=PromptSet(base="alpha", variations=()),
+                    prompts=_ALPHA,
                 ),
             )
             assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
         assert made.indices == tuple(range(3, _POOL_SIZE + 1))  # only the missing
 
-    async def test_named_full_album_resumes_regardless_of_fingerprint(
+    async def test_the_title_of_a_full_album_of_other_prompts_is_in_use(
         self, tmp_path: Path
     ) -> None:
-        # A full named album makes nothing more, so a foreign prompt set mixes
-        # nothing -- it resumes as-is rather than minting a fresh album.
         root = tmp_path / "programs"
-        fp_alpha = PromptFingerprint.from_prompts("alpha", ())
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
-            made = service.creator.create(
-                StartRequest(
-                    style="techno",
-                    vibe="calm",
-                    name="mix",
-                    prompts=PromptSet(base="beta", variations=()),
-                ),
-            )
-            albums = service.catalog_albums()
-        assert (made.indices, len(albums), albums[0].manifest.tags.name) == (
-            (),
-            1,
-            "mix",
-        )
+            with pytest.raises(ValueError, match=r"'mix' is in use.*another title"):
+                service.creator.create(StartRequest(name="mix", prompts=_BETA))
+            (album,) = service.catalog_albums()
+            assert len(album.ready_parts()) == _POOL_SIZE
+
+    async def test_the_same_script_for_a_full_album_says_it_is_complete(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
+        seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
+        async with _running(tmp_path) as (service, _):
+            made = service.creator.create(StartRequest(name="mix", prompts=_ALPHA))
+        assert made.indices == ()
         assert made.reason.startswith("mix has 12 finished and 0 failed")
 
 
@@ -670,43 +657,3 @@ class TestPlaybackThatRanOut:
     async def test_resume_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
         service, _ = await self._ran_out(tmp_path)
         assert service.resume() is False
-
-
-class TestConcurrentNameReservation:
-    """A curated name an in-flight ``music new`` holds blocks a colliding mint.
-
-    ``music new --name X`` holds X in the catalog's shared reservations across
-    its multi-second generation await, before X is catalogued. A concurrent
-    ``music on --name X`` shares that catalog, so its binder sees the hold and
-    auto-suffixes rather than minting a second album also named X -- which would
-    break the ``by_name`` 0-or-1 invariant. The hold releases on the
-    reservation's context exit, whether the ``new`` succeeded or failed.
-    """
-
-    async def test_in_flight_new_name_forces_the_binder_to_suffix(
-        self, tmp_path: Path
-    ) -> None:
-        async with _running(tmp_path) as (service, _):
-            library = _library(tmp_path, service)
-            with library.reserve("pads", "focus"):
-                service.creator.create(
-                    StartRequest(
-                        style="techno", vibe="calm", name="focus", prompts=_ONE
-                    )
-                )
-                names = {a.manifest.tags.name for a in service.catalog_albums()}
-            assert service.catalog.by_name("focus") is None  # by_name stays 0-or-1
-        assert ("focus" in names, "focus1" in names) == (False, True)
-
-    async def test_released_reservation_frees_the_name_for_a_later_mint(
-        self, tmp_path: Path
-    ) -> None:
-        async with _running(tmp_path) as (service, _):
-            library = _library(tmp_path, service)
-            with library.reserve("pads", "focus"):
-                pass  # an aborted/failed ``new`` releases the hold on context exit
-            service.creator.create(
-                StartRequest(style="techno", vibe="calm", name="focus", prompts=_ONE)
-            )
-            names = {a.manifest.tags.name for a in service.catalog_albums()}
-        assert names == {"focus"}  # the freed name is minted unsuffixed

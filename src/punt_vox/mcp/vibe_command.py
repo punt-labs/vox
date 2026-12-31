@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     # Annotation-only: the daemon Program types are named in signatures but never
     # constructed or type-tested here, so they carry no runtime dependency.
     from punt_vox.core.types.programs import CommandOutcome, ProgramStatus
-    from punt_vox.core.types.programs.control import CatalogRead, SelectionRequest
     from punt_vox.core.types.session_view import SessionView
     from punt_vox.core.vibe import VibeChange
     from punt_vox.core.vibe_state import VibeState
@@ -85,7 +84,7 @@ class MusicPreference:
         self._style = style
 
     def stopped(self) -> None:
-        """Record a ``music off``: no style is playing."""
+        """Record a ``music stop``: no style is playing."""
         self._style = None
 
     def confirm_started(
@@ -93,36 +92,26 @@ class MusicPreference:
     ) -> None:
         """Log an applied creation; the playing style is left as it is.
 
-        ``music on`` starts a creation and plays nothing, so the genre that
+        ``music create`` starts a creation and plays nothing, so the genre that
         plays -- the one a vibe hint names -- does not change. Only ``play``
         and ``stop`` move the register; the trace names the style still
         playing so the log shows the hint's genre did not move.
         """
         if outcome.applied:
-            self._record("music on", style=style, vibe=vibe, playing=self._style)
+            self._record("music create", style=style, vibe=vibe, playing=self._style)
 
-    def confirm_selected(
-        self, outcome: CommandOutcome, request: SelectionRequest, catalog: CatalogRead
-    ) -> None:
+    # program is None for the bare ``play``, which repeats the last album.
+    def confirm_selected(self, outcome: CommandOutcome, program: str | None) -> None:
         """Adopt an applied replay's genre and log the proof; ignore a rejected one.
 
-        *request* reads *catalog* only when it does not name its own style. A
-        lookup fault clears the style -- another album may now be playing, and an
-        unknown genre must suppress the vibe hint rather than name a stale one
-        -- traces ``style=unknown``, and re-raises so the caller can report that
-        no hint will follow without failing a replay the daemon already applied.
+        voxd names the one style of what now plays. It names none for albums of
+        several styles, which clears the register: a stale style would put the
+        wrong genre in the vibe hint.
         """
         if not outcome.applied:
             return
-        try:
-            self.selected(request.resolved_style(catalog))
-        except _DAEMON_ERRORS as exc:
-            self._style = None
-            self._trace.record(f"music play style=unknown fault={exc}")
-            raise
-        self._record(
-            "music play", style=self._style, vibe=request.vibe, name=request.name
-        )
+        self.selected(outcome.style)
+        self._record("music play", style=self._style, program=program)
 
     def _record(self, event: str, **fields: str | None) -> None:
         """Trace *event* with its ``key=value`` fields, an absent value as ``-``."""
@@ -134,7 +123,7 @@ class MusicPreference:
         if not outcome.applied:
             return
         self._style = None
-        self._trace.record("music off")
+        self._trace.record("music stop")
 
 
 @final

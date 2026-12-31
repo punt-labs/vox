@@ -45,21 +45,21 @@ class PromptSet:
 
         A missing, JSON-null, or empty ``base_prompt`` (or ``variations``) is
         normalised to ``None`` so this shares the one validation funnel in
-        :meth:`from_tool_args` (DRY): a half-supplied pair raises, both absent
+        :meth:`from_tool_args` (DRY): variations without a base raise, both absent
         is ``None`` (which a creation refuses), and a null base never seeds
         garbage.
 
         Reject a non-object payload with ``ValueError`` -- valid JSON that is a
-        list, string, or number (``echo '[1,2]' | vox music on``) would otherwise
-        fail ``.get`` with an ``AttributeError``. The parameter is ``object`` so
-        this owns the type check at the wire boundary rather than trusting the
-        caller's ``json.loads`` result.
+        list, string, or number (``echo '[1,2]' | vox music create``) would
+        otherwise fail ``.get`` with an ``AttributeError``. The parameter is
+        ``object`` so this owns the type check at the wire boundary rather than
+        trusting the caller's ``json.loads`` result.
 
         Raises:
             ValueError: If the payload is not a mapping or the base prompt is not text.
         """
         if not isinstance(msg, Mapping):
-            detail = "pool must be a JSON object with base_prompt and variations"
+            detail = "a script must be a JSON object with a base_prompt"
             raise ValueError(detail)
         # isinstance narrows to Mapping[Unknown, Unknown]; restore the wire shape.
         mapping = cast("Mapping[str, object]", msg)
@@ -77,11 +77,14 @@ class PromptSet:
     def _wire_variations(raw: object) -> list[str] | None:
         """Return the wire ``variations`` as strings, or None when absent.
 
-        A non-list or empty value is absent (None); a present non-string entry
-        is rejected (voxd's wire rule -- no str() coercion).
+        A null or empty value is absent (None). Any other type is rejected, for the
+        list as for its entries (voxd's wire rule -- no str() coercion).
         """
-        if not isinstance(raw, list) or not raw:
+        if raw is None or raw == []:
             return None
+        if not isinstance(raw, list):
+            detail = "variations must be a list of strings"
+            raise ValueError(detail)
         items = cast("list[object]", raw)
         if not all(isinstance(v, str) for v in items):
             detail = "every variation must be a string"
@@ -94,12 +97,15 @@ class PromptSet:
     ) -> Self | None:
         """Build a prompt set from the MCP tool's args, or None when both unset.
 
-        Raises ``ValueError`` (via :meth:`from_agent`) on a malformed shape, so
-        the tool surfaces the error at the MCP boundary rather than the daemon.
+        A base alone makes one track; with ``variations`` it makes one for each.
+        Raises ``ValueError`` on a malformed shape, so the tool surfaces the error at
+        the MCP boundary rather than the daemon.
         """
-        if base_prompt is None and variations is None:
+        if base_prompt is None and not variations:
             return None
-        return cls.from_agent(base_prompt or "", variations or [])
+        if not variations:
+            return cls.single(base_prompt or "")
+        return cls.from_agent(base_prompt or "", variations)
 
     @classmethod
     def from_agent(cls, base: str, variations: Sequence[str]) -> Self:
@@ -148,19 +154,20 @@ class PromptSet:
     def single(cls, prompt: str) -> Self:
         """Return a one-track set: the verbatim prompt as base, no variations.
 
-        The authored-input builder for ``music new``: the prompt is sent
-        untouched, in the same :class:`PromptSet` shape ``on`` produces, so both
-        verbs author one object.
-
         Raises:
-            ValueError: If prompt is blank.
+            ValueError: If prompt is blank or too long.
         """
         clean = prompt.strip()
         if not clean:
-            msg = "prompt must be a non-empty string"
+            msg = "base_prompt must be a non-empty string"
             raise ValueError(msg)
-        cls._require_short("prompt", clean)
+        cls._require_short("base_prompt", clean)
         return cls(base=clean, variations=())
+
+    @property
+    def track_count(self) -> int:
+        """Return how many tracks the script asks for: one for a base alone."""
+        return max(1, len(self.variations))
 
     def prompt_for(self, index: int) -> str:
         """Return the final prompt for track ``index``.

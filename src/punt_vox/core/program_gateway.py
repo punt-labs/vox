@@ -21,6 +21,7 @@ from punt_vox.core.types.programs.control import (
 )
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.playback_settings import SettingChange
+from punt_vox.core.types.programs.program_view import ProgramView
 from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ProgramGateway"]
@@ -39,7 +40,7 @@ class ProgramGateway(Protocol):
         ...
 
     def start(self, request: StartRequest) -> CommandOutcome:
-        """Turn a Program on from the authored ``request`` (the ``music on`` path)."""
+        """Start making the tracks of the authored ``request`` (``music create``)."""
         ...
 
     def stop(self) -> CommandOutcome:
@@ -92,4 +93,8 @@ class ProgramGateway(Protocol):
 
     def catalog(self) -> tuple[ProgramSummary, ...]:
         """Return every album, grouped for a ``list`` surface."""
+        ...
+
+    def show(self, program: str) -> ProgramView:
+        """Return the parts of the program with that id or name, and its faults."""
         ...

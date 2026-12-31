@@ -1,13 +1,13 @@
 """The ``music get`` export: the daemon's manifest and where the album landed.
 
-:class:`ExportManifest` is the parsed ``music_manifest`` reply -- the album's
+:class:`ExportManifest` is the parsed ``program_get`` reply -- the album's
 on-disk name, the parts the daemon can serve, and the ready parts it reported
 missing. :class:`AlbumExport` is the result a client hands back.
 
 A ready part whose file was deleted from the daemon's album directory out of band
 cannot be copied, but it must not sink the parts that survive. ``AlbumExport``
 carries the written directory together with the names of the parts the daemon
-reported missing, so both surfaces (``vox music get`` and ``mic:music get``)
+reported missing, so both surfaces (``vox music get`` and ``mic:music_get``)
 report the same fields and tell the user exactly which tracks were skipped.
 """
 
@@ -28,9 +28,10 @@ __all__ = ["AlbumExport", "ExportManifest"]
 @final
 @dataclass(frozen=True, slots=True)
 class ExportManifest:
-    """A parsed ``music_manifest`` reply: album name, served parts, missing parts."""
+    """A parsed ``program_get`` reply: the album, served parts, missing parts."""
 
-    album: str
+    album_id: str
+    album: str  # the name of its directory
     parts: tuple[str, ...]
     missing: tuple[str, ...]
 
@@ -44,8 +45,9 @@ class ExportManifest:
         Raises:
             ValueError: If the reply is malformed or a name is not a bare filename.
         """
-        obj = JsonObject.coerce(reply, "music_manifest")
+        obj = JsonObject.coerce(reply, "program_get")
         return cls(
+            obj.require_str("album_id"),
             BareName(obj.require_str("album"), "album name").value,
             cls._names(obj.require_list("parts"), "manifest.parts"),
             cls._names(obj.require_list("missing"), "manifest.missing"),
@@ -61,11 +63,12 @@ class ExportManifest:
             for item in items
         )
 
-    def require_parts(self, album_id: str) -> None:
+    def require_parts(self) -> None:
         """Refuse a manifest with nothing to export, naming why.
 
         The manifest lists only ready parts still on disk, so an empty list means
-        every ready part was deleted (named) or the album is still generating.
+        every ready part was deleted (named) or none is finished. Why none is
+        finished is not in the manifest, so the refusal points to ``show``.
 
         Raises:
             ValueError: If the manifest has no parts to fetch.
@@ -74,11 +77,14 @@ class ExportManifest:
             return
         if self.missing:
             msg = (
-                f"album {album_id} has no parts to export: every ready part is "
+                f"album {self.album_id} has no parts to export: every ready part is "
                 f"missing on disk: {', '.join(self.missing)}"
             )
             raise ValueError(msg)
-        msg = f"album {album_id} has no ready parts to export (still generating)"
+        msg = (
+            f"program {self.album_id} has no finished tracks to copy;"
+            " music show says why"
+        )
         raise ValueError(msg)
 
     @staticmethod
@@ -100,16 +106,17 @@ class ExportManifest:
 class AlbumExport:
     """An exported album directory and the ready parts missing from the daemon."""
 
+    album_id: str
     path: Path
     missing: tuple[str, ...] = ()
 
-    def payload(self, album_id: str) -> dict[str, object]:
+    def payload(self) -> dict[str, object]:
         """Return the surface result: the id, the path, and any skipped parts.
 
         ``missing`` appears only when a part was skipped, so a complete export
         keeps the established ``{album_id, path}`` shape.
         """
-        result: dict[str, object] = {"album_id": album_id, "path": str(self.path)}
+        result: dict[str, object] = {"album_id": self.album_id, "path": str(self.path)}
         if self.missing:
             result["missing"] = list(self.missing)
         return result

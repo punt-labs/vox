@@ -1,4 +1,4 @@
-"""Pin the ``tools/list`` entries of the ``unmute``, ``rec``, ``music``, ``vibe`` tools.
+"""Pin the ``tools/list`` entries of the ``unmute``, ``rec``, ``vibe`` and music tools.
 
 FastMCP builds each tool's input schema from the registered function's
 signature and docstring. Restructuring the code behind a tool (an args object,
@@ -16,9 +16,10 @@ import pytest
 from fastmcp import Client
 
 import punt_vox.mcp.server as srv
+from punt_vox.core.usage import McpTool
 
 _PINNED = Path(__file__).parent / "fixtures" / "mic_tool_schemas.json"
-_TOOLS = ("unmute", "rec", "music", "vibe")
+_TOOLS = ("unmute", "rec", "vibe", *(t for t in McpTool if t.startswith("music_")))
 
 
 async def _served() -> dict[str, dict[str, object]]:
@@ -41,3 +42,10 @@ async def test_mcp_tool_schema_matches_pin(name: str) -> None:
     pinned = json.loads(_PINNED.read_text(encoding="utf-8"))
     served = await _served()
     assert json.loads(json.dumps(served[name])) == pinned[name]
+
+
+@pytest.mark.asyncio
+async def test_the_server_registers_exactly_the_tools_the_registry_names() -> None:
+    async with Client(srv.mcp) as client:
+        served = {tool.name for tool in await client.list_tools()}
+    assert served == set(McpTool)

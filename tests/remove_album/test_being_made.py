@@ -10,10 +10,9 @@ from unittest.mock import MagicMock
 import pytest
 from _waiting import until
 from programs.conftest import seed_album
-from programs.creation_fakes import GatedProducer
+from programs.creation_fakes import GatedProducer, twelve_prompts
 
 from punt_vox.core.types.programs.control import StartRequest
-from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
 
@@ -100,9 +99,7 @@ async def test_one_played_or_made_again_as_it_stops_is_removed(
     producer = GatedProducer()
     async with running(tmp_path, producer) as daemon:
         service = daemon.service
-        request = StartRequest(
-            style="techno", vibe=None, name=None, prompts=PromptSet("a", ())
-        )
+        request = StartRequest(style="techno", prompts=twelve_prompts())
         service.creator.create(request)
         (album,) = service.catalog_albums()
         producer.release(1)

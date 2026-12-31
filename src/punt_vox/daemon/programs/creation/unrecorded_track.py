@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 if TYPE_CHECKING:
@@ -17,11 +17,16 @@ __all__ = ["KeptAudio", "UnrecordedTrack", "UnrecordedTrackError"]
 class KeptAudio(Protocol):
     """A made track's audio, kept outside the album's folder."""
 
+    @property
+    def file(self) -> str:
+        """Return the name of its file in the album, or the one it asks for."""
+        ...
+
     def save_as(self, target: Path) -> None:
-        """Copy the audio to ``target``.
+        """Copy the audio to ``target``, or beside it when another file is there.
 
         Raises:
-            OSError: If the audio cannot be read or ``target`` written.
+            OSError: If the audio cannot be read or the album's folder written.
         """
         ...
 
@@ -37,7 +42,7 @@ class UnrecordedTrack:
 
     A made track is paid for but no manifest entry names it, so it cannot play;
     its audio is kept here. A failed track's reason is lost. The creation remembers it,
-    so ``music list`` can say so and a later ``music on`` does not spend the
+    so ``music list`` can say so and a later ``music create`` does not spend the
     credits to make it again.
     """
 
@@ -64,7 +69,12 @@ class UnrecordedTrack:
         """
         if self.audio is not None:
             self.audio.save_as(store.write_target(self.index))
-        store.record(self.entry)
+        store.record(replace(self.entry, file=self.file))
+
+    @property
+    def file(self) -> str:
+        """Return the name of the track's file in the album."""
+        return self.entry.file if self.audio is None else self.audio.file
 
     @property
     def index(self) -> int:

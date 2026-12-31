@@ -6,12 +6,12 @@ agent). The invariant under test is which tools stay silent.
 
 Silence is decided per action by whether the flow driving it wants the panel as
 the whole response. Only the music playback controls and vibe qualify: on
-success ``music`` with ``subcommand`` ``stop``/``play``/``next`` and the other
+success ``music_stop``/``music_play``/``music_next`` and the other
 transport steps, and ``vibe``, put a terminal stop-narration directive in
 ``additionalContext`` instead of the result JSON. Every other action keeps its
-RESULT so the flow that needs it can reply — ``music on`` plays nothing and
-returns the tracks it started, the ``rec`` verbs and the ``music``
-catalog/list/status subcommands return ids, paths, bytes, and playback state
+RESULT so the flow that needs it can reply — ``music_create`` plays nothing and
+returns the tracks it started, the ``rec`` verbs and the music
+catalog/list/show/status tools return ids, paths, bytes, and playback state
 the agent addresses later, ``unmute``
 drives ``/vox model|provider``, ``speak`` drives ``/mute``, ``notify`` drives
 ``/vox c``, and the query subcommands report data. On any tool error the failure
@@ -63,9 +63,9 @@ def _run_hook(
     """Run the hook for ``tool`` with ``result`` as the tool response.
 
     ``result`` is wrapped the way FastMCP delivers a string return: a
-    single-element content array whose ``text`` is the JSON payload. The single
-    ``music`` tool routes on ``subcommand`` (its first input argument), so pass
-    it to drive a specific music panel form. Returns the parsed
+    single-element content array whose ``text`` is the JSON payload. The
+    ``rec`` tool routes on ``subcommand`` (its first input argument), so pass
+    it to drive a specific recording panel form. Returns the parsed
     ``hookSpecificOutput`` mapping. Raises if the hook exits non-zero or emits
     no output.
     """
@@ -76,7 +76,7 @@ def _run_hook_raw(tool: str, text: str) -> dict[str, str]:
     """Run the hook with a raw, non-JSON ``text`` as the tool response.
 
     FastMCP surfaces an uncaught tool exception as a bare content string
-    (e.g. "Error executing tool music: KeyError: 'style'"), not our
+    (e.g. "Error executing tool music_play: KeyError: 'style'"), not our
     ``{"error": ...}`` contract. This drives that path.
     """
     return _invoke(tool, text)
@@ -137,7 +137,7 @@ class TestVibeMusicHint:
     """A vibe change while music plays must deliver the music directive.
 
     ``vibe`` returns a ``music_hint`` — an imperative "author 12 prompts, call
-    music(on), then play the new album" instruction — whenever music is
+    music_create, then play the new album" instruction — whenever music is
     playing. ``vibe`` is in the STOP_NARRATION silent set, so without this
     branch the directive is swallowed and no album is made. When a hint is
     present it REPLACES the stop directive; when music is off (no hint) the
@@ -147,7 +147,7 @@ class TestVibeMusicHint:
     def test_music_hint_replaces_stop_narration(self) -> None:
         hint = (
             "Music is playing (style=trance). Author 12 rich trance x focused "
-            'prompts and call music(subcommand="on", style="trance", base_prompt=..., '
+            'prompts and call music_create(style="trance", base_prompt=..., '
             "variations=[<12 genre-mood prompts>]). Do it now."
         )
         out = _run_hook(
@@ -171,26 +171,25 @@ class TestVibeMusicHint:
         assert _STOP_MARK in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ vibe shifted to [calm]"
 
-    def test_music_on_panel_is_the_message(self) -> None:
+    def test_music_create_panel_is_the_message(self) -> None:
         out = _run_hook(
-            "music",
+            "music_create",
             {"message": "♪ recording a trance album", "applied": True, "started": [1]},
-            subcommand="on",
         )
         assert out["updatedMCPToolOutput"] == "♪ recording a trance album"
 
-    def test_music_on_hands_the_agent_the_started_tracks(self) -> None:
-        # ``on`` plays nothing: the agent must tell the user and later play the
-        # album, so it gets the reply, never the stay-silent directive.
+    def test_music_create_hands_the_agent_the_started_tracks(self) -> None:
+        # ``music_create`` plays nothing: the agent must tell the user and later
+        # play the album, so it gets the reply, never the stay-silent directive.
         result = {"message": "♪ recording an album", "applied": True, "started": [1]}
-        out = _run_hook("music", result, subcommand="on")
+        out = _run_hook("music_create", result)
         assert _STOP_MARK not in out["additionalContext"]
         assert json.loads(out["additionalContext"])["started"] == [1]
 
-    def test_music_on_with_nothing_to_make_reaches_the_agent(self) -> None:
+    def test_music_create_with_nothing_to_make_reaches_the_agent(self) -> None:
         reason = "♪ no tracks to make: mix has 12 finished and 0 failed tracks"
         result = {"message": reason, "applied": False, "started": []}
-        out = _run_hook("music", result, subcommand="on")
+        out = _run_hook("music_create", result)
         assert (
             out["updatedMCPToolOutput"],
             _STOP_MARK in out["additionalContext"],
@@ -200,47 +199,30 @@ class TestVibeMusicHint:
         )
 
     def test_music_play_warning_reaches_the_panel_and_the_agent(self) -> None:
-        # A replay whose genre lookup failed still applied, but its reply warns
-        # that no vibe hint will follow. The stop directive would swallow that,
-        # so the panel shows it and the agent gets the full RESULT instead.
-        warning = "genre lookup failed; vibe hint suppressed"
-        result = {"message": "♪ spinning flamenco", "applied": True, "warning": warning}
-        out = _run_hook("music", result, subcommand="play")
-        assert out["updatedMCPToolOutput"] == f"♪ spinning flamenco ({warning})"
-        assert warning in out["additionalContext"]
-        assert _STOP_MARK not in out["additionalContext"]
+        # The stop directive would swallow a control reply's warning, so the
+        # panel shows it and the agent gets the full RESULT instead.
+        result = {"message": "♪ spinning flamenco", "applied": True, "warning": "w"}
+        out = _run_hook("music_play", result)
+        assert out["updatedMCPToolOutput"] == "♪ spinning flamenco\n  warning: w"
+        assert json.loads(out["additionalContext"]) == result
 
-    def test_music_play_multiline_warning_panel_takes_first_line(self) -> None:
-        result = {
-            "message": "♪ spinning flamenco",
-            "applied": True,
-            "warning": "genre lookup failed\nsecond line",
-        }
-        out = _run_hook("music", result, subcommand="play")
-        assert (
-            out["updatedMCPToolOutput"] == "♪ spinning flamenco (genre lookup failed)"
-        )
-        assert "second line" in out["additionalContext"]
-
-    def test_music_off_panel_is_the_message(self) -> None:
-        out = _run_hook("music", {"message": "♪ Music off.", "applied": True})
+    def test_music_stop_panel_is_the_message(self) -> None:
+        out = _run_hook("music_stop", {"message": "♪ Music off.", "applied": True})
         assert _STOP_MARK in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ Music off."
 
     def test_music_multiline_message_panel_takes_first_line(self) -> None:
         out = _run_hook(
-            "music",
+            "music_play",
             {"message": "♪ Music on — generating...\nsecond line", "applied": True},
         )
         assert _STOP_MARK in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ Music on — generating..."
 
     def test_music_play_panel_is_the_message(self) -> None:
-        # music play returns {"message", "applied"} — no "name" field.
+        # music_play returns {"message", "applied"} — no "name" field.
         out = _run_hook(
-            "music",
-            {"message": "♪ Playing selection.", "applied": True},
-            subcommand="play",
+            "music_play", {"message": "♪ Playing selection.", "applied": True}
         )
         assert _STOP_MARK in out["additionalContext"]
         assert "applied" not in out["additionalContext"]
@@ -248,20 +230,17 @@ class TestVibeMusicHint:
 
     def test_music_next_context_is_the_directive(self) -> None:
         out = _run_hook(
-            "music",
+            "music_next",
             {"message": "♪ Skipping — generating next track...", "applied": True},
-            subcommand="next",
         )
         assert _STOP_MARK in out["additionalContext"]
         assert "applied" not in out["additionalContext"]
         # The panel keeps the tool's own message line.
         assert out["updatedMCPToolOutput"] == "♪ Skipping — generating next track..."
 
-    @pytest.mark.parametrize("subcommand", ["back", "forward"])
-    def test_a_skip_in_the_track_is_the_directive(self, subcommand: str) -> None:
-        out = _run_hook(
-            "music", {"message": "♪ Skipped.", "applied": True}, subcommand=subcommand
-        )
+    @pytest.mark.parametrize("verb", ["prev", "back", "forward", "pause", "resume"])
+    def test_a_playback_step_is_the_directive(self, verb: str) -> None:
+        out = _run_hook(f"music_{verb}", {"message": "♪ Skipped.", "applied": True})
         assert _STOP_MARK in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ Skipped."
 
@@ -316,29 +295,27 @@ class TestRecMusicCatalogVerbs:
         assert "old.mp3" in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ removed old.mp3"
 
-    def test_music_new_panel_names_album(self) -> None:
-        out = _run_hook("music", {"album_id": "7f3a91"}, subcommand="new")
-        assert "7f3a91" in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ generated album 7f3a91"
+    def test_music_show_panel_is_the_first_line_and_keeps_the_parts(self) -> None:
+        reply = {"message": "♪ mix, 1 of 2\n  1. Dawn", "parts": [{"part": 1}]}
+        out = _run_hook("music_show", reply)
+        assert out["updatedMCPToolOutput"] == "♪ mix, 1 of 2"
+        assert json.loads(out["additionalContext"]) == reply
 
     def test_music_get_panel_names_album_keeps_path(self) -> None:
         out = _run_hook(
-            "music",
-            {"album_id": "7f3a91", "path": "/dest/warm-7f3a91"},
-            subcommand="get",
+            "music_get", {"album_id": "7f3a91", "path": "/dest/warm-7f3a91"}
         )
         assert "/dest/warm-7f3a91" in out["additionalContext"]  # the path reaches back
         assert out["updatedMCPToolOutput"] == "♪ exported 7f3a91"
 
     def test_music_get_panel_counts_skipped_missing_parts(self) -> None:
         out = _run_hook(
-            "music",
+            "music_get",
             {
                 "album_id": "7f3a91",
                 "path": "/dest/warm-7f3a91",
                 "missing": ["002.mp3", "004.mp3"],
             },
-            subcommand="get",
         )
         assert "002.mp3" in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ exported 7f3a91 (skipped 2 missing)"
@@ -349,14 +326,14 @@ class TestRecMusicCatalogVerbs:
             "path": "/dest/warm-7f3a91",
             "missing": [f"{part:03}.mp3" for part in range(2, 13)],
         }
-        out = _run_hook("music", result, subcommand="get")
+        out = _run_hook("music_get", result)
         summary = out["updatedMCPToolOutput"]
         assert len(summary) <= 80
         assert summary == "♪ exported 7f3a91 (skipped 11 missing)"
         assert json.loads(out["additionalContext"]) == result
 
     def test_music_remove_panel_names_album(self) -> None:
-        out = _run_hook("music", {"removed": "7f3a91"}, subcommand="remove")
+        out = _run_hook("music_remove", {"removed": "7f3a91"})
         assert out["updatedMCPToolOutput"] == "♪ removed album 7f3a91"
 
     def test_rec_get_not_found_error_reaches_context(self) -> None:
@@ -397,23 +374,23 @@ class TestReplyToolsKeepData:
         assert out["updatedMCPToolOutput"] == "♪ Notify: Continuous"
 
     @pytest.mark.parametrize(
-        ("subcommand", "message"),
+        ("verb", "message"),
         [
             ("shuffle", "♪ Shuffle: On"),
             ("repeat", "♪ Repeat: Off"),
             ("speed", "♪ Speed: 1.25x"),
         ],
     )
-    def test_music_setting_reaches_context(self, subcommand: str, message: str) -> None:
+    def test_music_setting_reaches_context(self, verb: str, message: str) -> None:
         # Without a value these three are questions, so the agent must answer.
         reply = {"message": message, "shuffle": True, "repeat": False, "speed": 1.25}
-        out = _run_hook("music", reply, subcommand=subcommand)
+        out = _run_hook(f"music_{verb}", reply)
         assert json.loads(out["additionalContext"]) == reply
         assert out["updatedMCPToolOutput"] == message
 
     def test_a_music_setting_that_was_not_saved_shows_its_warning(self) -> None:
         reply = {"message": "♪ Shuffle: On", "warning": "a restart may undo it"}
-        out = _run_hook("music", reply, subcommand="shuffle")
+        out = _run_hook("music_shuffle", reply)
         assert out["updatedMCPToolOutput"] == (
             "♪ Shuffle: On\n  warning: a restart may undo it"
         )
@@ -430,21 +407,20 @@ class TestQueryToolsKeepData:
         assert out["updatedMCPToolOutput"] == "♪ Matilda · Notify: On"
 
     def test_music_status_context_carries_the_data(self) -> None:
-        """``status`` is a query verb and must not fall through the control catch-all.
+        """``music_status`` is a query and must not fall through the catch-all.
 
-        Every unlisted subcommand takes the ``*`` branch, which swaps the payload
+        Every unlisted verb takes the ``*`` branch, which swaps the payload
         for the stop-narration directive -- correct for a fire-and-forget control
         action, exactly wrong for a verb whose whole purpose is to hand the agent
         the program state to report.
         """
         out = _run_hook(
-            "music",
+            "music_status",
             {
                 "message": "♪ focus-beats [music] — playing 2 of 5 (playing_rotating)",
                 "program": {"mode": "playing_rotating", "name": "focus-beats"},
                 "music_mode": "on",
             },
-            subcommand="status",
         )
         assert "playing_rotating" in out["additionalContext"]
         assert "music_mode" in out["additionalContext"]
@@ -458,26 +434,24 @@ class TestQueryToolsKeepData:
         # A failing part adds lines to the summary; the compact channel takes one.
         head = "♪ focus-beats [music] — stopped (failed)"
         out = _run_hook(
-            "music",
+            "music_status",
             {
                 "message": f"{head}\n  error: bad_prompt",
                 "program": {"mode": "failed"},
                 "music_mode": "on",
             },
-            subcommand="status",
         )
         assert out["updatedMCPToolOutput"] == head
         assert "bad_prompt" in out["additionalContext"]
 
     def test_music_list_context_carries_the_data(self) -> None:
-        # music list returns {"message", "programs"} — the panel counts programs.
+        # music_list returns {"message", "programs"} — the panel counts programs.
         out = _run_hook(
-            "music",
+            "music_list",
             {
                 "message": "♪ 1 saved album(s):",
                 "programs": [{"id": "a1", "name": "focus-beats"}],
             },
-            subcommand="list",
         )
         assert "focus-beats" in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
@@ -488,7 +462,7 @@ class TestErrorGuardPreserved:
     """On any tool error the failure still reaches additionalContext."""
 
     def test_control_error_reaches_context(self) -> None:
-        out = _run_hook("music", {"error": "voxd unreachable"})
+        out = _run_hook("music_play", {"error": "voxd unreachable"})
         assert "voxd unreachable" in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ error: voxd unreachable"
@@ -498,8 +472,8 @@ class TestErrorGuardPreserved:
         # string. It matches neither the {"error":...} contract nor a success
         # object/array, so without the bare-string guard it would fall through
         # to a success branch and be overwritten by the stop-directive.
-        msg = "Error executing tool music: KeyError: 'style'"
-        out = _run_hook_raw("music", msg)
+        msg = "Error executing tool music_play: KeyError: 'style'"
+        out = _run_hook_raw("music_play", msg)
         assert msg in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == f"♪ error: {msg}"

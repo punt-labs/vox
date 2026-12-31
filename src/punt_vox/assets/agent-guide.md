@@ -91,65 +91,74 @@ id, never a path. One `mic:rec` tool takes a `subcommand`:
 
 ## Music
 
-One `mic:music` tool takes a `subcommand`. Making music and playing it are
-separate steps: `on` makes an album and plays nothing; `play` plays an album
-that has finished tracks.
+There is one `music_<verb>` tool for each verb. Making music and playing it are
+separate steps: `music_create` makes an album and plays nothing; `music_play`
+plays an album that has finished tracks.
 
 **You author the prompts** — vox is a pipe to ElevenLabs, it does not decide
-what a genre sounds like. On `subcommand="on"` (and on every style/vibe
+what a genre sounds like. For `music_create` (and on every style/vibe
 change) write a `base_prompt` plus exactly 12 genre-accurate `variations`, one
-per track. Pass `title` only when the user named one for this album, never reused on a
+per track; a `base_prompt` alone makes a single track. Pass `title` only when the user named one for this album, never reused on a
 vibe change; it becomes the album's `name` and rides the ID3
 `TALB`/`TIT2` frames. Otherwise omit it, and voxd names the album itself (a
-`{vibe}-{style}-{date}` slug). Never invent or default a title: voxd treats a
-title as a request to resume the saved album of that name, even a full one
-written from different prompts, so an invented title replays stale music.
+`{vibe}-{style}-{date}` slug). Never invent or default a title. The title
+of a full album made from other prompts is refused as in use: ask the user for
+another. An album that got no track gives its title up to a corrected script.
 Pass as `vibe` the album's own mood in one or two words (`wintery`,
-`celebratory`). The slug's vibe is the `vibe` passed with `on`, never the
-session vibe, which the `music` tool does not read; with no `vibe` the album
+`celebratory`). The slug's vibe is the `vibe` passed to `music_create`, never the
+session vibe, which the tool does not read; with no `vibe` the album
 is tagged and named from its style alone, and the reply carries a `note`
 saying so.
 
-- `mic:music subcommand="on"` — start a creation of the album's missing tracks
+- `mic:music_create` — start a creation of the album's missing tracks
   from your `base_prompt` + 12 `variations`, with the album's `vibe` and an
-  optional `title`, and return at once. It plays nothing. The reply's `started` lists the tracks
+  optional `title`, and return at once. Pass `program`, the id or name of a saved
+  album, instead of a `title` to add to it: each prompt that no track of the album
+  was made from makes a new track, which gets the next free number, and what is there
+  stays. It plays nothing. The reply's `started` lists the tracks
   being made, and `album`/`album_id` name the album they go into (the title may
   have been auto-suffixed); when nothing is left to make it is refused with "no
   tracks to make" and the reason. A failed track is never made again, but a
   track an outage left unmade is: `list` rows carry `making` and the `unmade`
-  count, so poll until `making` is false, then run `on` again to retry. Retry with the exact same
-  `base_prompt`, `variations` and `title` as the original call: a changed
+  count, so poll until `making` is false, then call `music_create` again to retry. Retry with the exact same
+  `base_prompt` and `variations` and the `album_id` as `program`: without it, a changed
   variation is a new album and is paid for again. A rejected key or an empty
   plan stops a creation at its first answer and leaves every track unmade.
-- `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
-  disk; no generation, no credits. Once `list` shows a finished track in the
-  album `on` named, call `play <album_id>`. Tracks play in the album's order, and
+- `mic:music_play` — play a saved album from disk; no generation, no credits.
+  `program` is an id, a name, or a style or mood; the first that matches, in that
+  order, decides. Once `music_list` shows a finished track in the
+  album `music_create` named, call `music_play(program="<album_id>")`. Tracks play in the album's order, and
   playback stops after the last one unless repeat is on; then the first plays
   again. A track finished later takes its place by itself. `part` starts
   at that track, counted from 1 among the finished ones (CLI: `--part`).
   With no argument, replays the last-played album, or
   errors and lists the catalog when nothing has played yet.
-- `mic:music subcommand="stop"` — stop playback; a creation carries on.
-- `mic:music subcommand="next"` — step to the next finished track (playback also
+- `mic:music_stop` — stop playback; a creation carries on.
+- `mic:music_next` — step to the next finished track (playback also
   advances on its own). After the last track it is refused with "No next track."
   unless repeat is on.
-- `mic:music subcommand="prev"` — go to the previous track (with shuffle on, the
+- `mic:music_prev` — go to the previous track (with shuffle on, the
   one heard before), or start this one again if there is none.
-- `mic:music subcommand="back"` / `subcommand="forward"` — move 10 seconds within
+- `mic:music_back` / `mic:music_forward` — move 10 seconds within
   the track. "The audio player is not ready; nothing moved." means try again in a
   moment; "This track cannot be played; nothing moved." means go to another track.
-- `mic:music subcommand="pause"` — suspend the playing album in place.
-- `mic:music subcommand="resume"` — resume the suspended album in place.
-- `mic:music subcommand="shuffle"` / `subcommand="repeat"` — pass `enabled` true
+- `mic:music_pause` — suspend the playing album in place.
+- `mic:music_resume` — resume the suspended album in place.
+- `mic:music_shuffle` / `mic:music_repeat` — pass `enabled` true
   or false to turn it on or off; without it, read the setting. Shuffle plays
   tracks in random order; repeat starts the album again after its last track.
-- `mic:music subcommand="speed"` — pass `speed`, 1.0 to 1.5 in steps of 0.05, to
+- `mic:music_speed` — pass `speed`, 1.0 to 1.5 in steps of 0.05, to
   play faster at the same pitch; without it, read the speed.
-- `mic:music subcommand="list"` — list saved albums with finished and total
-  tracks, failed tracks with the last failure reason, and tracks an outage or
-  an outage, a rejected key or an empty plan left unmade (run `music on` again,
-  with the same prompts, to make them).
-- `mic:music subcommand="status"` — what is playing: the daemon's `program`
+- `mic:music_list` — list saved albums with finished and total
+  tracks, failed tracks with the last failure reason, and tracks that
+  an outage, a rejected key or an empty plan left unmade (call `music_create`
+  again, with the same prompts, to make them).
+- `mic:music_show` — show the parts of one album, by id or name, and which tracks
+  failed and why. The number of a part is the one that `part` takes.
+- `mic:music_get` — copy a saved album, by id or name, into the `directory` you
+  name; returns the written path.
+- `mic:music_remove` — delete an album, by id or name. If it is being made or playing, that stops first.
+- `mic:music_status` — what is playing: the daemon's `program`
   block, a coarse `music_mode`, and a `message`: a headline line, one line with
   shuffle, repeat and speed, then one indented line for each album being made, each album with failed, unmade or
   unrecorded tracks (with the last reason), and each album whose manifest cannot be
@@ -170,20 +179,12 @@ Guidance:
   line. A `warning` in the reply means it was not saved: tell the user.
 - Control actions are silent on success: `stop`, `play`, `next`, `prev`, `back`,
   `forward`, `pause`, and `resume` are fire-and-forget — the ♪ audio panel is the
-  whole response, so add no text after the call. `on` is not silent: it plays
+  whole response, so add no text after the call. `create` is not silent: it plays
   nothing, so tell the user the album is being made, then play it once a
-  track is finished. `list`, `new`, `get`, and `remove` return data for you to
+  track is finished. `list`, `show`, `get`, and `remove` return data for you to
   report. An `{"error": ...}` reply or a "no tracks to make" refusal is always
-  yours to report, whichever the subcommand — a bare `play` with nothing
+  yours to report, whichever the verb — a bare `play` with nothing
   played yet returns one, listing the saved albums to pick from.
-
-Catalog verbs (address a saved album by the id `list` prints):
-
-- `mic:music subcommand="new"` — generate ONE track from a finished, verbatim
-  prompt into a fresh single-track catalog album. It does not touch playback.
-- `mic:music subcommand="get"` — export a saved album by id into a destination
-  directory you name (`dest`); returns the written path/locator.
-- `mic:music subcommand="remove"` — delete an album by id. If it is being made or playing, that stops first.
 
 ## Slash commands
 
@@ -194,7 +195,7 @@ Catalog verbs (address a saved album by the id `list` prints):
 - `/unmute` — turn Voice on (spoken notifications).
 - `/mute` — turn Voice off (chimes still play).
 - `/vibe <mood>|auto|off` — set session mood.
-- `/music on|stop|next|prev|back|forward|pause|resume|shuffle [on|off]|repeat [on|off]|speed [1.25]|play [<name>]|list|status` — background music.
+- `/vox:music create|play [<program>]|pause|resume|stop|next|prev|back|forward|shuffle [on|off]|repeat [on|off]|speed [1.25]|status|list|show <program>|get <program> <dir>|remove <program>` — background music.
 - `/vox:recap` — speak a 2–3 point summary of your last response.
 
 ## Driving vox from the CLI (no plugin)
@@ -215,7 +216,9 @@ a plugin-less agent can drive vox with no MCP surface at all.
   TTS model/provider/voice; no arg lists (`--json` for machine consumers).
 - `vox vibe <mood>|auto|off` — set the session mood (same director role as
   `mic:vibe`).
-- `vox music on|stop|next|prev|back|forward|pause|resume|shuffle [on|off]|repeat [on|off]|speed [1.25]|play [<name>]|list|status` — background music.
+- `vox music create|play [<program>] [--part N]|pause|resume|stop|next|prev|back|forward|shuffle [on|off]|repeat [on|off]|speed [1.25]|status|list|show <program>|get <program> <dir>|remove <program>` — background music. `create` reads
+  its script, a JSON object with `base_prompt`, `variations`, `style` and `vibe`,
+  from stdin.
 - `vox status` — current provider, Speaker (the voice), Notify, Voice and vibe.
 - `vox enable` / `vox disable` — per-repo enablement, the CLI door to the marker.
 

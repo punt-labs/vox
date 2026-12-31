@@ -9,8 +9,8 @@ a ``*-dev`` copy of each command and skill that names the ``vox-dev`` tools;
 ``scripts/release-plugin.sh`` deletes those copies for the tag and
 ``scripts/restore-dev-plugin.sh`` brings them back.
 
-A dev command must also run the dev copy of a skill: ``/music on`` hands the
-``music`` call to the ``music-create`` skill, and the skill holds the tool
+A dev command must also run the dev copy of a skill: ``/vox:music create`` hands
+the ``music_create`` call to the ``music-create`` skill, and the skill holds the tool
 grant. Each copy is its source with only the tool namespace, the skill names
 and (for a skill) its own name changed, so a copy never drifts from the
 command it stands in for. Regenerate a copy by applying the same

@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 __all__ = ["TransportHandler"]
 
 _NEXT: Final = "program_next"
-_SKIP_BACK: Final = "program_skip_back"
-_SKIP_FORWARD: Final = "program_skip_forward"
+_BACK: Final = "program_back"
+_FORWARD: Final = "program_forward"
 _NOTHING_PLAYING: Final = CommandOutcome.rejected("Nothing playing.")
 _NO_NEXT: Final = CommandOutcome.rejected("No next track.")
 
@@ -47,8 +47,8 @@ class TransportHandler(ProgramCommandHandler):
                 ("program_prev", service.prev),
                 ("program_pause", service.pause),
                 ("program_resume", service.resume),
-                (_SKIP_BACK, service.skip_back),
-                (_SKIP_FORWARD, service.skip_forward),
+                (_BACK, service.skip_back),
+                (_FORWARD, service.skip_forward),
             )
         }
 
@@ -61,6 +61,6 @@ class TransportHandler(ProgramCommandHandler):
         if self._service.transport.will_play:
             if self._wire_type == _NEXT:
                 return _NO_NEXT
-            if self._wire_type in (_SKIP_BACK, _SKIP_FORWARD):
+            if self._wire_type in (_BACK, _FORWARD):
                 return CommandOutcome.rejected(self._service.status().skip_refusal)
         return _NOTHING_PLAYING

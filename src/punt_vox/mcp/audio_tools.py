@@ -1,9 +1,8 @@
 """The recordings-store ``mic`` verbs behind one subcommand-dispatched ``rec`` tool.
 
-``vox <group> <subcommand>`` maps to the MCP tool ``<group>`` with its first
-argument ``<subcommand>``; ``rec`` folds to the same shape as ``music``. One
-:class:`RecTool` collapses the five recordings verbs behind a ``subcommand``
-argument. Every verb formats a JSON reply and calls exactly one
+``vox rec <subcommand>`` maps to the MCP tool ``rec`` with its first argument
+``<subcommand>``. One :class:`RecTool` collapses the five recordings verbs behind
+a ``subcommand`` argument. Every verb formats a JSON reply and calls exactly one
 :class:`~punt_vox.client.sync.VoxClientSync` op -- the same op the ``vox rec``
 CLI hits, so both share one code path and no logic is reimplemented here.
 """

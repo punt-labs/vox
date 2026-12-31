@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -109,7 +110,7 @@ class TestAlbumManifest:
         assert AlbumManifest.from_json(manifest.to_json()) == manifest
 
     def test_created_round_trips_tz_aware(self) -> None:
-        # The timestamp stays tz-aware so newest() can order by it without raising.
+        # The timestamp stays tz-aware so the catalog can order by it without raising.
         restored = AlbumManifest.from_json(_manifest(_READY).to_json())
         assert restored.created == _CREATED
         assert restored.created.tzinfo is not None
@@ -264,3 +265,12 @@ def test_with_part_replaces_an_entry_with_the_same_file() -> None:
     made = PartEntry(3, "003.mp3", PartStatus.READY, 1, prompt="p3")
     indexed = _manifest(PartEntry(13, "003.mp3", PartStatus.READY, 1))
     assert indexed.with_part(made).parts == (made,)
+
+
+def test_with_part_moves_another_file_off_its_number_with_its_prompt() -> None:
+    made = PartEntry(2, "002.mp3", PartStatus.READY, 1, prompt="p2")
+    moved = PartEntry(2, "001.mp3", PartStatus.READY, 1, prompt="p1")
+    last = PartEntry(3, "song.mp3", PartStatus.READY, 1)
+    parts = _manifest(moved, last).with_part(made).parts
+    # Not 4: that is the number of a track the album's script has still to make.
+    assert parts == (made, last, replace(moved, index=13))

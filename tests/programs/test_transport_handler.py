@@ -26,8 +26,8 @@ if TYPE_CHECKING:
         ("program_prev", "prev"),
         ("program_pause", "pause"),
         ("program_resume", "resume"),
-        ("program_skip_back", "skip_back"),
-        ("program_skip_forward", "skip_forward"),
+        ("program_back", "skip_back"),
+        ("program_forward", "skip_forward"),
     ],
 )
 async def test_dispatches_the_wire_type_to_its_bound_operation(
@@ -51,7 +51,7 @@ async def test_dispatches_the_wire_type_to_its_bound_operation(
         ("program_next", True, "No next track."),
         ("program_next", False, "Nothing playing."),
         ("program_prev", False, "Nothing playing."),
-        ("program_skip_forward", False, "Nothing playing."),
+        ("program_forward", False, "Nothing playing."),
     ],
 )
 async def test_a_refusal_says_why(
@@ -69,7 +69,7 @@ async def test_a_refusal_says_why(
     _assert_refused(websocket, message)
 
 
-@pytest.mark.parametrize("wire_type", ["program_skip_back", "program_skip_forward"])
+@pytest.mark.parametrize("wire_type", ["program_back", "program_forward"])
 async def test_a_skip_the_player_did_not_take_says_so(
     tmp_path: Path, wire_type: str
 ) -> None:

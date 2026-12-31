@@ -15,12 +15,15 @@ from punt_vox.daemon.programs.musical_key import MusicalKey
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["AUDIO_FAULTS", "AudioLength", "AudioTags", "Picture"]
+__all__ = ["AUDIO_FAULTS", "PROMPT_FRAME", "AudioLength", "AudioTags", "Picture"]
 
 logger = logging.getLogger(__name__)
 
 AUDIO_FAULTS: Final = (MutagenError, OSError, ValueError)
 """What reading a file raises: damaged tags or audio, the disk, or a refused name."""
+
+PROMPT_FRAME: Final = "vox prompt"
+"""The description of the ``TXXX`` frame that holds the prompt vox made a track from."""
 
 _FRONT_COVER: Final = 3  # the ID3 picture type a player shows for the track
 _LINK: Final = "-->"  # in place of a mime type: the frame holds a URL, not a picture
@@ -41,7 +44,7 @@ class AudioTags:
     """The ID3 frames a player shows; a text frame the file lacks is empty.
 
     ``tempo`` and ``key`` are display text: ``100 BPM``, ``A minor``. A disc or
-    track number the file lacks is zero.
+    track number the file lacks is zero. Only a track vox made has a ``prompt``.
     """
 
     title: str = ""
@@ -52,6 +55,7 @@ class AudioTags:
     genre: str = ""
     disc: int = 0
     track: int = 0
+    prompt: str = ""
 
     @classmethod
     def of(cls, path: Path) -> Self:
@@ -78,7 +82,22 @@ class AudioTags:
             genre=cls._genre(tags),
             disc=cls._number(cls._text(tags, "TPOS")),
             track=cls._number(cls._text(tags, "TRCK")),
+            prompt=cls._text(tags, f"TXXX:{PROMPT_FRAME}"),
         )
+
+    @classmethod
+    def readable(cls, path: Path) -> Self:
+        """Return the tags of the file, or none, with the reason logged."""
+        try:
+            return cls.of(path)
+        except AUDIO_FAULTS as exc:
+            logger.warning("music: no tags read from %s: %s", path, exc)
+            return cls()
+
+    def track_title(self, file: str, index: int) -> str:
+        """Return the title to show; one that is only the file's name is no title."""
+        nameless = self.title in {"", file, file.partition(".")[0]}
+        return f"Track {index}" if nameless else self.title
 
     @staticmethod
     def _genre(tags: ID3) -> str:

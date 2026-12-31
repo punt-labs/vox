@@ -68,14 +68,14 @@ async def test_a_bare_play_does_not_ask_for_the_removed_album(tmp_path: Path) ->
     async with running(tmp_path, QuietProducer()) as daemon:
         await daemon.play(_LIVE)
         await daemon.remove(_LIVE)
-        reply = await daemon.ask("program_select")
+        reply = await daemon.ask("program_play")
     assert "no album played yet" in str(reply["message"])
 
 
 async def test_an_album_about_to_play_never_plays(tmp_path: Path) -> None:
     seed_album(tmp_path, 1, album_id=_LIVE)
     async with running(tmp_path, QuietProducer()) as daemon:
-        await daemon.ask("program_select", album_id=_LIVE)  # posted, not applied yet
+        await daemon.ask("program_play", program=_LIVE)  # posted, not applied yet
         reply = await daemon.remove(_LIVE)
         await daemon.service._channel.join()
         assert (reply, daemon.folders()) == ("removed", [])
@@ -140,7 +140,7 @@ class TestAnotherAlbumPlays:
         async with running(tmp_path, QuietProducer()) as daemon:
             daemon.service.changes.subscribe(_Window(daemon))
             await daemon.play(_LIVE)
-            await daemon.ask("program_select", album_id=_OTHER)
+            await daemon.ask("program_play", program=_OTHER)
             await daemon.remove(_LIVE)
             await until(lambda: len(daemon.player.parts) == 2)
             assert _OTHER in daemon.player.parts[-1].identity
@@ -152,7 +152,7 @@ class TestAnotherAlbumPlays:
         for album_id in (_LIVE, _OTHER):
             seed_album(tmp_path, 1, style="dub", album_id=album_id)
         async with running(tmp_path, QuietProducer()) as daemon:
-            await daemon.ask("program_select", style="dub")
+            await daemon.ask("program_play", program="dub")
             await daemon.player.wait_for(1)
             silent = {_LIVE, _OTHER} - {SelectedPart.album_of(daemon.player.parts[0])}
             await daemon.remove(silent.pop())
@@ -169,7 +169,7 @@ class TestAnotherAlbumPlays:
             for album_id in (_LIVE, _OTHER)
         }
         async with running(tmp_path, QuietProducer()) as daemon:
-            await daemon.ask("program_select", style="dub")
+            await daemon.ask("program_play", program="dub")
             await daemon.player.wait_for(1)
             playing = SelectedPart.album_of(daemon.player.parts[0])
             (silent,) = folders.keys() - {playing}
@@ -186,5 +186,5 @@ class TestAnotherAlbumPlays:
 
 async def test_an_unknown_id_is_an_error(tmp_path: Path) -> None:
     async with running(tmp_path, QuietProducer()) as daemon:
-        reply = await daemon.ask("music_remove", album="abcdef")
+        reply = await daemon.ask("program_remove", program="abcdef")
     assert (reply["type"], reply["message"]) == ("error", "no album named 'abcdef'")

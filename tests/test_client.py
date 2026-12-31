@@ -1220,57 +1220,6 @@ class TestVoxClientRecMusic:
             await client.cache_status()
 
     @pytest.mark.asyncio
-    async def test_music_new_returns_album_id_after_ack(self) -> None:
-        """music_new consumes the 'generating' ack then returns the 'album' id."""
-        mock_ws = _make_mock_ws()
-        mock_ws.recv = AsyncMock(
-            side_effect=[
-                json.dumps({"type": "generating", "id": "n1"}),
-                json.dumps(
-                    {"type": "album", "id": "n1", "album_id": "7f3a91", "parts": 1}
-                ),
-            ]
-        )
-        client = VoxClient(port=8421, token=_AUTH_VALUE)
-        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
-
-        assert await client.music_new(PromptSet.single("warm pads")) == "7f3a91"
-        sent = json.loads(mock_ws.send.call_args.args[0])
-        assert sent["base_prompt"] == "warm pads"
-
-    @pytest.mark.asyncio
-    async def test_music_new_bad_prompt_raises(self) -> None:
-        mock_ws = _make_mock_ws()
-        mock_ws.recv = AsyncMock(
-            side_effect=[
-                json.dumps({"type": "generating", "id": "n1"}),
-                json.dumps({"type": "error", "id": "n1", "message": "bad_prompt"}),
-            ]
-        )
-        client = VoxClient(port=8421, token=_AUTH_VALUE)
-        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
-
-        with pytest.raises(VoxdProtocolError, match="bad_prompt"):
-            await client.music_new(PromptSet.single("rejected"))
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("frames", "got"),
-        [([], "None"), ([{"type": "generating", "id": "n1"}], "'generating'")],
-    )
-    async def test_music_new_without_an_album_frame_raises_protocol_error(
-        self, frames: list[dict[str, object]], got: str
-    ) -> None:
-        """A drain that ends on anything but 'album' is a malformed reply."""
-        client = VoxClient(port=8421, token=_AUTH_VALUE)
-        drain = AsyncMock(return_value=frames)
-        with (
-            patch.object(VoxdTransport, "send_and_drain", drain),
-            pytest.raises(VoxdProtocolError, match=f"expected 'album', got {got}"),
-        ):
-            await client.music_new(PromptSet.single("warm pads"))
-
-    @pytest.mark.asyncio
     async def test_music_remove_ok(self) -> None:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(
@@ -1291,6 +1240,7 @@ class TestVoxClientRecMusic:
             json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1304,19 +1254,25 @@ class TestVoxClientRecMusic:
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        target = (await client.music_get("7f3a91", tmp_path)).path
-        assert target == tmp_path / "warm-pads-7f3a91"
-        assert (target / "001.mp3").read_bytes() == part
+        export = await client.music_get("Warm Pads", tmp_path)
+        assert export.album_id == "7f3a91"
+        assert export.path == tmp_path / "warm-pads-7f3a91"
+        assert (export.path / "001.mp3").read_bytes() == part
+        asked = [json.loads(call.args[0]) for call in mock_ws.send.call_args_list]
+        # The name finds the album; its parts are then fetched by its id.
+        assert (asked[0]["program"], asked[1]["album"]) == ("Warm Pads", "7f3a91")
+        assert len(asked) == 2
 
     @pytest.mark.asyncio
     async def test_music_get_refuses_collision(self, tmp_path: Path) -> None:
-        """A pre-existing target directory is a collision error (D-1)."""
+        """A target directory that already exists is a collision error."""
         (tmp_path / "warm-pads-7f3a91").mkdir()
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": 3}],
@@ -1338,6 +1294,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "../escape.mp3", "bytes": 3}],
@@ -1360,6 +1317,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "/etc/pwned",
                     "parts": [{"part": "001.mp3", "bytes": 3}],
@@ -1380,8 +1338,8 @@ class TestVoxClientRecMusic:
     ) -> None:
         """A zero-ready-part album raises before mkdir, leaving dest_dir untouched.
 
-        The manifest lists only ready parts, so an empty list means the album is
-        still generating. Exporting it must not leave a hollow ``<album>/`` dir,
+        The manifest lists only ready parts, so an empty list means that no track
+        is finished. Exporting it must not leave a hollow ``<album>/`` dir,
         which would then block a real export on the collision guard (D-1).
         """
         mock_ws = _make_mock_ws()
@@ -1389,6 +1347,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1399,7 +1358,7 @@ class TestVoxClientRecMusic:
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        with pytest.raises(ValueError, match="no ready parts"):
+        with pytest.raises(ValueError, match="no finished tracks"):
             await client.music_get("7f3a91", tmp_path)
         assert list(tmp_path.iterdir()) == []
 
@@ -1413,6 +1372,7 @@ class TestVoxClientRecMusic:
             json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1441,6 +1401,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1465,6 +1426,7 @@ class TestVoxClientRecMusic:
             return_value=json.dumps(
                 {
                     "type": "manifest",
+                    "album_id": "7f3a91",
                     "id": "m1",
                     "album": "warm-pads-7f3a91",
                     "parts": [],
@@ -1474,7 +1436,7 @@ class TestVoxClientRecMusic:
         )
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = empty_ws  # pyright: ignore[reportPrivateUsage]
-        with pytest.raises(ValueError, match="no ready parts"):
+        with pytest.raises(ValueError, match="no finished tracks"):
             await client.music_get("7f3a91", tmp_path)
 
         part = b"track-bytes"
@@ -1484,6 +1446,7 @@ class TestVoxClientRecMusic:
                 json.dumps(
                     {
                         "type": "manifest",
+                        "album_id": "7f3a91",
                         "id": "m2",
                         "album": "warm-pads-7f3a91",
                         "parts": [{"part": "001.mp3", "bytes": len(part)}],
@@ -1511,6 +1474,7 @@ class TestVoxClientRecMusic:
                 json.dumps(
                     {
                         "type": "manifest",
+                        "album_id": "7f3a91",
                         "id": "m1",
                         "album": "warm-pads-7f3a91",
                         "parts": [
@@ -2167,51 +2131,14 @@ class TestVoxClientSyncFrameDispatch:
 
     # -- music catalog ----------------------------------------------------
 
-    def test_music_new_puts_prompts_and_name_on_the_wire(self) -> None:
-        # music_new drops the ``name`` field when it is None; supply a
-        # non-None name and assert it makes the trip.
-        prompts = PromptSet(base="lofi hip hop, slow", variations=())
-        result, sent = self._run(
-            lambda s: s.music_new(prompts, "focus-set"),
-            [
-                {"type": "generating", "id": "n1"},
-                {"type": "album", "id": "n1", "album_id": "alb-9"},
-            ],
-        )
-        assert len(sent) == 1
-        assert sent[0]["type"] == "music_new"
-        assert sent[0]["base_prompt"] == "lofi hip hop, slow"
-        assert sent[0]["name"] == "focus-set"
-        assert result == "alb-9"
-
-    def test_music_new_default_name_omits_name_from_the_wire(self) -> None:
-        # music_new(prompts) with name=None must send base_prompt without
-        # a "name" key -- the daemon's spec is omit-the-absent-optional.
-        # A lambda that always forwarded name (even when None) would
-        # serialize a JSON null and change the daemon's parse path.
-        prompts = PromptSet(base="ambient drones", variations=())
-        _, sent = self._run(
-            lambda s: s.music_new(prompts),
-            [
-                {"type": "generating", "id": "n2"},
-                {"type": "album", "id": "n2", "album_id": "alb-10"},
-            ],
-        )
-        assert len(sent) == 1
-        assert sent[0]["type"] == "music_new"
-        assert sent[0]["base_prompt"] == "ambient drones"
-        assert "name" not in sent[0]
-
-    def test_music_remove_puts_type_and_album_on_the_wire(self) -> None:
-        # music_remove's wire key is ``album`` (not album_id) -- easy to
-        # get wrong when the sync signature says album_id. Pin it.
+    def test_music_remove_puts_type_and_program_create_the_wire(self) -> None:
         _, sent = self._run(
             lambda s: s.music_remove("alb-2"),
-            [{"type": "music_remove"}],
+            [{"type": "removed"}],
         )
         assert len(sent) == 1
-        assert sent[0]["type"] == "music_remove"
-        assert sent[0]["album"] == "alb-2"
+        assert sent[0]["type"] == "program_remove"
+        assert sent[0]["program"] == "alb-2"
 
     def test_music_get_puts_manifest_request_on_the_wire(self, tmp_path: Path) -> None:
         # music_get first requests the album manifest, then chunk-fetches
@@ -2222,7 +2149,13 @@ class TestVoxClientSyncFrameDispatch:
         # test in test_client for a real manifest covers that path.
         sync = self._sync()
         mock_ws = self._mock_ws_yielding(
-            {"type": "music_manifest", "album": "alb-3", "parts": [], "missing": []}
+            {
+                "type": "manifest",
+                "album_id": "a3f1c9",
+                "album": "alb-3",
+                "parts": [],
+                "missing": [],
+            }
         )
         with (
             patch(
@@ -2230,13 +2163,13 @@ class TestVoxClientSyncFrameDispatch:
                 new_callable=AsyncMock,
                 return_value=mock_ws,
             ),
-            pytest.raises(ValueError, match="no ready parts"),
+            pytest.raises(ValueError, match="no finished tracks"),
         ):
             sync.music_get("alb-3", tmp_path)
         sent = self._sent_frames(mock_ws)
         assert len(sent) == 1
-        assert sent[0]["type"] == "music_manifest"
-        assert sent[0]["album"] == "alb-3"
+        assert sent[0]["type"] == "program_get"
+        assert sent[0]["program"] == "alb-3"
 
     # -- program transport (session-free command group) -------------------
 
@@ -2253,7 +2186,7 @@ class TestVoxClientSyncFrameDispatch:
         assert len(sent) == 1
         assert sent[0]["type"] == "program_status"
 
-    def test_program_on_puts_every_provided_kwarg_on_the_wire(self) -> None:
+    def test_program_create_puts_every_provided_kwarg_on_the_wire(self) -> None:
         # A start request carries four fields, and ``prompts`` becomes two
         # wire fields (base_prompt + variations). A return-value test would
         # pass even with all four missing. Assert each present field.
@@ -2263,28 +2196,35 @@ class TestVoxClientSyncFrameDispatch:
         )
         _, sent = self._run_gateway(
             lambda g: g.start(request),
-            [{"type": "program_on"}],
+            [{"type": "program_create"}],
         )
         assert len(sent) == 1
         frame = sent[0]
-        assert frame["type"] == "program_on"
+        assert frame["type"] == "program_create"
         assert frame["style"] == "lofi"
         assert frame["vibe"] == "focus"
         assert frame["name"] == "deep-work"
         assert frame["base_prompt"] == "lofi base"
         assert frame["variations"] == ["v1", "v2"]
 
-    def test_program_on_reads_the_started_indices(self) -> None:
+    def test_program_create_reads_the_started_indices(self) -> None:
         outcome, _ = self._run_gateway(
             lambda g: g.start(StartRequest()),
-            [{"type": "program_on", "applied": True, "message": "", "started": [1, 2]}],
+            [
+                {
+                    "type": "program_create",
+                    "applied": True,
+                    "message": "",
+                    "started": [1, 2],
+                }
+            ],
         )
         assert isinstance(outcome, CommandOutcome)
         assert outcome.started == (1, 2)
 
-    def test_program_on_reads_a_start_that_made_nothing(self) -> None:
+    def test_program_create_reads_a_start_that_made_nothing(self) -> None:
         reply: dict[str, object] = {
-            "type": "program_on",
+            "type": "program_create",
             "applied": False,
             "message": "no tracks to make: mix has 12 finished and 0 failed tracks",
             "started": [],
@@ -2293,18 +2233,18 @@ class TestVoxClientSyncFrameDispatch:
         assert isinstance(outcome, CommandOutcome)
         assert (outcome.applied, outcome.started) == (False, ())
 
-    def test_program_on_omits_absent_kwargs_from_the_wire(self) -> None:
+    def test_program_create_omits_absent_kwargs_from_the_wire(self) -> None:
         # An empty start request must send only ``type`` and ``id``.
         # A default of None on any of the four fields that leaked
         # through as a JSON null would change the daemon's parse
         # behaviour -- pin the omit-the-absent-optional contract.
         _, sent = self._run_gateway(
             lambda g: g.start(StartRequest()),
-            [{"type": "program_on"}],
+            [{"type": "program_create"}],
         )
         assert len(sent) == 1
         frame = sent[0]
-        assert frame["type"] == "program_on"
+        assert frame["type"] == "program_create"
         for absent in ("style", "vibe", "name", "base_prompt", "variations"):
             assert absent not in frame
 
@@ -2348,24 +2288,16 @@ class TestVoxClientSyncFrameDispatch:
         assert len(sent) == 1
         assert sent[0]["type"] == "program_resume"
 
-    def test_program_select_puts_every_provided_kwarg_on_the_wire(self) -> None:
-        # A selection carries four fields. album_id is the
-        # direct-selection field; style/vibe/name are the tag path.
-        # A single test with all four exercises the whole assembly.
-        request = SelectionRequest(
-            style="lofi", vibe="focus", name="deep-work", id="alb-4"
-        )
+    def test_program_play_puts_the_program_and_part_on_the_wire(self) -> None:
+        request = SelectionRequest("alb-4", 3)
         _, sent = self._run_gateway(
             lambda g: g.select(request),
-            [{"type": "program_select"}],
+            [{"type": "program_play"}],
         )
         assert len(sent) == 1
         frame = sent[0]
-        assert frame["type"] == "program_select"
-        assert frame["album_id"] == "alb-4"
-        assert frame["style"] == "lofi"
-        assert frame["vibe"] == "focus"
-        assert frame["name"] == "deep-work"
+        assert frame["type"] == "program_play"
+        assert (frame["program"], frame["part"]) == ("alb-4", 3)
 
     def test_program_list_puts_type_on_the_wire(self) -> None:
         _, sent = self._run_gateway(

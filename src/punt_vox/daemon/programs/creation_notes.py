@@ -99,6 +99,5 @@ class CreationNotes:
         if not row["unmade"]:
             return ""
         why = f" ({row['last_unmade']})" if row["last_unmade"] else ""
-        return (
-            f"{handle}: {row['unmade']} track(s) not made{why}; run music on to retry"
-        )
+        unmade = f"{handle}: {row['unmade']} track(s) not made{why}"
+        return f"{unmade}; run music create to retry"

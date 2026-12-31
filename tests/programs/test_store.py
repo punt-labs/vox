@@ -337,7 +337,7 @@ class TestRecord:
         monkeypatch.setattr(AtomicFile, "replace", fails_once)
         with pytest.raises(OSError, match="No space"):
             first.record(_entry(2))
-        second = store.open(draft.locator)  # a later ``music on``
+        second = store.open(draft.locator)  # a later ``create``
         second.record(_entry(2))
         first.record(_entry(3))
         indices = [e.index for e in store.open(draft.locator).manifest().parts]

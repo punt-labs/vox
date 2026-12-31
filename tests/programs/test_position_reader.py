@@ -20,12 +20,16 @@ from punt_vox.daemon.programs.mpv import position_reader
 from punt_vox.daemon.programs.mpv.position_reader import PositionReader
 from punt_vox.daemon.programs.part import Part
 
+from ._held_clock import run_ready_tasks as _settle
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
     from punt_vox.core.types.programs.mpv_event import MpvCommand
     from punt_vox.core.types.programs.playback_position import PlaybackPosition
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
+
+    from ._held_clock import HeldClock
 
 _FIRST = Part("001.mp3", 1)
 _SECOND = Part("002.mp3", 2)
@@ -121,8 +125,9 @@ class _Listener:
 
 
 @pytest.fixture
-async def reader() -> AsyncIterator[PositionReader]:
+async def reader(clock: HeldClock) -> AsyncIterator[PositionReader]:
     """Yield a running reader that asks again by itself only after a minute."""
+    assert time.monotonic() == clock.now  # the reader lives by the test's clock
     reader = PositionReader(60.0)
     task = asyncio.create_task(reader.run())
     yield reader
@@ -135,11 +140,6 @@ def _follow(reader: PositionReader, part: Part, mpv: _Mpv) -> None:
     reader.follow(part, cast("MpvClient", mpv))
 
 
-async def _settle() -> None:
-    for _ in range(40):
-        await asyncio.sleep(0)
-
-
 def _shown(reader: PositionReader, part: Part = _FIRST) -> PlaybackPosition:
     position = reader.position_for(part)
     assert position is not None
@@ -148,14 +148,14 @@ def _shown(reader: PositionReader, part: Part = _FIRST) -> PlaybackPosition:
 
 class TestP1OnlyOfALoadedPart:
     async def test_a_loaded_part_is_measured_at_once(
-        self, reader: PositionReader
+        self, reader: PositionReader, clock: HeldClock
     ) -> None:
         _follow(reader, _FIRST, _Mpv(elapsed=72.5))
         await _settle()
         shown = _shown(reader)
         assert (shown.elapsed_ms, shown.duration_ms) == (72_500, 195_000)
         assert shown.advancing
-        assert abs(shown.measured_at - time.monotonic()) < 1
+        assert shown.measured_at == clock.now
 
     async def test_nothing_is_shown_before_a_part_is_loaded(
         self, reader: PositionReader
@@ -322,22 +322,42 @@ class TestP2APausedPositionStandsStill:
         assert listener.count == 1
 
     async def test_a_resume_is_measured_again_soon(
-        self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+        self, reader: PositionReader, clock: HeldClock
     ) -> None:
         """mpv may still call itself idle when the resume has just reached it."""
-        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.05)
         mpv = _Mpv()
         _follow(reader, _FIRST, mpv)
-        await asyncio.sleep(0.1)
+        await clock.advance(2)
         mpv.properties["core-idle"] = True
         reader.hold()
-        await asyncio.sleep(0.1)
+        await clock.advance(2)
         reader.release()
         await _settle()
         mpv.properties["core-idle"] = False  # mpv does not say so
-        async with asyncio.timeout(2):
-            while not _shown(reader).advancing:
-                await asyncio.sleep(0.005)
+        assert not _shown(reader).advancing
+        await clock.advance(1)
+        assert _shown(reader).advancing
+
+    async def test_a_late_idle_answer_to_a_resume_is_checked_soon(
+        self, reader: PositionReader, clock: HeldClock
+    ) -> None:
+        """It tells how mpv was just after the resume, however late it arrives."""
+        mpv = _Mpv()
+        _follow(reader, _FIRST, mpv)
+        await clock.advance(2)
+        mpv.properties["core-idle"] = True
+        reader.hold()
+        await clock.advance(2)
+        mpv.fall_silent("core-idle")
+        reader.release()
+        await _settle()
+        mpv.properties["core-idle"] = False  # mpv does not say so
+        await clock.advance(1.5)
+        mpv.answer()
+        await _settle()
+        assert not _shown(reader).advancing
+        await clock.advance(1)
+        assert _shown(reader).advancing
 
     async def test_a_pause_with_nothing_loaded_is_harmless(
         self, reader: PositionReader
@@ -430,61 +450,54 @@ class TestP4AQuestionDelaysNothing:
 
 
 class TestP5APositionCanAlwaysBeHad:
-    async def test_it_is_measured_again_after_the_interval(self) -> None:
-        reader = PositionReader(0.01)
-        task = asyncio.create_task(reader.run())
+    async def test_it_is_measured_again_after_the_interval(
+        self, reader: PositionReader, clock: HeldClock
+    ) -> None:
         mpv = _Mpv(elapsed=10.0)
         _follow(reader, _FIRST, mpv)
-        await _settle()
+        await clock.advance(2)
         mpv.properties["time-pos"] = 20.0  # mpv does not say so
-        async with asyncio.timeout(2):
-            while _shown(reader).elapsed_ms != 20_000:
-                await asyncio.sleep(0.005)
-        task.cancel()
+        await clock.advance(60)
+        assert _shown(reader).elapsed_ms == 20_000
 
     async def test_a_part_without_a_reading_is_asked_about_sooner(
-        self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+        self, reader: PositionReader, clock: HeldClock
     ) -> None:
-        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.01)
         mpv = _Mpv()
         mpv.error = TimeoutError()
         _follow(reader, _FIRST, mpv)
         await _settle()
         mpv.error = None
-        async with asyncio.timeout(2):
-            while reader.position_for(_FIRST) is None:
-                await asyncio.sleep(0.005)
+        await clock.advance(1)
+        assert reader.position_for(_FIRST) is not None
 
     async def test_a_start_is_measured_again_soon(
-        self, reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+        self, reader: PositionReader, clock: HeldClock
     ) -> None:
         """The sound may stall just after it begins; the first reading misses that."""
-        monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.2)
         mpv = _Mpv(elapsed=0.0)
         _follow(reader, _FIRST, mpv)
         await _settle()
         mpv.change()  # a second reading right after the first settles nothing
         await _settle()
         mpv.properties["time-pos"] = 0.5  # mpv does not say so
-        async with asyncio.timeout(5):
-            while _shown(reader).elapsed_ms != 500:
-                await asyncio.sleep(0.005)
+        await clock.advance(1)
+        assert _shown(reader).elapsed_ms == 500
         asked = len(mpv.asked)
-        await asyncio.sleep(0.5)
+        await clock.advance(30)
         assert len(mpv.asked) == asked  # from here on only at the interval
 
-    async def test_nothing_is_asked_while_nothing_is_loaded(self) -> None:
-        reader = PositionReader(0.001)
-        task = asyncio.create_task(reader.run())
+    async def test_nothing_is_asked_while_nothing_is_loaded(
+        self, reader: PositionReader, clock: HeldClock
+    ) -> None:
         mpv = _Mpv()
         _follow(reader, _FIRST, mpv)
         await _settle()
         reader.forget()
         await _settle()
         mpv.asked.clear()
-        await asyncio.sleep(0.03)
+        await clock.advance(120)
         assert mpv.asked == []
-        task.cancel()
 
 
 class TestTheWindowIsTold:

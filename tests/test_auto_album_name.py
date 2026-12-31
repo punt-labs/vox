@@ -1,15 +1,15 @@
 """An auto-named album is named from its own style and mood, on both surfaces.
 
-``music on`` with no title has voxd mint a ``{vibe}-{style}-{stamp}`` name. The
+``music create`` with no title has voxd mint a ``{vibe}-{style}-{stamp}`` name. The
 mood in that name must be the album's own -- the one the caller passes with
 the prompts -- never the session's stored vibe, which is often an old
 narrative from earlier in the session (a holiday album once came out as
 ``two-clean-rounds-after-the-wintery-holiday-20261219-0038``).
 
-Each test drives a real surface (the ``music`` MCP tool or the ``vox music``
+Each test drives a real surface (the ``music_create`` tool or the ``vox music``
 CLI) into a recording gateway, then hands the captured ``StartRequest`` to a
 real :class:`AlbumCreator` over a temporary store -- the code voxd runs on
-``program_on`` -- and reads the name of the album it minted.
+``program_create`` -- and reads the name of the album it minted.
 """
 
 from __future__ import annotations
@@ -21,27 +21,21 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
 import pytest
-from _program_fakes import FakeProgramGateway
+from _program_fakes import FakeProgramGateway, music_tools
 from programs.conftest import QuietProducer, make_creations
 
-from punt_vox.cli.music import MusicCli
+from punt_vox.cli.music import ProgramCli
 from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import POOL_SIZE
-from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.daemon.programs.album_creator import AlbumCreator
 from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.mcp.music_args import MusicArgs
-from punt_vox.mcp.music_tool import MusicTool
-from punt_vox.mcp.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.daemon.programs.album_tags import AlbumTags
 
 _BASE = "warm wintery holiday instrumental, sleigh bells and celesta"
@@ -59,23 +53,16 @@ def _sent(gateway: FakeProgramGateway) -> StartRequest:
 def _mcp_on(
     *, style: str, vibe: str | None, title: str | None = None
 ) -> tuple[StartRequest, str]:
-    """Run ``music on`` through the MCP tool; return the request and its note."""
+    """Run ``music_create``; return the request and its note."""
     gateway = FakeProgramGateway()
-    tool = MusicTool(
-        lambda: gateway,
-        cast("Callable[[], CatalogGateway]", MagicMock),
-        lambda: MusicPreference(VibeTraceLog.default()),
-    )
+    create = music_tools(gateway)["music_create"]
     reply = json.loads(
-        tool.dispatch(
-            MusicArgs(
-                "on",
-                style=style,
-                vibe=vibe,
-                title=title,
-                base_prompt=_BASE,
-                variations=_VARIATIONS,
-            )
+        create(
+            style=style,
+            vibe=vibe,
+            title=title,
+            base_prompt=_BASE,
+            variations=_VARIATIONS,
         )
     )
     assert "error" not in reply
@@ -83,7 +70,7 @@ def _mcp_on(
 
 
 def _mcp_request(*, style: str, vibe: str | None) -> StartRequest:
-    """Run ``music on`` through the MCP tool, which holds no session vibe."""
+    """Run ``music_create``, which reads no session vibe."""
     return _mcp_on(style=style, vibe=vibe)[0]
 
 
@@ -94,12 +81,13 @@ def _cli_on(
     vibe: str | None,
     title: str | None = None,
 ) -> tuple[StartRequest, str]:
-    """Run ``vox music on`` with the pool on stdin; return the request and note."""
-    pool = {"base_prompt": _BASE, "variations": _VARIATIONS}
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
+    """Run ``vox music create``; return the request and note."""
+    script = {"base_prompt": _BASE, "variations": _VARIATIONS, "style": style}
+    script |= {} if vibe is None else {"vibe": vibe}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(script)))
     gateway = FakeProgramGateway()
     formatter = MagicMock(spec=OutputFormatter)
-    MusicCli(formatter, lambda: gateway).on(style=style, vibe=vibe, title=title)
+    ProgramCli(formatter, lambda: gateway).create(title=title)
     payload, _text = formatter.emit.call_args.args
     assert isinstance(payload, dict)
     note = cast("dict[str, object]", payload).get("note", "")
@@ -110,7 +98,7 @@ def _cli_on(
 def _cli_request(
     monkeypatch: pytest.MonkeyPatch, *, style: str, vibe: str | None
 ) -> StartRequest:
-    """Run ``vox music on`` with the pool on stdin, which reads no config vibe."""
+    """Run ``vox music create`` with the pool on stdin, which reads no config vibe."""
     return _cli_on(monkeypatch, style=style, vibe=vibe)[0]
 
 
@@ -241,7 +229,7 @@ def _on(
     vibe: str | None,
     title: str | None,
 ) -> tuple[StartRequest, str]:
-    """Run ``music on --style holiday`` through *surface*; return request and note."""
+    """Create a holiday album through *surface*; return the request and the note."""
     if surface == "mcp":
         return _mcp_on(style="holiday", vibe=vibe, title=title)
     return _cli_on(monkeypatch, style="holiday", vibe=vibe, title=title)

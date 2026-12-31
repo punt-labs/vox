@@ -106,7 +106,7 @@ async def test_the_command_and_the_tools_say_where_in_the_track_playback_is(
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
-            music = await _call(session, "music", {"subcommand": "status"})
+            music = await _call(session, "music_status")
             assert re.search(_PAUSED, str(music["message"]))
             status = await _call(session, "status")
             for reply in (music, status):
@@ -135,12 +135,12 @@ async def test_an_album_ends_after_its_last_track_and_plays_again_from_the_first
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
-            ask: dict[str, object] = {"subcommand": "play", "album_id": _ALBUM}
-            chosen = await _call(session, "music", {**ask, "part": 2})
+            ask: dict[str, object] = {"program": _ALBUM}
+            chosen = await _call(session, "music_play", {**ask, "part": 2})
             assert "error" not in chosen
             assert "playing 2 of 2" in _vox(silent_env, "music", "status")
             _status_line(silent_env, "Nothing playing")
-            refusal = await _call(session, "music", {**ask, "part": 3})
+            refusal = await _call(session, "music_play", {**ask, "part": 3})
             assert "cannot play track 3" in str(refusal["error"])
 
         assert "Nothing playing" in _vox(silent_env, "music", "status")
@@ -163,6 +163,6 @@ async def test_the_command_and_the_tool_say_that_a_skip_moved_nothing(
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()
-            reply = await _call(session, "music", {"subcommand": "back"})
+            reply = await _call(session, "music_back")
         assert reply["applied"] is False
         assert reply["message"] == f"♪ {refusal}"

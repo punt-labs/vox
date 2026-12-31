@@ -1,11 +1,11 @@
 """The production :class:`CatalogGateway` -- a WebSocket adapter over ``voxd``.
 
-``ClientCatalogGateway`` maps each catalog-authoring verb onto the matching
-session-free ``music_*`` call on a :class:`VoxClientSync`. The client already
-parses the daemon's replies, so this adapter holds no policy of its own; the
-daemon owns the catalog. It is a structural match for
-:class:`~punt_vox.core.catalog_gateway.CatalogGateway` (no inheritance), mirroring
-the playback-side :class:`~punt_vox.client.gateway.ClientProgramGateway`.
+``ClientCatalogGateway`` maps each catalog verb onto the matching session-free
+call on a :class:`VoxClientSync`. The client already parses the daemon's replies,
+so this adapter holds no policy of its own; the daemon owns the catalog. It is a
+structural match for :class:`~punt_vox.core.catalog_gateway.CatalogGateway` (no
+inheritance), mirroring the playback-side
+:class:`~punt_vox.client.gateway.ClientProgramGateway`.
 """
 
 from __future__ import annotations
@@ -17,14 +17,13 @@ from punt_vox.client.sync import VoxClientSync
 
 if TYPE_CHECKING:
     from punt_vox.client.album_export import AlbumExport
-    from punt_vox.core.types.programs.prompts import PromptSet
 
 __all__ = ["ClientCatalogGateway"]
 
 
 @final
 class ClientCatalogGateway:
-    """Back the ``CatalogGateway`` seam with WebSocket calls to ``voxd``."""
+    """Answer the ``CatalogGateway`` operations with WebSocket calls to ``voxd``."""
 
     __slots__ = ("_client",)
     _client: VoxClientSync
@@ -35,14 +34,20 @@ class ClientCatalogGateway:
         self._client = client
         return self
 
-    def new(self, prompts: PromptSet, name: str | None) -> str:
-        """Create one track via the ``music_new`` op; return the album id."""
-        return self._client.music_new(prompts, name)
+    def get(self, program: str, directory: str) -> AlbumExport:
+        """Copy the album into *directory*, where ``~`` is the home directory.
 
-    def get(self, album_id: str, dest_dir: str) -> AlbumExport:
-        """Copy the album into *dest_dir* via the ``music_get`` op."""
-        return self._client.music_get(album_id, Path(dest_dir))
+        Raises:
+            ValueError: If there is no home directory for the ``~`` or ``~user`` it
+                starts with.
+        """
+        try:
+            target = Path(directory).expanduser()
+        except RuntimeError as exc:
+            msg = f"there is no home directory for {directory!r}"
+            raise ValueError(msg) from exc
+        return self._client.music_get(program, target)
 
-    def remove(self, album_id: str) -> None:
-        """Delete the album via the ``music_remove`` op."""
-        self._client.music_remove(album_id)
+    def remove(self, program: str) -> None:
+        """Delete the album, stopping its making and playing first."""
+        self._client.music_remove(program)

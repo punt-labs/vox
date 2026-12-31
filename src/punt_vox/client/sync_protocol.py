@@ -17,7 +17,6 @@ if TYPE_CHECKING:
         SynthesizeResult,
     )
     from punt_vox.core.types.health import HealthStatus
-    from punt_vox.core.types.programs import PromptSet
     from punt_vox.core.types.provider_status_view import ProviderStatusView
     from punt_vox.core.types.session_settings import SettingsReply, SettingsRequest
     from punt_vox.core.types.session_view import SessionView, ViewRequest
@@ -127,14 +126,10 @@ class SyncClient(Protocol):
         """Set the daemon's log level and return the one now in force."""
         ...
 
-    def music_new(self, prompts: PromptSet, name: str | None = None) -> str:
-        """Create one track into a fresh catalog album; return its album id."""
-        ...
-
-    def music_get(self, album_id: str, dest_dir: Path) -> AlbumExport:
+    def music_get(self, program: str, dest_dir: Path) -> AlbumExport:
         """Copy an album into *dest_dir*."""
         ...
 
-    def music_remove(self, album_id: str) -> None:
+    def music_remove(self, program: str) -> None:
         """Remove a saved album."""
         ...

@@ -347,7 +347,7 @@ class TestSkipsOnATrackThatCannotPlay:
     @staticmethod
     async def _assert_no_skip(service: ProgramService) -> None:
         assert not service.status().can_skip
-        for wire_type in ("program_skip_back", "program_skip_forward"):
+        for wire_type in ("program_back", "program_forward"):
             websocket = AsyncMock(spec=WebSocket)
             await TransportHandler.handlers(service)[wire_type]({"id": "1"}, websocket)
             reply = websocket.send_json.await_args

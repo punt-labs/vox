@@ -257,15 +257,15 @@ the album empties the cursor, discharging ``stop returns to idle''.
 
 \section{Catalog Transitions}
 
-The catalog changes under the player via \texttt{music on} and \texttt{music
-new} (each adds an album), a running creation (which adds finished tracks to an
+The catalog changes under the player via \texttt{music create}
+(which adds an album), a running creation (which adds finished tracks to an
 album), and \texttt{music remove}. They are modelled here only for their
 interaction with the view --- specifically, that a playing album grows in place
 and is stopped before it is removed.
 
 \subsection{CatalogAdd --- a fresh album appears}
 
-\texttt{music new}, or a \texttt{music on} that mints an album, files a fresh
+A \texttt{music create} that mints an album files a fresh
 album. It grows the catalog and leaves playback untouched, so the scene re-pushes with a new row but the same now-playing.
 
 \begin{schema}{CatalogAdd}

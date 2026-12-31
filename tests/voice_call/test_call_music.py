@@ -177,7 +177,7 @@ async def test_call_music_lifecycle(
 
 async def _start_music(initial: str, programs: ProgramSubsystem, rpc: _Rpc) -> None:
     """Play the seeded album, then leave it paused or stopped when *initial* says."""
-    await rpc("program_select", album_id="a3f1c9")
+    await rpc("program_play", program="a3f1c9")
     await programs.service.run_once()
     if initial == "paused":
         await rpc("program_pause")

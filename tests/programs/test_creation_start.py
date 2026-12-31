@@ -1,4 +1,4 @@
-"""Tests for what a ``music on`` reports: the tracks started, or why none."""
+"""Tests for what a ``music create`` reports: the tracks started, or why none."""
 
 from __future__ import annotations
 

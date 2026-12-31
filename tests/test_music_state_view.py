@@ -1,7 +1,7 @@
 """Tests for ``MusicStateView`` -- the music fields every MCP status surface reports.
 
-The point of the view is that ``mic:status`` and ``music`` with
-``subcommand="status"`` cannot drift: both derive ``music_mode`` from the same
+The point of the view is that ``mic:status`` and
+``mic:music_status`` cannot drift: both derive ``music_mode`` from the same
 ``program`` block they report, and both describe an unreachable daemon the same
 way. These tests pin that derivation and the unreachable projection.
 """

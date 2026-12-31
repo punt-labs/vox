@@ -1,0 +1,51 @@
+mission_id: m-2026-12-30-013
+status: closed
+type: implement
+created_at: "2026-12-30T16:03:12Z"
+updated_at: "2026-12-30T20:01:17Z"
+closed_at: "2026-12-30T20:01:17Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-30T16:03:12Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-840
+write_set:
+    - src/punt_vox/daemon/programs/
+    - src/punt_vox/core/types/programs/
+    - src/punt_vox/client/
+    - tests/programs/
+    - tests/test_client_programs.py
+    - tests/test_client_transport.py
+    - docs/spoken-programs-design.md
+    - docs/vox-music-player-transport.md
+    - docs/vox-music-player-transport.tex
+    - docs/vox-music-player.md
+    - docs/vox-music-player.tex
+    - docs/mpv-program-player.md
+    - docs/mpv-program-player.tex
+success_criteria:
+    - The shared types, protocol names, wire commands and client methods are committed first, with tests
+    - An album plays in order and stops after its last finished part; with repeat on it starts again
+    - With shuffle on no part plays twice in a row, each plays once when repeat is off, and previous returns to the part heard before
+    - Skips move 10 seconds of media time, clamp at both ends, and keep speed and pause, shown against a real mpv
+    - Speed from 1.00 to 1.50 keeps the pitch and lasts across parts and programs, shown against a real mpv
+    - Shuffle, repeat and speed are saved per kind and survive a daemon restart, both on and off; a failed save still takes effect, is retried and gives a warning
+    - A book-shaped program plays in order while shuffle is on for music
+    - Every behaviour has a test that failed before the change
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 180
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 457ebe296b9f4605cf05f15a34fa75c7
+          round: 1
+          created_at: "2026-12-30T18:42:45Z"
+          author: claude
+          recommendation: continue
+context: 'Part A of shuffle, repeat, speed and 10-second skips: the shared player, the settings voxd saves for each kind, the wire and the status. The behaviour is settled in PL-2540, PL-2343 and PL-840, so there is no design stage and no formal model (Jim, 2026-11-29). Worktree playback-controls.'

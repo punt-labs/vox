@@ -39,7 +39,7 @@ Use `AskUserQuestion` after each audible step. Wait for the answer before procee
 
 ## Flight
 
-Steps call the MCP tools directly (`mcp__plugin_vox_mic__unmute`, `mcp__plugin_vox_mic__music`) so the flight exercises the model-initiated path. Where a step uses the CLI instead (Step 3), it is called out explicitly.
+Steps call the MCP tools directly (`mcp__plugin_vox_mic__unmute`, `mcp__plugin_vox_mic__music_create`) so the flight exercises the model-initiated path. Where a step uses the CLI instead (Step 3), it is called out explicitly.
 
 ### Step 1 — single synthesis, auto-picked provider
 
@@ -86,7 +86,7 @@ This exercises the segment path: per-segment voice override, sequential playback
 
 ### Step 5 — music start
 
-Call `mcp__plugin_vox_mic__music` with `subcommand="on"`. The first time per vibe, ElevenLabs Music generates a fresh ~2-minute track (10–15 seconds wall time). Subsequent calls reuse the cached track.
+Call `mcp__plugin_vox_mic__music_create` with a `base_prompt` and 12 `variations` (the `music-create` skill writes them). It returns at once and plays nothing. When `mcp__plugin_vox_mic__music_list` shows a finished track in the album, call `mcp__plugin_vox_mic__music_play` with the `album_id` as `program`.
 
 Confirm in `/tmp/voxd.log` that the music track is written under `~/Music/vox/tracks/`. Confirm the loop player is running: `pgrep -fl 'afplay|ffplay'` — the background player is `afplay --volume 0.3 .../<track>.mp3` on macOS, or `ffplay ... -volume 30 .../<track>.mp3` on Linux.
 
@@ -102,9 +102,9 @@ Wait 15 seconds so the music has clearly started, then call `mcp__plugin_vox_mic
 
 ### Step 7 — music stop
 
-Call `mcp__plugin_vox_mic__music` with `mode="off"`. Confirm the music player is gone: `pgrep -fl 'afplay|ffplay'` (macOS/Linux) should show no track player.
+Call `mcp__plugin_vox_mic__music_stop`. Confirm the music player is gone: `pgrep -fl 'afplay|ffplay'` (macOS/Linux) should show no track player.
 
-**Ask the operator:** "Did music stop cleanly when you sent the off command, no lingering bleed?"
+**Ask the operator:** "Did music stop cleanly when you sent the stop command, no lingering bleed?"
 
 ### Step 8 — recording into the store, play it back
 
@@ -140,14 +140,15 @@ and does not overwrite.
 
 ### Step 10 — music catalog: generate one track and play it
 
-`vox music new` generates one track from a finished ElevenLabs prompt into a
-fresh catalog album, without disturbing any running program (costs ElevenLabs
-credits, ~10–15 s):
+`vox music create` with one prompt makes one track into a fresh album, without
+disturbing what plays (costs ElevenLabs credits). It returns before the track is
+made, which takes a minute or more. The title has the time in it, because the same
+script under the same title makes nothing on a second run:
 
 ```bash
-album=$(vox music new "warm analog synth pads, slow, D minor, no drums")
-echo "album id: $album"
-vox music list                # the album appears with a ready/total count
+album="manual-flight-$(date +%Y%m%d-%H%M%S)"
+echo '{"base_prompt": "warm analog synth pads, slow, D minor, no drums"}' | vox music create --title "$album"
+vox music show "$album"       # repeat until part 1 is listed
 vox music play "$album"       # plays the album on the daemon host
 ```
 

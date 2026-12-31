@@ -16,14 +16,13 @@ import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from programs.conftest import seed_album
 
 from punt_vox.daemon.fetch_handler import FetchHandler
 from punt_vox.daemon.path_status import PathStatus
-from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
-from punt_vox.daemon.programs.part import Part
 from punt_vox.daemon.record_store import RecordStore
 
 if TYPE_CHECKING:
@@ -32,19 +31,7 @@ if TYPE_CHECKING:
     import pytest
     from starlette.websockets import WebSocket
 
-    from punt_vox.daemon.programs.producer import PartSpec
-
-
-@final
-class _QuietProducer:
-    """Write a byte to the target and return a ready Part."""
-
-    __slots__ = ()
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"audio")
-        return Part(target.name, spec.index)
+_ALBUM = "a3f1c9"
 
 
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
@@ -58,15 +45,12 @@ def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
     return cast("WebSocket", _WS()), sent
 
 
-def _handler(tmp_path: Path) -> tuple[FetchHandler, RecordStore, MusicLibrary]:
+def _handler(tmp_path: Path) -> tuple[FetchHandler, RecordStore]:
     store = RecordStore(tmp_path / "recordings")
     store.root.mkdir(parents=True)
     programs = tmp_path / "programs"
-    prog_store = FilesystemProgramStore(programs)
-    lib = MusicLibrary(
-        Catalog(prog_store.scan()), prog_store, programs, _QuietProducer()
-    )
-    return FetchHandler(store=store, music=lib), store, lib
+    catalog = Catalog(FilesystemProgramStore(programs).scan())
+    return FetchHandler(store=store, music=MusicLibrary(catalog, programs)), store
 
 
 def _reassemble(frames: list[dict[str, object]]) -> bytes:
@@ -79,7 +63,7 @@ def _reassemble(frames: list[dict[str, object]]) -> bytes:
 
 class TestRecordingFetch:
     def test_streams_a_recording(self, tmp_path: Path) -> None:
-        handler, store, _ = _handler(tmp_path)
+        handler, store = _handler(tmp_path)
         blob = b"\xff\xfb\x90\x00" * 100
         (store.root / "a1b2c3.mp3").write_bytes(blob)
         ws, sent = _capturing_ws()
@@ -92,7 +76,7 @@ class TestRecordingFetch:
         assert _reassemble(sent) == blob
 
     def test_unknown_recording_is_an_error(self, tmp_path: Path) -> None:
-        handler, _, _ = _handler(tmp_path)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "f1", "ref": "nope.mp3"}
         asyncio.run(handler(msg, ws))
@@ -118,7 +102,7 @@ class TestRecordingFetch:
         client for a daemon-side failure. The wire message stays generic; the
         access-fault detail lives in the log only.
         """
-        handler, store, _ = _handler(tmp_path)
+        handler, store = _handler(tmp_path)
         (store.root / "a1b2c3.mp3").write_bytes(b"\xff\xfb\x90\x00")
 
         def boom(_cls: type[PathStatus], _path: Path, /, **_kw: object) -> PathStatus:
@@ -145,7 +129,7 @@ class TestRecordingFetch:
     def test_hostile_ref_refused_before_begin_and_audited(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        handler, _, _ = _handler(tmp_path)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "f8", "ref": "../../etc/passwd"}
         with caplog.at_level(logging.WARNING):
@@ -156,7 +140,7 @@ class TestRecordingFetch:
         assert any("f8" in r.getMessage() for r in caplog.records)
 
     def test_missing_ref_and_album_is_an_error(self, tmp_path: Path) -> None:
-        handler, _, _ = _handler(tmp_path)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
         asyncio.run(handler({"id": "f1"}, ws))
         assert sent[-1]["type"] == "error"
@@ -164,7 +148,7 @@ class TestRecordingFetch:
     def test_non_string_album_is_a_clean_error(self, tmp_path: Path) -> None:
         """A non-string ``album`` yields an error frame -- the parse must not
         escape the handler and tear the connection down."""
-        handler, _, _ = _handler(tmp_path)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
         asyncio.run(handler({"id": "f1", "album": 123}, ws))
         assert sent[-1]["type"] == "error"
@@ -174,10 +158,10 @@ class TestRecordingFetch:
 
 class TestMusicPartFetch:
     def test_streams_an_album_part(self, tmp_path: Path) -> None:
-        handler, _, lib = _handler(tmp_path)
-        album_id = asyncio.run(lib.new("a prompt", None)).value
+        seed_album(tmp_path / "programs", 1, album_id=_ALBUM)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "f1", "album": album_id, "part": "001.mp3"}
+        msg: dict[str, object] = {"id": "f1", "album": _ALBUM, "part": "001.mp3"}
         asyncio.run(handler(msg, ws))
 
         assert sent[0]["type"] == "fetch_begin"
@@ -186,7 +170,7 @@ class TestMusicPartFetch:
         assert _reassemble(sent) == b"audio"
 
     def test_unknown_album_is_an_error(self, tmp_path: Path) -> None:
-        handler, _, _ = _handler(tmp_path)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "f1", "album": "abcdef", "part": "001.mp3"}
         asyncio.run(handler(msg, ws))
@@ -199,10 +183,10 @@ class TestMusicPartFetch:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A part-name escape is refused inside the resolved album dir (F2)."""
-        handler, _, lib = _handler(tmp_path)
-        album_id = asyncio.run(lib.new("a prompt", None)).value
+        seed_album(tmp_path / "programs", 1, album_id=_ALBUM)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "f9", "album": album_id, "part": "../../etc/x"}
+        msg: dict[str, object] = {"id": "f9", "album": _ALBUM, "part": "../../etc/x"}
         with caplog.at_level(logging.WARNING):
             asyncio.run(handler(msg, ws))
 
@@ -211,10 +195,10 @@ class TestMusicPartFetch:
         assert any("f9" in r.getMessage() for r in caplog.records)
 
     def test_album_without_part_is_an_error(self, tmp_path: Path) -> None:
-        handler, _, lib = _handler(tmp_path)
-        album_id = asyncio.run(lib.new("a prompt", None)).value
+        seed_album(tmp_path / "programs", 1, album_id=_ALBUM)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "f1", "album": album_id}
+        msg: dict[str, object] = {"id": "f1", "album": _ALBUM}
         asyncio.run(handler(msg, ws))
         assert sent[-1]["type"] == "error"
         assert "requires a part" in str(sent[-1]["message"])
@@ -222,28 +206,25 @@ class TestMusicPartFetch:
     def test_missing_part_is_a_client_rejection(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        handler, _, lib = _handler(tmp_path)
-        aid = asyncio.run(lib.new("a prompt", None))
+        seed_album(tmp_path / "programs", 1, album_id=_ALBUM)
+        handler, _ = _handler(tmp_path)
         ws, sent = _capturing_ws()
 
-        asyncio.run(
-            handler({"id": "f1", "album": aid.value, "part": "missing.mp3"}, ws)
-        )
+        asyncio.run(handler({"id": "f1", "album": _ALBUM, "part": "missing.mp3"}, ws))
 
         assert [f["type"] for f in sent] == ["error"]
         assert sent[0]["message"] == "no part name 'missing.mp3'"
         assert any("rejected op" in r.getMessage() for r in caplog.records)
 
     def test_a_linked_part_streams_the_file_it_points_at(self, tmp_path: Path) -> None:
-        handler, _, lib = _handler(tmp_path)
-        aid = asyncio.run(lib.new("a prompt", None))
-        album = asyncio.run(AlbumExportReader(lib).export(aid))
+        locator = seed_album(tmp_path / "programs", 1, album_id=_ALBUM)
+        handler, _ = _handler(tmp_path)
         target = tmp_path / "elsewhere.mp3"
         target.write_bytes(b"linked-audio")
-        (tmp_path / "programs" / album.name / "link.mp3").symlink_to(target)
+        (tmp_path / "programs" / locator / "link.mp3").symlink_to(target)
 
         ws, sent = _capturing_ws()
-        msg: dict[str, object] = {"id": "f9", "album": aid.value, "part": "link.mp3"}
+        msg: dict[str, object] = {"id": "f9", "album": _ALBUM, "part": "link.mp3"}
         asyncio.run(handler(msg, ws))
 
         assert sent[-1]["type"] == "fetch_end"

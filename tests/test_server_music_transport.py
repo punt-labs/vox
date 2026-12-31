@@ -17,7 +17,7 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.core.types.programs import Format
 from punt_vox.mcp.music_phrases import MusicMarquee
 from punt_vox.mcp.music_transport import TransportVerbs
 
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.core.types.programs import Format, SettingChange
+    from punt_vox.core.types.programs import SettingChange
     from punt_vox.core.types.programs.control import CommandOutcome
 
 
@@ -62,7 +62,11 @@ class _BrokenGateway:
 
 def _verbs(gateway: FakeProgramGateway | _BrokenGateway) -> TransportVerbs:
     """Build the verbs over *gateway*; the fakes serve the commands used."""
-    return TransportVerbs(lambda: cast("ProgramGateway", gateway), MusicMarquee())
+    return _over(lambda: cast("ProgramGateway", gateway))
+
+
+def _over(factory: Callable[[], ProgramGateway]) -> TransportVerbs:
+    return TransportVerbs(Format.PLAYLIST, factory, MusicMarquee())
 
 
 type _VerbCall = Callable[[TransportVerbs], str]
@@ -145,7 +149,7 @@ class TestGatewayLifetime:
             served.append(gateway := FakeProgramGateway())
             return gateway
 
-        verbs = TransportVerbs(factory, MusicMarquee())
+        verbs = _over(factory)
         verbs.pause()
         verbs.resume()
         assert len(served) == 2
@@ -155,9 +159,9 @@ type _Reader = Callable[[TransportVerbs], str]
 
 # Each setting read, with the line it answers from the default settings.
 _READS: tuple[tuple[_Reader, str], ...] = (
-    (lambda verbs: verbs.shuffle(MusicArgs("shuffle")), "♪ Shuffle: Off"),
-    (lambda verbs: verbs.repeat(MusicArgs("repeat")), "♪ Repeat: Off"),
-    (lambda verbs: verbs.speed(MusicArgs("speed")), "♪ Speed: 1.0x"),
+    (lambda verbs: verbs.shuffle(), "♪ Shuffle: Off"),
+    (lambda verbs: verbs.repeat(), "♪ Repeat: Off"),
+    (lambda verbs: verbs.speed(), "♪ Speed: 1.0x"),
 )
 
 
@@ -175,18 +179,18 @@ class TestSettings:
     def test_shuffle_and_repeat_turn_on_and_off(self, on: bool) -> None:
         gateway = FakeProgramGateway()
         verbs = _verbs(gateway)
-        verbs.shuffle(MusicArgs("shuffle", enabled=on))
-        reply = json.loads(verbs.repeat(MusicArgs("repeat", enabled=on)))
+        verbs.shuffle(enabled=on)
+        reply = json.loads(verbs.repeat(enabled=on))
         assert (reply["shuffle"], reply["repeat"]) == (on, on)
         assert gateway.verbs() == ["set_shuffle", "set_repeat"]
 
     def test_the_speed_changes(self) -> None:
         gateway = FakeProgramGateway()
-        reply = json.loads(_verbs(gateway).speed(MusicArgs("speed", speed=1.25)))
+        reply = json.loads(_verbs(gateway).speed(1.25))
         assert (reply["message"], reply["speed"]) == ("♪ Speed: 1.25x", 1.25)
 
     def test_a_speed_that_is_not_one_is_told_the_steps(self) -> None:
-        reply = _verbs(FakeProgramGateway()).speed(MusicArgs("speed", speed=2.0))
+        reply = _verbs(FakeProgramGateway()).speed(2.0)
         assert "1.00 to 1.50 in steps of 0.05" in json.loads(reply)["error"]
 
     # None reads the setting.
@@ -195,9 +199,9 @@ class TestSettings:
         self, on: bool | None
     ) -> None:
         gateway = FakeProgramGateway(setting_warning="a restart may undo this")
-        reply = _verbs(gateway).shuffle(MusicArgs("shuffle", enabled=on))
+        reply = _verbs(gateway).shuffle(enabled=on)
         assert json.loads(reply)["warning"] == "a restart may undo this"
 
     def test_a_daemon_fault_is_the_error_envelope(self) -> None:
-        reply = _verbs(_BrokenGateway()).shuffle(MusicArgs("shuffle"))
+        reply = _verbs(_BrokenGateway()).shuffle()
         assert json.loads(reply) == {"error": "voxd is not running"}

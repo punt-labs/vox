@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 __all__ = ["OutputDirCheck"]
 
-_CREATED_BY = "created when 'vox music on' saves its first album"
+_CREATED_BY = "created when 'vox music create' saves its first album"
 _OUTPUT_VERDICTS = {
     "absent": CheckResult.warn(f"output: absent — {_CREATED_BY}"),
     "not_writable": CheckResult.fail("output: not writable — check permissions"),

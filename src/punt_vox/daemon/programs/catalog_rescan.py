@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Container, Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
@@ -263,9 +263,7 @@ class CatalogRescan:
         self._faulted = False
         return self
 
-    def reconciled(
-        self, index: dict[AlbumId, Album], making: Container[AlbumId]
-    ) -> dict[AlbumId, Album]:
+    def reconciled(self, index: dict[AlbumId, Album]) -> dict[AlbumId, Album]:
         """Return ``index`` brought in step with the folders on disk.
 
         ``index`` itself comes back when nothing changed. Otherwise a new index:
@@ -274,15 +272,14 @@ class CatalogRescan:
         that did not scan -- a manifest caught mid-write -- keeps its entry
         while its own folder, or another folder named for its id, is there, so
         a torn read never drops it. Every known entry stays the same object, so
-        a playing selection that holds one follows the move too. An album whose
-        id is in ``making`` is skipped: it is filed when its creation ends.
+        a playing selection that holds one follows the move too.
         """
         try:
             stamps = self._folders.manifest_stamps()
             if stamps == self._seen:
                 self._recovered()
                 return index
-            scanned = self._scanned(making)
+            scanned = {album.id: album for album in self._folders.scan()}
         except OSError as exc:
             # The catalog keeps answering from what it knows; the next query
             # looks again, so a passing fault heals without a restart.
@@ -319,16 +316,6 @@ class CatalogRescan:
         if self._faulted:
             logger.info("the album folders can be rescanned again")
         self._faulted = False
-
-    def _scanned(self, making: Container[AlbumId]) -> dict[AlbumId, Album]:
-        """Return every saved album by id, less those a creation is still making.
-
-        Raises:
-            OSError: If the root cannot be read.
-        """
-        return {
-            album.id: album for album in self._folders.scan() if album.id not in making
-        }
 
     def _failed(self, exc: OSError) -> None:
         """Warn when the root first cannot be listed or scanned; then stay quiet."""

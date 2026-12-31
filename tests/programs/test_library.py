@@ -1,353 +1,82 @@
-"""Tests for ``MusicLibrary`` -- catalog authoring, manifest, remove, part resolve.
+"""Tests for ``MusicLibrary`` -- find, describe, remove and resolve saved albums.
 
-The library shares one live ``Catalog`` and ``ProgramStore`` with the
-``ProgramService`` (a real filesystem store under ``tmp_path``; a fake Producer),
-so these tests assert both the wire-op behaviour and the Z model's Catalog/System
-delta by name: ``MusicNew`` frames the running Program unchanged;
-``MusicNewBadPrompt`` never fails the Program; ``MusicRemove`` refuses an album
-backing the active source; every live Part stays catalogued (F5).
+The library shares one live ``Catalog`` with the ``ProgramService`` over a real
+filesystem store under ``tmp_path``.
 """
 
 from __future__ import annotations
 
-import asyncio
 import shutil
-import tempfile
-from typing import TYPE_CHECKING, NamedTuple, Self, final
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-from _audio_files import SilentProducer
 
-from punt_vox.core.types.programs import Format
-from punt_vox.core.types.programs.mode import Mode
 from punt_vox.daemon.containment import ContainmentRoot
 from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.daemon.programs.audio_file import AudioTags
-from punt_vox.daemon.programs.catalog import Catalog
-from punt_vox.daemon.programs.filesystem_store import (
-    FilesystemPartStore,
-    FilesystemProgramStore,
-)
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.daemon.programs.library import MusicLibrary
-from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.daemon.programs.part import Part, PartStatus
+from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.part_location import PartLocation
-from punt_vox.daemon.programs.producer import PartSpec
-from punt_vox.daemon.programs.producer_errors import (
-    ProducerBadInputError,
-    ProducerTransientError,
-    ProducerUnavailableError,
-)
-from punt_vox.daemon.programs.service import ProgramService
 
-from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
+from .conftest import make_service, seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.daemon.programs.album_manifest import AlbumManifest
-    from punt_vox.daemon.programs.catalog import Album
-    from punt_vox.daemon.programs.catalog_rescan import FolderStamps
-    from punt_vox.daemon.programs.producer import Producer
-    from punt_vox.daemon.programs.store import PartStore, ProgramStore
+    from punt_vox.daemon.programs.service import ProgramService
 
-_POOL_SIZE = Format.PLAYLIST.pool_size
+_PADS = AlbumId("a3f1c9")
 _HOSTILE_PARTS = ["/etc/passwd", "../../../etc/x", "a/b.mp3", "..", "", "n\x00.mp3"]
 _HOSTILE_IDENTITIES = ["../../../etc/passwd", "a/b.mp3", ".."]
 
 
-@final
-class _BadPromptProducer:
-    """A Producer that always rejects permanently (a ``bad_prompt``/ToS refusal)."""
-
-    __slots__ = ()
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        del spec, target
-        raise ProducerBadInputError("bad_prompt: rejected by provider")
-
-
-@final
-class _TransientProducer:
-    """A Producer that always fails transiently (429/5xx)."""
-
-    __slots__ = ()
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        del spec, target
-        raise ProducerTransientError("429 rate limited")
-
-
-@final
-class _UnavailableProducer:
-    """A Producer that always fails provider-wide (401/402/403)."""
-
-    __slots__ = ()
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        del spec, target
-        raise ProducerUnavailableError("invalid api key")
-
-
-@final
-class _GatedProducer:
-    """A Producer whose ``produce`` blocks on a gate.
-
-    Lets a test hold one ``new`` inside its generation await while a second
-    concurrent ``new`` runs, exercising the reserve-before-await TOCTOU guard.
-    """
-
-    __slots__ = ("_gate", "entered")
-    _gate: asyncio.Event
-    entered: asyncio.Event
-
-    def __new__(cls, gate: asyncio.Event) -> Self:
-        self = super().__new__(cls)
-        self._gate = gate
-        self.entered = asyncio.Event()
-        return self
-
-    async def produce(self, spec: PartSpec, target: Path) -> Part:
-        self.entered.set()
-        await self._gate.wait()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"audio")
-        return Part(target.name, spec.index)
-
-
 class _Fx(NamedTuple):
-    """A service + a library sharing one catalog/store rooted under ``tmp_path``."""
+    """A service + a library sharing one catalog rooted under ``tmp_path``."""
 
     library: MusicLibrary
     service: ProgramService
     root: Path
 
 
-def _fx(tmp_path: Path, producer: Producer | None = None) -> _Fx:
+def _fx(tmp_path: Path) -> _Fx:
+    """Return the library of the albums already saved under ``tmp_path``."""
     root = tmp_path / "programs"
-    store = FilesystemProgramStore(root)
-    sleeper = FakeSleeper()
-    service = ProgramService(
-        make_creations(QuietProducer()),
-        store,
-        root,
-        sleeper,
-        MpvEngine(root / "mpv.sock", sleeper),
-    )
-    library = MusicLibrary(service.catalog, store, root, producer or QuietProducer())
-    return _Fx(library, service, root)
+    service = make_service(root)
+    return _Fx(MusicLibrary(service.catalog, root), service, root)
 
 
-class TestMusicNew:
-    """Authoring one track files a fresh single-track album (``MusicNew``)."""
-
-    async def test_new_files_a_single_track_album(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("warm analog pads, D minor", name=None)
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        assert len(album.ready_parts()) == 1
-        assert (fx.root / album.locator / "001.mp3").is_file()
-
-    async def test_new_stores_its_prompt_in_the_manifest(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("warm analog pads, D minor", name=None)
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        assert album.read().parts[0].prompt == "warm analog pads, D minor"
-
-    async def test_new_records_length_name_tempo_and_key(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path, SilentProducer(ms=2_000))
-        album_id = await fx.library.new("warm pads at 90 BPM in D minor", name=None)
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        tags = AudioTags.of(fx.root / album.locator / "001.mp3")
-        assert (tags.title, tags.tempo, tags.key) == (
-            "Warm Pads",
-            "90 BPM",
-            "D minor",
-        )
-        assert album.read().parts[0].duration_ms == pytest.approx(2_000, abs=60)
-
-    async def test_new_titles_the_track_with_a_curated_name(
-        self, tmp_path: Path
-    ) -> None:
-        fx = _fx(tmp_path, SilentProducer())
-        album_id = await fx.library.new("warm pads at 90 BPM", name="my-track")
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        assert AudioTags.of(fx.root / album.locator / "001.mp3").title == "my-track"
-
-    async def test_new_mints_a_six_hex_id(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
-        assert len(album_id.value) == 6
-        assert all(c in "0123456789abcdef" for c in album_id.value)
-
-    async def test_new_honours_a_curated_name(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name="my-track")
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        assert album.manifest.tags.name == "my-track"
-
-    async def test_empty_prompt_is_rejected(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        with pytest.raises(ValueError, match="empty prompt"):
-            await fx.library.new("   ", name=None)
-        assert fx.service.catalog_albums() == ()
-
-    async def test_bad_prompt_leaves_catalog_unchanged(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path, _BadPromptProducer())
-        with pytest.raises(ValueError, match="bad_prompt"):
-            await fx.library.new("rejected", name=None)
-        assert fx.service.catalog_albums() == ()
-        # The half-authored directory was discarded, not left behind.
-        assert list(fx.root.glob("*")) == []
-
-    async def test_transient_failure_leaves_catalog_unchanged(
-        self, tmp_path: Path
-    ) -> None:
-        fx = _fx(tmp_path, _TransientProducer())
-        with pytest.raises(ValueError, match="rate limited"):
-            await fx.library.new("later", name=None)
-        assert fx.service.catalog_albums() == ()
-
-    async def test_provider_wide_refusal_is_reported_and_discarded(
-        self, tmp_path: Path
-    ) -> None:
-        fx = _fx(tmp_path, _UnavailableProducer())
-        with pytest.raises(ValueError, match="invalid api key"):
-            await fx.library.new("later", name=None)
-        assert fx.service.catalog_albums() == ()
+def _pads(tmp_path: Path) -> tuple[_Fx, Path]:
+    """Return a library holding the one-track album ``pads``, and its folder."""
+    root = tmp_path / "programs"
+    folder = root / seed_album(root, 1, name="pads", album_id=_PADS.value)
+    return _fx(tmp_path), folder
 
 
-class TestMusicNewReservation:
-    """The curated-name reservation guards the generation await (D-1 TOCTOU)."""
+class TestNamed:
+    @pytest.mark.parametrize("ref", ["a3f1c9", "pads", " pads "])
+    def test_an_id_or_a_name_finds_the_album(self, tmp_path: Path, ref: str) -> None:
+        fx, _ = _pads(tmp_path)
+        assert fx.library.named(ref).id == _PADS
 
-    async def test_overlapping_same_name_new_reserves(self, tmp_path: Path) -> None:
-        """Two concurrent same-name ``new`` calls: exactly one album is created."""
-        gate = asyncio.Event()
-        producer = _GatedProducer(gate)
-        fx = _fx(tmp_path, producer)
-
-        first = asyncio.create_task(fx.library.new("first prompt", name="dup"))
-        await producer.entered.wait()  # first has reserved and is mid-generation
-
-        # The second reserves synchronously, sees the reservation, and rejects --
-        # neither album is catalogued yet, so this is the TOCTOU the guard closes.
-        with pytest.raises(ValueError, match="already exists"):
-            await fx.library.new("second prompt", name="dup")
-
-        gate.set()
-        album_id = await first
-        assert fx.service.catalog.by_id(album_id) is not None
-        assert len(fx.service.catalog_albums()) == 1
-
-    async def test_reservation_released_after_failure(self, tmp_path: Path) -> None:
-        """A failed ``new`` releases its name, so a retry is not blocked as a dup."""
-        fx = _fx(tmp_path, _BadPromptProducer())
-        with pytest.raises(ValueError, match="bad_prompt"):
-            await fx.library.new("rejected", name="retry")
-        # A leaked reservation would raise "already exists"; instead the name is
-        # free and the retry reaches the producer (bad_prompt again).
-        with pytest.raises(ValueError, match="bad_prompt"):
-            await fx.library.new("rejected", name="retry")
-
-
-class TestMaterialiseDiscard:
-    """``_materialise`` discards only the directory *this* call created (3.2)."""
-
-    async def test_locator_collision_preserves_existing_album(
-        self, tmp_path: Path
-    ) -> None:
-        """A locator collision leaves the pre-existing album on disk untouched."""
-        fx = _fx(tmp_path)
-        draft = ManifestDraft(
-            album_id=AlbumId("a3f1c9"),
-            tags=AlbumTags(style="custom", vibe="custom", name="dup"),
-            fingerprint=PromptFingerprint.from_prompts("p", ()),
-            taken_names=frozenset(),
-        )
-        existing = fx.root / draft.locator
-        existing.mkdir(parents=True)
-        (existing / "keep.txt").write_bytes(b"precious")
-
-        with pytest.raises(ValueError, match="already exists"):
-            await fx.library._materialise(  # pyright: ignore[reportPrivateUsage]
-                draft, fx.library.reserve("prompt", "dup")
-            )
-
-        assert (existing / "keep.txt").read_bytes() == b"precious"
-
-
-class TestModelAlignment:
-    """The audio-programs Catalog/System delta, asserted by name."""
-
-    async def test_music_new_leaves_playback_unchanged(self, tmp_path: Path) -> None:
-        """``MusicNew`` adds an album and leaves what plays exactly as it was."""
-        seed_album(
-            tmp_path / "programs",
-            *range(1, _POOL_SIZE + 1),
-            name="live",
-            album_id="a3f1c9",
-        )
-        fx = _fx(tmp_path)
-        fx.service.replay_album(AlbumId("a3f1c9"))
-        await fx.service.run_once()
-        before = fx.service.status().to_dict()
-        assert fx.service.status().mode is Mode.PLAYING
-
-        await fx.library.new("a parked track", name=None)
-
-        assert fx.service.status().to_dict() == before
-        assert len(fx.service.catalog_albums()) == 2  # the parked track was added
-
-    async def test_music_new_bad_prompt_leaves_playback_unchanged(
-        self, tmp_path: Path
-    ) -> None:
-        """``MusicNewBadPrompt``: a refused track leaves playback untouched."""
-        seed_album(tmp_path / "programs", 1, 2, name="live", album_id="a3f1c9")
-        fx = _fx(tmp_path, _BadPromptProducer())
-        fx.service.replay_album(AlbumId("a3f1c9"))
-        await fx.service.run_once()
-        before = fx.service.status().to_dict()
-
-        with pytest.raises(ValueError, match="bad_prompt"):
-            await fx.library.new("rejected", name=None)
-
-        assert fx.service.status().to_dict() == before
-
-    async def test_live_parts_stay_catalogued(self, tmp_path: Path) -> None:
-        """F5: after an accepted new + remove, every live Part is still catalogued."""
-        root = tmp_path / "programs"
-        seed_album(root, 1, 2, name="live", album_id="a3f1c9")
-        idle = seed_album(root, 1, name="idle", album_id="bbbbbb")
-        fx = _fx(tmp_path)
-        fx.service.replay_album(AlbumId("a3f1c9"))
-        await fx.service.run_once()
-
-        await fx.library.new("a parked track", name=None)
-        fx.library.remove(AlbumId("bbbbbb"))
-
-        # The active radio's album is still catalogued; the idle one is gone.
-        assert fx.service.catalog.by_id(AlbumId("a3f1c9")) is not None
-        assert fx.service.catalog.by_id(AlbumId("bbbbbb")) is None
-        assert not (fx.root / idle).exists()
+    @pytest.mark.parametrize("ref", ["techno", "abcdef", "../../etc"])
+    def test_anything_else_is_a_clean_error(self, tmp_path: Path, ref: str) -> None:
+        # A style is no name: a radio cannot be exported or deleted.
+        fx, _ = _pads(tmp_path)
+        with pytest.raises(ValueError, match="no album named"):
+            fx.library.named(ref)
 
 
 class TestManifestAndResolve:
     """``music get`` manifest + per-part resolution (catalog id, bare part name)."""
 
     async def test_manifest_lists_parts_with_bytes(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name="pads")
-        contents = await AlbumExportReader(fx.library).export(album_id)
-        assert contents.name.endswith(album_id.value)
+        fx, _ = _pads(tmp_path)
+        contents = await AlbumExportReader(fx.library).export(_PADS)
+        assert contents.name.endswith(_PADS.value)
         assert [p.name for p in contents.parts] == ["001.mp3"]
         assert contents.parts[0].byte_count > 0
 
@@ -356,58 +85,44 @@ class TestManifestAndResolve:
         with pytest.raises(ValueError, match="no album named"):
             await AlbumExportReader(fx.library).export(AlbumId("abcdef"))
 
-    async def test_part_file_contains_within_album(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
-        resolved = ContainmentRoot.part_file(
-            fx.library.locate_part(album_id, "001.mp3")
-        )
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
-        assert resolved == fx.root / album.locator / "001.mp3"
+    def test_part_file_contains_within_album(self, tmp_path: Path) -> None:
+        fx, folder = _pads(tmp_path)
+        resolved = ContainmentRoot.part_file(fx.library.locate_part(_PADS, "001.mp3"))
+        assert resolved == folder / "001.mp3"
         assert resolved.read_bytes()  # a real regular file, streamable
 
-    async def test_part_file_of_a_linked_part_is_its_target(
-        self, tmp_path: Path
-    ) -> None:
+    def test_part_file_of_a_linked_part_is_its_target(self, tmp_path: Path) -> None:
         """A track the user linked into the album is the file it points at."""
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
-        album = fx.service.catalog.by_id(album_id)
-        assert album is not None
+        fx, folder = _pads(tmp_path)
         target = tmp_path / "elsewhere.mp3"
         target.write_bytes(b"x" * 4096)
-        (fx.root / album.locator / "link.mp3").symlink_to(target)
-        location = fx.library.locate_part(album_id, "link.mp3")
+        (folder / "link.mp3").symlink_to(target)
+        location = fx.library.locate_part(_PADS, "link.mp3")
         assert ContainmentRoot.part_file(location) == target
 
-    async def test_part_file_missing_is_a_clean_error(self, tmp_path: Path) -> None:
+    def test_part_file_missing_is_a_clean_error(self, tmp_path: Path) -> None:
         """A well-formed but absent part is the clean not-found, not a probe."""
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
+        fx, _ = _pads(tmp_path)
         with pytest.raises(ValueError, match="no part name"):
-            ContainmentRoot.part_file(fx.library.locate_part(album_id, "999.mp3"))
+            ContainmentRoot.part_file(fx.library.locate_part(_PADS, "999.mp3"))
 
     @pytest.mark.parametrize("hostile", _HOSTILE_PARTS)
-    async def test_part_file_rejects_hostile_names(
+    def test_part_file_rejects_hostile_names(
         self, tmp_path: Path, hostile: str
     ) -> None:
         """A part-name escape is refused inside the resolved album dir (F2)."""
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
+        fx, _ = _pads(tmp_path)
         with pytest.raises(ValueError):
-            ContainmentRoot.part_file(fx.library.locate_part(album_id, hostile))
+            ContainmentRoot.part_file(fx.library.locate_part(_PADS, hostile))
 
-    async def test_locate_part_names_the_album_dir_and_the_untrusted_name(
+    def test_locate_part_names_the_album_dir_and_the_untrusted_name(
         self, tmp_path: Path
     ) -> None:
         """The library names where a part lives; it does not check the name."""
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name=None)
-        album = fx.library.album(album_id)
-        location = fx.library.locate_part(album_id, "../escape")
-        assert location == PartLocation(fx.root / album.locator, "../escape")
-        assert fx.library.album_dir(album) == fx.root / album.locator
+        fx, folder = _pads(tmp_path)
+        location = fx.library.locate_part(_PADS, "../escape")
+        assert location == PartLocation(folder, "../escape")
+        assert fx.library.album_dir(fx.library.album(_PADS)) == folder
 
     def test_part_file_unknown_album_rejected(self, tmp_path: Path) -> None:
         """An id with no catalog entry is a clean error, never a filesystem probe."""
@@ -419,16 +134,26 @@ class TestManifestAndResolve:
 
 
 class TestRemove:
-    """``music_remove`` deletes an idle album and forgets it."""
+    """``remove`` deletes an idle album and forgets it."""
 
-    async def test_remove_deletes_idle_album(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        locator = seed_album(fx.root, 1, 2, name="idle", album_id="a3f1c9")
-        # Rebuild the fixture's catalog to see the seeded album (scan at construct).
-        fx2 = _fx(tmp_path)
-        fx2.library.remove(AlbumId("a3f1c9"))
-        assert fx2.service.catalog.by_id(AlbumId("a3f1c9")) is None
-        assert not (fx.root / locator).exists()
+    def test_remove_deletes_idle_album(self, tmp_path: Path) -> None:
+        fx, folder = _pads(tmp_path)
+        fx.library.remove(_PADS)
+        assert fx.service.catalog.by_id(_PADS) is None
+        assert not folder.exists()
+
+    async def test_the_playing_album_stays_catalogued(self, tmp_path: Path) -> None:
+        """F5: after another album is removed, every live Part is still catalogued."""
+        idle = seed_album(tmp_path / "programs", 1, name="idle", album_id="bbbbbb")
+        fx, _ = _pads(tmp_path)
+        fx.service.replay_album(_PADS)
+        await fx.service.run_once()
+
+        fx.library.remove(AlbumId("bbbbbb"))
+
+        assert fx.service.catalog.by_id(_PADS) is not None
+        assert fx.service.catalog.by_id(AlbumId("bbbbbb")) is None
+        assert not (fx.root / idle).exists()
 
     def test_remove_unknown_album_rejected(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
@@ -441,82 +166,21 @@ class TestRemove:
         # A catalogued album whose on-disk directory has already vanished must not
         # leave a ghost id: remove forgets the catalog entry cleanly rather than
         # raising on the missing directory and failing every retry until a rescan.
-        locator = seed_album(tmp_path / "programs", 1, name="idle", album_id="a3f1c9")
-        fx = _fx(tmp_path)  # scans the seeded album into the shared catalog
-        shutil.rmtree(fx.root / locator)  # the directory disappears out from under it
+        fx, folder = _pads(tmp_path)
+        shutil.rmtree(folder)  # the directory disappears out from under it
 
-        fx.library.remove(AlbumId("a3f1c9"))
+        fx.library.remove(_PADS)
 
-        assert fx.service.catalog.by_id(AlbumId("a3f1c9")) is None  # no ghost id
+        assert fx.service.catalog.by_id(_PADS) is None  # no ghost id
         # A second remove sees no entry -- the clean not-found, not a repeat failure.
         with pytest.raises(ValueError, match="no album named"):
-            fx.library.remove(AlbumId("a3f1c9"))
+            fx.library.remove(_PADS)
 
 
-@final
-class _RecordFailsPartStore:
-    """Wrap a real PartStore but raise ``OSError`` on ``record`` (a write fault)."""
-
-    __slots__ = ("_inner",)
-    _inner: PartStore
-
-    def __new__(cls, inner: PartStore) -> Self:
-        self = super().__new__(cls)
-        self._inner = inner
-        return self
-
-    def ready_parts(self) -> tuple[Part, ...]:
-        return self._inner.ready_parts()
-
-    def next_index(self) -> int:
-        return self._inner.next_index()
-
-    def write_target(self, index: int) -> Path:
-        return self._inner.write_target(index)
-
-    def record(self, entry: PartEntry) -> None:
-        del entry
-        raise OSError("disk full")
-
-    def manifest(self) -> AlbumManifest:
-        return self._inner.manifest()
-
-    def prepare(self) -> None:
-        self._inner.prepare()
-
-
-@final
-class _RecordFailsStore:
-    """A ProgramStore delegating to a real one; an opened album cannot be written."""
-
-    __slots__ = ("_inner",)
-    _inner: ProgramStore
-
-    def __new__(cls, inner: ProgramStore) -> Self:
-        self = super().__new__(cls)
-        self._inner = inner
-        return self
-
-    def scan(self) -> tuple[Album, ...]:
-        return self._inner.scan()
-
-    def manifest_stamps(self) -> FolderStamps:
-        return self._inner.manifest_stamps()
-
-    def open(self, directory: str) -> PartStore:
-        return _RecordFailsPartStore(self._inner.open(directory))
-
-    def create(self, draft: ManifestDraft) -> PartStore:
-        return self._inner.create(draft)
-
-    def delete(self, directory: str) -> None:
-        self._inner.delete(directory)
-
-
-def _seed_hostile_manifest(root: Path, identity: str, album_id: str = "cccccc") -> None:
+def _seed_hostile_manifest(root: Path, identity: str) -> None:
     """Persist an album whose manifest names a hostile Part file (as a corrupt disk)."""
     draft = ManifestDraft(
-        album_id=AlbumId(album_id),
+        album_id=AlbumId("cccccc"),
         tags=AlbumTags(style="techno", vibe="ambient", name="hostile"),
         fingerprint=PromptFingerprint("deadbeef"),
         parts=(
@@ -524,63 +188,6 @@ def _seed_hostile_manifest(root: Path, identity: str, album_id: str = "cccccc") 
         ),
     )
     FilesystemProgramStore(root).create(draft)
-
-
-class TestDuplicateName:
-    """``music_new`` refuses a curated name already in the catalog."""
-
-    async def test_duplicate_curated_name_is_rejected(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        await fx.library.new("first", name="dup")
-        with pytest.raises(ValueError, match="already exists"):
-            await fx.library.new("second", name="dup")
-        # The colliding second authoring created no album.
-        assert len(fx.service.catalog_albums()) == 1
-
-    async def test_unique_curated_name_still_succeeds(self, tmp_path: Path) -> None:
-        fx = _fx(tmp_path)
-        await fx.library.new("first", name="alpha")
-        await fx.library.new("second", name="beta")
-        assert len(fx.service.catalog_albums()) == 2
-
-    async def test_unnamed_pools_never_collide(self, tmp_path: Path) -> None:
-        """Two unnamed authorings get distinct auto-names -- no false rejection."""
-        fx = _fx(tmp_path)
-        await fx.library.new("first", name=None)
-        await fx.library.new("second", name=None)
-        assert len(fx.service.catalog_albums()) == 2
-
-
-class TestNewOrphanCleanup:
-    """A write fault during ``music_new`` leaves no orphan album directory."""
-
-    async def test_oserror_during_write_leaves_no_orphan(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-        root = tmp_path / "programs"
-        inner = FilesystemProgramStore(root)
-        catalog = Catalog(inner.scan())
-        library = MusicLibrary(catalog, _RecordFailsStore(inner), root, QuietProducer())
-
-        with pytest.raises(ValueError, match="made but could not be saved"):
-            await library.new("a prompt", name=None)
-
-        # The just-created directory was discarded: no orphan on disk or in scan.
-        assert list(root.glob("*")) == []
-        assert inner.scan() == ()
-
-    async def test_a_first_manifest_that_cannot_be_written_leaves_no_orphan(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def full(_store: FilesystemPartStore) -> None:
-            raise OSError("disk full")
-
-        monkeypatch.setattr(FilesystemPartStore, "save_manifest", full)
-        fx = _fx(tmp_path)
-        with pytest.raises(OSError, match="disk full"):
-            await fx.library.new("a prompt", name=None)
-        assert list(fx.root.glob("*")) == []
 
 
 class TestManifestContainment:
@@ -594,11 +201,3 @@ class TestManifestContainment:
         fx = _fx(tmp_path)  # scans the seeded album into the shared catalog
         with pytest.raises(ValueError):
             await AlbumExportReader(fx.library).export(AlbumId("cccccc"))
-
-    async def test_manifest_lists_a_normal_part(self, tmp_path: Path) -> None:
-        """A well-formed manifest still lists its parts with byte counts."""
-        fx = _fx(tmp_path)
-        album_id = await fx.library.new("a prompt", name="clean")
-        contents = await AlbumExportReader(fx.library).export(album_id)
-        assert [p.name for p in contents.parts] == ["001.mp3"]
-        assert contents.parts[0].byte_count > 0

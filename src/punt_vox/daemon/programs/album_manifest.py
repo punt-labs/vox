@@ -13,13 +13,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import count
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import PartRef
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.album_id import AlbumId
-from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.album_tags import (
+    UNPROMPTED,
+    AlbumTags,
+    PromptFingerprint,
+)
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
@@ -88,6 +93,19 @@ class AlbumManifest:
         """Return the fingerprint of the prompt-set that authored this album."""
         return self._record.fingerprint
 
+    def script_tracks(self) -> int:
+        """Return how many track numbers, from 1, belong to the album's own script.
+
+        A track of it that is not made yet keeps its number. The script was a single
+        prompt if a track was made from the whole of it.
+        """
+        own = self.prompt_fingerprint
+        if own == UNPROMPTED:
+            return 0
+        prompts = (entry.prompt or "" for entry in self.parts)
+        is_single = any(PromptFingerprint.from_prompts(p, ()) == own for p in prompts)
+        return 1 if is_single else self.format.pool_size
+
     @property
     def parts(self) -> tuple[PartEntry, ...]:
         """Return every Part entry, ordered by intrinsic index."""
@@ -130,13 +148,20 @@ class AlbumManifest:
         return 1 + max((entry.index for entry in self._record.parts), default=0)
 
     def with_part(self, entry: PartEntry) -> AlbumManifest:
-        """Return a successor with ``entry``, in place of any with its index or file."""
-        others = (
-            e
-            for e in self._record.parts
-            if e.index != entry.index and e.file != entry.file
+        """Return a successor with ``entry``, in place of any with its file.
+
+        The number is ``entry``'s: another file that was given it meanwhile, as an
+        arriving file moves those after it, goes after the last one with its prompt,
+        and after the numbers of the album's own script.
+        """
+        others = [e for e in self._record.parts if e.file != entry.file]
+        last = max(self.script_tracks(), *(e.index for e in (*others, entry)))
+        after = count(last + 1)
+        kept = (
+            replace(e, index=next(after)) if e.index == entry.index else e
+            for e in others
         )
-        record = replace(self._record, parts=(*others, entry))
+        record = replace(self._record, parts=(*kept, entry))
         return AlbumManifest(record, self._created)
 
     def reindexed(
@@ -149,8 +174,9 @@ class AlbumManifest:
     def copied(self, album_id: AlbumId, tags: AlbumTags) -> AlbumManifest:
         """Return the manifest of a copy of this album, with an id and tags of its own.
 
-        It is dated just before the original: ``music on`` goes on with the newest
-        album made from its prompts, and must not pay for the copy's missing tracks.
+        It is dated just before the original: ``music create`` goes on with the
+        newest album made from its prompts, and must not pay for the copy's missing
+        tracks.
         """
         record = replace(self._record, album_id=album_id, tags=tags)
         return AlbumManifest(record, self._created - timedelta(microseconds=1))

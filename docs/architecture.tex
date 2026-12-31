@@ -277,7 +277,7 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
              \texttt{creation/} (\texttt{creations.py},
              \texttt{part\_attempts.py}: tracks made three at a time, three
              attempts each) and \texttt{album\_creator.py} (bind or mint the
-             album a \texttt{music on} names); \texttt{catalog.py} (the
+             album a \texttt{music create} names); \texttt{catalog.py} (the
              albums and their finished tracks, where creation and playback
              meet); \texttt{control\_channel.py} plus the typed
              \texttt{*\_signal.py} (single-writer playback control);
@@ -724,12 +724,11 @@ circuit breaker.
 \label{sec:mcp}
 % ===================================================================
 
-The MCP server registers as key \texttt{mic} and exposes eleven
-tools: four speech/state tools (\tool{unmute}, \tool{record},
-\tool{vibe}, \tool{who}), three notification tools (\tool{notify},
-\tool{speak}, \tool{status}), and the four-tool music suite
-(\tool{music}, \tool{music\_play}, \tool{music\_list},
-\tool{music\_next}).  All tools return JSON strings.
+The MCP server registers as key \texttt{mic}.  It exposes speech and state
+tools (\tool{unmute}, \tool{record},
+\tool{vibe}, \tool{who}), notification tools (\tool{notify},
+\tool{speak}, \tool{status}), and seventeen music tools, one for each
+verb of \texttt{vox music}.  All tools return JSON strings.
 
 \begin{center}
 \begin{longtable}{lp{8.5cm}}
@@ -771,20 +770,26 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   provider, voice, notify, speak, vibe\_mode, vibe, vibe\_tags,
   music\_mode.  Settings read as unknown when \texttt{voxd} is
   unreachable. \\
-\tool{music} & \texttt{(subcommand, style?, name?, base\_prompt?,
-  variations?, album\_id?)} --- One tool, one subcommand per action.
-  \texttt{"on"} binds (or mints) a named, persisted album and starts a
-  creation that makes its twelve instrumental tracks, three at a time by
-  default, and returns at once; it plays nothing and is refused without
-  prompts.  \texttt{"play"} plays an album's finished tracks only,
-  in the album's order, at zero credits, and stops after the last one unless
-  repeat is on;
-  \texttt{part} starts at a chosen track;
-  \texttt{"next"}, \texttt{"prev"}, \texttt{"pause"}, \texttt{"resume"}
-  and \texttt{"stop"} move the playback only and make nothing;
-  \texttt{"list"} shows the saved albums with their finished and failed
-  tracks; \texttt{"status"} reports the playback.  Music is daemon-owned
-  and ownership-free --- any session drives it (DES-041). \\
+\tool{music\_create} & \texttt{(base\_prompt, variations?, style?, vibe?,
+  title?, program?)} --- Binds (or mints) a named, persisted album and starts a
+  creation of its instrumental tracks, three at a time by default, and returns
+  at once; it plays nothing.  One prompt makes one track and twelve variations
+  make twelve.  \field{program} names a saved album to add to. \\
+\tool{music\_play} & \texttt{(program?, part?)} --- Plays an album's finished
+  tracks only, in the album's order, at zero credits, and stops after the last
+  one unless repeat is on.  \field{program} is an id, a name, a style or a mood,
+  tried in that order; \field{part} starts at a chosen track. \\
+\tool{music\_next}, \tool{music\_prev}, \tool{music\_back},
+  \tool{music\_forward}, \tool{music\_pause}, \tool{music\_resume},
+  \tool{music\_stop} & \texttt{()} --- Move the playback only and make nothing.
+  Music is daemon-owned and ownership-free: any session drives it (DES-041). \\
+\tool{music\_shuffle}, \tool{music\_repeat}, \tool{music\_speed} &
+  \texttt{(enabled?)} or \texttt{(speed?)} --- Read or change a saved setting. \\
+\tool{music\_status}, \tool{music\_list}, \tool{music\_show} & Report the
+  playback, the saved albums with their finished and failed tracks, or the parts
+  and failures of one album. \\
+\tool{music\_get}, \tool{music\_remove} & \texttt{(program, directory)},
+  \texttt{(program)} --- Copy a saved album into a directory, or delete it. \\
 \bottomrule
 \end{longtable}
 \end{center}
@@ -920,7 +925,7 @@ Music is daemon-owned and ownership-free (DES-041), and it sidesteps
 the speech playback queue:
 
 \begin{itemize}
-  \item \textbf{Creation makes finished tracks.} \texttt{music("on")}
+  \item \textbf{Creation makes finished tracks.} \texttt{music\_create}
     binds the named album (or mints a new one), starts a creation, and
     returns at once; it plays nothing, and it is refused without
     prompts.  A creation (\texttt{Creations}) runs as its own
@@ -934,7 +939,7 @@ the speech playback queue:
     the moment it is made; a failed track is written failed, with its
     reason.  Creations run in parallel with each other and with
     playback.  Only daemon shutdown cancels one: \texttt{stop} does not,
-    and a second \texttt{music on} for a new mood starts a new creation
+    and a second \texttt{music create} for a new mood starts a new creation
     and cancels nothing.
   \item \textbf{Playback plays finished tracks.} Playback is a
     \texttt{Selection} over one or more catalog albums, played by
@@ -1026,9 +1031,10 @@ ffmpeg is available.
   No playback. \\
 \texttt{vox vibe MOOD}     & Set session mood.  Special values:
   \texttt{auto} (infer from signals), \texttt{off} (disable). \\
-\texttt{vox music [on|off]} & Start/stop background music.
-  \texttt{-{}-style} (e.g.\ \texttt{techno}), \texttt{-{}-name} to save
-  or replay a track. \\
+\texttt{vox music VERB} & Make and play background music.
+  \texttt{create} reads a script from standard input;
+  \texttt{play [PROGRAM]} takes an id, a name, a style or a mood;
+  \texttt{show}, \texttt{get} and \texttt{remove} take one saved album. \\
 \texttt{vox notify MODE} & Set Notify: \texttt{off}, \texttt{on} or
   \texttt{continuous}.  Off leaves Vox enabled. \\
 \texttt{vox speak [off|on]} & Turn Voice on or off.  Off still plays

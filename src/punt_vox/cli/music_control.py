@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.core.music_catalog_view import SavedAlbums
-from punt_vox.core.types.programs import Format
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
     from punt_vox.cli.music_control_verb import ControlVerb
     from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.core.types.programs import SettingChange
+    from punt_vox.core.types.programs import Format, SettingChange
     from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
 
 __all__ = ["ProgramControl"]
@@ -37,21 +36,24 @@ class ProgramControl:
     the daemon connection between verbs is honoured on the next one.
     """
 
-    __slots__ = ("_formatter", "_gateway_factory", "_guard")
+    __slots__ = ("_formatter", "_gateway_factory", "_guard", "_kind")
     _formatter: OutputFormatter
     _gateway_factory: Callable[[], ProgramGateway]
     _guard: CliGuard
+    _kind: Format
 
     def __new__(
         cls,
         formatter: OutputFormatter,
         gateway_factory: Callable[[], ProgramGateway],
+        kind: Format,
     ) -> Self:
-        """Bind the formatter verbs report through and the gateway they call."""
+        """Bind the formatter, the gateway, and the *kind* the verbs are for."""
         self = super().__new__(cls)
         self._formatter = formatter
         self._gateway_factory = gateway_factory
         self._guard = CliGuard(formatter)
+        self._kind = kind
         return self
 
     def guarded[T](self, op: Callable[[], T]) -> T:
@@ -70,12 +72,12 @@ class ProgramControl:
     ) -> None:
         """Run control verb *op* against the daemon and report its outcome.
 
-        The one body every control verb shares -- on, stop, play, and the
+        The one body every control verb shares -- create, stop, play, and the
         transport steps -- so a new verb is a two-line method rather than another
         copy of the guard-and-render shape. *notes* are the request's advisories,
         reported beside the outcome.
         """
-        self._formatter.emit(*verb.payload(self.read(op), notes))
+        self._formatter.emit(*verb.payload(self._kind, self.read(op), notes))
 
     def setting(
         self,
@@ -83,14 +85,14 @@ class ProgramControl:
         # None when the user gave no value and only asks what the setting is.
         change: Callable[[ProgramGateway], SettingChange] | None,
     ) -> None:
-        """Make a *change* to how music plays, or report the setting *name*.
+        """Make a *change* to how the kind plays, or report the setting *name*.
 
         Settings that are not saved, or not read yet, carry a warning, which goes
         to stderr beside the text and into the JSON record.
         """
-        done = self.read(change or (lambda g: g.playback_settings(Format.PLAYLIST)))
+        done = self.read(change or (lambda g: g.playback_settings(self._kind)))
         line = done.settings.labels[name]
-        record = {"music": name, "message": line, **done.to_dict()}
+        record = {self._kind.label: name, "message": line, **done.to_dict()}
         self._formatter.emit(record, line, warning=done.warning)
 
     def replay_last(self, verb: ControlVerb, request: SelectionRequest) -> None:
@@ -106,7 +108,7 @@ class ProgramControl:
             outcome = gateway.select(request)
         except GATEWAY_ERRORS as exc:
             ProgramControl._fail_with_catalog(self._guard, str(exc), gateway)
-        self._formatter.emit(*verb.payload(outcome))
+        self._formatter.emit(*verb.payload(self._kind, outcome))
 
     @staticmethod
     def _fail_with_catalog(

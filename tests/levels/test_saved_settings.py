@@ -62,7 +62,7 @@ def test_a_saved_speed_is_the_one_the_next_daemon_plays_at(
     with _voxd(silent_env) as programs:
         programs.set_speed(_MUSIC, 1.5)
     with _voxd(silent_env) as programs:
-        programs.select(SelectionRequest(id="a3f1c9"))
+        programs.select(SelectionRequest("a3f1c9"))
         deadline = time.monotonic() + 20
         while (position := programs.status().position) is None:
             assert time.monotonic() < deadline, "never played"
@@ -105,7 +105,7 @@ def test_settings_not_readable_at_the_start_come_back_by_themselves(
     file.chmod(0)
     with _voxd(silent_env) as programs:
         assert programs.playback_settings(_MUSIC).settings == PlaybackSettings()
-        programs.select(SelectionRequest(id="a3f1c9"))
+        programs.select(SelectionRequest("a3f1c9"))
         _wait_for_speed(programs, 1.0)
         unread = "Saved settings could not be read; trying again."
         assert programs.status().settings_warning == unread

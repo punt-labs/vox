@@ -120,12 +120,13 @@ class TestAlbumContentsFromAlbum:
 
     def test_wire_frame_lists_parts_and_missing(self) -> None:
         contents = AlbumContents(
-            "pads-a3f1c9", (PartFile("001.mp3", 5),), missing=("002.mp3",)
+            "a3f1c9", "pads", (PartFile("001.mp3", 5),), missing=("002.mp3",)
         )
 
         assert contents.wire() == {
             "type": "manifest",
-            "album": "pads-a3f1c9",
+            "album_id": "a3f1c9",
+            "album": "pads",
             "parts": [{"part": "001.mp3", "bytes": 5}],
             "missing": [{"part": "002.mp3"}],
         }

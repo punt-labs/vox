@@ -1,8 +1,8 @@
-"""The ``music play`` reply describes what plays: one album by name, or a radio.
+"""The ``music_play`` reply describes what plays: one album by name, or a radio.
 
-Each test drives the ``mic:music play`` verbs (:class:`ReplayVerbs`) through the
+Each test drives the ``mic:music_play`` verbs (:class:`ReplayVerbs`) through the
 real client parser (:class:`ProgramClient` over a :class:`CommandChannel`) into
-the real ``program_select`` handler over a real :class:`ProgramService` on disk.
+the real ``program_play`` handler over a real :class:`ProgramService` on disk.
 Only the socket is replaced: the transport hands each frame straight to the
 handler and parses the reply with the client's frame decoder. The marquee
 picks the last phrase of each pool, so the radio fallback under test is the
@@ -24,8 +24,7 @@ from punt_vox.client.programs import ProgramClient
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.daemon.programs.album_list_reader import AlbumListReader
 from punt_vox.daemon.programs.list_handler import ListHandler
-from punt_vox.daemon.programs.select_handler import SelectHandler
-from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.daemon.programs.select_handler import PlayHandler
 from punt_vox.mcp.music_phrases import MusicMarquee
 from punt_vox.mcp.music_replay import ReplayVerbs
 from punt_vox.mcp.vibe_command import MusicPreference
@@ -66,7 +65,7 @@ type _Handler = Callable[[dict[str, object], WebSocket], Awaitable[None]]
 
 @final
 class _HandlerTransport:
-    """A transport that answers ``program_select``/``program_list`` from voxd.
+    """A transport that answers ``program_play``/``program_list`` from voxd.
 
     Each reply is parsed by the client's own frame decoder, so a daemon
     ``error`` frame raises the rejection a real socket would.
@@ -78,7 +77,7 @@ class _HandlerTransport:
     def __new__(cls, service: ProgramService) -> Self:
         self = super().__new__(cls)
         self._handlers = {
-            "program_select": SelectHandler(service),
+            "program_play": PlayHandler(service),
             "program_list": ListHandler(service, AlbumListReader()),
         }
         return self
@@ -116,18 +115,18 @@ def _last(pool: Sequence[str]) -> str:
     return pool[-1]
 
 
-def _reply(service: ProgramService, args: MusicArgs) -> dict[str, object]:
+def _reply(service: ProgramService, program: str | None = None) -> dict[str, object]:
     gateway = cast("ProgramGateway", _SelectGateway(service))
     verbs = ReplayVerbs(
         lambda: gateway,
         lambda: MusicPreference(VibeTraceLog.default()),
         MusicMarquee(_last),
     )
-    return cast("dict[str, object]", json.loads(verbs.play(args)))
+    return cast("dict[str, object]", json.loads(verbs.play(program)))
 
 
-def _play(service: ProgramService, args: MusicArgs) -> str:
-    return str(_reply(service, args)["message"])
+def _play(service: ProgramService, program: str | None = None) -> str:
+    return str(_reply(service, program)["message"])
 
 
 _FOCUS = "focus-beats"
@@ -162,58 +161,57 @@ def _service(root: Path) -> ProgramService:
 
 def test_play_by_id_names_the_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
-    reply = _play(crate.service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    reply = _play(crate.service, "a3f1c9")
     assert reply == "♪ Playing focus-beats."
     assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_play_by_saved_name_names_the_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
-    reply = _play(crate.service, MusicArgs(subcommand="play", album_id=_FOCUS))
+    reply = _play(crate.service, _FOCUS)
     assert reply == "♪ Playing focus-beats."
     assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_play_by_padded_name_names_the_stored_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
-    args = MusicArgs(subcommand="play", album_id="  focus-beats  ")
-    reply = _play(crate.service, args)
+    reply = _play(crate.service, "  focus-beats  ")
     assert reply == "♪ Playing focus-beats."
     assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_after_play_by_name_replays_that_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
-    _play(crate.service, MusicArgs(subcommand="play", album_id=_DARK))
+    _play(crate.service, _DARK)
     crate.playing()
-    _play(crate.service, MusicArgs(subcommand="play", album_id=_FOCUS))
+    _play(crate.service, _FOCUS)
     crate.playing()
-    reply = _play(crate.service, MusicArgs(subcommand="play"))
+    reply = _play(crate.service)
     assert reply == "♪ Playing focus-beats."
     assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_names_the_replayed_album(tmp_path: Path) -> None:
     crate = _Crate(tmp_path / "programs")
-    _play(crate.service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    _play(crate.service, "a3f1c9")
     crate.playing()
-    reply = _play(crate.service, MusicArgs(subcommand="play"))
+    reply = _play(crate.service)
     assert reply == "♪ Playing focus-beats."
     assert crate.playing() == crate.locators[_FOCUS]
 
 
 def test_bare_play_names_the_last_of_several_plays(tmp_path: Path) -> None:
     service = _service(tmp_path / "programs")
-    _play(service, MusicArgs(subcommand="play", album_id="a3f1c9"))
-    first = _play(service, MusicArgs(subcommand="play", album_id="bbbbbb"))
-    reply = _play(service, MusicArgs(subcommand="play"))
+    _play(service, "a3f1c9")
+    first = _play(service, _DARK)
+    reply = _play(service)
     assert first.startswith("♪ Playing dark-trance-")
     assert reply == first
 
 
 def test_bare_play_with_no_history_keeps_its_error(tmp_path: Path) -> None:
     service = _service(tmp_path / "programs")
-    reply = _reply(service, MusicArgs(subcommand="play"))
+    reply = _reply(service)
     head, saved, *rows = str(reply["error"]).splitlines()
     assert head == "no album played yet; specify an album by id, name, or style/vibe"
     assert saved == "saved albums:"
@@ -223,11 +221,11 @@ def test_bare_play_with_no_history_keeps_its_error(tmp_path: Path) -> None:
 
 def test_style_radio_keeps_the_crate_line(tmp_path: Path) -> None:
     service = _service(tmp_path / "programs")
-    reply = _play(service, MusicArgs(subcommand="play", style="trance"))
+    reply = _play(service, "trance")
     assert reply == "♪ radio mode — full crate"
 
 
 def test_vibe_radio_keeps_the_crate_line(tmp_path: Path) -> None:
     service = _service(tmp_path / "programs")
-    reply = _play(service, MusicArgs(subcommand="play", vibe="calm"))
+    reply = _play(service, "calm")
     assert reply == "♪ radio mode — full crate"

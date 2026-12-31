@@ -23,7 +23,6 @@ from punt_vox.client.results import (
     SynthesizeResult,
 )
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.core.types.programs import PromptSet
 from punt_vox.core.types.provider_status_view import ProviderStatusView
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.voice_selection import VoiceSelection
@@ -330,23 +329,8 @@ class VoxClientSync:
 
     # -- music catalog (music group) ----------------------------------------
 
-    def music_new(self, prompts: PromptSet, name: str | None = None) -> str:
-        """Create one track into a fresh catalog album; return its bare album id.
-
-        Both surfaces build *prompts* as ``PromptSet.single(prompt)`` and send it,
-        so the daemon receives the authored-input object (its ``base`` as the wire
-        ``base_prompt``), never a bare string.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._driver.drive(lambda c: c.music_new(prompts, name))
-
-    def music_get(self, album_id: str, dest_dir: Path) -> AlbumExport:
-        """Copy an album into *dest_dir* as a directory of its surviving parts.
+    def music_get(self, program: str, dest_dir: Path) -> AlbumExport:
+        """Copy an album, by id or name, into *dest_dir* as a directory of its parts.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -357,10 +341,10 @@ class VoxClientSync:
             OSError: If the destination cannot be created or written.
             FileExistsError: If the destination album directory already exists.
         """
-        return self._driver.drive(lambda c: c.music_get(album_id, dest_dir))
+        return self._driver.drive(lambda c: c.music_get(program, dest_dir))
 
-    def music_remove(self, album_id: str) -> None:
-        """Delete an album by id; if it is being made or playing, that stops first.
+    def music_remove(self, program: str) -> None:
+        """Delete an album, by id or name, stopping its making and playing first.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -368,4 +352,4 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        self._driver.drive(lambda c: c.music_remove(album_id))
+        self._driver.drive(lambda c: c.music_remove(program))

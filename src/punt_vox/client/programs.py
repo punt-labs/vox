@@ -22,6 +22,7 @@ from punt_vox.core.types.programs import (
     SettingChange,
 )
 from punt_vox.core.types.programs.playback_settings import SettingsRequest
+from punt_vox.core.types.programs.program_view import ProgramView
 
 if TYPE_CHECKING:
     from punt_vox.client.command import CommandChannel
@@ -53,9 +54,9 @@ class ProgramClient:
             return ProgramStatus.from_wire(obj.require_object("status"))
 
     async def start(self, request: StartRequest) -> CommandOutcome:
-        """Turn a Program on from the authored *request*; absent fields stay off."""
+        """Start making the tracks of the authored *request*."""
         return self._outcome(
-            await self._channel.send("program_on", **request.wire_fields())
+            await self._channel.send("program_create", **request.wire_fields())
         )
 
     async def stop(self) -> CommandOutcome:
@@ -80,11 +81,11 @@ class ProgramClient:
 
     async def skip_back(self) -> CommandOutcome:
         """Move ten seconds back in the playing track."""
-        return self._outcome(await self._channel.send("program_skip_back"))
+        return self._outcome(await self._channel.send("program_back"))
 
     async def skip_forward(self) -> CommandOutcome:
         """Move ten seconds on in the playing track."""
-        return self._outcome(await self._channel.send("program_skip_forward"))
+        return self._outcome(await self._channel.send("program_forward"))
 
     async def playback_settings(self, kind: Format) -> SettingChange:
         """Return how programs of *kind* play, and a warning if that is not saved."""
@@ -109,9 +110,9 @@ class ProgramClient:
             return SettingChange.from_wire(JsonObject.coerce(resp, "program_settings"))
 
     async def select(self, request: SelectionRequest) -> CommandOutcome:
-        """Replay a Selection resolved by album id (direct) or by tags."""
+        """Play the program that *request* names, or the last one again."""
         return self._outcome(
-            await self._channel.send("program_select", **request.wire_fields())
+            await self._channel.send("program_play", **request.wire_fields())
         )
 
     async def catalog(self) -> tuple[ProgramSummary, ...]:
@@ -125,6 +126,12 @@ class ProgramClient:
                 )
                 for item in obj.require_list("programs")
             )
+
+    async def show(self, program: str) -> ProgramView:
+        """Return the parts of the program with that id or name, and its faults."""
+        resp = await self._channel.send("program_show", program=program)
+        with self._channel.guard():
+            return ProgramView.from_wire(JsonObject.coerce(resp, "program_show"))
 
     # Any: the reply is the daemon's JSON object, narrowed here.
     def _outcome(self, resp: dict[str, Any]) -> CommandOutcome:
@@ -145,11 +152,12 @@ class ProgramClient:
                 started=started,
                 album=obj.opt_str("album"),
                 album_id=obj.opt_str("album_id"),
+                style=obj.opt_str("style"),
             )
 
     @staticmethod
     def _started(obj: JsonObject) -> tuple[int, ...]:
-        """Read the track indices a ``program_on`` creation started."""
+        """Read the track indices a ``program_create`` creation started."""
         raw = obj.require_list("started")
         ints = tuple(i for i in raw if isinstance(i, int) and not isinstance(i, bool))
         if len(ints) != len(raw):

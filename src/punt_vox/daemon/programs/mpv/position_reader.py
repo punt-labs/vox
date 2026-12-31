@@ -105,6 +105,7 @@ class PositionReader:
     """Hold the position in the loaded part, and keep it true."""
 
     __slots__ = (
+        "_asked_at",
         "_changed_at",
         "_changes",
         "_interval",
@@ -114,6 +115,7 @@ class PositionReader:
         "_watched",
     )
     _interval: float
+    _asked_at: float  # when mpv was first asked for the last reading
     _changed_at: float  # the last pause, resume or reading unlike the one before
     _load: _Load | None  # None while mpv holds no part
     _position: PlaybackPosition | None  # None until the load has been measured
@@ -125,6 +127,7 @@ class PositionReader:
         """Create a reader with no part, asking every *interval* seconds."""
         self = super().__new__(cls)
         self._interval = interval
+        self._asked_at = 0.0
         self._changed_at = 0.0
         self._load = None
         self._position = None
@@ -259,11 +262,13 @@ class PositionReader:
             if load.client is not self._watched:
                 load.client.watch(self._wake.set)
                 self._watched = load.client
+            asked_at = time.monotonic()
             position = await load.measure()
         except (OSError, ValueError) as exc:  # a timeout and a lost mpv are OSErrors
             logger.debug("no position from mpv: %r", exc)
             return
         if load is self._load:
+            self._asked_at = asked_at
             self._show(position)
 
     def _show(self, position: PlaybackPosition | None) -> None:
@@ -278,10 +283,13 @@ class PositionReader:
 
     @property
     def _is_settled(self) -> bool:
-        """Return whether the last reading was taken well after the last change."""
+        """Return whether the last reading was asked for well after the last change.
+
+        An answer may arrive late and still tell how mpv was right after the change.
+        """
         if self._position is None:
             return False
-        return self._position.measured_at - self._changed_at >= _SETTLE_SECONDS
+        return self._asked_at - self._changed_at >= _SETTLE_SECONDS
 
     def _announce(self) -> None:
         if self._changes is not None:

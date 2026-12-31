@@ -37,6 +37,8 @@ from punt_vox.daemon.programs.service import ProgramService
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 from punt_vox.daemon.wire_text import SafeText
 
+from ._held_clock import HeldClock
+
 _EPOCH = datetime(2026, 7, 8, 2, 0, 0, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("deadbeef")
 
@@ -113,6 +115,12 @@ def pool_of() -> Callable[..., frozenset[Part]]:
 def reason() -> Reason:
     """Return a reusable diagnostic reason."""
     return Reason("boom")
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> HeldClock:
+    """Return the clock of the test, which only the test moves."""
+    return HeldClock(monkeypatch)
 
 
 @pytest.fixture

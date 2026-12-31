@@ -61,7 +61,7 @@ class NothingToPlay:
     """The refusal of a ``play`` whose selection holds no finished track.
 
     Each case names what the user can do next: an unknown tag is a different
-    query, a matching album with no tracks needs a ``music on``, and an album
+    query, a matching album with no tracks needs a ``create``, and an album
     a creation is filling needs only a wait.
     """
 
