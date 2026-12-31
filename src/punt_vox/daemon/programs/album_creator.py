@@ -141,7 +141,8 @@ class AlbumCreator:
 
         Returns the indices being made -- or why there are none -- at once:
         no track is waited for. The script decides how many there are.
-        A program names the album to add to. Otherwise a title resumes the album
+        A program names the album to add to: it gets the tracks of the script that
+        it has none of, by their prompts. Otherwise a title resumes the album
         of that name (or mints an auto-suffixed one), else the newest album
         matching the ``(style, vibe)`` tags and the prompt fingerprint resumes,
         and a mismatch mints a fresh album.
@@ -164,7 +165,7 @@ class AlbumCreator:
         # The title of an album of one track is that track's title too.
         title = (request.name or "") if prompts.track_count == 1 else ""
         job = AlbumRequest(store, album.manifest.tags, prompts, title)
-        indices = self._creations.start(album.id, job)
+        indices = self._creations.start(album.id, job, adds=request.program is not None)
         if indices:
             return CreationStart.started(
                 album.manifest.tags, indices, album_id=album.id.value

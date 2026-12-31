@@ -113,7 +113,9 @@ saying so.
 - `mic:music_create` — start a creation of the album's missing tracks
   from your `base_prompt` + 12 `variations`, with the album's `vibe` and an
   optional `title`, and return at once. Pass `program`, the id or name of a saved
-  album, instead of a `title` to make only the tracks that it lacks. It plays nothing. The reply's `started` lists the tracks
+  album, instead of a `title` to add to it: each prompt that no track of the album
+  was made from makes a new track, which gets the next free number, and what is there
+  stays. It plays nothing. The reply's `started` lists the tracks
   being made, and `album`/`album_id` name the album they go into (the title may
   have been auto-suffixed); when nothing is left to make it is refused with "no
   tracks to make" and the reason. A failed track is never made again, but a

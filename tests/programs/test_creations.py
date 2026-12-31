@@ -385,7 +385,9 @@ class TestRestart:
     ) -> None:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))
         request = faulty_record_request(tmp_path, 3)
-        request.store.write_target(3).write_bytes(b"audio")
+        target = request.store.write_target(3)
+        target.write_bytes(b"audio")
+        request.specs_for((3,))[0].tags.write_to(target)
         _start(creations, _ALBUM, request)
         await creations.join()
         assert [t.index for t in creations.unrecorded(_ALBUM)] == [3]

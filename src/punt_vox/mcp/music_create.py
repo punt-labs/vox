@@ -60,8 +60,9 @@ class CreateArgs:
             tags the album and leads its name when there is no ``title``.
         title: The title of a new album. Pass it only when the user named one:
             it resumes the album of that title that has the same prompts.
-        program: The id or name of an album to add to. Only the tracks of the
-            script that it lacks are made, and its name and tags stay.
+        program: The id or name of an album to add to. Each prompt that no
+            track of the album was made from makes a new track, which gets the
+            next free number. The album's name, tags and tracks stay.
 
     Returns:
         JSON string: ``{"message", "applied", "started", "album",

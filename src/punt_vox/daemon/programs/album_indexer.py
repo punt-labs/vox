@@ -89,7 +89,7 @@ class _Round:
         return cls(
             {folder: album.manifest for folder, album in found.items()},
             {
-                folder: frozenset(t.entry.file for t in creations.unrecorded(album.id))
+                folder: frozenset(t.file for t in creations.unrecorded(album.id))
                 for folder, album in found.items()
             },
             set(catalog.taken_names()),

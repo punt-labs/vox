@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable
 
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
+    from punt_vox.daemon.programs.producer import PartSpec
 
 __all__ = ["AlbumLedger"]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class _Unmade:
+    """A track an outage left unmade."""
+
+    prompt: str
+    reason: str
 
 
 @final
@@ -22,8 +33,8 @@ class AlbumLedger:
     """
 
     __slots__ = ("_held", "_unmade", "_unrecorded")
-    _held: dict[int, str]  # index -> the name its track is being made under
-    _unmade: dict[int, str]  # index -> why an outage left the track unmade
+    _held: dict[int, PartSpec]
+    _unmade: dict[int, _Unmade]
     _unrecorded: dict[int, UnrecordedTrack]
 
     def __new__(cls) -> Self:
@@ -48,40 +59,52 @@ class AlbumLedger:
         """Return the indices a new creation must leave alone."""
         return frozenset(self._held.keys() | self._unrecorded.keys())
 
+    def prompts(self) -> tuple[str, ...]:
+        """Return the prompts of the taken tracks: each is made, or being made."""
+        lost = (track.entry.prompt or "" for track in self._unrecorded.values())
+        return (*(spec.prompt for spec in self._held.values()), *lost)
+
     def held_count(self) -> int:
         """Return how many tracks running creations hold."""
         return len(self._held)
 
     def held(self) -> dict[int, str]:
         """Return the held indices, each with the name its track is given."""
-        return dict(self._held)
+        return {index: spec.tags.title for index, spec in self._held.items()}
 
-    def hold(self, names: Mapping[int, str]) -> None:
-        """Hold the indices ``names`` maps for a creation that is about to make them."""
-        for index in names:
-            self._unmade.pop(index, None)
-        self._held.update(names)
+    def hold(self, specs: Iterable[PartSpec]) -> None:
+        """Hold the tracks ``specs`` describe for a creation about to make them.
+
+        One an outage left unmade is made now, though it may have another index.
+        """
+        new = {spec.index: spec for spec in specs}
+        prompts = {spec.prompt for spec in new.values()}
+        self._unmade = {
+            index: track
+            for index, track in self._unmade.items()
+            if index not in new and track.prompt not in prompts
+        }
+        self._held.update(new)
 
     def leave_unmade(self, index: int, reason: str) -> None:
-        """Remember that an outage left ``index`` unmade, for ``reason``.
+        """Remember that an outage left the held ``index`` unmade, for ``reason``.
 
         Not a hold: a later creation makes the track again.
         """
-        self._unmade[index] = reason
+        self._unmade[index] = _Unmade(self._held[index].prompt, reason)
 
     def abandon(self, indices: Iterable[int], reason: str) -> None:
         """Release the held ``indices`` and leave them unmade, for ``reason``.
 
         Only an index still held is touched: one that ended is recorded or lost.
         """
-        still_held = self._held.keys() & set(indices)
-        for index in still_held:
+        for index in self._held.keys() & set(indices):
+            self.leave_unmade(index, reason)
             del self._held[index]
-        self._unmade.update(dict.fromkeys(still_held, reason))
 
     def unmade(self) -> dict[int, str]:
         """Return the tracks an outage left unmade, with the last reason each."""
-        return dict(self._unmade)
+        return {index: track.reason for index, track in self._unmade.items()}
 
     def release(self, index: int) -> None:
         """Release ``index``: its track ended, however it ended."""

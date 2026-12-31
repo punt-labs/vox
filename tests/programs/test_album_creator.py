@@ -181,8 +181,8 @@ class TestCreate:
         start = creator.create(request)
         await creations.join()
         (album,) = catalog.albums()
-        assert start.indices == tuple(range(3, 13))
-        assert len(album.ready_parts()) == 12
+        assert start.indices == tuple(range(3, 15))
+        assert len(album.ready_parts()) == 14
         assert (album.manifest.tags.name, album.manifest.tags.style) == (
             "Night Drive",
             "jazz",

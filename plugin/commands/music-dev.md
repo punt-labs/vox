@@ -56,7 +56,7 @@ write the prompts. Without the skill, two rules still hold:
 - `/vox:music create` -- make an album in the session's mood
 - `/vox:music create style techno` -- make an album in a style
 - `/vox:music create --title "Focus Beats"` -- make an album named "Focus Beats"
-- `/vox:music create --program <name>` -- make the tracks that a saved album lacks
+- `/vox:music create --program <name>` -- add tracks to a saved album
 - `/vox:music play <program>` -- play a saved album by id or name, or every album of a style or mood
 - `/vox:music play <program> --part 3` -- start at the album's third finished track
 - `/vox:music play` -- play the last-played album (errors and lists the catalog if nothing has played yet)
@@ -114,8 +114,8 @@ Parse `$ARGUMENTS`; the first word is the verb:
    `vibe` (the one or two words of mood this album is written for),
    `base_prompt` and the 12 `variations`, adding `title` only when the user
    named one. With `--program`, pass it as `program` and leave `title` out: the
-   album keeps its own name, style and mood, and only the tracks it lacks are
-   made.
+   album keeps its own name, style, mood and tracks, and each prompt that none of
+   them was made from makes a new track.
 2. Read the reply. `started` lists the tracks being made. When it is empty,
    the reply is refused with "no tracks to make" and the reason: report it.
 3. Tell the user the album is being made and plays once a track is finished.

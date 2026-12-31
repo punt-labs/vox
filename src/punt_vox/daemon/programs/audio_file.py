@@ -52,6 +52,7 @@ class AudioTags:
     genre: str = ""
     disc: int = 0
     track: int = 0
+    artist: str = ""
 
     @classmethod
     def of(cls, path: Path) -> Self:
@@ -78,6 +79,7 @@ class AudioTags:
             genre=cls._genre(tags),
             disc=cls._number(cls._text(tags, "TPOS")),
             track=cls._number(cls._text(tags, "TRCK")),
+            artist=cls._text(tags, "TPE1"),
         )
 
     def track_title(self, file: str, index: int) -> str:

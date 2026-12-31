@@ -1,0 +1,278 @@
+"""``music create --program``: tracks added to an album that has tracks already."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from typing import TYPE_CHECKING, Self, cast, final
+
+import pytest
+from _audio_files import SilentProducer
+from _waiting import until
+from remove_album.daemon import running
+
+from punt_vox.daemon.programs import album_indexer
+from punt_vox.daemon.programs.creation import part_attempts
+from punt_vox.daemon.programs.producer_errors import (
+    ProducerBadInputError,
+    ProducerTransientError,
+)
+
+from .conftest import settle, write_mp3
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
+
+    from remove_album.daemon import MusicDaemon
+
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.producer import PartSpec
+
+_VARIATIONS = [f"variation {i}" for i in range(1, 13)]
+_ALL = [f"base {variation}" for variation in _VARIATIONS]
+
+
+@final
+class _Provider:
+    """Make real tracks but for the prompts in ``out`` and ``refused``; log each one."""
+
+    __slots__ = ("_silent", "gate", "out", "paid", "refused")
+    _silent: SilentProducer
+    gate: asyncio.Event
+    out: set[str]
+    paid: list[str]
+    refused: set[str]
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self._silent = SilentProducer(200)
+        self.gate = asyncio.Event()
+        self.gate.set()
+        self.out = set()
+        self.paid = []
+        self.refused = set()
+        return self
+
+    async def produce(self, spec: PartSpec, target: Path) -> Part:
+        await self.gate.wait()
+        if spec.prompt in self.out:
+            raise ProducerTransientError("503")
+        if spec.prompt in self.refused:
+            raise ProducerBadInputError("bad_prompt")
+        self.paid.append(spec.prompt)
+        return await self._silent.produce(spec, target)
+
+
+@pytest.fixture(autouse=True)
+def _at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Look at the folders every few milliseconds, and retry without a wait."""
+    monkeypatch.setattr(album_indexer, "REFRESH_SECONDS", 0.01)
+    monkeypatch.setattr(part_attempts, "_FIRST_WAIT_SECONDS", 0.0)
+
+
+def _copied_in(folder: Path, names: Iterable[str]) -> dict[str, str]:
+    """Write the user's MP3s, each with other tags; return their checksums."""
+    for name in names:
+        write_mp3(folder / name, album=folder.name, genre=name)
+    return _checksums(folder)
+
+
+def _checksums(folder: Path) -> dict[str, str]:
+    return {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in folder.glob("*.mp3")
+    }
+
+
+def _parts(folder: Path) -> list[dict[str, object]]:
+    text = (folder / "manifest.json").read_text()
+    return cast("list[dict[str, object]]", json.loads(text)["parts"])
+
+
+def _prompts(folder: Path) -> list[str]:
+    """Return the prompt of each finished track that has one, sorted."""
+    ready = [part for part in _parts(folder) if part["status"] == "ready"]
+    return sorted(str(part["prompt"]) for part in ready if "prompt" in part)
+
+
+async def _indexed(folder: Path, files: Iterable[str]) -> None:
+    """Wait until the folder's manifest lists exactly ``files``."""
+    manifest, wanted = folder / "manifest.json", set(files)
+    await until(
+        lambda: (
+            manifest.exists() and {part["file"] for part in _parts(folder)} == wanted
+        )
+    )
+
+
+async def _add(
+    daemon: MusicDaemon, program: str, variations: list[str] | None = None
+) -> dict[str, object]:
+    """Ask for the script's tracks in ``program``; return the reply at once."""
+    return await daemon.ask(
+        "program_create",
+        program=program,
+        base_prompt="base",
+        variations=_VARIATIONS if variations is None else variations,
+    )
+
+
+async def _ended(daemon: MusicDaemon) -> None:
+    await until(lambda: not daemon.service.creator.making())
+
+
+@pytest.mark.parametrize("numbers", [(2, 3, 4, 5, 6), (1, 2, 4, 5)])
+async def test_no_file_the_user_copied_in_is_written_over(
+    root: Path, numbers: tuple[int, ...]
+) -> None:
+    folder, provider = root / "Mix", _Provider()
+    mine = _copied_in(folder, [f"{n:03d}.mp3" for n in numbers])
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix")
+        await _ended(daemon)
+        after = _checksums(folder)
+        assert {name: after.get(name) for name in mine} == mine
+        assert len(after) == len(mine) + 12
+        assert (sorted(provider.paid), _prompts(folder)) == (sorted(_ALL),) * 2
+        assert len(_parts(folder)) == len(mine) + 12
+
+
+async def test_the_same_command_after_an_outage_makes_only_what_is_missing(
+    root: Path,
+) -> None:
+    folder, provider = root / "Mix", _Provider()
+    mine = _copied_in(folder, [f"song{n}.mp3" for n in range(1, 5)])
+    lost = {_ALL[5], _ALL[7]}
+    provider.out = set(lost)
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix")
+        await _ended(daemon)
+        (row,) = (await daemon.listed()).values()
+        assert (row["ready"], row["unmade"]) == (14, 2)
+
+        # Numbered first by its tag, so every track's number changes.
+        write_mp3(folder / "another.mp3", album="Mix", track="1")
+        await until(lambda: "another.mp3" in (folder / "manifest.json").read_text())
+        for made in folder.glob("0*.mp3"):
+            settle(made)
+        kept = _checksums(folder)
+        provider.out, provider.paid = set(), []
+        await _add(daemon, "Mix")
+        await _ended(daemon)
+        after = _checksums(folder)
+        assert sorted(provider.paid) == sorted(lost)
+        assert {name: after.get(name) for name in kept} == kept
+        assert len(after) == 4 + 1 + 12
+        (row,) = (await daemon.listed()).values()
+        assert row["unmade"] == 0
+
+        provider.paid = []
+        assert (await _add(daemon, "Mix"))["applied"] is False
+        assert provider.paid == []
+
+
+async def test_one_prompt_adds_one_track_to_an_album_vox_made(root: Path) -> None:
+    provider = _Provider()
+    async with running(root, provider) as daemon:
+        album_id = await daemon.create("techno")
+        await _ended(daemon)
+        (folder,) = root.iterdir()
+        before = _checksums(folder)
+        provider.paid = []
+        reply = await _add(daemon, album_id, [])
+        await _ended(daemon)
+        after = _checksums(folder)
+        assert (reply["started"], provider.paid) == ([13], ["base"])
+        assert after.keys() - before.keys() == {"013.mp3"}
+        assert (await _add(daemon, album_id, []))["applied"] is False
+
+
+async def test_one_prompt_adds_one_track_to_an_album_copied_in(root: Path) -> None:
+    folder, provider = root / "Mix", _Provider()
+    mine = _copied_in(folder, ["a.mp3", "b.mp3"])
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix", [])
+        await _ended(daemon)
+        assert (provider.paid, _prompts(folder)) == (["base"], ["base"])
+        assert _checksums(folder).keys() - mine.keys() == {"003.mp3"}
+
+
+async def test_two_identical_requests_at_once_pay_once(root: Path) -> None:
+    folder, provider = root / "Mix", _Provider()
+    mine = _copied_in(folder, ["a.mp3", "b.mp3"])
+    provider.gate.clear()
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        first = await _add(daemon, "Mix")
+        again = await _add(daemon, "Mix")
+        provider.gate.set()
+        await _ended(daemon)
+        assert (first["applied"], again["applied"]) == (True, False)
+        assert sorted(provider.paid) == sorted(_ALL)
+
+
+async def test_a_failed_track_is_not_made_again(root: Path) -> None:
+    folder, provider = root / "Mix", _Provider()
+    mine = _copied_in(folder, ["a.mp3", "b.mp3"])
+    provider.refused = {_ALL[3]}
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix")
+        await _ended(daemon)
+        provider.refused = set()
+        assert (await _add(daemon, "Mix"))["applied"] is False
+        assert _ALL[3] not in provider.paid
+
+
+@pytest.mark.parametrize("refused", [set[str](), {_ALL[1]}])
+async def test_a_file_the_user_adds_while_tracks_are_made_is_not_written_over(
+    root: Path, refused: set[str]
+) -> None:
+    """The file takes the name of a track that ends finished or failed."""
+    folder, provider = root / "Mix", _Provider()
+    provider.refused = refused
+    made = sorted(set(_ALL) - refused)
+    mine = _copied_in(folder, ["a.mp3", "b.mp3"])
+    provider.gate.clear()
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix")
+        mine = _copied_in(folder, ["004.mp3"])
+        provider.gate.set()
+        await _ended(daemon)
+        after = _checksums(folder)
+        assert {name: after.get(name) for name in mine} == mine
+        assert len(after) == len(mine) + len(made)
+        for name in after:
+            settle(folder / name)
+        await until(
+            lambda: after.keys() <= {str(part["file"]) for part in _parts(folder)}
+        )
+        assert _prompts(folder) == made
+        provider.paid = []
+        assert (await _add(daemon, "Mix"))["applied"] is False
+
+
+async def test_a_file_of_the_users_is_not_taken_for_a_track_already_made(
+    root: Path,
+) -> None:
+    """A creation without a program finds the user's 003.mp3, not indexed yet."""
+    provider = _Provider()
+    provider.out = {f"techno {variation}" for variation in _VARIATIONS[2:]}
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        await _ended(daemon)
+        (folder,) = root.iterdir()
+        write_mp3(folder / "003.mp3", album="Mine")
+        settle(folder / "003.mp3", age=0)  # still being copied, so not indexed
+        mine = _checksums(folder)["003.mp3"]
+        provider.out, provider.paid = set(), []
+        await daemon.create("techno")
+        await _ended(daemon)
+        assert "techno variation 3" in provider.paid
+        assert _checksums(folder)["003.mp3"] == mine

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
+from itertools import count
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioTags
 from punt_vox.daemon.programs.made_track import MadeTrack
@@ -14,7 +16,7 @@ from punt_vox.daemon.programs.producer import PartSpec
 from punt_vox.daemon.programs.track_naming import DistinctNames, TrackPrompt
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Set as AbstractSet
+    from collections.abc import Iterable, Iterator, Mapping, Set as AbstractSet
 
     from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.daemon.programs.album_tags import AlbumTags
@@ -34,14 +36,47 @@ class AlbumRequest:
     """The album a creation writes into and the prompts its tracks are made from.
 
     Track ``i`` is made from the ``i``-th variation composed onto the base
-    prompt. The words that open the variation name it, so a music player labels
-    each track distinctly rather than by its bare ``NNN`` file name.
+    prompt, unless :meth:`added` gave the tracks other numbers. The words that open
+    the variation name it, so a music player labels each track distinctly rather
+    than by its bare ``NNN`` file name.
     """
 
     store: PartStore
     tags: AlbumTags
     prompts: PromptSet
     title: str = ""  # the one track's title, when the script makes one; else ""
+    # Track index -> its 0-based place in the script; None: track i has place i - 1.
+    places: Mapping[int, int] | None = None
+
+    def added(self, taken: AbstractSet[int], prompts: Iterable[str]) -> Self:
+        """Return the request for only the tracks the album does not have yet.
+
+        A track of the script is one the album has when an entry was made from its
+        prompt, finished or failed, or when creations hold one: ``prompts`` are
+        those of the tracks they hold and ``taken`` their numbers. A script may give
+        one prompt to several tracks, so they are counted. Each of the others gets
+        the next free number, as the album may hold files that are not vox's.
+        """
+        entries = self.store.manifest().parts
+        had = Counter([*prompts, *(entry.prompt for entry in entries)])
+        free = self._free({entry.index for entry in entries} | taken)
+        places: dict[int, int] = {}
+        for place in range(self.prompts.track_count):
+            prompt = self.prompts.prompt_for(place)
+            if had[prompt]:
+                had[prompt] -= 1
+            else:
+                places[next(free)] = place
+        return replace(self, places=places)
+
+    def _free(self, used: AbstractSet[int]) -> Iterator[int]:
+        """Yield each number that is not ``used`` and whose file name no file has."""
+        files = {entry.file for entry in self.store.manifest().parts}
+        for index in count(1):
+            target = self.store.write_target(index)
+            is_there = target.exists(follow_symlinks=False)
+            if not (index in used or target.name in files or is_there):
+                yield index
 
     def missing(self, reserved: AbstractSet[int]) -> tuple[int, ...]:
         """Return the track indices no manifest entry and no creation holds yet.
@@ -51,21 +86,35 @@ class AlbumRequest:
         two creations for one album never write the same track.
         """
         recorded = {entry.index for entry in self.store.manifest().parts}
-        wanted = range(1, self.prompts.track_count + 1)
+        numbered = range(1, self.prompts.track_count + 1)
+        wanted = numbered if self.places is None else self.places
         return tuple(i for i in wanted if i not in recorded and i not in reserved)
 
+    def _place(self, index: int) -> int:
+        """Return the 0-based place in the script of track ``index``."""
+        return index - 1 if self.places is None else self.places[index]
+
     def unrecorded_audio(self, reserved: AbstractSet[int]) -> tuple[PartEntry, ...]:
-        """Return a ready entry for each ``NNN.mp3`` that no manifest entry names.
+        """Return a ready entry for each missing track whose ``NNN.mp3`` is there.
 
         Such a file is a track a stopped daemon made but never recorded; its
-        credits are spent, so it is recorded rather than made again. An index a
-        creation holds is skipped: its file may be half written.
+        credits are spent, so it is recorded rather than made again. One without the
+        track's own tags is the user's. An index a creation holds is skipped: its
+        file may be half written.
         """
-        return tuple(
-            self._ready_entry(i)
-            for i in self.missing(reserved)
-            if self._has_regular_audio(i)
-        )
+        specs = self.specs_for(self.missing(reserved))
+        return tuple(self._ready_entry(s.index) for s in specs if self._is_made(s))
+
+    def _is_made(self, spec: PartSpec) -> bool:
+        """Return whether the file of the track is the one a creation made for it."""
+        if not self._has_regular_audio(spec.index):
+            return False
+        try:
+            found = AudioTags.of(self.store.write_target(spec.index))
+        except AUDIO_FAULTS as exc:
+            logger.warning("music: no tags read from track %d: %s", spec.index, exc)
+            return False
+        return spec.tags.are_in(found)
 
     def _has_regular_audio(self, index: int) -> bool:
         """Return whether track ``index`` is a regular file, never a symlink to one.
@@ -78,7 +127,8 @@ class AlbumRequest:
     def _ready_entry(self, index: int) -> PartEntry:
         """Return the ready manifest entry for track ``index``, prompt and length."""
         target = self.store.write_target(index)
-        return MadeTrack(index, target, self.prompts.prompt_for(index - 1)).entry()
+        prompt = self.prompts.prompt_for(self._place(index))
+        return MadeTrack(index, target, prompt).entry()
 
     def specs_for(
         self, indices: tuple[int, ...], held: Mapping[int, str] = _NONE_HELD
@@ -92,7 +142,7 @@ class AlbumRequest:
         manifest = self.store.manifest()
         album = manifest.tags.name or manifest.tags.slug()
         # An album made from another script may already have more tracks.
-        total = max(self.prompts.track_count, manifest.next_index() - 1)
+        total = max(self.prompts.track_count, manifest.next_index() - 1, *indices)
         on_disk = self._names_on_disk({*indices, *held}, total)
         names = DistinctNames((*held.values(), *on_disk))
         return tuple(self._spec(i, names, album, total) for i in indices)
@@ -101,8 +151,9 @@ class AlbumRequest:
         self, index: int, names: DistinctNames, album: str, total: int
     ) -> PartSpec:
         """Return the prompt and ID3 tags of track ``index``."""
+        place = self._place(index)
         variations = self.prompts.variations
-        own = variations[(index - 1) % len(variations)] if variations else ""
+        own = variations[place % len(variations)] if variations else ""
         prompt = TrackPrompt(own, self.prompts.base)
         tags = PartTags(
             title=names.claim(self.title or prompt.name or f"Track {index}"),
@@ -113,7 +164,7 @@ class AlbumRequest:
             bpm=prompt.bpm,
             key=prompt.id3_key,
         )
-        return PartSpec(self.prompts.prompt_for(index - 1), index, tags)
+        return PartSpec(self.prompts.prompt_for(place), index, tags)
 
     def _names_on_disk(self, being_made: AbstractSet[int], total: int) -> Iterator[str]:
         """Yield the name in each track's file, but for the tracks being made.

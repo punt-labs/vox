@@ -162,6 +162,7 @@ class GatedProducer:
         finally:
             self.in_flight -= 1
         target.write_bytes(b"audio")
+        spec.tags.write_to(target)
         return Part(target.name, spec.index)
 
 
@@ -188,6 +189,7 @@ class ScriptedProducer:
         if error is not None:
             raise error
         target.write_bytes(b"audio")
+        spec.tags.write_to(target)
         return Part(target.name, spec.index)
 
 

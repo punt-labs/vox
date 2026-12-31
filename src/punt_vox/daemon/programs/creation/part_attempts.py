@@ -7,7 +7,7 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.daemon.programs.creation.staged_track import StagedTrack
+from punt_vox.daemon.programs.creation.staged_track import StagedTrack, unused
 from punt_vox.daemon.programs.creation.unrecorded_track import (
     UnrecordedTrack,
     UnrecordedTrackError,
@@ -209,7 +209,8 @@ class PartAttempts:
 
     def _failed(self, spec: PartSpec, reason: str) -> None:
         """Write the failed part and its reason to the manifest."""
-        file = self._store.write_target(spec.index).name
+        # An entry takes the place of any with its file, which may be the user's.
+        file = unused(self._store.write_target(spec.index)).name
         self._record(
             PartEntry(
                 spec.index, file, PartStatus.FAILED, reason=reason, prompt=spec.prompt

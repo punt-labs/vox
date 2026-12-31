@@ -102,17 +102,23 @@ class Creations:
         """
         self._parts_at_once()
 
-    def start(self, album_id: AlbumId, request: AlbumRequest) -> tuple[int, ...]:
+    def start(
+        self, album_id: AlbumId, request: AlbumRequest, *, adds: bool = False
+    ) -> tuple[int, ...]:
         """Start making the album's missing tracks; return their indices at once.
 
         Returns without waiting for any track. An album with nothing missing
-        starts nothing and returns an empty tuple.
+        starts nothing and returns an empty tuple. ``adds`` says the album may hold
+        tracks of other scripts or files of the user's: its tracks are then told
+        apart by their prompts, not by their numbers.
         """
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.
         parts_at_once = self._parts_at_once()
         self._admit(parts_at_once)
         ledger = self._ledgers.get(album_id) or AlbumLedger()
+        if adds:
+            request = request.added(ledger.taken(), ledger.prompts())
         self._recovery.restore(ledger, request, self._changes.emit)
         indices = request.missing(ledger.taken())
         if not indices:
@@ -121,7 +127,7 @@ class Creations:
         # Build every spec before holding an index: a read that fails here
         # must leave nothing held with no task to release it.
         specs = request.specs_for(indices, ledger.held())
-        ledger.hold({spec.index: spec.tags.title for spec in specs})
+        ledger.hold(specs)
         self._ledgers[album_id] = ledger
         attempts = PartAttempts(
             self._producer, self._sleeper, request.store, self._scrub

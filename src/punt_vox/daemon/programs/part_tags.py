@@ -18,6 +18,8 @@ from mutagen.id3 import ID3, TALB, TBPM, TCON, TIT2, TKEY, TPE1, TPE2, TRCK
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.daemon.programs.audio_file import AudioTags
+
 __all__ = ["PartTags"]
 
 _ARTIST = "vox"
@@ -43,6 +45,15 @@ class PartTags:
     total: int
     bpm: int | None = None  # None when the prompt gives no single tempo
     key: str = ""
+
+    def are_in(self, found: AudioTags) -> bool:
+        """Return whether a file with the tags ``found`` is the Part these are for."""
+        return (found.artist, found.album, found.title, found.track) == (
+            _ARTIST,
+            self.album,
+            self.title,
+            self.index,
+        )
 
     def write_to(self, path: Path) -> None:
         """Write these ID3v2 frames onto the mp3 at ``path`` (UTF-8 text).

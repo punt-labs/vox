@@ -125,7 +125,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/vox:music create` | Make an album in the style and mood of the session; it plays nothing |
 | `/vox:music create style techno` | Make an album in a style |
 | `/vox:music create --title focus-beats` | Make an album with a title |
-| `/vox:music create --program focus-beats` | Make the tracks that a saved album lacks |
+| `/vox:music create --program focus-beats` | Add tracks to a saved album |
 | `/vox:music play <program>` | Play a saved album by id or name, or every album of a style or mood (zero credits) |
 | `/vox:music play` | Replay the last-played album |
 | `/vox:music pause` | Pause playback |
@@ -212,7 +212,7 @@ failure cases and a script that reads partial results.
 | Command | What it does |
 |---------|--------------|
 | `vox music create --title night-pads < script.json` | Make an album from the script you write; it plays nothing |
-| `vox music create --program 7f3a91 < script.json` | Make only the tracks of the script that a saved album lacks |
+| `vox music create --program 7f3a91 < script.json` | Add to a saved album a track for each prompt that none of its tracks was made from |
 | `vox music play 7f3a91` | Play a saved album by id (zero credits) |
 | `vox music play focus-beats` | Play a saved album by name |
 | `vox music play techno` | Play every album of a style or a mood |

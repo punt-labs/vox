@@ -113,7 +113,9 @@ saying so.
 - `mic:music_create` — start a creation of the album's missing tracks
   from your `base_prompt` + 12 `variations`, with the album's `vibe` and an
   optional `title`, and return at once. Pass `program`, the id or name of a saved
-  album, instead of a `title` to make only the tracks that it lacks. It plays nothing. The reply's `started` lists the tracks
+  album, instead of a `title` to add to it: each prompt that no track of the album
+  was made from makes a new track, which gets the next free number, and what is there
+  stays. It plays nothing. The reply's `started` lists the tracks
   being made, and `album`/`album_id` name the album they go into (the title may
   have been auto-suffixed); when nothing is left to make it is refused with "no
   tracks to make" and the reason. A failed track is never made again, but a
@@ -229,4 +231,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: a58b8a6d85f536b300178a4ed8160dde3a0c2c426acb90ba240a44e4b916e0ec -->
+<!-- vox-guide-source-sha256: ec026b0a11dd95311fc2a1769721d27e5e1a22387105c81ec1302b76b89b2964 -->

@@ -181,8 +181,9 @@ class ProgramCli:
         "style" and "vibe" are the program's genre and mood.
 
         The tracks are made in the background: see them with
-        'vox music show <program>'. With --program, only the tracks of the
-        script that the program lacks are made.
+        'vox music show <program>'. With --program, each prompt that no track of
+        the program was made from makes a new track, which gets the next free
+        number. The tracks and files that are there stay as they are.
 
         Exit code 0: voxd read the script. The tracks may still fail, and "no
         tracks to make" means that nothing was started.

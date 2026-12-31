@@ -175,8 +175,10 @@ prompt by the same rules, base and one variation joined into one string, and cal
 no `variations`, adding `title` only when the user named one.
 
 When the user names a saved album to add to, pass its id or name as `program`
-and leave `title` out. The album keeps its own name, style and mood, and only
-the tracks of this pool that it lacks are made.
+and leave `title` out. The album keeps its own name, style, mood and tracks. Each
+prompt that none of its tracks was made from makes a new track, which gets the
+next free number: 12 new variations add 12 tracks, and a `base_prompt` alone adds
+one.
 
 `music_create` is not a control action. It starts a creation and plays nothing,
 so the user hears nothing yet. Read its reply: `started` lists the tracks being
