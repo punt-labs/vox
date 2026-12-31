@@ -560,3 +560,28 @@ jobs:
           key: whisper-small-en-${{ runner.os }}-d1d751a5-v1
       - run: uv sync --frozen --all-extras --group roundtrip
       - run: make test-roundtrip
+
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Ensure lsof is available for listener ownership checks
+        run: |
+          if ! command -v lsof; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends lsof
+          fi
+      # native-deps creates .venv/bin/voxd for the silent, private loopback fixture.
+      - run: make native-deps
+      - run: make test-native

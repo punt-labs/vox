@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The source-checkout adapters for Pi and OpenCode expose `vox_status`. Pi also has `/vox:status`, which reads settings without a model turn. If voxd is unavailable, settings show as unknown rather than off. Neither adapter is installed automatically (PL-2864, PL-803).
 - `vox call --session pi:<id>` or `--session opencode:<id>` starts a call with that session's context instead of an inherited Claude session. Omitting the flag preserves Claude and plain-shell behavior (PL-2864, PL-803).
 
 - Shuffle, repeat, speed and 10-second skips for music, as buttons in the Music window, as `vox music shuffle`, `repeat`, `speed`, `back` and `forward`, and as the same subcommands of `mic:music` (PL-2540, PL-2343, PL-840). Shuffle plays the tracks in random order, each one once. Repeat starts the album again after its last track. Speed goes from 1.0 to 1.5 in steps of 0.05, at the same pitch. The three settings work with nothing playing, never interrupt what plays, and stay until you change them, also after a restart of voxd. When one cannot be saved, it still takes effect, voxd tries again by itself, and the reply, the window and the status say so until it is saved. `vox music status` shows all three. A skip that cannot be made, as on a track that cannot be played, is refused with the reason, and its buttons are grey.
