@@ -61,11 +61,16 @@ def test_a_refused_play_leaves_the_style() -> None:
     assert pref.style == "techno"
 
 
-# None: the argument was left out.
-@pytest.mark.parametrize("program", [None, "   "])
-def test_a_bare_play_replays_the_last_one(program: str | None) -> None:
+def test_a_blank_program_never_replays_the_last_one() -> None:
     gateway = FakeProgramGateway()
-    _verbs(gateway).play(program)
+    reply = json.loads(_verbs(gateway).play("   "))
+    assert "the program is blank" in reply["error"]
+    assert gateway.verbs() == []
+
+
+def test_a_bare_play_replays_the_last_one() -> None:
+    gateway = FakeProgramGateway()
+    _verbs(gateway).play()
     selection = gateway.calls[0].selection
     assert selection is not None
     assert selection.is_empty
@@ -92,9 +97,10 @@ def test_a_fault_while_listing_keeps_the_first_refusal() -> None:
 
 
 def test_an_unknown_program_is_an_error_without_the_list() -> None:
-    program = FakeProgramGateway(select_error="no albums match the selection")
+    refusal = "no program has the id, name, style or mood 'nope'"
+    program = FakeProgramGateway(select_error=refusal)
     reply = json.loads(_verbs(program).play("nope"))
-    assert reply == {"error": "no albums match the selection"}
+    assert reply == {"error": refusal}
     assert program.verbs() == ["select"]
 
 
