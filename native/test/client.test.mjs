@@ -8,15 +8,19 @@ import opencode from '../opencode/index.ts';
 import { fixture } from './peer.mjs';
 import { status } from '../client/status.ts';
 
-async function local(t) {
+async function local(t, published = false) {
   const peer = await fixture(t);
   process.env.HOME = peer.home;
   for (const key of ['VOXD_HOST', 'VOXD_PORT', 'VOXD_TOKEN']) delete process.env[key];
+  if (!published) {
+    process.env.VOXD_PORT = String(peer.port);
+    process.env.VOXD_TOKEN = 'fixture-only';
+  }
   return peer;
 }
 
 test('fresh scoped settings and independent activation; no overrides on the wire', async t => {
-  const { repo, run, requests } = await local(t);
+  const { repo, requests } = await local(t);
   const get = () => status('pi', 'one', repo);
   const result = await get();
   assert.equal(result.enabled, true);
@@ -27,7 +31,7 @@ test('fresh scoped settings and independent activation; no overrides on the wire
   const personal = `${repo}/.punt-labs/local/vox`;
   mkdirSync(personal, { recursive: true });
   writeFileSync(`${personal}/disabled`, '');
-  writeFileSync(`${run}/serve.token`, 'rotated');
+  process.env.VOXD_TOKEN = 'rotated';
   assert.equal((await get()).enabled, false);
   assert.equal(requests[1].url, '/ws?token=rotated');
   unlinkSync(`${personal}/disabled`);
@@ -35,7 +39,7 @@ test('fresh scoped settings and independent activation; no overrides on the wire
   assert.equal((await get()).enabled, true);
   writeFileSync(`${repo}/.punt-labs/vox/opt-out`, '');
   assert.equal((await get()).enablement_status, 'opted_out');
-  unlinkSync(`${run}/serve.port`);
+  delete process.env.VOXD_PORT;
   const down = await get();
   assert.equal(down.enabled, false);
   assert.equal(down.speak, 'unknown');
@@ -59,7 +63,7 @@ test('unreadable settings warn without naming files; reflected tokens are never 
 });
 
 test('missing context, credentials, invalid endpoint and cancellation fail closed', async t => {
-  const { repo, run, requests, port } = await local(t);
+  const { repo, run, requests, port } = await local(t, true);
   for (const id of ['', undefined, '  ', 'x'.repeat(254)]) {
     assert.equal((await status('pi', id, repo)).error, 'session_unidentified');
   }
@@ -86,6 +90,7 @@ test('binary, oversized, rejected, corrupt, closed and silent peers never report
     const result = await status('opencode', 'two', peer.repo);
     assert.ok(result.error);
     assert.equal(result.notify, 'unknown');
+    assert.equal(result.enabled, true);
     assert.doesNotMatch(JSON.stringify(result), /fixture-only|ws:\/\//);
   }
   assert.equal(peer.requests.length, 6);
@@ -105,8 +110,39 @@ test('a moved session keeps its qualified ID at the Unicode limit and uses the n
   assert.equal(peer.requests.length, 2);
 });
 
-test('a stale publication never hands its token to a replacement listener', async t => {
+test('a live non-voxd listener matching the published PID, UID and port gets no connection', async t => {
+  const peer = await local(t, true);
+  let connections = 0;
+  peer.server.on('connection', () => connections++);
+  const result = await status('pi', 'one', peer.repo);
+  assert.equal(connections, 0);
+  assert.equal(result.error, 'voxd_unavailable');
+});
+
+test('directory timeout precedes daemon access', async t => {
   const peer = await local(t);
+  const result = await status('opencode', 'one', () => new Promise(() => {}));
+  assert.equal(result.error, 'directory_timeout');
+  assert.equal(peer.requests.length, 0);
+});
+
+test('Pi warns on activation lookup failure even with valid settings', async t => {
+  const peer = await local(t);
+  symlinkSync('local', `${peer.repo}/.punt-labs/local`);
+  let command;
+  pi({ registerTool() {}, registerCommand(_, definition) { command = definition; } });
+  const notices = [];
+  await command.handler('', { cwd: peer.repo, sessionManager: { getSessionId: () => 'one' },
+    ui: { notify: (text, level) => notices.push([JSON.parse(text), level]) } });
+  const [[reading, level]] = notices;
+  assert.equal(reading.notify, 'c');
+  assert.equal(reading.enabled, 'unknown');
+  assert.match(reading.warning, /activation/i);
+  assert.equal(level, 'warning');
+});
+
+test('a stale publication never hands its token to a replacement listener', async t => {
+  const peer = await local(t, true);
   let connections = 0;
   peer.server.on('connection', () => connections++);
   writeFileSync(`${peer.run}/serve.pid`, '2147483647');

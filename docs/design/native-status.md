@@ -16,15 +16,19 @@ No automatic work runs on load.
 - `enabled` and `enablement_status` describe repository activation, not daemon
   availability. The TypeScript local helper checks marker metadata at the
   enclosing worktree, not settings contents. Its precedence is checked against
-  `EnablementState.resolve_cwd` for all 16 combinations in tests. It does not
-  invoke the general-purpose `vox status`, which probes other services. Outside
-  a repository or on lookup failure, activation is unknown. A disabled repo can
-  still request this diagnostic.
+  `EnablementState.resolve_cwd` for all 16 combinations and a non-directory
+  `.punt-labs` (absent). There is no standalone structured activation command;
+  running Python from a workspace or scraping `vox status` would introduce
+  untrusted code or probe unrelated services. The diagnostic distinguishes
+  `no_repo` from an unexpected filesystem failure (unknown with a warning)
+  rather than claiming an inaccessible marker means disabled. A disabled repo
+  can still request this diagnostic.
 - `configured`, `notify`, `speak`, `vibe_mode`, `vibe` and `vibe_tags` come from
   the matched daemon reply only. `configured` is **not** `enabled`. A skipped
   settings file produces `settings_unreadable: true` and a warning, not the
   private path. Unknown settings have unknown modes and null mood/tags, with
-  an explicit error. A refusal does not echo server text. No retries or polling.
+  an explicit error. `voxd_error` covers both refusals and internal faults
+  without echoing server text. No retries or polling.
 - Remaining status work: provider, model, voice, selection and provider health,
   style, program/music state, vibe trace, log health and level, deciding file
   and shared-guide diagnostics. No setup, distribution, notifications, panel,
@@ -34,17 +38,26 @@ No automatic work runs on load.
 
 Only IPv4 loopback is supported here. Each request resolves the current user's
 private `~/.punt-labs/vox/run` publication anew. Before using its token the
-client requires an owned port and PID publication and `lsof` attribution of the
-listening port to that PID and UID. Missing attribution (including unavailable
-`lsof`) fails closed. This is a point-in-time check, not server authentication
+client requires owned port and PID files, a `ps` command matching the service's
+`ProcessIdentity.is_voxd` (direct console script or Python running that script),
+and `lsof` attribution of the listening port to that PID and UID. Missing
+attribution fails closed. This is a point-in-time check, not server authentication
 against a malicious same-user process. A trusted launch environment may supply
 `VOXD_PORT` **and** `VOXD_TOKEN` together; partial overrides and non-local
 `VOXD_HOST` fail closed. Never put credentials in workspace settings. No proxy
 agent, redirects, compression, connection URLs in diagnostics or remote hosts.
 One text message, at most 64 KiB, must match the request ID and current wire
-schema. Cancellation or the three-second client deadline ends the exchange.
+schema. The TypeScript client uses `ws` for a receive limit before buffering
+an entire message, without a Python transport subprocess. The three-second
+budget covers directory, activation and daemon lookup. Timeouts name the phase
+(`directory_timeout`, `activation_timeout`, `voxd_timeout`); a daemon timeout
+does not discard completed activation.
 
 Run `make native-deps` then `make test-native` with Node 24.12+ and `lsof`.
+The publication test starts only a disposable loopback `.venv/bin/voxd` with
+silent output and checks both origins before and after shutdown. Synthetic
+peers require the explicit endpoint pair; a live Node listener matching the
+published PID and port must receive zero connections through file discovery.
 These separate targets leave the existing Python checks and offline handoff
 unchanged. `make native-lock` is only for intentional dependency updates.
 For the real-entry test on macOS, set `PI_MODULES` to the absolute Pi 1.12.0

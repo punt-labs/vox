@@ -7,7 +7,7 @@ async function inspect(path: string, follow = false) {
   try {
     return await (follow ? stat : lstat)(path);
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return;
     throw error;
   }
 }

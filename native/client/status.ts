@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import WebSocket from 'ws';
 import { activation, unknownActivation } from './activation.ts';
 import { endpoint } from './endpoint.ts';
-import { decodeView, maximumBytes, Refusal } from './view.ts';
+import { decodeView, maximumBytes, DaemonError } from './view.ts';
 
 export const descriptor = {
   name: 'vox_status', description: 'Read Vox activation, notification, speech and vibe settings for this session.',
@@ -44,7 +44,7 @@ async function exchange(repo: string, session: string, signal: AbortSignal) {
         if ([view.vibe, view.vibe_tags].some(value => value?.includes(token))) return reject(new InvalidView());
         resolve(view);
       } catch (error) {
-        reject(error instanceof Refusal ? error : new InvalidView());
+        reject(error instanceof DaemonError ? error : new InvalidView());
       }
     });
   }).finally(() => socket.terminate());
@@ -54,43 +54,46 @@ async function exchange(repo: string, session: string, signal: AbortSignal) {
 // deadline as the filesystem and socket, after identity validation.
 type Directory = string | (() => Promise<string | undefined>);
 
-async function read(source: Directory, session: string, signal: AbortSignal) {
-  let repo: string;
-  try {
-    const directory = typeof source === 'function' ? await source() : source;
-    signal.throwIfAborted();
-    if (!directory || !isAbsolute(directory)) throw Error('not absolute');
-    repo = await realpath(directory);
-    if (!(await stat(repo)).isDirectory()) throw Error('not a directory');
-  } catch {
-    return { ...unavailable, error: 'directory_unidentified' };
-  }
-  const state = await activation(repo).catch(() => unknownActivation);
-  try {
-    const view = await exchange(repo, session, signal);
-    return { ...state, ...view };
-  } catch (error) {
-    const reason = error instanceof Refusal ? 'voxd_rejected'
-      : error instanceof InvalidView ? 'invalid_session_view' : 'voxd_unavailable';
-    return { ...state, ...unknownView, error: reason };
-  }
+async function canonical(source: Directory, signal: AbortSignal) {
+  const directory = typeof source === 'function' ? await source() : source;
+  signal.throwIfAborted();
+  if (!directory || !isAbsolute(directory)) throw Error('not absolute');
+  const repo = await realpath(directory);
+  if (!(await stat(repo)).isDirectory()) throw Error('not a directory');
+  return repo;
 }
 
 export async function status(host: 'pi' | 'opencode', id: unknown, directory: Directory, abort?: AbortSignal) {
   if (typeof id !== 'string' || !id.trim() || [...id].length + host.length + 1 > 256) {
     return { ...unavailable, error: 'session_unidentified' };
   }
-  const deadline = AbortSignal.timeout(3000);
-  const signal = abort ? AbortSignal.any([abort, deadline]) : deadline;
-  // Also bound path resolution: a stalled filesystem must not hold a host turn.
-  const stopped = () => ({ ...unavailable, error: abort?.aborted ? 'cancelled' : 'voxd_timeout' });
-  if (signal.aborted) return stopped();
-  const interrupt = Promise.withResolvers<ReturnType<typeof stopped>>();
-  const stop = () => interrupt.resolve(stopped());
+  if (abort?.aborted) return { ...unavailable, error: 'cancelled' };
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), 3000);
+  const signal = abort ? AbortSignal.any([abort, deadline.signal]) : deadline.signal;
+  const interrupt = Promise.withResolvers<never>();
+  const stop = () => interrupt.reject(Error('interrupted'));
   signal.addEventListener('abort', stop, { once: true });
+  let phase = 'directory';
+  let state: Awaited<ReturnType<typeof activation>> & { warning?: string } = unknownActivation;
   try {
-    return await Promise.race([read(directory, `${host}:${id}`, signal), interrupt.promise]);
+    const repo = await Promise.race([canonical(directory, signal), interrupt.promise]);
+    phase = 'activation';
+    state = await Promise.race([activation(repo).catch(() => ({
+      ...unknownActivation, warning: 'Activation lookup failed.',
+    })), interrupt.promise]);
+    phase = 'voxd';
+    const view = await Promise.race([exchange(repo, `${host}:${id}`, signal), interrupt.promise]);
+    const warning = [state.warning, view.warning].filter(Boolean).join(' ');
+    return { ...state, ...view, ...(warning ? { warning } : {}) };
+  } catch (error) {
+    const reason = abort?.aborted ? 'cancelled' : signal.aborted ? `${phase}_timeout`
+      : phase === 'directory' ? 'directory_unidentified'
+      : error instanceof DaemonError ? 'voxd_error'
+      : error instanceof InvalidView ? 'invalid_session_view' : 'voxd_unavailable';
+    return { ...state, ...unknownView, error: reason };
   } finally {
+    clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }
 }

@@ -20,6 +20,10 @@ test('all marker combinations match the authoritative Vox resolver from a nested
     });
     directories.push(`${root}/nested`);
   }
+  const plain = `${home}/plain`;
+  mkdirSync(`${plain}/.git`, { recursive: true });
+  writeFileSync(`${plain}/.punt-labs`, '');
+  directories.push(plain);
   const python = resolve(import.meta.dirname, '../../.venv/bin/python');
   const expected = execFileSync(python, ['-IB', '-c', `
 import json, sys

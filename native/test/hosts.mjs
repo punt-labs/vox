@@ -18,7 +18,7 @@ async function host(t) {
     else socket.send(JSON.stringify({ id, type: 'error', message: 'fixture-only' }));
   };
   const env = { HOME: home, PATH: '/usr/bin:/bin', TMPDIR: home, GIT_CEILING_DIRECTORIES: home,
-    GIT_CONFIG_NOSYSTEM: '1' };
+    GIT_CONFIG_NOSYSTEM: '1', VOXD_PORT: String(peer.port), VOXD_TOKEN: 'fixture-only' };
   for (const key of ['CONFIG', 'CACHE', 'DATA', 'STATE', 'RUNTIME']) {
     const dir = `${home}/${key}`;
     mkdirSync(dir, { mode: 0o700 });
@@ -50,7 +50,7 @@ function check(peer, session, results) {
   assert.equal(results[0].notify, 'c');
   assert.equal(results[0].enabled, true);
   if (session.startsWith('pi:')) assert.deepEqual(results[1], results[0]);
-  assert.equal(results.at(-1).error, 'voxd_rejected');
+  assert.equal(results.at(-1).error, 'voxd_error');
   assert.equal(results.at(-1).notify, 'unknown');
   assert.doesNotMatch(JSON.stringify(results), /fixture-only|forged/);
 }

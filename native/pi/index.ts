@@ -3,7 +3,7 @@ import { descriptor, parameters, status } from '../client/status.ts';
 type Context = {
   cwd: string;
   sessionManager: { getSessionId(): string };
-  ui: { notify(message: string, level: 'info' | 'error'): void };
+  ui: { notify(message: string, level: 'info' | 'warning' | 'error'): void };
 };
 
 const read = (ctx: Context, signal?: AbortSignal) =>
@@ -21,7 +21,7 @@ const command = {
   description: descriptor.description,
   async handler(_args: string, ctx: Context) {
     const result = await read(ctx);
-    ctx.ui.notify(JSON.stringify(result), 'error' in result ? 'error' : 'info');
+    ctx.ui.notify(JSON.stringify(result), 'error' in result ? 'error' : 'warning' in result ? 'warning' : 'info');
   },
 };
 

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeView } from '../client/view.ts';
 
-test('surfaces refusal separately from an invalid reply without echoing the reason', () => {
+test('surfaces a daemon error separately from an invalid reply without echoing the reason', () => {
   assert.throws(() => decodeView('{"type":"error","id":"abc","message":"sensitive"}', 'abc'),
-    { message: 'voxd_rejected' });
+    { message: 'voxd_error' });
 });
 
 const frame = { type: 'session_view', id: 'abc', configured: true, notify: 'c', speak: 'n',

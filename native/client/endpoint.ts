@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 
 function portNumber(value: string) {
@@ -25,6 +25,18 @@ async function publication(run: string, kind: 'port' | 'pid' | 'token') {
   }
 }
 
+// Match ProcessIdentity.is_voxd: the console script must be the program
+// or the script operand of Python, never just a later command argument.
+async function verifyPublisher(pid: string, signal: AbortSignal) {
+  const { stdout } = await promisify(execFile)('/bin/ps', ['-ww', '-p', pid, '-o', 'command='], {
+    cwd: '/', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, signal, timeout: 500, maxBuffer: 4096,
+  });
+  const [program, script] = stdout.trim().split(/\s+/);
+  if (program && basename(program) === 'voxd') return;
+  if (program && /^python[0-9.]*t?$/i.test(basename(program)) && script && basename(script) === 'voxd') return;
+  throw Error('unverified publisher');
+}
+
 async function published(signal: AbortSignal) {
   const home = homedir();
   if (!isAbsolute(home)) throw Error('invalid home');
@@ -36,6 +48,7 @@ async function published(signal: AbortSignal) {
   const pid = await publication(run, 'pid');
   if (!/^[1-9]\d{0,9}$/.test(pid) || +pid > 2147483647) throw Error('invalid pid');
   // A stale port after a crash must not forward the file token to its next owner.
+  await verifyPublisher(pid, signal);
   const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
   const { stdout } = await promisify(execFile)(lsof, [
     '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:LISTEN', '-Fpn',

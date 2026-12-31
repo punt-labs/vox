@@ -1,8 +1,8 @@
 // SessionView.to_wire and VibeState.to_wire omit unset optional fields.
 export const maximumBytes = 64 * 1024;
 
-export class Refusal extends Error {
-  constructor() { super('voxd_rejected'); }
+export class DaemonError extends Error {
+  constructor() { super('voxd_error'); }
 }
 
 function record(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -20,7 +20,7 @@ export function decodeView(text: string, id: string) {
   if (Buffer.byteLength(text) > maximumBytes) throw Error('oversize');
   const view: unknown = JSON.parse(text);
   if (record(view, ['id', 'type', 'message', 'code']) && view.id === id && view.type === 'error'
-      && typeof view.message === 'string') throw new Refusal();
+      && typeof view.message === 'string') throw new DaemonError();
   if (!record(view, ['type', 'id', 'configured', 'notify', 'speak', 'vibe', 'repo_name', 'unreadable'])
       || view.type !== 'session_view' || view.id !== id || typeof view.configured !== 'boolean'
       || (view.notify !== 'y' && view.notify !== 'n' && view.notify !== 'c')
