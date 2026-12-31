@@ -294,10 +294,11 @@ async def test_the_list_says_why_a_track_cannot_be_written(
 async def test_a_track_that_cannot_be_tagged_leaves_its_audio(
     root: Path, temporary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(_self: PartTags, _path: Path) -> None:
+    def refuse(_tags: PartTags, _path: Path) -> None:
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(PartTags, "write_to", refuse)
+    module = "punt_vox.daemon.programs.music_producer"
+    monkeypatch.setattr(f"{module}.write_tags", refuse)
     provider = _Provider()
     async with running(root, provider.producer) as daemon:
         album_id = await daemon.create_one("warm pads")

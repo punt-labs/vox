@@ -1,15 +1,21 @@
-"""Read a saved album manifest: no links followed, no waits, no unbounded reads."""
+"""Read and write an album's manifest file.
+
+A read follows no link, waits on nothing and is bounded; a write is atomic.
+"""
 
 from __future__ import annotations
 
 import stat
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 from punt_vox.daemon.regular_file import open_regular_file
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
 
 __all__ = ["AlbumManifestFile"]
 
@@ -21,7 +27,7 @@ _MAX_MANIFEST_BYTES = 1024 * 1024
 
 @final
 class AlbumManifestFile:
-    """Read the on-disk UTF-8 manifest for one album."""
+    """The on-disk UTF-8 manifest of one album."""
 
     __slots__ = ("_path",)
     _path: Path
@@ -31,6 +37,14 @@ class AlbumManifestFile:
         self = super().__new__(cls)
         self._path = path
         return self
+
+    def write(self, manifest: AlbumManifest) -> None:
+        """Put ``manifest`` in the file; a crash leaves the old one or the new.
+
+        Raises:
+            OSError: If the file cannot be written.
+        """
+        AtomicFile(self._path).replace(manifest.to_json())
 
     def read_saved(self) -> str:
         """Require a regular manifest in a previously catalogued album.

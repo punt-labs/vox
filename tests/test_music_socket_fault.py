@@ -9,7 +9,7 @@ request with and without a closing frame.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from http import HTTPStatus
 from threading import Thread
@@ -55,7 +55,7 @@ def _pause_against(port: int) -> dict[str, object]:
 @contextmanager
 def _daemon(
     handler: Callable[[ServerConnection], None], *, refuses: bool = False
-) -> Iterator[int]:
+) -> Generator[int]:
     """Serve ``handler`` on a loopback port and yield the port."""
     process_request = _refuse if refuses else None
     with serve(handler, "127.0.0.1", 0, process_request=process_request) as server:

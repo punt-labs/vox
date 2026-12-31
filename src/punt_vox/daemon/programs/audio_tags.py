@@ -1,0 +1,42 @@
+"""What an mp3 says of itself: the tags and the cover a player shows."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import final
+
+__all__ = ["AudioTags", "Picture"]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Picture:
+    """A picture carried in an audio file: its bytes and their mime type."""
+
+    data: bytes
+    mime: str
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AudioTags:
+    """The tags a player shows; a text the file lacks is empty.
+
+    ``tempo`` and ``key`` are display text: ``100 BPM``, ``A minor``. A disc or
+    track number the file lacks is zero. Only a track vox made has a ``prompt``.
+    """
+
+    title: str = ""
+    tempo: str = ""
+    key: str = ""
+    cover: Picture | None = None  # None when the file carries no picture
+    album: str = ""
+    genre: str = ""
+    disc: int = 0
+    track: int = 0
+    prompt: str = ""
+
+    def track_title(self, file: str, index: int) -> str:
+        """Return the title to show; one that is only the file's name is no title."""
+        nameless = self.title in {"", file, file.partition(".")[0]}
+        return f"Track {index}" if nameless else self.title

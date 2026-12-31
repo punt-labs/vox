@@ -1,7 +1,7 @@
 """Tests for :class:`PartTags` -- the ID3v2 frames a generated Part carries.
 
 The authored album title reaches a real music player only if it lands in the
-mp3's ID3 frames. ``write_to`` is driven against a real on-disk file and the
+mp3's ID3 frames. ``write_tags`` is driven against a real on-disk file and the
 frames are read back with mutagen, so the ``TALB`` (album) and ``TIT2`` (title)
 bytes a player groups and labels tracks by are asserted directly, not mocked.
 """
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from mutagen.id3 import ID3
 
-from punt_vox.daemon.programs.audio_file import AudioTags
+from punt_vox.daemon.programs.mp3_file import read_tags, write_tags
 from punt_vox.daemon.programs.part_tags import PartTags
 
 if TYPE_CHECKING:
@@ -29,9 +29,8 @@ def _read_back(
     total: int = 12,
 ) -> ID3:
     """Write a :class:`PartTags` onto ``path`` and read the ID3 frames back."""
-    PartTags(title=title, album=album, genre=genre, index=index, total=total).write_to(
-        path
-    )
+    tags = PartTags(title=title, album=album, genre=genre, index=index, total=total)
+    write_tags(tags, path)
     return ID3(path)
 
 
@@ -72,7 +71,7 @@ def test_unicode_title_round_trips(tmp_path: Path) -> None:
 def test_tempo_and_key_land_in_their_frames(tmp_path: Path) -> None:
     """The tempo rides ``TBPM`` and the key ``TKEY``, in ID3's own form."""
     path = tmp_path / "001.mp3"
-    PartTags("Dreamwave", "Night Drive", "synthwave", 2, 12, 100, "C").write_to(path)
+    write_tags(PartTags("Dreamwave", "Night Drive", "synthwave", 2, 12, 100, "C"), path)
     frames = ID3(path)
     assert (frames["TBPM"].text, frames["TKEY"].text) == (["100"], ["C"])
 
@@ -86,5 +85,5 @@ def test_an_unknown_tempo_and_key_write_no_frame(tmp_path: Path) -> None:
 def test_the_whole_prompt_is_read_back_as_it_was_written(tmp_path: Path) -> None:
     prompt = "polished; synthwave / 夜\nouttake at 118 BPM, " + "long " * 800 + "end"
     path = tmp_path / "001.mp3"
-    PartTags("Dreamwave", "Mix", "pop", 2, 12, prompt=prompt).write_to(path)
-    assert AudioTags.of(path).prompt == prompt
+    write_tags(PartTags("Dreamwave", "Mix", "pop", 2, 12, prompt=prompt), path)
+    assert read_tags(path).prompt == prompt

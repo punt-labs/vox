@@ -24,7 +24,7 @@ from punt_vox.daemon.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.daemon.programs.made_track import MadeTrack
+from punt_vox.daemon.programs.mp3_file import recorded_length, write_tags
 from punt_vox.daemon.programs.part import Part, PartStatus
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
@@ -48,7 +48,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.daemon.programs.creation import AlbumRequest
-    from punt_vox.daemon.programs.part_entry import PartEntry
     from punt_vox.daemon.programs.producer import PartSpec, Producer
 
 _ALBUM = AlbumId("a3f1c9")
@@ -205,14 +204,14 @@ class TestCatalogWrites:
         self, tmp_path: Path
     ) -> None:
         threads: set[threading.Thread] = set()
-        entry = MadeTrack.entry
 
-        def spy(track: MadeTrack) -> PartEntry:
+        def spy(audio: Path) -> int | None:
             threads.add(threading.current_thread())
-            return entry(track)
+            return recorded_length(audio)
 
         creations = _creations(ScriptedProducer(lambda _track, _call: None))
-        with patch.object(MadeTrack, "entry", spy):
+        module = "punt_vox.daemon.programs.filesystem_store"
+        with patch(f"{module}.recorded_length", spy):
             _start(creations, _ALBUM, album_request(tmp_path))
             await creations.join()
         assert threads
@@ -387,7 +386,7 @@ class TestRestart:
         request = faulty_record_request(tmp_path, 3)
         target = request.store.write_target(3)
         target.write_bytes(b"audio")
-        request.specs_for((3,))[0].tags.write_to(target)
+        write_tags(request.specs_for((3,))[0].tags, target)
         _start(creations, _ALBUM, request)
         await creations.join()
         assert [t.index for t in creations.unrecorded(_ALBUM)] == [3]

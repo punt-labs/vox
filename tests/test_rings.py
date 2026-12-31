@@ -35,11 +35,6 @@ WIRE_CODEC = {("src/punt_vox/core/types/programs/wire.py", "json")}
 # an entry when its module moves.
 MISFILED_IO = {
     ("src/punt_vox/daemon/_audio.py", "pydub"),
-    ("src/punt_vox/daemon/programs/audio_file.py", "mutagen"),
-    ("src/punt_vox/daemon/programs/audio_file.py", "mutagen.id3"),
-    ("src/punt_vox/daemon/programs/audio_file.py", "mutagen.mp3"),
-    ("src/punt_vox/daemon/programs/part_tags.py", "mutagen"),
-    ("src/punt_vox/daemon/programs/part_tags.py", "mutagen.id3"),
 }
 DOMAIN_IO = WIRE_CODEC | MISFILED_IO
 

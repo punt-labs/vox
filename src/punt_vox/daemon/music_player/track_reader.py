@@ -9,12 +9,8 @@ from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.programs.album_details import AlbumDetails
-from punt_vox.daemon.programs.audio_file import (
-    AUDIO_FAULTS,
-    AudioLength,
-    AudioTags,
-    Picture,
-)
+from punt_vox.daemon.programs.audio_tags import AudioTags, Picture
+from punt_vox.daemon.programs.mp3_file import AUDIO_FAULTS, read_length, read_tags
 from punt_vox.daemon.programs.track_details import TrackDetails
 
 if TYPE_CHECKING:
@@ -122,8 +118,8 @@ class TrackReader:
             return _Reading(
                 self._details(AudioTags(), part, part.duration_ms), None, None
             )
-        tags = faults.attempt(partial(AudioTags.of, path), AudioTags())
-        length = faults.attempt(AudioLength(path).read, part.duration_ms)
+        tags = faults.attempt(partial(read_tags, path), AudioTags())
+        length = faults.attempt(partial(read_length, path), part.duration_ms)
         cover = None
         if tags.cover is not None:
             cover = faults.attempt(partial(self._cover_file, tags.cover), None)

@@ -14,11 +14,12 @@ from punt_vox.daemon.music_player.parts_refresh import PartsRefresher
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.daemon.programs.audio_file import AudioTags
+from punt_vox.daemon.programs.audio_tags import AudioTags
 from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.creation import AlbumRequest
 from punt_vox.daemon.programs.creation.part_attempts import PartAttempts
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mp3_file import read_tags
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 from punt_vox.daemon.programs.sleeper import RealSleeper
@@ -79,13 +80,13 @@ async def test_the_files_are_read_off_the_event_loop(
     write_audio(store.write_target(1), title="Reel", pictures=(JPEG,))
     store.record(PartEntry(1, "001.mp3", PartStatus.READY))
     readers: list[threading.Thread] = []
-    read = AudioTags.of
 
     def spy(path: Path) -> AudioTags:
         readers.append(threading.current_thread())
-        return read(path)
+        return read_tags(path)
 
-    monkeypatch.setattr(AudioTags, "of", spy)
+    module = "punt_vox.daemon.music_player.track_reader"
+    monkeypatch.setattr(f"{module}.read_tags", spy)
     refresher = _refresher(album)
     await refresher.refresh()
     refresher.close()

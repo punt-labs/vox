@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from mutagen.id3 import APIC, ID3, TBPM, TIT2, TKEY
 from pydub import AudioSegment
 
+from punt_vox.daemon.programs.mp3_file import write_tags
 from punt_vox.daemon.programs.part import Part
 
 if TYPE_CHECKING:
@@ -61,5 +62,5 @@ class SilentProducer:
 
     async def produce(self, spec: PartSpec, target: Path) -> Part:
         write_audio(target, ms=self._ms)
-        spec.tags.write_to(target)
+        write_tags(spec.tags, target)
         return Part(target.name, spec.index)

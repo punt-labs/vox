@@ -21,6 +21,7 @@ from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.audio_tags import AudioTags
 from punt_vox.daemon.programs.catalog import Album
 from punt_vox.daemon.programs.part import Part, PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
@@ -149,6 +150,12 @@ class _CountingPartStore(PartStore):
 
     def write_target(self, index: int) -> Path:
         return Path("/nonexistent/album") / f"{index:03d}.mp3"
+
+    def tags_of(self, audio: Path) -> AudioTags:
+        return AudioTags()
+
+    def length_of(self, audio: Path) -> int | None:
+        return None
 
     def record(self, entry: PartEntry) -> None:
         raise NotImplementedError

@@ -555,6 +555,7 @@ prefixes = [
     "daemon.programs.library_handlers",
     "daemon.programs.list_handler",
     "daemon.programs.loudness_level",
+    "daemon.programs.mp3_file",
     "daemon.programs.mpv",
     "daemon.programs.music_producer",
     "daemon.programs.on_handler",

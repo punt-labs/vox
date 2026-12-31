@@ -18,6 +18,7 @@ from punt_vox.core.types.provider_errors import (
 )
 from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs.mp3_file import write_tags
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.part_tags import PartTags
 from punt_vox.daemon.programs.producer import PartSpec
@@ -146,10 +147,11 @@ class TestMusicProducer:
     async def test_a_part_whose_tags_cannot_be_written_leaves_its_paid_audio(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def refuse(_self: PartTags, _path: Path) -> None:
+        def refuse(_tags: PartTags, _path: Path) -> None:
             raise OSError(28, "No space left on device")
 
-        monkeypatch.setattr(PartTags, "write_to", refuse)
+        module = "punt_vox.daemon.programs.music_producer"
+        monkeypatch.setattr(f"{module}.write_tags", refuse)
         target = tmp_path / "001.mp3"
         with pytest.raises(OSError, match="No space"):
             await _producer().produce(_spec(), target)
@@ -158,7 +160,7 @@ class TestMusicProducer:
 
     def test_a_disk_error_while_tagging_is_an_os_error(self, tmp_path: Path) -> None:
         with pytest.raises(OSError, match="No such file") as caught:
-            _spec().tags.write_to(tmp_path / "gone" / "001.mp3")
+            write_tags(_spec().tags, tmp_path / "gone" / "001.mp3")
         assert caught.value.strerror == "No such file or directory"
 
     async def test_unknown_status_is_transient(self, tmp_path: Path) -> None:
