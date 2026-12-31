@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -207,9 +208,12 @@ def test_unexpected_decode_fault_stays_an_error(
     MusicEventReceiver(service, presenter).receive("music.play", {"anchor": "x"})
     service.replay_album.assert_not_called()
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
-    assert [r.getMessage() for r in errors] == [
-        "[lux] dropping music event: reason=unexpected_error (RuntimeError)"
-    ]
+    assert len(errors) == 1
+    assert re.fullmatch(
+        r"\[lux\] dropping music event: reason=unexpected_error "
+        r"\(RuntimeError at music_event_receiver\.py:\d+ in \w+\)",
+        errors[0].getMessage(),
+    )
     assert _PRIVATE not in caplog.text
 
 
@@ -324,5 +328,5 @@ def test_a_play_that_fails_for_no_known_reason_claims_none(
     presenter.present_play_failure.assert_called_once_with(
         AlbumId("aa11bb"), PlayRefusal.FAULT
     )
-    assert "showing it in the scene (ConnectionError)" in caplog.text
+    assert "showing it in the scene (ConnectionError at " in caplog.text
     assert _PRIVATE not in caplog.text

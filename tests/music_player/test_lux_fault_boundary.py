@@ -1,11 +1,16 @@
 """Metadata-only boundary diagnostics preserve process-control exceptions."""
 
 import asyncio
+import linecache
 import logging
+import re
 
 import pytest
 
+from punt_vox.daemon.music_player import scene
 from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
+from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.window_look import WindowLook
 
 
 def test_success_has_no_diagnostic(caplog: pytest.LogCaptureFixture) -> None:
@@ -22,6 +27,26 @@ def test_fault_omits_exception_values(caplog: pytest.LogCaptureFixture) -> None:
     [record] = [r for r in caplog.records if r.name == __name__]
     assert record.getMessage() == "[lux] operation failed (ValueError)"
     assert record.exc_info is None
+    assert "private-value" not in caplog.text
+
+
+def test_a_fault_raised_in_a_library_names_the_line_of_vox_that_called_it(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(**_: object) -> None:
+        raise TypeError("private-value")
+
+    monkeypatch.setattr(scene, "TextElement", refuse)
+    with LuxFaultBoundary(logging.getLogger(__name__), "operation failed"):
+        scene.AlbumListScene((), PlayerView.idle()).render_request(WindowLook())
+
+    [record] = [r for r in caplog.records if r.name == __name__]
+    place = re.fullmatch(
+        r"\[lux\] operation failed \(TypeError at scene\.py:(\d+) in _status\)",
+        record.getMessage(),
+    )
+    assert place is not None, record.getMessage()
+    assert "TextElement(" in linecache.getline(scene.__file__, int(place[1]))
     assert "private-value" not in caplog.text
 
 
