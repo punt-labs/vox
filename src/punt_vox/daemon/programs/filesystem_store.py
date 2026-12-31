@@ -269,13 +269,22 @@ class FilesystemProgramStore:
 
         The name is a single validated segment (``ProgramName``), so it cannot
         traverse; ``mkdir(exist_ok=False)`` is the second-line race guard behind
-        ``AlbumId.mint``. The store owns the clock -- it stamps now.
+        ``AlbumId.mint``. The store owns the clock -- it stamps now. A folder
+        whose manifest cannot be written is removed: no scan would ever list it.
+
+        Raises:
+            OSError: If the directory or its manifest cannot be written.
         """
         segment = ProgramName(draft.locator)
         directory = self._contained_dir(segment.value)
         directory.mkdir(parents=True, exist_ok=False)
         store = FilesystemPartStore(directory, draft.stamped(datetime.now(UTC)))
-        store.save_manifest()
+        try:
+            store.save_manifest()
+        except OSError:
+            # What the caller must hear is the failed write, not a failed cleanup.
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
         return store
 
     def save(self, directory: str, manifest: AlbumManifest) -> None:

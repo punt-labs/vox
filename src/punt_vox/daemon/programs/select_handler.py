@@ -11,8 +11,7 @@ from typing import TYPE_CHECKING, final
 from punt_vox.core.types.programs.control import CommandOutcome
 from punt_vox.daemon.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
-from punt_vox.daemon.programs.nothing_to_play import NothingToPlay
-from punt_vox.daemon.programs.selection import TrackNumber
+from punt_vox.daemon.programs.selection import Selection, TrackNumber
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
@@ -49,7 +48,7 @@ class PlayHandler(ProgramCommandHandler):
         Raises:
             ValueError: If the word is blank after trimming -- that is malformed
                 input, never a query that matches the whole catalog -- or names
-                nothing ("no albums match the selection").
+                nothing.
         """
         word = AlbumTags.canonical(word)
         if not word:
@@ -60,7 +59,8 @@ class PlayHandler(ProgramCommandHandler):
             return self._playing(self._service.replay_album(album.id, track))
         query, albums = self._tagged(word)
         self._service.replay(query, track)
-        styles = {match.manifest.tags.style for match in albums}
+        playing = (match for match in albums if Selection.live([match]))
+        styles = {match.manifest.tags.style for match in playing}
         style = styles.pop() if len(styles) == 1 else None
         return CommandOutcome(applied=True, message="", style=style)
 
@@ -76,7 +76,8 @@ class PlayHandler(ProgramCommandHandler):
         for query in queries:
             if albums := self._service.catalog.by_tags(query):
                 return query, albums
-        raise ValueError(NothingToPlay.for_query(()))
+        msg = f"no program has the id, name, style or mood {word!r}"
+        raise ValueError(msg)
 
     @staticmethod
     def _playing(album: Album) -> CommandOutcome:

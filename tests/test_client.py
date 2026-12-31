@@ -1338,8 +1338,8 @@ class TestVoxClientRecMusic:
     ) -> None:
         """A zero-ready-part album raises before mkdir, leaving dest_dir untouched.
 
-        The manifest lists only ready parts, so an empty list means the album is
-        still generating. Exporting it must not leave a hollow ``<album>/`` dir,
+        The manifest lists only ready parts, so an empty list means that no track
+        is finished. Exporting it must not leave a hollow ``<album>/`` dir,
         which would then block a real export on the collision guard (D-1).
         """
         mock_ws = _make_mock_ws()
@@ -1358,7 +1358,7 @@ class TestVoxClientRecMusic:
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        with pytest.raises(ValueError, match="no ready parts"):
+        with pytest.raises(ValueError, match="no finished tracks"):
             await client.music_get("7f3a91", tmp_path)
         assert list(tmp_path.iterdir()) == []
 
@@ -1436,7 +1436,7 @@ class TestVoxClientRecMusic:
         )
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         client._transport._ws = empty_ws  # pyright: ignore[reportPrivateUsage]
-        with pytest.raises(ValueError, match="no ready parts"):
+        with pytest.raises(ValueError, match="no finished tracks"):
             await client.music_get("7f3a91", tmp_path)
 
         part = b"track-bytes"
@@ -2163,7 +2163,7 @@ class TestVoxClientSyncFrameDispatch:
                 new_callable=AsyncMock,
                 return_value=mock_ws,
             ),
-            pytest.raises(ValueError, match="no ready parts"),
+            pytest.raises(ValueError, match="no finished tracks"),
         ):
             sync.music_get("alb-3", tmp_path)
         sent = self._sent_frames(mock_ws)

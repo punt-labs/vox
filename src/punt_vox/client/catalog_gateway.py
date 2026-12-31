@@ -35,8 +35,8 @@ class ClientCatalogGateway:
         return self
 
     def get(self, program: str, directory: str) -> AlbumExport:
-        """Copy the album into *directory*."""
-        return self._client.music_get(program, Path(directory))
+        """Copy the album into *directory*, where ``~`` is the home directory."""
+        return self._client.music_get(program, Path(directory).expanduser())
 
     def remove(self, program: str) -> None:
         """Delete the album, stopping its making and playing first."""

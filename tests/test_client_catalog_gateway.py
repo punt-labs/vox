@@ -9,10 +9,14 @@ lives on the client (``test_client.py``), mirroring ``test_client_gateway.py``.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.client.catalog_gateway import ClientCatalogGateway
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def test_get_delegates_to_music_get_and_returns_the_export() -> None:
@@ -26,6 +30,16 @@ def test_get_delegates_to_music_get_and_returns_the_export() -> None:
 
     client.music_get.assert_called_once_with("7f3a91", Path("/scratch/out"))
     assert result is export
+
+
+def test_get_expands_the_home_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shell leaves ``~`` alone in quotes, and a tool call has no shell."""
+    monkeypatch.setenv("HOME", "/home/listener")
+    client = MagicMock()
+
+    ClientCatalogGateway(client).get("7f3a91", "~/Music")
+
+    client.music_get.assert_called_once_with("7f3a91", Path("/home/listener/Music"))
 
 
 def test_remove_delegates_to_music_remove() -> None:

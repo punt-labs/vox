@@ -385,7 +385,19 @@ class ProgramSummary:
 
     def _shortfalls(self) -> str:
         """Return what the album lacks -- being made, failed, unmade -- or nothing."""
+        if self._is_abandoned():
+            return ", no tracks were made; run music create again"
         return self._making() + self._failures() + self._unmade()
+
+    def _is_abandoned(self) -> bool:
+        """Return whether no track exists, is coming, or has a known fault.
+
+        A restart of the daemon leaves an album so when an outage had stopped its
+        creation, because the reasons live only in memory.
+        """
+        return not (
+            self.total or self.ready or self.making or self.unmade or self.unrecorded
+        )
 
     def _making(self) -> str:
         return ", being made" if self.making else ""

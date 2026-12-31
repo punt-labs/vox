@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `create` always returns at once, for one track too: `vox music show` says when the track is made. A single track that the provider refuses now leaves its album in the list with the reason. An album made without a style is tagged "ambient", not "custom".
   - A script with a key that vox does not know is refused, and the reply names the key. A blank `--title`, `--program` or program argument is refused too, so an empty shell variable never makes a new album.
   - A `--title` that a full album made from other prompts has is refused as in use. An album that got no track and has no audio in its folder gives its title up: the corrected script makes a new album under it, and the empty one is removed.
-  - `vox music play <program>` takes an id, a name, or a style or mood, and the first that matches, in that order, decides. The options `--style` and `--vibe` are gone.
-  - `vox music get <program> <dir>` always names its directory; `--dest` is gone. `get` and `remove` take a name as well as an id.
+  - `vox music play <program>` takes an id, a name, or a style or mood, and the first that matches, in that order, decides. The options `--style` and `--vibe` are gone. A word that matches nothing is named in the refusal.
+  - `vox music get <program> <dir>` always names its directory, where `~` is your home directory; `--dest` is gone. `get` and `remove` take a name as well as an id. `get` on an album with no finished track says so. Before, it always said "still generating".
+  - `vox music list` and `show` say of an album that has no tracks, and is not being made, that none were made and to run `create` again.
   - The MCP server has one tool for each verb, `music_create` to `music_remove`, in place of the `music` tool and its `subcommand`. `music_play`, `music_show`, `music_get` and `music_remove` name the album with `program`, and `music_get` names the directory with `directory`.
   - The slash command is `/vox:music <verb>`, with the same verbs.
   - The daemon messages take the same verbs, so restart `voxd` after the upgrade.
@@ -54,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Vox control panel closes at once when you click its ×, also while voxd is slow to answer. A setting changed just before is still saved, and the Vox menu entry opens the panel again without waiting. Before, the panel stayed on screen until voxd answered (PL-2779).
 - The Vox control panel shows the right settings again by itself after Lux was slow, away or refused an update. Before, a setting changed and changed back while Lux did not answer could stay wrong on screen, and after one refused update the panel was no longer updated until you opened it again. It recovers the way the Music window does, and neither window opens unless you ask for it (PL-2796).
 - A click on the Vox or Music menu entry that Lux does not answer, or that fails, is always logged as a warning or an error. Before, a click during a long outage left nothing in the log (PL-2796).
+- After Resume, the position in the Music window and in `vox music status` moves on within about a second. Before, when mpv answered late, it could stand still for up to 10 seconds while the music played (PL-1773).
 - An album whose folder is renamed keeps its id when another album takes the old folder name just then. Before, it could be taken for a copy and given a new id (PL-2796).
 - The Music window shows a playback fault and its reason for as long as it lasts, as in "stopped: mpv could not be kept running" (PL-2726). Before, it showed the track as playing while mpv was missing or had failed, and gave no reason when an album ran out of tracks.
 - A change made while Lux was away reaches the Music window by itself when Lux is back. Before, the window stayed out of date until the next change.

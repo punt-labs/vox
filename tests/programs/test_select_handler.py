@@ -78,10 +78,19 @@ class TestOneWordForAnAlbum:
         seed_album(tmp_path, 1)
         reply = await _reply(make_service(tmp_path), {"id": "1", "program": "!!!"})
         assert reply["type"] == "error"
-        assert "no albums match" in str(reply["message"])
+        assert reply["message"] == "no program has the id, name, style or mood '!!!'"
 
 
 class TestPlayHandler:
+    async def test_a_mood_radio_names_the_one_style_that_plays(
+        self, tmp_path: Path
+    ) -> None:
+        """An album with no finished track has the mood, but it does not play."""
+        seed_album(tmp_path, 1, album_id="aaaaaa", style="techno", vibe="calm")
+        seed_album(tmp_path, album_id="bbbbbb", style="trance", vibe="calm")
+        reply = await _reply(make_service(tmp_path), {"id": "1", "program": "calm"})
+        assert (reply["type"], reply.get("style")) == ("program_play", "techno")
+
     async def test_a_mood_radio_names_no_style_when_there_are_several(
         self, tmp_path: Path
     ) -> None:
@@ -190,7 +199,7 @@ class TestPlayHandler:
         service = make_service(tmp_path / "programs")
         reply = await _reply(service, {"id": "req", "program": "focus-beats"})
         assert reply["type"] == "error"
-        assert "no albums match" in str(reply["message"])
+        assert "no program has the id, name, style or mood" in str(reply["message"])
         assert "hex" not in str(reply["message"])
 
     async def test_unknown_hex_positional_falls_through_to_name(
@@ -201,13 +210,13 @@ class TestPlayHandler:
         service = make_service(tmp_path / "programs")
         reply = await _reply(service, {"id": "req", "program": "badbad"})
         assert reply["type"] == "error"
-        assert "no albums match" in str(reply["message"])
+        assert "no program has the id, name, style or mood" in str(reply["message"])
 
     async def test_no_match_is_a_boundary_error(self, tmp_path: Path) -> None:
         service = make_service(tmp_path / "programs")
         reply = await _reply(service, {"id": "req", "program": "ghost"})
         assert reply["type"] == "error"
-        assert "no albums match" in str(reply["message"])
+        assert "no program has the id, name, style or mood" in str(reply["message"])
 
     async def test_blank_album_id_is_rejected_not_union_radio(
         self, tmp_path: Path

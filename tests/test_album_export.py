@@ -66,8 +66,9 @@ class TestExportManifest:
         ):
             manifest.require_parts()
 
-    def test_require_parts_reports_a_still_generating_album(self) -> None:
-        with pytest.raises(ValueError, match="still generating"):
+    def test_an_album_without_finished_tracks_says_where_the_reason_is(self) -> None:
+        text = "program a3f1c9 has no finished tracks to copy; music show says why"
+        with pytest.raises(ValueError, match=text):
             ExportManifest(_ID, _DIR, (), ()).require_parts()
 
 

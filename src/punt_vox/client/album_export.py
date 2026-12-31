@@ -67,7 +67,8 @@ class ExportManifest:
         """Refuse a manifest with nothing to export, naming why.
 
         The manifest lists only ready parts still on disk, so an empty list means
-        every ready part was deleted (named) or the album is still generating.
+        every ready part was deleted (named) or none is finished. Why none is
+        finished is not in the manifest, so the refusal points to ``show``.
 
         Raises:
             ValueError: If the manifest has no parts to fetch.
@@ -80,7 +81,10 @@ class ExportManifest:
                 f"missing on disk: {', '.join(self.missing)}"
             )
             raise ValueError(msg)
-        msg = f"album {self.album_id} has no ready parts to export (still generating)"
+        msg = (
+            f"program {self.album_id} has no finished tracks to copy;"
+            " music show says why"
+        )
         raise ValueError(msg)
 
     @staticmethod

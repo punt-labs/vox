@@ -226,6 +226,18 @@ class TestCreate:
         assert album.id.value == corrected.album_id != refused.album_id
         assert [folder.name for folder in tmp_path.iterdir()] == [album.locator]
 
+    async def test_a_first_manifest_that_cannot_be_written_leaves_no_orphan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def full(_store: FilesystemPartStore) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(FilesystemPartStore, "save_manifest", full)
+        creator, catalog, _ = _creator(tmp_path)
+        with pytest.raises(OSError, match="disk full"):
+            creator.create(StartRequest(name="Night", prompts=_ONE))
+        assert (list(tmp_path.iterdir()), catalog.albums()) == ([], ())
+
     async def test_an_album_being_made_keeps_its_title(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
         creator.create(StartRequest(name="Night", prompts=_ONE))

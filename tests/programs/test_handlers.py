@@ -386,7 +386,7 @@ class TestMutatingHandlers:
             PlayHandler(_service(tmp_path)), {"id": "3", "program": "ghost"}
         )
         assert reply["type"] == "error"
-        assert "no albums match" in str(reply["message"])
+        assert "style or mood 'ghost'" in str(reply["message"])
 
     async def test_select_ignores_unknown_field_and_replays_last_played(
         self, tmp_path: Path
