@@ -154,7 +154,8 @@ class AlbumCreator:
             ValueError: If no prompts were given (vox writes no music prompt),
                 the program does not exist, the title belongs to a full album of
                 other prompts, or the daemon settings hold an invalid value.
-            OSError: If the daemon settings file cannot be read.
+            OSError: If the daemon settings file cannot be read or the album's
+                folder cannot be listed.
         """
         prompts = request.prompts
         if prompts is None:

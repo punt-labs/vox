@@ -63,8 +63,7 @@ class _Provider:
         return self
 
     async def produce(self, spec: PartSpec, target: Path) -> Part:
-        if spec.prompt not in self.first:
-            await self.gate.wait()
+        await until(lambda: self.gate.is_set() or spec.prompt in self.first)
         if spec.prompt in self.out:
             raise ProducerTransientError("503")
         if spec.prompt in self.refused:
@@ -315,6 +314,66 @@ async def test_a_file_that_arrives_between_two_tracks_costs_no_track_its_prompt(
         assert provider.paid == []
 
 
+async def test_a_file_that_is_renumbered_does_not_take_the_number_of_a_track_to_make(
+    root: Path,
+) -> None:
+    """After a restart, when nothing in memory says which track is missing."""
+    lost, provider = "techno variation 4", _Provider()
+    provider.first = {"techno variation 1", "techno variation 2"}
+    provider.gate.clear()
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        (folder,) = root.iterdir()
+        await _indexed(folder, ["001.mp3", "002.mp3"])
+        write_mp3(folder / "003.mp3")
+        await _indexed(folder, ["001.mp3", "002.mp3", "003.mp3"])
+        provider.first.add("techno variation 3")
+        await _indexed(folder, ["001.mp3", "002.mp3", "003.mp3", "003-1.mp3"])
+        provider.out = {lost}
+        provider.gate.set()
+        await _ended(daemon)
+    provider.out, provider.paid = set(), []
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        await _ended(daemon)
+        assert provider.paid == [lost]
+        assert len(_prompts(folder)) == 12
+
+
+@pytest.mark.parametrize(
+    ("is_made_by_vox", "restarts"), [(True, False), (True, True), (False, False)]
+)
+async def test_a_file_with_the_number_of_an_unmade_track_is_not_that_track(
+    root: Path, *, is_made_by_vox: bool, restarts: bool
+) -> None:
+    lost, provider = "techno variation 6", _Provider()
+    provider.out = {lost}
+    async with AsyncExitStack() as stack:
+        daemon = await stack.enter_async_context(running(root, provider))
+        await daemon.create("jazz")
+        await _ended(daemon)
+        (jazz,) = root.iterdir()
+        await daemon.create("techno")
+        await _ended(daemon)
+        (folder,) = (path for path in root.iterdir() if path != jazz)
+        arrived = folder / "006.mp3"
+        assert not arrived.exists()
+        if is_made_by_vox:
+            arrived.write_bytes((jazz / "006.mp3").read_bytes())
+            settle(arrived)
+        else:
+            write_mp3(arrived)
+        await until(lambda: "006.mp3" in {part["file"] for part in _parts(folder)})
+        if restarts:
+            await stack.pop_all().aclose()
+            daemon = await stack.enter_async_context(running(root, provider))
+        provider.out, provider.paid = set(), []
+        await daemon.create("techno")
+        await _ended(daemon)
+        assert provider.paid == [lost]
+        assert len(_parts(folder)) == 13
+
+
 async def test_another_prompt_does_not_take_the_number_of_an_unmade_track(
     root: Path,
 ) -> None:
@@ -420,6 +479,33 @@ async def test_a_paid_track_that_was_not_recorded_is_not_paid_for_again(
         assert (_checksums(folder), _prompts(folder)) == (before, sorted(_ALL))
         (entry,) = [part for part in _parts(folder) if part["file"] == saved]
         assert entry["prompt"] == _ALL[2]
+
+
+async def test_nothing_is_paid_for_while_the_folder_cannot_be_listed(
+    root: Path,
+) -> None:
+    """It may hold a paid track that was not recorded."""
+    provider = _Provider()
+    async with running(root, provider) as daemon:
+        await daemon.create("techno")
+        await _ended(daemon)
+    (folder,) = root.iterdir()
+    _unrecord(folder, "techno variation 3", "own", is_indexed=False)
+    provider.paid = []
+    async with running(root, provider) as daemon:
+        folder.chmod(0o300)
+        try:
+            reply = await daemon.ask(
+                "program_create",
+                style="techno",
+                base_prompt="techno",
+                variations=_VARIATIONS,
+            )
+            await _ended(daemon)
+        finally:
+            folder.chmod(0o755)
+        assert (reply["type"], provider.paid) == ("error", [])
+        assert not daemon.service.creator.making()
 
 
 async def test_an_empty_album_that_cannot_be_removed_is_named_with_what_to_do(

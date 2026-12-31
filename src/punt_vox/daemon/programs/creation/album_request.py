@@ -64,7 +64,10 @@ class AlbumRequest:
 
         ``adds`` says the script may not be the one the album was made from, and that
         a track without a prompt is the user's. Otherwise such a track counts as the
-        one of the script with its number.
+        one of the script with its number, unless ``ledger`` has that one as unmade.
+
+        Raises:
+            OSError: The album's folder cannot be listed, so what it holds is unknown.
         """
         entries = [(e.index, e.prompt or "") for e in self.store.manifest().parts]
         listed = (*entries, *ledger.tracks())
@@ -72,8 +75,22 @@ class AlbumRequest:
         wanted = self._not_among(listed)
         if adds:
             return self._numbered(wanted, used, ledger, is_own=self._is_own())
-        unused = [track for track in wanted if track[0] not in used]
-        return self._numbered(unused, used, ledger, is_own=True)
+        blank = {index for index, prompt in listed if not prompt}
+        lacking = self._not_in(blank, wanted, ledger.unmade_indices())
+        return self._numbered(lacking, used, ledger, is_own=True)
+
+    @staticmethod
+    def _not_in(
+        blank: Collection[int],
+        wanted: list[tuple[int, str]],
+        unmade: Collection[str],
+    ) -> list[tuple[int, str]]:
+        """Return the ``wanted`` tracks that no track without a prompt stands for.
+
+        ``blank`` has the numbers of those tracks, ``unmade`` the prompts of the
+        tracks known not to be made.
+        """
+        return [t for t in wanted if t[0] not in blank or t[1] in unmade]
 
     def _numbered(
         self,
@@ -146,9 +163,11 @@ class AlbumRequest:
         known = {track.file for track in ledger.unrecorded()}
         known.update(entry.file for entry in self.store.manifest().parts)
         strays: dict[str, list[Path]] = {}
-        folder = self.store.write_target(1).parent
-        for file in sorted(folder.glob("*.mp3"), reverse=True):
-            if file.name not in known and file.is_file(follow_symlinks=False):
+        # Not glob: it takes a folder that cannot be listed for an empty one.
+        files = self.store.write_target(1).parent.iterdir()
+        for file in sorted(files, reverse=True):
+            is_track = file.suffix == ".mp3" and file.name not in known
+            if is_track and file.is_file(follow_symlinks=False):
                 strays.setdefault(AudioTags.readable(file).prompt, []).append(file)
         return strays
 

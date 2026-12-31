@@ -272,4 +272,5 @@ def test_with_part_moves_another_file_off_its_number_with_its_prompt() -> None:
     moved = PartEntry(2, "001.mp3", PartStatus.READY, 1, prompt="p1")
     last = PartEntry(3, "song.mp3", PartStatus.READY, 1)
     parts = _manifest(moved, last).with_part(made).parts
-    assert parts == (made, last, replace(moved, index=4))
+    # Not 4: that is the number of a track the album's script has still to make.
+    assert parts == (made, last, replace(moved, index=13))

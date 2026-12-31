@@ -111,6 +111,10 @@ class Creations:
         starts nothing and returns an empty tuple. ``adds`` says the album may hold
         tracks of other scripts or files of the user's: its tracks are then told
         apart by their prompts, not by their numbers.
+
+        Raises:
+            OSError: If the settings file cannot be read or the album's folder
+                cannot be listed. Nothing is made then.
         """
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.

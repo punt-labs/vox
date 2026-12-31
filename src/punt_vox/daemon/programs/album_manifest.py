@@ -151,10 +151,11 @@ class AlbumManifest:
         """Return a successor with ``entry``, in place of any with its file.
 
         The number is ``entry``'s: another file that was given it meanwhile, as an
-        arriving file moves those after it, goes after the last one with its prompt.
+        arriving file moves those after it, goes after the last one with its prompt,
+        and after the numbers of the album's own script.
         """
         others = [e for e in self._record.parts if e.file != entry.file]
-        last = max(e.index for e in (*others, entry))
+        last = max(self.script_tracks(), *(e.index for e in (*others, entry)))
         after = count(last + 1)
         kept = (
             replace(e, index=next(after)) if e.index == entry.index else e
