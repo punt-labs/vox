@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.daemon.programs.change_signal import ChangeSignal
-from punt_vox.daemon.programs.mpv import position_reader
 
 from .test_position_reader import (
     _FIRST,
@@ -24,6 +22,8 @@ from .test_position_reader import (
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
     from punt_vox.daemon.programs.mpv.position_reader import PositionReader
+
+    from ._held_clock import HeldClock
 
 __all__ = ["reader"]
 
@@ -49,8 +49,8 @@ async def test_a_skip_lands_within_the_part(
     assert command is not None
     verb, place, how = command.args
     assert (verb, how) == ("seek", "absolute+exact")
-    assert place == pytest.approx(lands, abs=0.05)
-    assert _shown(reader).elapsed_ms == pytest.approx(lands * 1000, abs=50)
+    assert place == lands
+    assert _shown(reader).elapsed_ms == lands * 1000
 
 
 async def test_a_skip_forward_near_the_end_never_goes_back(
@@ -61,7 +61,7 @@ async def test_a_skip_forward_near_the_end_never_goes_back(
     assert reader.skip(10) is None  # mpv is told nothing
     assert _shown(reader).elapsed_ms == 194_500
     assert reader.skip(-10) is not None
-    assert _shown(reader).elapsed_ms == pytest.approx(184_500, abs=50)
+    assert _shown(reader).elapsed_ms == 184_500
 
 
 async def test_three_quick_skips_add_up(reader: PositionReader) -> None:
@@ -69,7 +69,7 @@ async def test_three_quick_skips_add_up(reader: PositionReader) -> None:
     mpv.fall_silent()
     for _ in range(3):
         reader.skip(10)
-    assert _shown(reader).elapsed_ms == pytest.approx(90_000, abs=50)
+    assert _shown(reader).elapsed_ms == 90_000
 
 
 async def test_a_skip_leaves_a_paused_part_paused(reader: PositionReader) -> None:
@@ -78,7 +78,7 @@ async def test_a_skip_leaves_a_paused_part_paused(reader: PositionReader) -> Non
     reader.hold()
     reader.skip(10)
     shown = _shown(reader)
-    assert shown.elapsed_ms == pytest.approx(70_000, abs=50)
+    assert shown.elapsed_ms == 70_000
     assert not shown.advancing
 
 
@@ -104,19 +104,17 @@ async def test_a_place_mpv_has_not_left_yet_is_not_shown(
     mpv.answer()
     mpv.change()  # and one asked just after it
     await _settle()
-    assert _shown(reader).elapsed_ms == pytest.approx(70_000, abs=50)
+    assert _shown(reader).elapsed_ms == 70_000
 
 
 async def test_the_place_is_read_again_soon_after_a_skip(
-    reader: PositionReader, monkeypatch: pytest.MonkeyPatch
+    reader: PositionReader, clock: HeldClock
 ) -> None:
-    monkeypatch.setattr(position_reader, "_SETTLE_SECONDS", 0.02)
     mpv = await _playing(reader, 60.0)
     reader.skip(10)
     mpv.properties["time-pos"] = 71.25
-    async with asyncio.timeout(5):
-        while _shown(reader).elapsed_ms != 71_250:
-            await asyncio.sleep(0.005)
+    await clock.advance(1)
+    assert _shown(reader).elapsed_ms == 71_250
 
 
 async def test_a_resume_after_a_skip_is_asked_about_at_once(
