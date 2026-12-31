@@ -28,12 +28,41 @@ async function publication(run: string, kind: 'port' | 'pid' | 'token') {
   }
 }
 
+export class VerificationToolUnavailable extends Error {}
+
+const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
+
+async function verificationOutput(file: '/bin/ps' | typeof lsof, args: string[], signal: AbortSignal) {
+  const env = { PATH: '/usr/bin:/bin', LC_ALL: file === '/bin/ps' ? 'C' : undefined };
+  try {
+    // A sandbox denial can throw before execFile returns a promise.
+    const { stdout } = await promisify(execFile)(file, args, {
+      cwd: '/', env, signal, timeout: file === '/bin/ps' ? 500 : 1200, maxBuffer: 4096,
+    });
+    return stdout;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof Error)) throw error;
+    // execFile marks its own timeout kill even when there is no exit code.
+    if ('killed' in error && error.killed === true) throw new VerificationToolUnavailable();
+    if (!('code' in error)) throw error;
+    // No matching descriptors yet. Never retry a diagnostic or partial result.
+    if (file === lsof && error.code === 1 && 'stdout' in error && error.stdout === ''
+        && 'stderr' in error && error.stderr === '') return '';
+    switch (error.code) {
+      case 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER':
+      case 'ENOENT': case 'EACCES': case 'EPERM': case 'ENOEXEC': case 'ENOTDIR':
+        throw new VerificationToolUnavailable();
+      default:
+        throw error;
+    }
+  }
+}
+
 // Match ProcessIdentity.is_voxd: the console script must be the program
 // or the script operand of Python, never just a later command argument.
 async function verifyPublisher(pid: string, signal: AbortSignal) {
-  const { stdout } = await promisify(execFile)('/bin/ps', ['-ww', '-p', pid, '-o', 'command='], {
-    cwd: '/', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, signal, timeout: 500, maxBuffer: 4096,
-  });
+  const stdout = await verificationOutput('/bin/ps', ['-ww', '-p', pid, '-o', 'command='], signal);
   const [program, script] = stdout.trim().split(/\s+/);
   if (program && basename(program) === 'voxd') return;
   if (program && /^python[0-9.]*t?$/i.test(basename(program)) && script && basename(script) === 'voxd') return;
@@ -41,17 +70,12 @@ async function verifyPublisher(pid: string, signal: AbortSignal) {
 }
 
 async function verifyPeer(peer: Socket, pid: string, uid: number, port: number, signal: AbortSignal) {
-  const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
   const reversed = `n127.0.0.1:${port}->127.0.0.1:${peer.localPort}`;
   while (!peer.destroyed) {
     await verifyPublisher(pid, signal);
-    const { stdout } = await promisify(execFile)(lsof, [
-      '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
-    ], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, signal, timeout: 1200, maxBuffer: 4096 }).catch(error => {
-      // No matching descriptors yet. Never retry a diagnostic or partial result.
-      if (error.code === 1 && error.stdout === '' && error.stderr === '') return { stdout: '' };
-      throw error;
-    });
+    const stdout = await verificationOutput(lsof, [
+      '-w', '-nP', '-a', '-p', pid, '-u', String(uid), `-i4TCP:${port}`, '-sTCP:ESTABLISHED', '-Fpn',
+    ], signal);
     if (peer.destroyed || peer.remotePort !== port) break;
     if (stdout) {
       const fields = stdout.trim().split('\n');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -154,6 +154,58 @@ function interceptToken(t, run, beforeOpen) {
   });
   syncBuiltinESMExports();
   t.after(() => { hook.mock.restore(); syncBuiltinESMExports(); });
+}
+
+const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
+// Exercise execFile's own timer and stream limits, not fabricated errors.
+const commands = new Map([
+  ['slow', 'setTimeout(() => {}, 5000)'],
+  ['oversized stdout', "process.stdout.write('x'.repeat(4097))"],
+  ['oversized stderr', "process.stderr.write('x'.repeat(4097))"],
+]);
+for (const utility of ['/bin/ps', lsof]) {
+  for (const failure of ['missing', 'non-executable', 'synchronous EPERM', ...commands.keys()]) {
+    test(`${failure} ${utility} retains activation without reading or sending credentials`, async t => {
+      const space = workspace(t);
+      mkdirSync(`${space.repo}/.punt-labs/vox`, { recursive: true });
+      writeFileSync(`${space.repo}/.punt-labs/vox/enabled`, '');
+      const substitute = `${space.home}/${failure}`;
+      if (failure === 'non-executable') writeFileSync(substitute, '', { mode: 0o600 });
+      const daemon = await start(space);
+      try {
+        let reads = 0;
+        interceptToken(t, space.run, () => { reads++; });
+        const dial = t.mock.method(Socket.prototype, 'connect');
+        const original = ChildProcess.prototype.spawn;
+        const attempts = [];
+        t.mock.method(ChildProcess.prototype, 'spawn', function (options) {
+          if (options.file !== utility) return original.call(this, options);
+          attempts.push(options.args);
+          if (failure === 'synchronous EPERM') {
+            throw Object.assign(Error('spawn EPERM'), { code: 'EPERM', errno: -1, syscall: 'spawn' });
+          }
+          const script = commands.get(failure);
+          if (script) {
+            return original.call(this, { ...options, file: process.execPath, args: [process.execPath, '-e', script] });
+          }
+          return original.call(this, { ...options, file: substitute });
+        });
+        const result = await status('pi', 'verification', space.repo);
+        assert.equal(attempts.length, 1);
+        assert.equal(reads, 0);
+        assert.equal(dial.mock.callCount(), utility === lsof ? 1 : 0);
+        for (const { this: peer } of dial.mock.calls) {
+          assert.equal(peer.destroyed, true);
+          assert.equal(peer.bytesWritten, 0);
+        }
+        assert.equal(result.enabled, true);
+        assert.equal(result.enablement_status, 'enabled_project');
+        assert.equal(result.notify, 'unknown');
+        assert.equal(result.error, 'voxd_unverified');
+        if (utility === lsof) assert.ok(attempts[0].includes('-w'));
+      } finally { await daemon.stop(); }
+    });
+  }
 }
 
 test('replacement at token read receives neither a new connection nor upgrade bytes', async t => {
