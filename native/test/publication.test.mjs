@@ -157,8 +157,14 @@ function interceptToken(t, run, beforeOpen) {
 }
 
 const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof';
+// Exercise execFile's own timer and stream limits, not fabricated errors.
+const commands = new Map([
+  ['slow', 'setTimeout(() => {}, 5000)'],
+  ['oversized stdout', "process.stdout.write('x'.repeat(4097))"],
+  ['oversized stderr', "process.stderr.write('x'.repeat(4097))"],
+]);
 for (const utility of ['/bin/ps', lsof]) {
-  for (const failure of ['missing', 'non-executable', 'synchronous EPERM']) {
+  for (const failure of ['missing', 'non-executable', 'synchronous EPERM', ...commands.keys()]) {
     test(`${failure} ${utility} retains activation without reading or sending credentials`, async t => {
       const space = workspace(t);
       mkdirSync(`${space.repo}/.punt-labs/vox`, { recursive: true });
@@ -177,6 +183,10 @@ for (const utility of ['/bin/ps', lsof]) {
           attempts.push(options.args);
           if (failure === 'synchronous EPERM') {
             throw Object.assign(Error('spawn EPERM'), { code: 'EPERM', errno: -1, syscall: 'spawn' });
+          }
+          const script = commands.get(failure);
+          if (script) {
+            return original.call(this, { ...options, file: process.execPath, args: [process.execPath, '-e', script] });
           }
           return original.call(this, { ...options, file: substitute });
         });

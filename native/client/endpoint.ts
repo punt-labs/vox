@@ -41,11 +41,16 @@ async function verificationOutput(file: '/bin/ps' | typeof lsof, args: string[],
     });
     return stdout;
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error)) throw error;
+    signal.throwIfAborted();
+    if (!(error instanceof Error)) throw error;
+    // execFile marks its own timeout kill even when there is no exit code.
+    if ('killed' in error && error.killed === true) throw new VerificationToolUnavailable();
+    if (!('code' in error)) throw error;
     // No matching descriptors yet. Never retry a diagnostic or partial result.
     if (file === lsof && error.code === 1 && 'stdout' in error && error.stdout === ''
         && 'stderr' in error && error.stderr === '') return '';
     switch (error.code) {
+      case 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER':
       case 'ENOENT': case 'EACCES': case 'EPERM': case 'ENOEXEC': case 'ENOTDIR':
         throw new VerificationToolUnavailable();
       default:

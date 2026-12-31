@@ -64,10 +64,14 @@ does not discard completed activation.
 
 Publication discovery requires executable `/bin/ps` and `/usr/sbin/lsof`
 (macOS) or `/usr/bin/lsof` (Linux). The client uses `lsof -w` to suppress
-unrelated mount warnings. If a utility is missing or cannot be executed,
-`voxd_unverified` means the client could not verify the daemon, not that
-it is down. Activation is retained, daemon settings stay unknown and no
-token is sent. Restore the system utilities (on Ubuntu, packages `procps`
+unrelated mount warnings. `voxd_unverified` means the client could not verify
+the daemon, not that it is down. A utility was missing, could not run, hit
+its per-invocation timeout (`ps`: 500 ms; `lsof`: 1200 ms), or exceeded
+4096 bytes on stdout or stderr. The client keeps activation, reports unknown
+daemon settings and neither reads nor sends the token. Caller cancellation
+(`cancelled`) and the overall deadline (`voxd_timeout` during verification)
+take precedence. Check system load and utility output for limit failures.
+Restore missing system utilities (on Ubuntu, packages `procps`
 and `lsof`) or allow the host to execute them at those exact paths, then
 rerun status. Changing `PATH` has no effect. Missing publication files,
 connection failures and mismatched identities still give `voxd_unavailable`.
