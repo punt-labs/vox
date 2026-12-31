@@ -1,4 +1,4 @@
-"""A stand-in for ElevenLabs music that a real daemon reaches through its proxy.
+"""A stand-in for ElevenLabs that a real daemon reaches through its proxy.
 
 The daemon is told to use this server as its HTTPS proxy and to trust its
 certificate. The server ends the TLS connection itself and answers the request,
@@ -25,11 +25,18 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import TracebackType
 
-__all__ = ["FakeElevenLabs"]
+__all__ = ["TONE_SECONDS", "FakeElevenLabs"]
+
+TONE_SECONDS = 3.0  # how long the MP3 is that the shared fixture answers with
 
 _HOST = "api.elevenlabs.io"
 _KEY = "made-up-key-for-the-stand-in"
 _MUSIC = "/v1/music/stream"
+_VOICE_ID = "voice-of-the-stand-in"
+_SPEECH = f"/v1/text-to-speech/{_VOICE_ID}/stream"
+_VOICES = "/v1/voices"
+# The daemon looks up its default voice by name before it speaks.
+_VOICE_LIST = {"voices": [{"voice_id": _VOICE_ID, "name": "Matilda"}]}
 
 
 def _write_certificate(path: Path) -> None:
@@ -107,18 +114,36 @@ class _Handler(BaseHTTPRequestHandler):
         self.close_connection = False
 
     def do_GET(self) -> None:
-        self._refuse(HTTPStatus.NOT_FOUND)
+        if self._admitted(_VOICES):
+            self._reply(
+                HTTPStatus.OK, "application/json", json.dumps(_VOICE_LIST).encode()
+            )
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        in_tunnel = isinstance(self.connection, ssl.SSLSocket)
-        if not in_tunnel or self.path.partition("?")[0] != _MUSIC:
-            self._refuse(HTTPStatus.NOT_FOUND)
-        elif self.headers.get("xi-api-key") != _KEY:
-            self._refuse(HTTPStatus.UNAUTHORIZED)
-        else:
+        if not self._admitted(_MUSIC, _SPEECH):
+            return
+        if self._route == _MUSIC:
             self._fake.record_music_request(json.loads(body))
-            self._reply(HTTPStatus.OK, "audio/mpeg", self._fake.mp3)
+        else:
+            self._fake.record_speech_request(json.loads(body))
+        self._reply(HTTPStatus.OK, "audio/mpeg", self._fake.mp3)
+
+    @property
+    def _route(self) -> str:
+        """The path without its query."""
+        return self.path.partition("?")[0]
+
+    def _admitted(self, *routes: str) -> bool:
+        """Return whether the request may be answered; refuse it if not."""
+        in_tunnel = isinstance(self.connection, ssl.SSLSocket)
+        if not in_tunnel or self._route not in routes:
+            self._refuse(HTTPStatus.NOT_FOUND)
+            return False
+        if self.headers.get("xi-api-key") != _KEY:
+            self._refuse(HTTPStatus.UNAUTHORIZED)
+            return False
+        return True
 
     def send_error(
         self,
@@ -154,9 +179,10 @@ class _Handler(BaseHTTPRequestHandler):
 
 @final
 class FakeElevenLabs:
-    """Answer each music request with one MP3, and record what was asked.
+    """Answer each music or speech request with one MP3, and record what was asked.
 
-    ``music_requests`` holds the JSON body of each request that got the MP3.
+    ``music_requests`` and ``speech_requests`` hold the JSON body of each request
+    that got the MP3. A request for the list of voices is answered and not kept.
     ``refused`` names everything else that arrived.
     """
 
@@ -166,6 +192,7 @@ class FakeElevenLabs:
         "_music_requests",
         "_refused",
         "_server",
+        "_speech_requests",
         "_thread",
         "_tls",
     )
@@ -173,6 +200,7 @@ class FakeElevenLabs:
     _certificate: Path
     _tls: ssl.SSLContext
     _music_requests: list[dict[str, object]]
+    _speech_requests: list[dict[str, object]]
     _refused: list[str]
     _server: _Server
     _thread: Thread
@@ -186,6 +214,7 @@ class FakeElevenLabs:
         self._tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self._tls.load_cert_chain(self._certificate)
         self._music_requests = []
+        self._speech_requests = []
         self._refused = []
         self._server = _Server(("127.0.0.1", 0), _Handler)
         self._server.answer_for(self)
@@ -214,12 +243,20 @@ class FakeElevenLabs:
         return self._music_requests
 
     @property
+    def speech_requests(self) -> list[dict[str, object]]:
+        return self._speech_requests
+
+    @property
     def refused(self) -> list[str]:
         return self._refused
 
     def record_music_request(self, body: dict[str, object]) -> None:
-        """Keep the JSON body of a request that gets the MP3."""
+        """Keep the JSON body of a music request that gets the MP3."""
         self._music_requests.append(body)
+
+    def record_speech_request(self, body: dict[str, object]) -> None:
+        """Keep the JSON body of a speech request that gets the MP3."""
+        self._speech_requests.append(body)
 
     def record_refusal(self, what: str) -> None:
         """Keep one thing that arrived and did not get the MP3."""

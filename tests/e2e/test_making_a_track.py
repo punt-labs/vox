@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 import socket
 import ssl
-from collections.abc import Iterator
-from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -15,34 +13,15 @@ import pytest
 from mutagen.id3 import ID3
 from mutagen.mp3 import MP3
 
-from .fake_elevenlabs import FakeElevenLabs
-from .private_vox import PrivateVox, write_tone
-from .test_installed_mcp import _installed_binary
+from .fake_elevenlabs import TONE_SECONDS, FakeElevenLabs
+from .private_vox import PrivateVox
 
 pytestmark = pytest.mark.e2e
 
-_SECONDS = 3.0
 _PROMPT = "Slow warm pads over a soft low drone, no drums"
 _TITLE = "Slow Warm Pads"  # the name vox makes from the start of the prompt
 _SCRIPT = {"base_prompt": _PROMPT, "style": "ambient", "vibe": "calm"}
 _FRAMES = ("TALB", "TIT2", "TCON", "TRCK", "TXXX:vox prompt")
-
-
-@pytest.fixture
-def elevenlabs(tmp_path: Path) -> Iterator[FakeElevenLabs]:
-    """Run a stand-in for ElevenLabs that answers with a short tone."""
-    tone = tmp_path / "tone.mp3"
-    write_tone(tone, 330, _SECONDS)
-    with FakeElevenLabs(tone.read_bytes(), tmp_path) as fake:
-        yield fake
-
-
-@pytest.fixture
-def vox(elevenlabs: FakeElevenLabs) -> Iterator[PrivateVox]:
-    """Run a daemon whose ElevenLabs requests all go to the stand-in."""
-    with PrivateVox.temporary(_installed_binary(), elevenlabs.env) as private:
-        private.start()
-        yield private
 
 
 def _finished(vox: PrivateVox, album: str) -> dict[str, object]:
@@ -76,7 +55,7 @@ def test_a_new_track_is_tagged_and_its_length_recorded(
     parts = cast("list[dict[str, object]]", shown["parts"])
     assert [(part["part"], part["title"]) for part in parts] == [(1, _TITLE)], shown
     # An MP3 holds whole frames of 26 ms, and the encoder may pad by one or two.
-    assert parts[0]["duration_ms"] == pytest.approx(_SECONDS * 1000, abs=60)
+    assert parts[0]["duration_ms"] == pytest.approx(TONE_SECONDS * 1000, abs=60)
 
     saved = list((vox.home / "Music" / "vox").rglob("*.mp3"))
     assert len(saved) == 1, saved
@@ -88,7 +67,7 @@ def test_a_new_track_is_tagged_and_its_length_recorded(
         "TRCK": ["1/1"],
         "TXXX:vox prompt": [_PROMPT],
     }
-    assert MP3(saved[0]).info.length == pytest.approx(_SECONDS, abs=0.06)
+    assert MP3(saved[0]).info.length == pytest.approx(TONE_SECONDS, abs=0.06)
 
 
 def test_the_stand_in_refuses_every_other_host(elevenlabs: FakeElevenLabs) -> None:
@@ -107,6 +86,8 @@ def test_the_stand_in_refuses_every_other_host(elevenlabs: FakeElevenLabs) -> No
     [
         ("POST", "/v1/music/stream", "another-key", 401),
         ("POST", "/v1/music/upload", None, 404),
+        ("POST", "/v1/text-to-speech/another-voice/stream", None, 404),
+        ("GET", "/v1/voices", "another-key", 401),
         ("GET", "/v1/music/stream", None, 404),
         ("DELETE", "/v1/music/stream", None, 501),
     ],
@@ -134,7 +115,7 @@ def test_the_stand_in_refuses_every_other_request_to_elevenlabs(
     assert len(refused) == 1, refused
     assert refused[0].startswith(f"{method} {path}")
     assert refused[0].endswith(f": {status}")
-    assert elevenlabs.music_requests == []
+    assert (elevenlabs.music_requests, elevenlabs.speech_requests) == ([], [])
 
 
 def test_the_stand_in_records_a_request_it_cannot_read(
