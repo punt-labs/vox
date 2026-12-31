@@ -35,8 +35,18 @@ class ClientCatalogGateway:
         return self
 
     def get(self, program: str, directory: str) -> AlbumExport:
-        """Copy the album into *directory*, where ``~`` is the home directory."""
-        return self._client.music_get(program, Path(directory).expanduser())
+        """Copy the album into *directory*, where ``~`` is the home directory.
+
+        Raises:
+            ValueError: If there is no home directory for the ``~`` or ``~user`` it
+                starts with.
+        """
+        try:
+            target = Path(directory).expanduser()
+        except RuntimeError as exc:
+            msg = f"there is no home directory for {directory!r}"
+            raise ValueError(msg) from exc
+        return self._client.music_get(program, target)
 
     def remove(self, program: str) -> None:
         """Delete the album, stopping its making and playing first."""
