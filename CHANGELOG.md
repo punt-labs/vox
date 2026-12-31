@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A new track never replaces a file in the album's folder. When a file has its name, it is saved beside it, as in `004-1.mp3`.
   - `create` always returns at once, for one track too: `vox music show` says when the track is made. A single track that the provider refuses now leaves its album in the list with the reason. An album made without a style is tagged "ambient", not "custom".
   - A script with a key that vox does not know is refused, and the reply names the key. A blank `--title`, `--program` or program argument is refused too, so an empty shell variable never makes a new album.
+  - A `--title` that a full album made from other prompts has is refused as in use. An album that got no track and has no audio in its folder gives its title up: the corrected script makes a new album under it, and the empty one is removed.
   - `vox music play <program>` takes an id, a name, or a style or mood, and the first that matches, in that order, decides. The options `--style` and `--vibe` are gone.
   - `vox music get <program> <dir>` always names its directory; `--dest` is gone. `get` and `remove` take a name as well as an id.
   - The MCP server has one tool for each verb, `music_create` to `music_remove`, in place of the `music` tool and its `subcommand`. `music_play`, `music_show`, `music_get` and `music_remove` name the album with `program`, and `music_get` names the directory with `directory`.

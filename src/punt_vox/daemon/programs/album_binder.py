@@ -3,11 +3,11 @@
 ``AlbumBinder`` owns album *resolution* -- the one algorithm the daemon runs
 before it starts a creation: a title resumes the album of that name, or, when another
 album has that name, the one an earlier request for it made under the name plus a
-number, or mints one; otherwise the newest album matching the
-``(style, vibe)`` tags *and* the incoming prompt fingerprint resumes, and a
-fingerprint mismatch mints a fresh album rather than growing a foreign pool. It
-holds the one catalog and store the service holds, so a mint it registers is
-visible to every later resolution.
+number, or mints one, and is refused when the other album is full; otherwise the
+newest album matching the ``(style, vibe)`` tags *and* the incoming prompt
+fingerprint resumes, and a fingerprint mismatch mints a fresh album rather than
+growing a foreign pool. It holds the one catalog and store the service holds, so
+a mint it registers is visible to every later resolution.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from punt_vox.daemon.programs.catalog import Album
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_tags import PromptFingerprint
     from punt_vox.daemon.programs.catalog import Catalog
+    from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.store import ProgramStore
 
 __all__ = ["AlbumBinder"]
@@ -30,19 +31,27 @@ __all__ = ["AlbumBinder"]
 class AlbumBinder:
     """Resolve the album to add to, minting a fresh one when none is safe."""
 
-    __slots__ = ("_catalog", "_store")
+    __slots__ = ("_catalog", "_creations", "_store")
     _catalog: Catalog
     _store: ProgramStore
+    _creations: Creations
 
-    def __new__(cls, catalog: Catalog, store: ProgramStore) -> Self:
+    def __new__(
+        cls, catalog: Catalog, store: ProgramStore, creations: Creations
+    ) -> Self:
         """Create an album binder."""
         self = super().__new__(cls)
         self._catalog = catalog
         self._store = store
+        self._creations = creations
         return self
 
     def bind(self, tags: AlbumTags, fingerprint: PromptFingerprint) -> Album:
-        """Resolve the album to bind: named resume, tag+fingerprint resume, or mint."""
+        """Resolve the album to bind: named resume, tag+fingerprint resume, or mint.
+
+        Raises:
+            ValueError: If the title belongs to a full album of other prompts.
+        """
         resumed = (
             self._catalog.resume(
                 TagQuery(style=tags.style, vibe=tags.vibe), fingerprint
@@ -60,13 +69,45 @@ class AlbumBinder:
 
         When the title belongs to an album of other prompts, an earlier request for
         it made an album named the title plus a number. That one is resumed, so a
-        repeated request does not pay for its finished tracks again.
+        repeated request does not pay for its finished tracks again. An album that
+        got no track gives its title up: it is removed.
+
+        Raises:
+            ValueError: If the title belongs to a full album of other prompts.
         """
         holder = self._catalog.by_name(title)
         if holder is None or holder.manifest.prompt_fingerprint == fingerprint:
             return holder
-        numbered = self._numbered(title, tags, fingerprint)
-        return numbered or (holder if self._is_full(holder) else None)
+        if numbered := self._numbered(title, tags, fingerprint):
+            return numbered
+        if self._is_full(holder):
+            msg = (
+                f"the title {title!r} is in use by an album made from other prompts;"
+                " give another title"
+            )
+            raise ValueError(msg)
+        if self._is_empty(holder):
+            holder.delete()
+            self._catalog.remove(holder.id)
+            self._creations.forget(holder.id)
+        return None
+
+    def _is_empty(self, album: Album) -> bool:
+        """Return whether ``album`` has no track, and nothing that could be one.
+
+        One being made will have tracks, and one with a track that could not be
+        recorded has audio that is paid for. A track of the manifest that has not
+        failed is a file that a sync may bring back. Any file beside the manifest
+        may be the user's.
+        """
+        if album.id in self._creations.making() or self._creations.unrecorded(album.id):
+            return False
+        store = album.open()
+        manifest = store.manifest()
+        folder = store.write_target(1).parent
+        return len(manifest.failed_parts()) == len(manifest.parts) and all(
+            path.name == "manifest.json" for path in folder.iterdir()
+        )
 
     # None: no such album.
     def _numbered(
@@ -86,12 +127,8 @@ class AlbumBinder:
     def _is_full(self, album: Album) -> bool:
         """Return whether ``album`` already holds a full pool for its format.
 
-        A named resume makes the album's missing tracks from the *incoming*
-        prompt set. Making a partly-made album's remaining tracks from a prompt
-        set other than the one that authored it would mix two identities in one
-        album, so a partial album resumes only when the incoming fingerprint
-        matches its own. A full album makes nothing more, so any prompt set is
-        safe.
+        A partly made album of other prompts leaves room for a new one, under the
+        title and a number, so that the prompts of two scripts never mix.
         """
         ready = self._store.open(album.locator).ready_parts()
         return len(ready) >= album.manifest.format.pool_size

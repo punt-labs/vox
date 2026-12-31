@@ -101,9 +101,9 @@ change) write a `base_prompt` plus exactly 12 genre-accurate `variations`, one
 per track; a `base_prompt` alone makes a single track. Pass `title` only when the user named one for this album, never reused on a
 vibe change; it becomes the album's `name` and rides the ID3
 `TALB`/`TIT2` frames. Otherwise omit it, and voxd names the album itself (a
-`{vibe}-{style}-{date}` slug). Never invent or default a title: voxd treats a
-title as a request to resume the saved album of that name, even a full one
-written from different prompts, so an invented title replays stale music.
+`{vibe}-{style}-{date}` slug). Never invent or default a title. The title
+of a full album made from other prompts is refused as in use: ask the user for
+another. An album that got no track gives its title up to a corrected script.
 Pass as `vibe` the album's own mood in one or two words (`wintery`,
 `celebratory`). The slug's vibe is the `vibe` passed to `music_create`, never the
 session vibe, which the tool does not read; with no `vibe` the album
@@ -231,4 +231,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: ec026b0a11dd95311fc2a1769721d27e5e1a22387105c81ec1302b76b89b2964 -->
+<!-- vox-guide-source-sha256: 3fda33450840b0f9d1dc2b80819839ea958be467426eb968b76fb44e7aa72a09 -->

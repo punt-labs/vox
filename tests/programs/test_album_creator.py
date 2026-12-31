@@ -12,11 +12,15 @@ from punt_vox.daemon.programs.album_creator import AlbumCreator
 from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.creation import Creations
-from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.filesystem_store import (
+    FilesystemPartStore,
+    FilesystemProgramStore,
+)
+from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
 from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
-from .creation_fakes import GatedProducer, twelve_prompts
+from .creation_fakes import GatedProducer, ScriptedProducer, twelve_prompts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,6 +33,18 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.store import PartStore
 
 _ONE = PromptSet(base="one", variations=())
+_TWO = PromptSet(base="two", variations=())
+
+
+def _refusing_creator(tmp_path: Path) -> tuple[AlbumCreator, Catalog, Creations]:
+    """Return a creator whose provider refuses the first prompt it is sent."""
+    calls = iter([ProducerBadInputError("bad_prompt")])
+    store = FilesystemProgramStore(tmp_path)
+    catalog = Catalog(store.scan())
+    creations = make_creations(
+        ScriptedProducer(lambda _index, _call: next(calls, None))
+    )
+    return AlbumCreator(catalog, store, creations), catalog, creations
 
 
 def _creator(tmp_path: Path) -> tuple[AlbumCreator, Catalog, Creations]:
@@ -196,6 +212,72 @@ class TestCreate:
         with pytest.raises(ValueError, match="no album named"):
             creator.create(StartRequest(program=program, prompts=_ONE))
         assert catalog.albums() == ()
+
+    async def test_a_corrected_script_gets_the_title_of_an_album_with_no_track(
+        self, tmp_path: Path
+    ) -> None:
+        creator, catalog, creations = _refusing_creator(tmp_path)
+        refused = creator.create(StartRequest(name="Night", prompts=_ONE))
+        await creations.join()
+        corrected = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        (album,) = catalog.albums()
+        assert (corrected.album, corrected.indices) == ("Night", (1,))
+        assert album.id.value == corrected.album_id != refused.album_id
+        assert [folder.name for folder in tmp_path.iterdir()] == [album.locator]
+
+    async def test_an_album_being_made_keeps_its_title(self, tmp_path: Path) -> None:
+        creator, catalog, creations = _creator(tmp_path)
+        creator.create(StartRequest(name="Night", prompts=_ONE))
+        other = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert (other.album, len(catalog.albums())) == ("Night1", 2)
+
+    @pytest.mark.parametrize("name", ["001.mp3", "Mine.MP3", "demo.wav", ".a.mp3.tmp"])
+    async def test_an_album_with_a_file_in_its_folder_is_never_removed(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        creator, catalog, creations = _refusing_creator(tmp_path)
+        creator.create(StartRequest(name="Night", prompts=_ONE))
+        await creations.join()
+        (album,) = catalog.albums()
+        kept = tmp_path / album.locator / name
+        kept.write_bytes(b"the user's own")
+        other = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert other.album == "Night1"
+        assert kept.read_bytes() == b"the user's own"
+
+    async def test_an_album_whose_files_are_away_is_never_removed(
+        self, tmp_path: Path
+    ) -> None:
+        """A file sync may have the tracks elsewhere, or not have brought them yet."""
+        locator = seed_album(tmp_path, 1, name="Night")
+        manifest = tmp_path / locator / "manifest.json"
+        manifest.write_text(manifest.read_text().replace('"ready"', '"pending"'))
+        creator, catalog, creations = _creator(tmp_path)
+        other = creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert (other.album, len(catalog.albums())) == ("Night1", 2)
+
+    async def test_a_track_that_could_not_be_recorded_keeps_its_album(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Its audio is paid for and kept, even when it could not be saved."""
+
+        def full(_store: FilesystemPartStore, _entry: PartEntry) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(FilesystemPartStore, "record", full)
+        creator, catalog, creations = _creator(tmp_path)
+        first = creator.create(StartRequest(name="Night", prompts=_ONE))
+        await creations.join()
+        (album,) = catalog.albums()
+        for audio in (tmp_path / album.locator).glob("*.mp3"):
+            audio.unlink()
+        creator.create(StartRequest(name="Night", prompts=_TWO))
+        await creations.join()
+        assert first.album_id in {found.id.value for found in catalog.albums()}
 
     async def test_making_names_the_album_being_made(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)

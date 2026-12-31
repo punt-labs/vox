@@ -344,29 +344,27 @@ class TestResumeVsMint:
             assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
         assert made.indices == tuple(range(3, _POOL_SIZE + 1))  # only the missing
 
-    async def test_named_full_album_resumes_regardless_of_fingerprint(
+    async def test_the_title_of_a_full_album_of_other_prompts_is_in_use(
         self, tmp_path: Path
     ) -> None:
-        # A full named album makes nothing more, so a foreign prompt set mixes
-        # nothing -- it resumes as-is rather than minting a fresh album.
         root = tmp_path / "programs"
         fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
         seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
         async with _running(tmp_path) as (service, _):
-            made = service.creator.create(
-                StartRequest(
-                    style="techno",
-                    vibe="calm",
-                    name="mix",
-                    prompts=_BETA,
-                ),
-            )
-            albums = service.catalog_albums()
-        assert (made.indices, len(albums), albums[0].manifest.tags.name) == (
-            (),
-            1,
-            "mix",
-        )
+            with pytest.raises(ValueError, match=r"'mix' is in use.*another title"):
+                service.creator.create(StartRequest(name="mix", prompts=_BETA))
+            (album,) = service.catalog_albums()
+            assert len(album.ready_parts()) == _POOL_SIZE
+
+    async def test_the_same_script_for_a_full_album_says_it_is_complete(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        fp_alpha = PromptFingerprint.from_prompts(_ALPHA.base, _ALPHA.variations)
+        seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
+        async with _running(tmp_path) as (service, _):
+            made = service.creator.create(StartRequest(name="mix", prompts=_ALPHA))
+        assert made.indices == ()
         assert made.reason.startswith("mix has 12 finished and 0 failed")
 
 

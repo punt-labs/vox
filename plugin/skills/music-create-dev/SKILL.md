@@ -68,9 +68,9 @@ Before asking anything, collect what the request and the session already say.
 3. **Title.** Take it from `--title` or from the request ("call it Friday
    Night"). Pass `title` only when the user named one; otherwise omit it, and
    voxd names the album itself. A missing title is never asked for in a
-   question of its own and never defaulted. voxd treats a title as a request
-   to resume the saved album of that name, even a full album written from
-   different prompts, so an invented title replays stale music.
+   question of its own and never defaulted. The title of a full album made
+   from other prompts is refused as in use: report it and ask for another
+   title.
 
 ### A vibe change asks nothing
 
@@ -166,8 +166,8 @@ narrative. The tool reads no session mood: the `vibe` passed to `music_create` t
 the album and, with no title, leads its name (`wintery-holiday-20261219-1631`).
 Omit `vibe` and the album is tagged and named from its style alone. Add
 `title="<the user's title>"` only when the user named one for this album. On
-a vibe change leave `title` out: the previous album's title would resume that
-album, and the new mood would never start.
+a vibe change leave `title` out: the previous album has its title, so the album
+of the new mood would be refused, or get that title and a number.
 
 When the user asks for a single track instead of a pool, write one finished
 prompt by the same rules, base and one variation joined into one string, and call

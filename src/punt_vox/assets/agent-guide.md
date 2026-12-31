@@ -101,9 +101,9 @@ change) write a `base_prompt` plus exactly 12 genre-accurate `variations`, one
 per track; a `base_prompt` alone makes a single track. Pass `title` only when the user named one for this album, never reused on a
 vibe change; it becomes the album's `name` and rides the ID3
 `TALB`/`TIT2` frames. Otherwise omit it, and voxd names the album itself (a
-`{vibe}-{style}-{date}` slug). Never invent or default a title: voxd treats a
-title as a request to resume the saved album of that name, even a full one
-written from different prompts, so an invented title replays stale music.
+`{vibe}-{style}-{date}` slug). Never invent or default a title. The title
+of a full album made from other prompts is refused as in use: ask the user for
+another. An album that got no track gives its title up to a corrected script.
 Pass as `vibe` the album's own mood in one or two words (`wintery`,
 `celebratory`). The slug's vibe is the `vibe` passed to `music_create`, never the
 session vibe, which the tool does not read; with no `vibe` the album

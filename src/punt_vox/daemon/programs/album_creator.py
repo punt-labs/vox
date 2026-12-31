@@ -131,7 +131,7 @@ class AlbumCreator:
     ) -> Self:
         """Create an album creator over the shared catalog and store."""
         self = super().__new__(cls)
-        self._binder = AlbumBinder(catalog, store)
+        self._binder = AlbumBinder(catalog, store, creations)
         self._catalog = catalog
         self._creations = creations
         return self
@@ -152,8 +152,8 @@ class AlbumCreator:
 
         Raises:
             ValueError: If no prompts were given (vox writes no music prompt),
-                the program does not exist, or the daemon settings hold an
-                invalid value.
+                the program does not exist, the title belongs to a full album of
+                other prompts, or the daemon settings hold an invalid value.
             OSError: If the daemon settings file cannot be read.
         """
         prompts = request.prompts
@@ -184,7 +184,7 @@ class AlbumCreator:
         """Return the album the request adds to, or bind the one it describes.
 
         Raises:
-            ValueError: If the program it names does not exist.
+            ValueError: If the program it names does not exist, or its title is in use.
         """
         if request.program is not None:
             return self._catalog.named(request.program)

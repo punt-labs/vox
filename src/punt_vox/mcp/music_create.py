@@ -47,9 +47,11 @@ class CreateArgs:
     copyrighted work. ElevenLabs rejects those with ``bad_prompt``, so
     describe the music itself.
 
-    Tracks that an outage left unmade are made when you call again with the
-    same prompts and title; a changed prompt makes a new album and is paid for
-    again. A failed track is never made again.
+    To make the tracks that an outage left unmade, call again with the same
+    prompts and the ``album_id`` as ``program``. Without ``program``, any
+    change of the prompts, style, vibe or title makes a new album and is paid
+    for again. A failed track is never made again. The same call twice makes
+    nothing the second time: for another take, pass a new ``title``.
 
     Args:
         base_prompt: The music that every track shares, or the whole prompt of
@@ -59,7 +61,9 @@ class CreateArgs:
         vibe: The album's own mood in one or two words, such as ``wintery``. It
             tags the album and leads its name when there is no ``title``.
         title: The title of a new album. Pass it only when the user named one:
-            it resumes the album of that title that has the same prompts.
+            with the same prompts it goes on with the album of that title. The
+            title of a full album made from other prompts is refused as in use;
+            beside a partly made one, the new album gets the title and a number.
         program: The id or name of an album to add to. Each prompt that no
             track of the album was made from makes a new track, which gets the
             next free number. The album's name, tags and tracks stay.
