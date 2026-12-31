@@ -179,6 +179,50 @@ def test_a_call_placed_inside_a_session_sends_the_session_id(
     assert voxd.sent[0][1]["session_id"] == "session-1234"
 
 
+@pytest.mark.parametrize("origin", ["pi:" + "x" * 253, "opencode:ses_123"])
+def test_explicit_call_origin_overrides_claude(
+    monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "other-session")
+    voxd = _Voxd({**_ENDED, "context": "session"})
+    with _voxd(voxd):
+        args = ["--session", origin, "--headset"]
+        result = runner.invoke(CallCli().build_app(), args)
+    assert result.exit_code == 0, result.output
+    assert voxd.sent[0][1]["session_id"] == origin
+    assert os.environ["CLAUDE_CODE_SESSION_ID"] == "other-session"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--session", ""],
+        ["--session", "   "],
+        ["--session", "pi:"],
+        ["--session", "opencode:  "],
+        ["--session", "pi:trailing "],
+        ["--session", "bare"],
+        ["--session", "other:id"],
+        ["--session", "pi:" + "x" * 254],
+        ["--session", "pi:a", "--session", "opencode:b"],
+        ["--session", "pi:a", "status"],
+        ["--session", "pi:a", "stop"],
+        ["--session", "pi:a", "context", "--session", "other"],
+    ],
+)
+def test_invalid_launch_origin_never_falls_back_or_dispatches(
+    monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "other-session")
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd), patch("punt_vox.cli.call.HookContextClient.snapshot") as snapshot:
+        result = runner.invoke(CallCli().build_app(), args)
+    assert result.exit_code == 2, result.output
+    assert "--session" in unstyle(result.output)
+    assert not voxd.sent
+    snapshot.assert_not_called()
+
+
 @pytest.mark.usefixtures("no_poll_delay")
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_a_call_outside_a_session_sends_no_session_id(
