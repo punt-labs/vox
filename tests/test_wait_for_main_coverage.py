@@ -2,7 +2,7 @@
 
 A PR that reaches its baseline restore while main's Test run for the merge
 base is still going used to miss the cache and re-measure the base serially,
-which outran the 40-minute job limit. The wait script holds the restore back
+which can take over 30 minutes. The wait script holds the restore back
 until the baseline's cache entry exists, main's `test` job (the only job that
 saves the baseline) stops, or the job's time budget (less the serial
 re-measure it must still be able to afford) runs out.
@@ -849,7 +849,7 @@ def test_workflow_budgets_the_wait_from_the_jobs_own_start() -> None:
     assert "WAIT_JOB_START" in str(first["run"])
     assert "GITHUB_ENV" in str(first["run"])
     assert int(env["WAIT_JOB_LIMIT_S"]) == job_timeout * 60
-    assert int(env["WAIT_RESERVE_S"]) >= 840
+    assert int(env["WAIT_RESERVE_S"]) >= 2100  # 33 min to measure main, 2 to publish
 
 
 def test_actions_read_is_granted_to_the_test_job_only() -> None:

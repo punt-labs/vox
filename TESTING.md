@@ -44,15 +44,16 @@ roundtrip or packaging is still running. A run not yet registered is retried for
 60 seconds. Every outcome is printed as a warning (except a hit) and written to
 the step summary; a failed `gh` query fails the step, which `continue-on-error`
 absorbs. The script uses no `timeout` binary, so it runs on macOS. The wait is at most 15 minutes and is also capped
-by the job's remaining time less 16 minutes reserved for the serial re-measure
+by the job's remaining time less 35 minutes reserved for the serial re-measure
 and publish steps (`WAIT_RESERVE_S`); the test job alone holds `actions: read`
 for the cache and run queries. The wait never skips the comparison. Only a miss
 after the wait (main's run failed, or the cache was evicted) re-measures the
 base. Cold apt setup or that re-measure can exceed the
-normal CI budget; the test job has a 40-minute safety timeout to accommodate
-both apt's 17-minute ceiling and the measured 14-minute serial fallback. A
-re-measure on a slow runner took more than 30 minutes (run 49047232791: 90%
-done at the limit), which is why the wait exists.
+normal CI budget; the test job has a 75-minute safety timeout. It
+used 21 minutes before the re-measure in run 52875356028, and keeps 33 for the
+re-measure and 2 to publish. A re-measure on a slow runner took more than 30
+minutes (run 49047232791: 90% done when it was cancelled), which is why the wait
+exists. A PR that changes `tools/run_coverage.py` always re-measures.
 
 Initial measurements on an 8-vCPU Linux VM: default tier 587.38s serial versus
 34.51s with auto workers (64.78s with four); slow/subprocess 31.77s serial versus

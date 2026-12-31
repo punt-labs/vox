@@ -7,8 +7,8 @@
 # restore. A PR brought up to date in the same minute main's push run starts
 # reaches the restore before main has saved the baseline; without this wait it
 # falls through to a serial re-measure of the base, which ran past the job's
-# 40-minute limit (run 49047232791: base measure at 90% when the job was
-# cancelled; the baseline was saved 90 s after the restore missed).
+# limit, 40 minutes at the time (run 49047232791: base measure at 90% when the
+# job was cancelled; the baseline was saved 90 s after the restore missed).
 #
 # Each poll asks, in this order:
 #   1. Is the exact cache key present (`gh cache list --key`)? Yes: stop now.
