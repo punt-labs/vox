@@ -38,10 +38,15 @@ async def test_fed_audio_plays_out_in_real_time() -> None:
 async def test_a_flush_drops_what_has_not_played_yet() -> None:
     sink = PcmStreamSink(asyncio.get_running_loop())
     await sink.open(SilentOutputStream)
-    sink.feed(_ms(2000))
-    await asyncio.sleep(0.1)
-    sink.flush()
-    report = await sink.close()
+    try:
+        sink.feed(_ms(2000))
+        # The first callback can pull silence before feed; wait for actual audio.
+        async with asyncio.timeout(2):
+            while sink.played.ms == 0:
+                await asyncio.sleep(0.005)
+        sink.flush()
+    finally:
+        report = await sink.close()
     assert report.interrupted
     assert 0 < report.played.ms < 1000
     assert report.dropped.ms + report.played.ms == 2000
