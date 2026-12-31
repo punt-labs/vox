@@ -82,6 +82,6 @@ class TrackRecovery:
                 ledger.lose(UnrecordedTrack.of(entry, reason))
             else:
                 landed = True
-        made = {entry.prompt or "" for entry in request.store.manifest().parts}
-        if ledger.forget_unmade(made) or landed:
+        made = {(e.index, e.prompt or "") for e in request.store.manifest().parts}
+        if ledger.forget_made(made, request.own_lacking()) or landed:
             recorded()

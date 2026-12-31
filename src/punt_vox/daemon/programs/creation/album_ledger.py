@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable, Mapping
 
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.daemon.programs.producer import PartSpec
@@ -65,9 +66,30 @@ class AlbumLedger:
         lost = ((i, track.entry.prompt or "") for i, track in self._unrecorded.items())
         return (*held, *lost)
 
-    def unmade_indices(self) -> dict[str, int]:
-        """Return the index of each track an outage left unmade, by its prompt."""
-        return {track.prompt: index for index, track in self._unmade.items()}
+    def unmade_prompts(self) -> dict[int, str]:
+        """Return the prompt of each track an outage left unmade, by its index."""
+        return {index: track.prompt for index, track in self._unmade.items()}
+
+    def not_replaced(
+        self, wanted: Iterable[tuple[int, str]], blank: Collection[int]
+    ) -> list[tuple[int, str]]:
+        """Return the ``wanted`` tracks that no track without a prompt stands for.
+
+        ``blank`` has the numbers of those tracks. One does not stand for a track that
+        is known to be unmade. Such tracks are counted by prompt: several may have the
+        same one, and a track whose number a file has was given another.
+        """
+        tracks = tuple(wanted)
+        unmade = Counter(self.unmade_prompts().values())
+        unmade.subtract(prompt for index, prompt in tracks if index not in blank)
+        kept: list[tuple[int, str]] = []
+        for index, prompt in tracks:
+            if index in blank:
+                unmade[prompt] -= 1
+                if unmade[prompt] < 0:
+                    continue
+            kept.append((index, prompt))
+        return kept
 
     def held_count(self) -> int:
         """Return how many tracks running creations hold."""
@@ -80,16 +102,14 @@ class AlbumLedger:
     def hold(self, specs: Iterable[PartSpec]) -> None:
         """Hold the tracks ``specs`` describe for a creation about to make them.
 
-        One an outage left unmade is made now, though it may have another index.
+        One an outage left unmade is made now, though it may have another index. Each
+        makes only one such track: another may have the same prompt.
         """
-        new = {spec.index: spec for spec in specs}
-        prompts = {spec.prompt for spec in new.values()}
-        self._unmade = {
-            index: track
-            for index, track in self._unmade.items()
-            if index not in new and track.prompt not in prompts
-        }
-        self._held.update(new)
+        for spec in specs:
+            unmade = [i for i, p in self.unmade_prompts().items() if p == spec.prompt]
+            if unmade:
+                del self._unmade[spec.index if spec.index in unmade else unmade[0]]
+            self._held[spec.index] = spec
 
     def leave_unmade(self, index: int, reason: str) -> None:
         """Remember that an outage left the held ``index`` unmade, for ``reason``.
@@ -107,9 +127,22 @@ class AlbumLedger:
             self.leave_unmade(index, reason)
             del self._held[index]
 
-    def forget_unmade(self, made: set[str]) -> bool:
-        """Forget the unmade tracks whose prompt is in ``made``; say if any was."""
-        there = [i for i, track in self._unmade.items() if track.prompt in made]
+    def forget_made(
+        self, made: Collection[tuple[int, str]], lacking: Mapping[str, int]
+    ) -> bool:
+        """Forget each unmade track that is there after all; say if any was.
+
+        That is one in ``made``, by index and prompt, and as many of a prompt in
+        ``lacking`` as are unmade beyond the number of tracks it says are lacking.
+        """
+        left, there = Counter(lacking), set[int]()
+        for index, prompt in self.unmade_prompts().items():
+            if (index, prompt) in made:
+                there.add(index)
+            elif prompt in lacking:
+                left[prompt] -= 1
+                if left[prompt] < 0:
+                    there.add(index)
         for index in there:
             del self._unmade[index]
         return bool(there)

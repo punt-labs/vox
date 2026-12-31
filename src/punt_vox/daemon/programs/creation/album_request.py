@@ -76,24 +76,22 @@ class AlbumRequest:
         if adds:
             return self._numbered(wanted, used, ledger, is_own=self._is_own())
         blank = {index for index, prompt in listed if not prompt}
-        lacking = self._not_in(blank, wanted, ledger.unmade_indices())
+        lacking = ledger.not_replaced(wanted, blank)
         return self._numbered(lacking, used, ledger, is_own=True)
 
-    def _not_in(
-        self,
-        blank: Collection[int],
-        wanted: list[tuple[int, str]],
-        unmade: Mapping[str, int],
-    ) -> list[tuple[int, str]]:
-        """Return the ``wanted`` tracks that no track without a prompt stands for.
+    def own_lacking(self) -> dict[str, int]:
+        """Return how many tracks are still to be made from each prompt.
 
-        ``blank`` has the numbers of those tracks, ``unmade`` the numbers of the
-        tracks known not to be made, by prompt. Where a file has its number in the
-        script, such a track was given one after the script's.
+        Only for the album's own script, which says how many tracks a prompt has in
+        the album; empty for another. A track that was ``found`` is not to be made.
         """
-        after = self.prompts.track_count + 1
-        lost = {(min(n, after), prompt) for prompt, n in unmade.items()}
-        return [t for t in wanted if t[0] not in blank or {t, (after, t[1])} & lost]
+        if not self._is_own():
+            return {}
+        numbers = range(self.prompts.track_count)
+        lacking = dict.fromkeys(map(self.prompts.prompt_for, numbers), 0)
+        for index in self.missing(self.found.keys()):
+            lacking[self.prompts.prompt_for(self._place(index))] += 1
+        return lacking
 
     def _numbered(
         self,
@@ -109,17 +107,17 @@ class AlbumRequest:
         outage left it, or, where the script ``is_own``, the album's, its number
         there. Any other gets a free one.
         """
-        strays, unmade = self._strays(ledger), ledger.unmade_indices()
+        strays, unmade = self._strays(ledger), ledger.unmade_prompts()
         places: dict[int, int] = {}
         found: dict[int, Path] = {}
         for index, prompt in wanted:
             files = strays.get(prompt, [])
             wishes = (
                 self._number_in_name(files),
-                unmade.pop(prompt, 0),
+                self._pop_number(unmade, prompt),
                 index if is_own else 0,
             )
-            free = self._free(unmade.values())
+            free = self._free(unmade)
             number = next(n for n in chain(wishes, free) if n and n not in used)
             used.add(number)
             places[number] = index - 1
@@ -151,6 +149,13 @@ class AlbumRequest:
             if others[prompt] < 0:
                 lacking.append((number, prompt))
         return lacking
+
+    @staticmethod
+    def _pop_number(unmade: dict[int, str], prompt: str) -> int:
+        """Remove an ``unmade`` track with ``prompt``; return its number, or 0."""
+        number = min((n for n, text in unmade.items() if text == prompt), default=0)
+        unmade.pop(number, None)
+        return number
 
     @staticmethod
     def _number_in_name(files: list[Path]) -> int:

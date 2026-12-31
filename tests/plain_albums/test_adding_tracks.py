@@ -383,8 +383,9 @@ async def test_a_file_with_the_number_of_an_unmade_track_is_not_that_track(
         assert len(_parts(folder)) == 13
 
 
+@pytest.mark.parametrize("has_file", [False, True])
 async def test_an_unmade_track_does_not_make_another_with_its_prompt_again(
-    root: Path,
+    root: Path, *, has_file: bool
 ) -> None:
     """In an album whose tracks do not say what prompt they were made from."""
     provider = _Provider()
@@ -407,15 +408,112 @@ async def test_an_unmade_track_does_not_make_another_with_its_prompt_again(
     async with running(root, provider) as daemon:
         await daemon.ask("program_create", **script)
         await _ended(daemon)
+        if has_file:  # so the track fails once more under another number
+            write_mp3(folder / "012.mp3")
+            await until(lambda: "012.mp3" in {part["file"] for part in _parts(folder)})
+            await daemon.ask("program_create", **script)
+            await _ended(daemon)
         provider.out = set()
         await daemon.ask("program_create", **script)
         await _ended(daemon)
         assert provider.paid == [_ALL[0]]
 
 
+_TWICE: dict[str, object] = {  # tracks 1 and 12 have one prompt
+    "base_prompt": "base",
+    "variations": [*_VARIATIONS[:11], _VARIATIONS[0]],
+}
+
+
+async def _made_without(root: Path, provider: _Provider, lost: set[int]) -> Path:
+    """Make the album of ``_TWICE``; return its folder without the ``lost`` tracks."""
+    async with running(root, provider) as daemon:
+        await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+    (folder,) = root.iterdir()
+    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest["parts"] = [p for p in manifest["parts"] if p["index"] not in lost]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    for number in lost:
+        (folder / f"{number:03d}.mp3").unlink()
+    return folder
+
+
+@pytest.mark.parametrize("has_file", [False, True])
+@pytest.mark.parametrize("is_refused", [False, True])
+async def test_another_script_leaves_an_unmade_track_whose_prompt_another_track_has(
+    root: Path, *, has_file: bool, is_refused: bool
+) -> None:
+    provider = _Provider()
+    folder = await _made_without(root, provider, {12})
+    provider.out = {_ALL[0]}
+    async with running(root, provider) as daemon:
+        reply = await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+        album_id = AlbumId(str(reply["album_id"]))
+        provider.out = set()
+        if has_file:
+            write_mp3(folder / "012.mp3")
+            await until(lambda: "012.mp3" in {part["file"] for part in _parts(folder)})
+        other: dict[str, object] = {"program": album_id.value, "base_prompt": "other"}
+        assert (await daemon.ask("program_create", **other))["applied"] is True
+        await _ended(daemon)
+        if is_refused:
+            assert (await daemon.ask("program_create", **other))["applied"] is False
+        assert list(daemon.service.creator.unmade(album_id)) == [12]
+        provider.paid = []
+        await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+        assert provider.paid == [_ALL[0]]
+        assert not daemon.service.creator.unmade(album_id)
+
+
+@pytest.mark.parametrize("number", [1, 12])
+async def test_two_unmade_tracks_with_one_prompt_are_both_made(
+    root: Path, number: int
+) -> None:
+    """Though a file of the user's has the number of one of them."""
+    provider = _Provider()
+    folder = await _made_without(root, provider, {1, 12})
+    provider.out = {_ALL[0]}
+    async with running(root, provider) as daemon:
+        reply = await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+        album_id = AlbumId(str(reply["album_id"]))
+        assert list(daemon.service.creator.unmade(album_id)) == [1, 12]
+        name = f"{number:03d}.mp3"
+        write_mp3(folder / name)
+        await until(lambda: name in {part["file"] for part in _parts(folder)})
+        provider.out, provider.paid = set(), []
+        await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+        assert provider.paid == [_ALL[0]] * 2
+        assert not daemon.service.creator.unmade(album_id)
+        assert len(_prompts(folder)) == 12
+
+
+async def test_one_of_two_unmade_tracks_with_one_prompt_leaves_the_other_unmade(
+    root: Path,
+) -> None:
+    provider = _Provider()
+    await _made_without(root, provider, {1, 12})
+    provider.out = {_ALL[0]}
+    async with running(root, provider) as daemon:
+        album_id = str((await daemon.ask("program_create", **_TWICE))["album_id"])
+        await _ended(daemon)
+        provider.out, provider.paid = set(), []
+        await daemon.ask("program_create", program=album_id, base_prompt=_ALL[0])
+        await _ended(daemon)
+        assert list(daemon.service.creator.unmade(AlbumId(album_id))) == [12]
+        await daemon.ask("program_create", **_TWICE)
+        await _ended(daemon)
+        assert provider.paid == [_ALL[0]] * 2
+
+
+@pytest.mark.parametrize("name", ["006.mp3", "013.mp3"])
 @pytest.mark.parametrize("is_indexed", [True, False])
 async def test_a_track_that_is_there_after_all_is_not_listed_as_unmade(
-    root: Path, *, is_indexed: bool
+    root: Path, name: str, *, is_indexed: bool
 ) -> None:
     lost, provider = "techno variation 6", _Provider()
     async with running(root, provider) as daemon:
@@ -432,6 +530,7 @@ async def test_a_track_that_is_there_after_all_is_not_listed_as_unmade(
         await _ended(daemon)
         (row,) = (await daemon.listed()).values()
         assert (row["ready"], row["unmade"]) == (11, 1)
+        track = folder / name
         track.write_bytes(audio)
         settle(track, age=60 if is_indexed else 0)
         if is_indexed:
@@ -439,6 +538,8 @@ async def test_a_track_that_is_there_after_all_is_not_listed_as_unmade(
         provider.out, provider.paid = set(), []
         await daemon.create("techno")
         await _ended(daemon)
+        (entry,) = [part for part in _parts(folder) if part["file"] == name]
+        assert entry["index"] == int(track.stem)
         (row,) = (await daemon.listed()).values()
         assert (row["ready"], row["unmade"], provider.paid) == (12, 0, [])
 
