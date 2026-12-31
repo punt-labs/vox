@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** the music commands have new names, and the old ones are gone (PL-1858).
   - `vox music create` replaces `on` and `new`. It reads its script, a JSON object, from stdin: `base_prompt` alone makes one track, and with 12 `variations` it makes 12. `style` and `vibe` are in the script, not options. `--title` names a new album. `--program` adds to a saved one, made by vox or copied in: each prompt that none of its tracks was made from makes a new track under the next free number, so the same command again makes only what is missing.
-  - A new track never replaces a file in the album's folder. When a file has its name, it is saved beside it, as in `004-1.mp3`.
+  - A new track never replaces a file in the album's folder. When a file has its name, it is saved beside it, as in `004-1.mp3`. A file that you add while tracks are made is listed among them, and no track loses its prompt by it.
   - `create` always returns at once, for one track too: `vox music show` says when the track is made. A single track that the provider refuses now leaves its album in the list with the reason. An album made without a style is tagged "ambient", not "custom".
   - A script with a key that vox does not know is refused, and the reply names the key. A blank `--title`, `--program` or program argument is refused too, so an empty shell variable never makes a new album.
   - A `--title` that a full album made from other prompts has is refused as in use. An album that got no track and has no audio in its folder gives its title up: the corrected script makes a new album under it, and the empty one is removed.

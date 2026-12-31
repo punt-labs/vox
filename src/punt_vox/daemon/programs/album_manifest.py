@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import count
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.format import Format
@@ -130,13 +131,19 @@ class AlbumManifest:
         return 1 + max((entry.index for entry in self._record.parts), default=0)
 
     def with_part(self, entry: PartEntry) -> AlbumManifest:
-        """Return a successor with ``entry``, in place of any with its index or file."""
-        others = (
-            e
-            for e in self._record.parts
-            if e.index != entry.index and e.file != entry.file
+        """Return a successor with ``entry``, in place of any with its file.
+
+        The number is ``entry``'s: another file that was given it meanwhile, as an
+        arriving file moves those after it, goes after the last one with its prompt.
+        """
+        others = [e for e in self._record.parts if e.file != entry.file]
+        last = max(e.index for e in (*others, entry))
+        after = count(last + 1)
+        kept = (
+            replace(e, index=next(after)) if e.index == entry.index else e
+            for e in others
         )
-        record = replace(self._record, parts=(*others, entry))
+        record = replace(self._record, parts=(*kept, entry))
         return AlbumManifest(record, self._created)
 
     def reindexed(

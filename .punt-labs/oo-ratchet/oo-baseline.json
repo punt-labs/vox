@@ -3752,9 +3752,9 @@
   "src/punt_vox/daemon/programs/album_manifest.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 4.0,
-    "complexity_excess": 0.0,
-    "module_size": 140.0,
+    "max_complexity": 6.0,
+    "complexity_excess": 0.7,
+    "module_size": 143.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

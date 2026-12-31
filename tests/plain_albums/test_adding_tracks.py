@@ -36,10 +36,14 @@ _ALL = [f"base {variation}" for variation in _VARIATIONS]
 
 @final
 class _Provider:
-    """Make real tracks but for the prompts in ``out`` and ``refused``; log each one."""
+    """Make real tracks but for the prompts in ``out`` and ``refused``; log each one.
 
-    __slots__ = ("_silent", "gate", "out", "paid", "refused")
+    A prompt in ``first`` does not wait for the ``gate``.
+    """
+
+    __slots__ = ("_silent", "first", "gate", "out", "paid", "refused")
     _silent: SilentProducer
+    first: set[str]
     gate: asyncio.Event
     out: set[str]
     paid: list[str]
@@ -48,6 +52,7 @@ class _Provider:
     def __new__(cls) -> Self:
         self = super().__new__(cls)
         self._silent = SilentProducer(200)
+        self.first = set()
         self.gate = asyncio.Event()
         self.gate.set()
         self.out = set()
@@ -56,7 +61,8 @@ class _Provider:
         return self
 
     async def produce(self, spec: PartSpec, target: Path) -> Part:
-        await self.gate.wait()
+        if spec.prompt not in self.first:
+            await self.gate.wait()
         if spec.prompt in self.out:
             raise ProducerTransientError("503")
         if spec.prompt in self.refused:
@@ -276,3 +282,32 @@ async def test_a_file_of_the_users_is_not_taken_for_a_track_already_made(
         await _ended(daemon)
         assert "techno variation 3" in provider.paid
         assert _checksums(folder)["003.mp3"] == mine
+
+
+@pytest.mark.parametrize("name", ["song5.mp3", "05.mp3", "005.MP3", "other.mp3"])
+async def test_a_file_that_arrives_between_two_tracks_costs_no_track_its_prompt(
+    root: Path, name: str
+) -> None:
+    """The file is numbered among the finished tracks, so their numbers change."""
+    folder, provider = root / "Mix", _Provider()
+    for n in range(1, 5):
+        write_mp3(folder / f"song{n}.mp3", album="Mix", track=str(n))
+    mine = _checksums(folder)
+    provider.first = set(_ALL[:2])
+    provider.gate.clear()
+    async with running(root, provider) as daemon:
+        await _indexed(folder, mine)
+        await _add(daemon, "Mix")
+        await _indexed(folder, {*mine, "005.mp3", "006.mp3"})
+        for made in ("005.mp3", "006.mp3"):
+            settle(folder / made)
+        write_mp3(folder / name, album="Mix", track="5")
+        await _indexed(folder, {*mine, "005.mp3", "006.mp3", name})
+        provider.gate.set()
+        await _ended(daemon)
+        parts = _parts(folder)
+        assert _prompts(folder) == sorted(_ALL)
+        assert len({part["index"] for part in parts}) == len(parts) == 4 + 1 + 12
+        provider.paid = []
+        assert (await _add(daemon, "Mix"))["applied"] is False
+        assert provider.paid == []
