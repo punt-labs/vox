@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
     from punt_vox.daemon.programs.creation.album_request import AlbumRequest
-    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.store import PartStore
 
 __all__ = ["TrackRecovery"]
 
@@ -38,61 +38,49 @@ class TrackRecovery:
         self._scrub = scrub
         return self
 
-    def restore(
-        self,
-        ledger: AlbumLedger,
-        request: AlbumRequest,
-        recorded: Callable[[], None],
-    ) -> None:
-        """Record every recoverable track of the album; call ``recorded`` if any landed.
-
-        No creation task ends for a recovered track, so ``recorded`` is how a
-        display hears of it. A track that still cannot be written stays in (or
-        joins) the ledger's unrecorded tracks, so the next request tries again.
-        """
-        # A track whose write failed is written again, so audio already paid for
-        # plays once storage recovers; it is never made a second time.
-        repaired = self._repair(ledger, request)
-        # A track a stopped daemon made but never recorded is recorded now,
-        # not made, and paid for, a second time.
-        recovered = self._write(
-            ledger, request, request.unrecorded_audio(ledger.taken()), self._scrub
-        )
-        if repaired or recovered:
-            recorded()
-
     @staticmethod
-    def _repair(ledger: AlbumLedger, request: AlbumRequest) -> bool:
-        """Write again each track the ledger lost; one that lands leaves the ledger."""
-        recorded = False
-        for track in ledger.unrecorded():
+    def repair(
+        ledger: AlbumLedger, store: PartStore, recorded: Callable[[], None]
+    ) -> None:
+        """Write again each track the ledger lost; one that lands leaves the ledger.
+
+        Audio already paid for then plays once storage recovers. No creation task
+        ends for such a track, so ``recorded`` is how a display hears of it: it is
+        called if any track landed.
+        """
+        lost = ledger.unrecorded()
+        for track in lost:
             try:
-                track.write_to(request.store)
+                track.write_to(store)
             except STORE_FAULTS as exc:
                 logger.warning(
                     "music: still cannot record track %d: %s", track.index, exc
                 )
             else:
                 ledger.recovered(track.index)
-                recorded = True
-        return recorded
+        if len(ledger.unrecorded()) < len(lost):
+            recorded()
 
-    @staticmethod
-    def _write(
+    def recover(
+        self,
         ledger: AlbumLedger,
         request: AlbumRequest,
-        entries: tuple[PartEntry, ...],
-        scrub: Callable[[str], str],
-    ) -> bool:
-        """Record ``entries``; one that cannot be written joins the ledger's lost."""
-        recorded = False
-        for entry in entries:
+        recorded: Callable[[], None],
+    ) -> None:
+        """Record the tracks of ``request`` a stopped daemon made but did not record.
+
+        ``recorded`` is called if any track landed. One that cannot be written joins
+        the ledger's unrecorded tracks, so the next request tries again.
+        """
+        landed = False
+        for entry in request.unrecorded_audio():
             try:
                 request.store.record(entry)
             except STORE_FAULTS as exc:
                 logger.exception("music: could not record track %d", entry.index)
-                reason = scrub(PartAttempts.fault_text(exc, request.store))
+                reason = self._scrub(PartAttempts.fault_text(exc, request.store))
                 ledger.lose(UnrecordedTrack.of(entry, reason))
             else:
-                recorded = True
-        return recorded
+                landed = True
+        if landed:
+            recorded()

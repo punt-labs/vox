@@ -13,12 +13,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from mutagen import MutagenError
-from mutagen.id3 import ID3, TALB, TBPM, TCON, TIT2, TKEY, TPE1, TPE2, TRCK
+from mutagen.id3 import ID3, TALB, TBPM, TCON, TIT2, TKEY, TPE1, TPE2, TRCK, TXXX
+
+from punt_vox.daemon.programs.audio_file import PROMPT_FRAME
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from punt_vox.daemon.programs.audio_file import AudioTags
 
 __all__ = ["PartTags"]
 
@@ -35,7 +35,8 @@ class PartTags:
     its style; ``index``/``total`` render the ``TRCK`` position (``1/12``). ``key``
     is in the ``TKEY`` form (``Am``), or words where ID3 has none. An unknown tempo
     or key writes no frame. Artist and album artist are always ``vox`` -- the fixed
-    identity of every generated pool.
+    identity of every generated pool. ``prompt`` is what the Part was made from: by
+    it a file is known as paid for, though no manifest lists it.
     """
 
     title: str
@@ -45,15 +46,7 @@ class PartTags:
     total: int
     bpm: int | None = None  # None when the prompt gives no single tempo
     key: str = ""
-
-    def are_in(self, found: AudioTags) -> bool:
-        """Return whether a file with the tags ``found`` is the Part these are for."""
-        return (found.artist, found.album, found.title, found.track) == (
-            _ARTIST,
-            self.album,
-            self.title,
-            self.index,
-        )
+    prompt: str = ""
 
     def write_to(self, path: Path) -> None:
         """Write these ID3v2 frames onto the mp3 at ``path`` (UTF-8 text).
@@ -72,6 +65,8 @@ class PartTags:
             tags.add(TBPM(encoding=_UTF8, text=[str(self.bpm)]))
         if self.key:
             tags.add(TKEY(encoding=_UTF8, text=[self.key]))
+        if self.prompt:
+            tags.add(TXXX(encoding=_UTF8, desc=PROMPT_FRAME, text=[self.prompt]))
         try:
             tags.save(path)
         except MutagenError as exc:  # mutagen's wrapper around a disk error

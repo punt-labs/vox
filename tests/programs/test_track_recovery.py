@@ -41,9 +41,10 @@ async def _made_but_unrecorded(tmp_path: Path) -> AlbumRequest:
 
 def test_nothing_to_recover_reports_nothing_recorded(tmp_path: Path) -> None:
     calls: list[None] = []
-    TrackRecovery(SafeText.scrub).restore(
-        AlbumLedger(), album_request(tmp_path), lambda: calls.append(None)
-    )
+    ledger, recovery = AlbumLedger(), TrackRecovery(SafeText.scrub)
+    request = album_request(tmp_path).lacking(ledger, adds=False)
+    recovery.repair(ledger, request.store, lambda: calls.append(None))
+    recovery.recover(ledger, request, lambda: calls.append(None))
     assert calls == []
 
 
@@ -52,8 +53,9 @@ async def test_a_made_track_is_recorded_without_being_made_again(
 ) -> None:
     request = await _made_but_unrecorded(tmp_path)
     calls: list[None] = []
-    TrackRecovery(SafeText.scrub).restore(
-        AlbumLedger(), request, lambda: calls.append(None)
+    ledger = AlbumLedger()
+    TrackRecovery(SafeText.scrub).recover(
+        ledger, request.lacking(ledger, adds=False), lambda: calls.append(None)
     )
     assert (len(calls), 3 in [p.index for p in request.store.ready_parts()]) == (
         1,

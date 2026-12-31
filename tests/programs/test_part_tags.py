@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from mutagen.id3 import ID3
 
+from punt_vox.daemon.programs.audio_file import AudioTags
 from punt_vox.daemon.programs.part_tags import PartTags
 
 if TYPE_CHECKING:
@@ -80,3 +81,10 @@ def test_an_unknown_tempo_and_key_write_no_frame(tmp_path: Path) -> None:
     """Absent means unknown; a zero or an empty text would claim something."""
     frames = _read_back(tmp_path / "001.mp3", title="drift", album="Midnight Drive")
     assert not {"TBPM", "TKEY"} & {f for f in ("TBPM", "TKEY") if f in frames}
+
+
+def test_the_whole_prompt_is_read_back_as_it_was_written(tmp_path: Path) -> None:
+    prompt = "polished; synthwave / 夜\nouttake at 118 BPM, " + "long " * 800 + "end"
+    path = tmp_path / "001.mp3"
+    PartTags("Dreamwave", "Mix", "pop", 2, 12, prompt=prompt).write_to(path)
+    assert AudioTags.of(path).prompt == prompt

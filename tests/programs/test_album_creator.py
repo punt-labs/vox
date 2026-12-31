@@ -197,7 +197,8 @@ class TestCreate:
         start = creator.create(request)
         await creations.join()
         (album,) = catalog.albums()
-        assert start.indices == tuple(range(3, 15))
+        # Numbers 3 to 12 are those of the missing tracks of its own script.
+        assert start.indices == tuple(range(13, 25))
         assert len(album.ready_parts()) == 14
         assert (album.manifest.tags.name, album.manifest.tags.style) == (
             "Night Drive",

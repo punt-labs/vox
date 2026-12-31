@@ -59,10 +59,15 @@ class AlbumLedger:
         """Return the indices a new creation must leave alone."""
         return frozenset(self._held.keys() | self._unrecorded.keys())
 
-    def prompts(self) -> tuple[str, ...]:
-        """Return the prompts of the taken tracks: each is made, or being made."""
-        lost = (track.entry.prompt or "" for track in self._unrecorded.values())
-        return (*(spec.prompt for spec in self._held.values()), *lost)
+    def tracks(self) -> tuple[tuple[int, str], ...]:
+        """Return the index and prompt of each taken track: made, or being made."""
+        held = ((index, spec.prompt) for index, spec in self._held.items())
+        lost = ((i, track.entry.prompt or "") for i, track in self._unrecorded.items())
+        return (*held, *lost)
+
+    def unmade_indices(self) -> dict[str, int]:
+        """Return the index of each track an outage left unmade, by its prompt."""
+        return {track.prompt: index for index, track in self._unmade.items()}
 
     def held_count(self) -> int:
         """Return how many tracks running creations hold."""

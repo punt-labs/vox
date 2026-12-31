@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
@@ -13,6 +14,7 @@ from _waiting import until
 from remove_album.daemon import running
 
 from punt_vox.daemon.programs import album_indexer
+from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.creation import part_attempts
 from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
@@ -311,3 +313,110 @@ async def test_a_file_that_arrives_between_two_tracks_costs_no_track_its_prompt(
         provider.paid = []
         assert (await _add(daemon, "Mix"))["applied"] is False
         assert provider.paid == []
+
+
+async def test_another_prompt_does_not_take_the_number_of_an_unmade_track(
+    root: Path,
+) -> None:
+    """Also after a restart, when nothing in memory says which track is missing."""
+    lost, provider = "techno variation 6", _Provider()
+    provider.out = {lost}
+    async with running(root, provider) as daemon:
+        album_id = await daemon.create("techno")
+        await _ended(daemon)
+        provider.out = set()
+        assert (await _add(daemon, album_id, []))["started"] == [13]
+        await _ended(daemon)
+        assert list(daemon.service.creator.unmade(AlbumId(album_id))) == [6]
+    (folder,) = root.iterdir()
+    async with running(root, provider) as daemon:
+        reply = await daemon.ask(
+            "program_create", program=album_id, base_prompt="another"
+        )
+        assert reply["started"] == [14]
+        await _ended(daemon)
+        provider.paid = []
+        await daemon.create("techno")
+        await _ended(daemon)
+        assert (provider.paid, len(_checksums(folder))) == ([lost], 14)
+
+
+@pytest.mark.parametrize(("restarts", "number"), [(False, 6), (True, 13)])
+async def test_a_track_made_by_its_prompt_alone_is_not_made_by_its_script_again(
+    root: Path, *, restarts: bool, number: int
+) -> None:
+    lost, provider = "techno variation 6", _Provider()
+    provider.out = {lost}
+    async with AsyncExitStack() as stack:
+        daemon = await stack.enter_async_context(running(root, provider))
+        album_id = await daemon.create("techno")
+        await _ended(daemon)
+        if restarts:
+            await stack.pop_all().aclose()
+            daemon = await stack.enter_async_context(running(root, provider))
+        provider.out, provider.paid = set(), []
+        reply = await daemon.ask("program_create", program=album_id, base_prompt=lost)
+        await _ended(daemon)
+        await daemon.create("techno")
+        await _ended(daemon)
+        assert (reply["started"], provider.paid) == ([number], [lost])
+
+
+async def test_a_second_song_follows_the_one_the_album_was_made_with(
+    root: Path,
+) -> None:
+    provider = _Provider()
+    async with running(root, provider) as daemon:
+        album_id = await daemon.create_one("first song")
+        await _ended(daemon)
+        assert (await _add(daemon, album_id, []))["started"] == [2]
+        await _ended(daemon)
+
+
+def _unrecord(folder: Path, prompt: str, name: str, *, is_indexed: bool) -> str:
+    """Leave the track of ``prompt`` as a daemon that stopped before recording it.
+
+    Its audio is there as ``name``; the user has a file with its number. Return the
+    name of the file.
+    """
+    manifest = json.loads((folder / "manifest.json").read_text())
+    (part,) = [part for part in manifest["parts"] if part.get("prompt") == prompt]
+    manifest["parts"].remove(part)
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    made = folder / str(part["file"])
+    saved = made if name == "own" else made.rename(made.with_stem(f"{made.stem}-1"))
+    if saved != made:
+        write_mp3(made, album="Mine")
+    # A file written just now is not indexed until it has lain for some seconds.
+    settle(saved, age=60 if is_indexed else 0)
+    return saved.name
+
+
+@pytest.mark.parametrize("name", ["own", "beside the user's"])
+@pytest.mark.parametrize("is_indexed", [True, False])
+@pytest.mark.parametrize("program", ["Mix", None])
+async def test_a_paid_track_that_was_not_recorded_is_not_paid_for_again(
+    root: Path, name: str, program: str | None, *, is_indexed: bool
+) -> None:
+    folder, provider = root / "Mix", _Provider()
+    script: dict[str, object] = {"base_prompt": "base", "variations": _VARIATIONS}
+    if program:
+        script["program"] = program
+        _copied_in(folder, ["a.mp3", "b.mp3"])
+    async with running(root, provider) as daemon:
+        if program:
+            await _indexed(folder, ["a.mp3", "b.mp3"])
+        await daemon.ask("program_create", **script)
+        await _ended(daemon)
+    (folder,) = root.iterdir()
+    saved = _unrecord(folder, _ALL[2], name, is_indexed=is_indexed)
+    before, provider.paid = _checksums(folder), []
+    async with running(root, provider) as daemon:
+        if is_indexed:
+            await until(lambda: saved in (folder / "manifest.json").read_text())
+        reply = await daemon.ask("program_create", **script)
+        await _ended(daemon)
+        assert (reply["applied"], provider.paid) == (False, [])
+        assert (_checksums(folder), _prompts(folder)) == (before, sorted(_ALL))
+        (entry,) = [part for part in _parts(folder) if part["file"] == saved]
+        assert entry["prompt"] == _ALL[2]

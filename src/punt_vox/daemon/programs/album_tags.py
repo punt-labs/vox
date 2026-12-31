@@ -21,7 +21,7 @@ from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.hex_token import HexToken
 
-__all__ = ["AlbumTags", "PromptFingerprint", "TagQuery"]
+__all__ = ["UNPROMPTED", "AlbumTags", "PromptFingerprint", "TagQuery"]
 
 _UNSAFE: Final = re.compile(r"[^a-z0-9]+")
 _FINGERPRINT_CHARS: Final = 16  # 64-bit truncation of the sha256 hex digest
@@ -248,3 +248,7 @@ class PromptFingerprint(HexToken):
         canonical = "\n".join([base, *variations])
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         return cls(digest[:_FINGERPRINT_CHARS])
+
+
+UNPROMPTED: Final = PromptFingerprint.from_prompts("", ())
+"""The fingerprint of an album no prompts made: its folder was copied in."""

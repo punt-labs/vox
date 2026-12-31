@@ -182,8 +182,9 @@ class ProgramCli:
 
         The tracks are made in the background: see them with
         'vox music show <program>'. With --program, each prompt that no track of
-        the program was made from makes a new track, which gets the next free
-        number. The tracks and files that are there stay as they are.
+        the program was made from makes a new track. Its number comes after those
+        of the program's own script. The tracks and files that are there stay as
+        they are.
 
         The same script makes nothing the second time, except tracks that an
         outage left unmade. For another take, give a new --title.

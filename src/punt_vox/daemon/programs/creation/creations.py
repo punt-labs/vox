@@ -117,9 +117,9 @@ class Creations:
         parts_at_once = self._parts_at_once()
         self._admit(parts_at_once)
         ledger = self._ledgers.get(album_id) or AlbumLedger()
-        if adds:
-            request = request.added(ledger.taken(), ledger.prompts())
-        self._recovery.restore(ledger, request, self._changes.emit)
+        self._recovery.repair(ledger, request.store, self._changes.emit)
+        request = request.lacking(ledger, adds=adds)
+        self._recovery.recover(ledger, request, self._changes.emit)
         indices = request.missing(ledger.taken())
         if not indices:
             self._file(album_id, ledger)

@@ -14,10 +14,9 @@ from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from punt_vox.daemon.programs.album_id import AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
-from punt_vox.daemon.programs.album_tags import AlbumTags
+from punt_vox.daemon.programs.album_tags import UNPROMPTED, AlbumTags
 from punt_vox.daemon.programs.folder_tracks import (
     REFRESH_SECONDS,
-    UNPROMPTED,
     FolderTracks,
     are_settled,
     track_number,

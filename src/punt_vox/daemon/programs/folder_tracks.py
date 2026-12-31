@@ -11,7 +11,7 @@ from itertools import count, filterfalse
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.album_tags import UNPROMPTED, AlbumTags
 from punt_vox.daemon.programs.audio_file import AUDIO_FAULTS, AudioLength, AudioTags
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "REFRESH_SECONDS",
-    "UNPROMPTED",
     "FolderTracks",
     "are_settled",
     "track_number",
@@ -32,9 +31,6 @@ __all__ = [
 
 REFRESH_SECONDS: Final = 5.0
 """How often the folders are looked at, and how long a file must lie unchanged."""
-
-UNPROMPTED: Final = PromptFingerprint.from_prompts("", ())
-"""The fingerprint of an album no prompts made: its folder was copied in."""
 
 # The name vox gives track N of an album it makes.
 _MADE_TRACK: Final = re.compile(r"(?!000)(\d{3})\.mp3")
@@ -165,7 +161,10 @@ class FolderTracks:
         )
 
     def _entries(self, known: AlbumManifest) -> tuple[PartEntry, ...]:
-        """Return an entry per track, with its prompt, and the kept entries."""
+        """Return an entry per track, with its prompt, and the kept entries.
+
+        A track vox made but could not record has its prompt in its tags.
+        """
         kept = self._kept(known)
         indices = self._indices(known, kept)
         prompts = {entry.file: entry.prompt for entry in known.parts}
@@ -175,7 +174,7 @@ class FolderTracks:
                 file.name,
                 PartStatus.READY,
                 file.duration_ms,
-                prompt=prompts.get(file.name),
+                prompt=prompts.get(file.name) or file.tags.prompt or None,
             )
             for file in self.files
         )
@@ -206,13 +205,11 @@ class FolderTracks:
 
         A track vox made keeps the number in its file name, which a creation goes
         by. Any other takes the next number that is free, in order, after those of
-        the tracks vox makes if it did make this album.
+        the script if vox did make this album.
         """
-        is_made = known.prompt_fingerprint != UNPROMPTED
-        made = self._made() if is_made else {}
-        floor = known.format.pool_size if is_made else 0
+        made = self._made() if known.prompt_fingerprint != UNPROMPTED else {}
         used = {*made.values(), *(entry.index for entry in kept)}
-        free = filterfalse(used.__contains__, count(floor + 1))
+        free = filterfalse(used.__contains__, count(known.script_tracks() + 1))
         others = (file.name for file in self.files if file.name not in made)
         return made | dict(zip(others, free, strict=False))
 

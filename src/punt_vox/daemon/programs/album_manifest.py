@@ -20,7 +20,11 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import PartRef
 from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.daemon.programs.album_id import AlbumId
-from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.album_tags import (
+    UNPROMPTED,
+    AlbumTags,
+    PromptFingerprint,
+)
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
 
@@ -88,6 +92,19 @@ class AlbumManifest:
     def prompt_fingerprint(self) -> PromptFingerprint:
         """Return the fingerprint of the prompt-set that authored this album."""
         return self._record.fingerprint
+
+    def script_tracks(self) -> int:
+        """Return how many track numbers, from 1, belong to the album's own script.
+
+        A track of it that is not made yet keeps its number. The script was a single
+        prompt if a track was made from the whole of it.
+        """
+        own = self.prompt_fingerprint
+        if own == UNPROMPTED:
+            return 0
+        prompts = (entry.prompt or "" for entry in self.parts)
+        is_single = any(PromptFingerprint.from_prompts(p, ()) == own for p in prompts)
+        return 1 if is_single else self.format.pool_size
 
     @property
     def parts(self) -> tuple[PartEntry, ...]:
