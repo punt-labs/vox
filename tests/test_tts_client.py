@@ -392,12 +392,13 @@ class TestStitchAudio:
         AudioSegment.silent(duration=200).export(str(seg), format="mp3")
         out = tmp_path / "stitched.mp3"
 
-        with caplog.at_level("INFO", logger="punt_vox.daemon._audio"):
+        name = "punt_vox.daemon._audio"
+        with caplog.at_level("INFO", logger=name):
             stitch_audio([seg] * count, out)
 
-        assert [r.args[0] for r in caplog.records if isinstance(r.args, tuple)] == (
-            logged
-        )
+        # pydub logs too when another test has left its logger at DEBUG.
+        ours = [r.args for r in caplog.records if r.name == name]
+        assert [args[0] for args in ours if isinstance(args, tuple)] == logged
 
     def test_stitch_empty_raises(self, tmp_path: Path) -> None:
         out = tmp_path / "stitched.mp3"
