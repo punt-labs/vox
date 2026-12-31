@@ -230,17 +230,19 @@ def test_default_rules_allow_each_surface_broadly(tmp_path: Path) -> None:
 def test_unsafe_verbs_ask_but_read_only_flags_do_not(tmp_path: Path) -> None:
     ask = VOX_RULES["ask"]
     assert "Bash(vox -*)" not in ask
-    assert not [rule for rule in ask if "*" in rule.removesuffix(":*)")]
+    wildcards = [rule for rule in ask if "*" in rule.removesuffix(":*)")]
+    assert wildcards == ["Bash(vox disable *--purge*)"]
     for verb in (
         "install",
         "uninstall",
-        "enable",
-        "disable",
         "mcp",
         "desktop",
     ):
         assert f"Bash(vox {verb}:*)" in ask
-    assert "mcp__plugin_vox_mic__enablement" in ask
+    assert "Bash(vox disable *--purge*)" in ask
+    assert "Bash(vox enable:*)" not in ask
+    assert "Bash(vox disable:*)" not in ask
+    assert "mcp__plugin_vox_mic__enablement" not in ask
     assert "Bash(vox daemon:*)" not in ask
     assert "Bash(vox cache:*)" not in ask
     assert "Bash(vox music:*)" not in ask
@@ -434,7 +436,7 @@ def test_refuses_the_real_home_even_when_home_is_overridden(
 def _seed_unowned(tmp_path: Path) -> Path:
     path = tmp_path / ".claude" / "settings.json"
     path.parent.mkdir()
-    ask = ["Bash(ls:*)", "Bash(vox -*)", "Bash(vox daemon:*)", *VOX_RULES["ask"]]
+    ask = ["Bash(ls:*)", "Bash(vox say:*)", *VOX_RULES["ask"]]
     allow = sorted(VOX_RULES["allow"])
     permissions = {"allow": allow, "ask": ask}
     path.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
@@ -455,4 +457,4 @@ def test_register_leaves_a_vox_rule_it_does_not_own(tmp_path: Path) -> None:
 def test_deregister_leaves_a_vox_rule_it_does_not_own(tmp_path: Path) -> None:
     path = _seed_unowned(tmp_path)
     assert _default_reg(tmp_path).deregister() is True
-    assert _ask(path) == ["Bash(ls:*)", "Bash(vox -*)", "Bash(vox daemon:*)"]
+    assert _ask(path) == ["Bash(ls:*)", "Bash(vox say:*)"]

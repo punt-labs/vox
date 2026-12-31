@@ -73,6 +73,27 @@ class SettingsDocument:
             raise ValueError(msg)
         return [str(entry) for entry in cast("list[object]", rules)]
 
+    def edit_rules(
+        self, tier: str, added: tuple[str, ...], dropped: tuple[str, ...]
+    ) -> bool:
+        """Remove *dropped* from a tier and add what it lacks of *added*.
+
+        Entries that stay keep their order, and each new one goes before the
+        first entry that sorts after it. Return whether the tier changed; an
+        unchanged tier is not written, so an absent one stays absent.
+
+        Raises:
+            ValueError: If the permission entry or its parent is malformed.
+        """
+        current = self.rules(tier)
+        updated = [entry for entry in current if entry not in dropped]
+        for entry in sorted(set(added).difference(updated)):
+            updated.insert(self._position(updated, entry), entry)
+        if updated == current:
+            return False
+        self.set_rules(tier, updated)
+        return True
+
     def set_rules(self, tier: str, rules: list[str]) -> None:
         """Set ``permissions.<tier>`` to *rules*, creating an absent ``permissions``.
 
@@ -82,6 +103,12 @@ class SettingsDocument:
         if "permissions" not in self._data:
             self._data["permissions"] = {}
         self._permissions()[tier] = rules
+
+    @staticmethod
+    def _position(entries: list[str], entry: str) -> int:
+        """Return the index of the first of *entries* that sorts after *entry*."""
+        after = (i for i, other in enumerate(entries) if other > entry)
+        return next(after, len(entries))
 
     def payload(self) -> dict[str, Any]:
         """Return a shallow copy of the whole settings object, for encoding."""

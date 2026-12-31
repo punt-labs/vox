@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Turning Vox on or off no longer asks for permission, for you or your agent: `vox enable`, `vox disable` and `mic:enablement` run straight away. `vox disable --purge`, which deletes files, still asks. Run `vox enable` once to clear the old prompts from your own settings, or `vox enable --scope project` for the repository's shared ones (PL-2871).
+
 ### Added
 
 - A click on a track in the Playing tab plays it from its beginning, and the tracks after it follow. It also works while the music is paused and on the track that is playing. If the track has left the album, the window says so and the music goes on (PL-2699).

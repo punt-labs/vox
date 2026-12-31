@@ -433,12 +433,12 @@ Provider API keys (`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `AWS_*`) belong in `~
 
 ### Permissions
 
-`vox enable` adds these rules to the repository's `.claude/settings.json`, so Claude Code does not ask before using vox's own tools in that repository:
+`vox enable` adds these rules to the scope's settings file (`.claude/settings.local.json`, or `.claude/settings.json` with `--scope project`), so Claude Code does not ask before using vox's own tools in that repository:
 
 - **Allowed:** `Bash(vox:*)`, `mcp__plugin_vox_mic__*`, and `Skill(vox:*)`.
-- **Still asks first:** the `vox` subcommands `install`, `uninstall`, `enable`, `disable`, `daemon`, `desktop`, `cache`, and `mcp`. A `vox` command that starts with an option, such as `vox --version`, does not ask.
+- **Still asks first:** the `vox` subcommands `install`, `uninstall`, `desktop`, and `mcp`, and `vox disable --purge`, which deletes the scope's vox folder. A `vox` command that starts with an option, such as `vox --version`, does not ask.
 
-`vox disable` removes exactly those rules. Neither command changes anything outside the repository.
+Turning vox on or off never asks: not `vox enable`, not `vox disable`, and not the `mic:enablement` tool. `vox disable` removes the rules above. Both commands also remove the older ask rules Vox no longer uses from the scope's settings file, and leave every other rule alone. Neither command changes anything outside the repository.
 
 ### Upgrading
 
