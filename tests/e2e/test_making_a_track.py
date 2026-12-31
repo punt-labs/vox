@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import socket
+import ssl
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -67,15 +70,17 @@ def test_a_new_track_is_tagged_and_its_length_recorded(
 
     shown = _finished(vox, album)
 
-    assert elevenlabs.refused == []
-    assert [asked["prompt"] for asked in elevenlabs.music_requests] == [_PROMPT]
+    assert (elevenlabs.refused, shown["faults"]) == ([], [])
+    prompts = [asked["prompt"] for asked in elevenlabs.music_requests]
+    assert prompts == [_PROMPT], shown
     parts = cast("list[dict[str, object]]", shown["parts"])
     assert [(part["part"], part["title"]) for part in parts] == [(1, _TITLE)], shown
     # An MP3 holds whole frames of 26 ms, and the encoder may pad by one or two.
     assert parts[0]["duration_ms"] == pytest.approx(_SECONDS * 1000, abs=60)
 
-    (saved,) = (vox.home / "Music" / "vox").rglob("*.mp3")
-    tags = ID3(saved)
+    saved = list((vox.home / "Music" / "vox").rglob("*.mp3"))
+    assert len(saved) == 1, saved
+    tags = ID3(saved[0])
     assert {frame: _texts(tags, frame) for frame in _FRAMES} == {
         "TALB": [album],
         "TIT2": [_TITLE],
@@ -83,7 +88,7 @@ def test_a_new_track_is_tagged_and_its_length_recorded(
         "TRCK": ["1/1"],
         "TXXX:vox prompt": [_PROMPT],
     }
-    assert MP3(saved).info.length == pytest.approx(_SECONDS, abs=0.06)
+    assert MP3(saved[0]).info.length == pytest.approx(_SECONDS, abs=0.06)
 
 
 def test_the_stand_in_refuses_every_other_host(elevenlabs: FakeElevenLabs) -> None:
@@ -95,3 +100,50 @@ def test_the_stand_in_refuses_every_other_host(elevenlabs: FakeElevenLabs) -> No
 
     assert elevenlabs.refused == ["CONNECT other-host.invalid:443: 403"]
     assert elevenlabs.music_requests == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "key", "status"),
+    [
+        ("POST", "/v1/music/stream", "another-key", 401),
+        ("POST", "/v1/music/upload", None, 404),
+        ("GET", "/v1/music/stream", None, 404),
+        ("DELETE", "/v1/music/stream", None, 501),
+    ],
+)
+def test_the_stand_in_refuses_every_other_request_to_elevenlabs(
+    elevenlabs: FakeElevenLabs,
+    method: str,
+    path: str,
+    key: str | None,  # None: the key that the stand-in accepts.
+    status: int,
+) -> None:
+    env = elevenlabs.env
+    trusted = ssl.create_default_context(cafile=env["SSL_CERT_FILE"])
+    with httpx.Client(
+        proxy=env["HTTPS_PROXY"], verify=trusted, trust_env=False
+    ) as client:
+        reply = client.request(
+            method,
+            f"https://api.elevenlabs.io{path}",
+            headers={"xi-api-key": key or env["ELEVENLABS_API_KEY"]},
+        )
+
+    assert reply.status_code == status
+    refused = elevenlabs.refused
+    assert len(refused) == 1, refused
+    assert refused[0].startswith(f"{method} {path}")
+    assert refused[0].endswith(f": {status}")
+    assert elevenlabs.music_requests == []
+
+
+def test_the_stand_in_records_a_request_it_cannot_read(
+    elevenlabs: FakeElevenLabs,
+) -> None:
+    proxy = urlsplit(elevenlabs.env["HTTPS_PROXY"])
+    with socket.create_connection((proxy.hostname, proxy.port), timeout=10) as raw:
+        raw.sendall(b"nonsense\r\n\r\n")
+        while raw.recv(1024):  # Until the stand-in has answered and hung up.
+            pass
+
+    assert elevenlabs.refused == ["nonsense: 400"]

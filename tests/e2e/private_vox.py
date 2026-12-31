@@ -27,6 +27,7 @@ __all__ = ["PrivateVox", "write_tone"]
 
 _TIMEOUT = 60.0
 _POLL_S = 0.1
+_LOG_LINES = 40
 _NO_EXTRA: Mapping[str, str] = MappingProxyType({})
 
 
@@ -212,7 +213,17 @@ class PrivateVox:
         deadline = time.monotonic() + _TIMEOUT
         while not ready():
             if self._daemon is not None and self._daemon.poll() is not None:
-                pytest.fail(f"voxd exited while the test waited for {what}")
+                pytest.fail(
+                    f"voxd exited while the test waited for {what}\n{self._log_tail()}"
+                )
             if time.monotonic() > deadline:
-                pytest.fail(f"timed out waiting for {what}")
+                pytest.fail(f"timed out waiting for {what}\n{self._log_tail()}")
             time.sleep(_POLL_S)
+
+    def _log_tail(self) -> str:
+        """Return the end of the daemon's log, which goes away with its home."""
+        log = self._home / DEFAULT_CONFIG_DIR / "logs" / "vox.log"
+        if not log.exists():
+            return f"voxd wrote no log at {log}"
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(["the end of vox.log:", *lines[-_LOG_LINES:]])

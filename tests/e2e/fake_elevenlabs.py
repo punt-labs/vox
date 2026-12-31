@@ -68,11 +68,23 @@ def _write_certificate(path: Path) -> None:
 class _Server(ThreadingHTTPServer):
     """Keep a handler's exception for the test instead of printing it."""
 
-    fake: FakeElevenLabs  # Bound by the fake right after construction.
+    _fake: FakeElevenLabs
+
+    @property
+    def fake(self) -> FakeElevenLabs:
+        return self._fake
+
+    def answer_for(self, fake: FakeElevenLabs) -> None:
+        """Take the answers from ``fake``; call it before the server runs.
+
+        The constructor cannot take it: its arguments also reach the
+        ``__init__`` of the standard library's server.
+        """
+        self._fake = fake
 
     def handle_error(self, request: object, client_address: object) -> None:
         del request, client_address
-        self.fake.refused.append(f"handler failed: {traceback.format_exc().strip()}")
+        self._fake.record_refusal(f"handler failed: {traceback.format_exc().strip()}")
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -105,16 +117,31 @@ class _Handler(BaseHTTPRequestHandler):
         elif self.headers.get("xi-api-key") != _KEY:
             self._refuse(HTTPStatus.UNAUTHORIZED)
         else:
-            self._fake.music_requests.append(json.loads(body))
+            self._fake.record_music_request(json.loads(body))
             self._reply(HTTPStatus.OK, "audio/mpeg", self._fake.mp3)
+
+    def send_error(
+        self,
+        code: int,
+        message: str | None = None,  # None: the standard text for the code.
+        explain: str | None = None,  # None: the standard text for the code.
+    ) -> None:
+        """Record what the standard library refuses: other methods, broken requests.
+
+        A broken request may have no method or path, so its whole first line is
+        recorded. That is empty when the line was too long to read.
+        """
+        self._fake.record_refusal(f"{self.requestline or '(no request line)'}: {code}")
+        super().send_error(code, message, explain)
 
     def finish(self) -> None:
         super().finish()
-        # The server closes the socket it accepted, not the TLS one around it.
+        # The server closes only the plain socket it accepted. The TLS socket that
+        # do_CONNECT made is known only here, so it must be closed here.
         self.connection.close()
 
     def _refuse(self, status: HTTPStatus) -> None:
-        self._fake.refused.append(f"{self.command} {self.path}: {status}")
+        self._fake.record_refusal(f"{self.command} {self.path}: {status}")
         self._reply(status, "application/json", b'{"detail": "refused by the test"}')
 
     def _reply(self, status: HTTPStatus, kind: str, body: bytes) -> None:
@@ -161,7 +188,7 @@ class FakeElevenLabs:
         self._music_requests = []
         self._refused = []
         self._server = _Server(("127.0.0.1", 0), _Handler)
-        self._server.fake = self
+        self._server.answer_for(self)
         self._thread = Thread(target=self._server.serve_forever, daemon=True)
         return self
 
@@ -189,6 +216,14 @@ class FakeElevenLabs:
     @property
     def refused(self) -> list[str]:
         return self._refused
+
+    def record_music_request(self, body: dict[str, object]) -> None:
+        """Keep the JSON body of a request that gets the MP3."""
+        self._music_requests.append(body)
+
+    def record_refusal(self, what: str) -> None:
+        """Keep one thing that arrived and did not get the MP3."""
+        self._refused.append(what)
 
     def __enter__(self) -> Self:
         self._thread.start()
