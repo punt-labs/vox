@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In a call, Vox no longer asks you to confirm what you said. It ends with one short recap and does not ask whether anything is wrong with it; to change something, say so at any time. "Stop it" stops the worker you were just talking about, and when two are running and it could mean either, Vox asks which one. Before, it could stop both (PL-1915).
 - After `/call`, your session acts on what you said in the call without asking you to confirm it, and asks only about what the call left open (PL-1915).
-- `vox worker retire` works when the worker's project is a linked git worktree, or when that worktree is gone. Before, it refused, also with `--force` (PL-1915).
+- `vox worker retire` works when the worker's project is a linked git worktree and, with `--force`, when that worktree is gone. Before, it refused both (PL-1915).
 - A music script with very long prompts in a language that is not written in ASCII no longer loses the connection to voxd: a message may be 1 MiB, before 256 KiB (PL-2842).
 - Text with a NUL character or half of an emoji is refused in a music script. Before, the first cut the text off in the file, and the second failed after the track was paid for (PL-2842).
 - Long speech ends with 150 ms of silence, like short speech. Before, text over the provider's limit for one request ended with 300 ms. A long text that voxd already keeps in its speech cache has the old ending until it is made again (PL-2863).
