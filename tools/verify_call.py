@@ -28,10 +28,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 from urllib.parse import urlsplit
 
+from verify_actions import ActionCount, ActionJudge
 from verify_judge import (
     TIMEOUT_EXIT,
-    ActionCount,
-    ActionJudge,
     HandoffJudge,
     Judge,
     SessionJudge,

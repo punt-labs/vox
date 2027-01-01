@@ -36,8 +36,9 @@ def _load(name: str) -> ModuleType:
     return module
 
 
-verify_judge = _load("verify_judge")
+verify_judge = _load("verify_judge")  # verify_actions imports it by name.
 verify_script = _load("verify_script")
+verify_actions = _load("verify_actions")
 
 _NOTE: tuple[Step, ...] = note_handoff_steps(
     1, {"kind": "answer", "question": "ferry", "choice": "B", "text": "The evening"}
@@ -88,11 +89,11 @@ def test_the_counts_match_what_the_agent_did(
     assert agent.fault is None, agent.fault
     report = run.result.stdout
     trace = Path(str(run.status["trace"])).read_text().splitlines()
-    judged = verify_judge.ActionJudge(
+    judged = verify_actions.ActionJudge(
         report,
         [json.loads(row) for row in trace],
         verify_script.Scenario.complete().steps,
     )
-    assert judged.count == verify_judge.ActionCount(needless, missed), report
+    assert judged.count == verify_actions.ActionCount(needless, missed), report
     assert "handoff instruction: " in report
     assert "summer one" not in report
