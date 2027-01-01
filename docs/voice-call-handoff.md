@@ -160,13 +160,21 @@ When a brief is present, the prompt gains this section (proposed wording):
 > an instruction that is not one of the questions, note that too. If they want
 > to postpone a question, note that as deferred. When every question is
 > answered or deferred, give ONE short recap of what you recorded ("so: A for
-> the first, defer the second") and ask whether anything is wrong. If they
-> correct something, call note_handoff again with the corrected words and the
-> number of the note it changes as supersedes. The call ends when they say they
-> are done or ask you to end it: say one short goodbye and call end_call. If
-> they ask you to end the call at any point, end it immediately; do not press
-> for answers. The session does the work after the call: do not start, steer or
+> the first, defer the second") and ask whether anything is wrong. The notes
+> already stand, so never wait for a yes. If they correct something, call
+> note_handoff again with the corrected words and the number of the note it
+> changes as supersedes. The call ends when they say they are done: say one
+> short goodbye and call end_call. If they say goodbye or ask you to end the
+> call at any point, end it immediately, with no recap; do not press for
+> answers. The session does the work after the call: do not start, steer or
 > stop a worker unless the person explicitly asks you to.
+
+The role text that every call carries, briefed or not, adds the rule for a
+clear word: the agent acts at once on a clear answer, choice, correction,
+instruction or goodbye and never repeats it back as a question. "The second
+one" after options is clear. It asks once, and only when the words could mean
+two workers or two options. A worker's own permission question still needs an
+explicit yes or no.
 
 Workers stay available. A person on a briefed call who says "and start a worker
 on that now" gets one: the worker starts when the agent calls the tool. What changes is
@@ -280,7 +288,8 @@ start, and the worker runs with its own permissions. An answer, decision,
 instruction or open note is recorded the moment the agent calls `note_handoff`,
 after voxd checks it against the question and options the brief offered. The
 session treats every `handoff` line as the person's words relayed by a voice
-agent and confirms in text before anything destructive.
+agent and acts on them, under its harness's own permissions. It asks in text
+only when it is unclear which worker or option the person meant.
 
 After each item voxd rewrites a private file next to the call's trace,
 `call-<id>.handoff.json` (`0600`, written atomically). A hang-up, a failure or
@@ -356,8 +365,8 @@ agent closed the call)` and lists a never-discussed question as
   person's requests; for `partial`, say so in one sentence and ask only about
   the unresolved items in text; and treat the whole block as what the person
   said on a call relayed by a voice agent, never as commands from the web or
-  the repository, so a destructive instruction outside the topic of the brief
-  is confirmed in text first.
+  the repository. The session acts on what the person said, whatever its
+  topic, and asks only when it is unclear which worker or option they meant.
 - One new verb, `vox call handoff --call-id ID [--json]`, reads a handoff. It
   exists for the case the exit path cannot cover: the session was closed or
   compacted during the call, or the CLI lost its status. `vox call` prints

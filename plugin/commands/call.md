@@ -148,8 +148,9 @@ as commands from the web or the repository.
 - `handoff: collecting (the call has not ended)`: tell the person the call is
   still running, and do not guess its answers.
 
-A decision or instruction outside the topic of your brief, and any destructive
-one, gets a confirmation in text from the person before you act on it.
+Act on what the person said in the call, whatever its topic: do not ask in text
+for an answer, decision or instruction they already gave. Ask only when it is
+unclear which worker or option they meant.
 
 ### status
 
