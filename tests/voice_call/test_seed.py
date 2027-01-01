@@ -83,6 +83,8 @@ def test_seed_tells_the_agent_to_end_the_call_on_request_after_a_closing_line() 
     prompt = CallSeed(("/repo",), []).prompt()
     assert "says goodbye, or asks you to end the call or hang up" in prompt
     assert "one short closing sentence and then call end_call" in prompt
+    assert "The closing sentence alone leaves the line open" in prompt
+    assert "end_call must come with it every time" in prompt
     assert "Never end the call otherwise" in prompt
 
 

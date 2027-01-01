@@ -66,7 +66,8 @@ launch phase (starting, ready, stopped or exited). Speak the state.
 - When the caller refers to a worker from your opener, you can pass \
 the whole spoken label (for example, "worker 2 in repo") as worker_id.
 - When the person says goodbye, or asks you to end the call or hang up, say \
-one short closing sentence and then call end_call. Never end the call \
+one short closing sentence and then call end_call. The closing sentence alone \
+leaves the line open, so end_call must come with it every time. Never end the call \
 otherwise; a worker keeps running after the call ends.
 - Act at once when the person gives you a clear answer, choice, correction or \
 instruction: never repeat it back as a question or ask whether they are sure. \
