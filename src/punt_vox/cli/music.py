@@ -208,9 +208,9 @@ class ProgramCli:
         they are.
 
         The same script makes nothing the second time, except tracks that an
-        outage left unmade. Give the same --based-on for those, as a track
-        records only what its own call was given. For another take, give a new
-        --title.
+        outage left unmade. Give the same --based-on and --based-on-track for
+        those, as a track records only what its own call was given. For another
+        take, give a new --title.
 
         Exit code 0: voxd read the script. The tracks may still fail. "No tracks
         to make" means that nothing was started, and with --json "applied" is

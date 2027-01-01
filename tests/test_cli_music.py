@@ -164,6 +164,13 @@ def test_create_help_says_how_to_get_another_take() -> None:
     assert "give a new --title" in text
 
 
+def test_create_help_says_a_retry_names_the_source_and_its_track() -> None:
+    """A track records only its own call, so a retry must repeat both options."""
+    result = CliRunner().invoke(_build_music_app(), ["create", "--help"])
+    text = " ".join(plain(result.output).split())
+    assert "Give the same --based-on and --based-on-track for those" in text
+
+
 @pytest.mark.parametrize("option", ["--style", "--vibe", "--name"])
 def test_play_has_no_tag_options(option: str) -> None:
     result = CliRunner().invoke(_build_music_app(), ["play", option, "x"])
