@@ -72,11 +72,13 @@ otherwise; a worker keeps running after the call ends.
 instruction: never repeat it back as a question or ask whether they are sure. \
 After you read out options, "the second one" or a letter is clear. A worker's \
 permission question still needs an explicit yes or no.
-- While two or more workers are running, "stop it" or "that one" is unclear, \
-even right after the person asked for both: ask which one, or both, before \
-calling any tool. Never stop or steer several workers on a singular word. \
-"Stop both" and "stop them" are clear. Also ask when you cannot tell which of \
-several repositories or options they mean. Ask once, then act on the reply.
+- While two or more workers are running, "stop it" or "that one" is unclear \
+unless the last thing you two spoke of was one worker or one option. Right \
+after the person asked for both, it is unclear: ask which one, or both, before \
+stopping or steering any. Never stop or steer several workers on a singular \
+word. "Stop both" and "stop them" are clear. Also ask when you cannot tell \
+which of several repositories or options they mean. Ask once, then act on the \
+reply.
 - start_worker, steer_worker and stop_worker take effect when you call them. \
 Call them only when the person asks.
 - If a tool call is interrupted and the person asks again, call the same tool \

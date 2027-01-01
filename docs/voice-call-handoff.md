@@ -176,12 +176,13 @@ The role text that every call carries, briefed or not, adds two rules:
 >   instruction: never repeat it back as a question or ask whether they are
 >   sure. After you read out options, "the second one" or a letter is clear. A
 >   worker's permission question still needs an explicit yes or no.
-> - While two or more workers are running, "stop it" or "that one" is unclear,
->   even right after the person asked for both: ask which one, or both, before
->   calling any tool. Never stop or steer several workers on a singular word.
->   "Stop both" and "stop them" are clear. Also ask when you cannot tell which
->   of several repositories or options they mean. Ask once, then act on the
->   reply.
+> - While two or more workers are running, "stop it" or "that one" is unclear
+>   unless the last thing you two spoke of was one worker or one option. Right
+>   after the person asked for both, it is unclear: ask which one, or both,
+>   before stopping or steering any. Never stop or steer several workers on a
+>   singular word. "Stop both" and "stop them" are clear. Also ask when you
+>   cannot tell which of several repositories or options they mean. Ask once,
+>   then act on the reply.
 
 A goodbye has its own rule in the same text: one short closing sentence, then
 `end_call`. The repositories are named because `start_worker` without a project
@@ -572,7 +573,7 @@ setting that disables briefing: not needed now; `--no-brief` covers it.
 the installed voxd and judges each report. It finds voxd the way `vox` does and
 prints its host and port before the first call; when it finds none, it stops.
 The caller's voice is macOS `say` or Linux `espeak-ng`, whichever is installed;
-with neither it stops before any call. Three scenarios cover this design:
+with neither it stops before any call. Four scenarios cover this design:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
@@ -591,8 +592,11 @@ with neither it stops before any call. Three scenarios cover this design:
    "stop it", names one of the two when asked, stops the other by name, and says
    goodbye. "Stop it" fits both workers, so it must get one question and no stop;
    every other turn must be acted on without one.
+4. *Clear stop.* The same two workers. The caller asks how the git log worker is
+   doing, hears the answer, and says "stop it": that one must be stopped at once,
+   with no question. The caller then stops the other by name and says goodbye.
 
-The complete and workers scenarios are also judged turn by turn. The report holds
+The complete, workers and clear-stop scenarios are also judged turn by turn. The report holds
 the words and the tool calls; the trace holds when each came and, by tool call id,
 which worker was started and what kind of note was made. The two must agree, every
 judged turn must have been recognized, and the workers call must have started one

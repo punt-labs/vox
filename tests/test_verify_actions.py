@@ -516,6 +516,24 @@ def test_a_call_without_one_worker_for_each_task_cannot_be_counted(
         _workers(rest(which_one(call)))
 
 
+# --- the clear-stop call: "stop it" about the one just spoken of -----------------
+
+
+def _asked_about_the_log() -> SpokenCall:
+    call = two_workers().user("How is the git log worker doing?")
+    return call.tool("worker_status", worker_id=_LOG).agent("It is finished.")
+
+
+def test_stop_it_about_the_worker_just_spoken_of_is_acted_on_at_once() -> None:
+    call = rest(_asked_about_the_log().user("Stop it.").stop(_LOG).agent("Stopped."))
+    assert _judge(call, "clear_stop") == (_count(), {})
+
+
+def test_asking_which_one_was_just_spoken_of_is_needless() -> None:
+    call = _asked_about_the_log().user("Stop it.").agent("Which one?").stop(_LOG)
+    assert _judge(rest(call), "clear_stop")[0] == _count(needless=1)
+
+
 # --- adding up ------------------------------------------------------------------
 
 

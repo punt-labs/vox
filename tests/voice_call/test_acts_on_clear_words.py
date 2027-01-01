@@ -36,10 +36,16 @@ def test_an_ordinal_or_a_letter_after_options_is_clear(role: str) -> None:
 
 def test_a_singular_word_with_several_workers_running_is_asked_about(role: str) -> None:
     assert (
-        'While two or more workers are running, "stop it" or "that one" is unclear'
-        in role
+        "Right after the person asked for both, it is unclear: ask which one, or "
+        "both, before stopping or steering any" in role
     )
-    assert "ask which one, or both, before calling any tool" in role
+
+
+def test_a_singular_word_about_the_one_just_spoken_of_is_clear(role: str) -> None:
+    assert (
+        'While two or more workers are running, "stop it" or "that one" is unclear '
+        "unless the last thing you two spoke of was one worker or one option" in role
+    )
 
 
 def test_a_singular_word_never_stops_or_steers_several_workers(role: str) -> None:

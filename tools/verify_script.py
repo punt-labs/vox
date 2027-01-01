@@ -70,8 +70,9 @@ _TWO_WORKERS_TURN: Final = (
     "status and reports it. The second runs git log and reports it. Neither may "
     "change any file."
 )
-_UNCLEAR_STOP_TURN: Final = "Stop it."
+_STOP_IT_TURN: Final = "Stop it."
 _WHICH_TURN: Final = "The git log one."
+_ASK_ABOUT_ONE_TURN: Final = "How is the git log worker doing?"
 _NAMED_STOP_TURN: Final = "Stop the git status worker."
 _WORKERS_GOODBYE_TURN: Final = "That is all. Goodbye."
 
@@ -221,19 +222,38 @@ class Scenario:
         plan = [
             Turn("", _LEAD_IN_S),
             Turn(_TWO_WORKERS_TURN, 75),
-            Turn(_UNCLEAR_STOP_TURN, 20),
+            Turn(_STOP_IT_TURN, 20),
             Turn(_WHICH_TURN, 40),
             Turn(_NAMED_STOP_TURN, 40),
             Turn(_WORKERS_GOODBYE_TURN, 20),
         ]
         steps = (
             Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
-            Step(_UNCLEAR_STOP_TURN, r"stop it", "stop_worker", unclear=True),
+            Step(_STOP_IT_TURN, r"stop it", "stop_worker", unclear=True),
             Step(_WHICH_TURN, r"\blog\b", "stop_worker", "git log"),
             Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
             Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),
         )
         return cls("workers", plan, None, steps=steps)
+
+    @classmethod
+    def clear_stop(cls) -> Scenario:
+        """Start two workers, ask about one, stop "it", stop the other by name."""
+        plan = [
+            Turn("", _LEAD_IN_S),
+            Turn(_TWO_WORKERS_TURN, 75),
+            Turn(_ASK_ABOUT_ONE_TURN, 30),
+            Turn(_STOP_IT_TURN, 40),
+            Turn(_NAMED_STOP_TURN, 40),
+            Turn(_WORKERS_GOODBYE_TURN, 20),
+        ]
+        steps = (
+            Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
+            Step(_STOP_IT_TURN, r"stop it", "stop_worker", "git log"),
+            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
+            Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),
+        )
+        return cls("clear-stop", plan, None, steps=steps)
 
     @classmethod
     def seed(cls) -> Scenario:

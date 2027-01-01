@@ -8,9 +8,10 @@ the real ElevenLabs agent. The caller's turns are generated here with ``say`` or
 Some calls start read-only workers; any that the agent left behind is stopped
 afterwards.
 
-To compare two prompts, run ``verify_call.py --repeat N complete workers`` against
-a private voxd of each and compare the totals it prints last. Between the calls of
-a repeat, the workers of the last call are discarded with their worktrees.
+To compare two prompts, run ``verify_call.py --repeat N complete workers
+clear-stop`` against a private voxd of each and compare the totals it prints last.
+Between the calls of a repeat, the workers of the last call are discarded with
+their worktrees.
 """
 
 from __future__ import annotations
@@ -75,8 +76,9 @@ SCENARIOS: Final = (
     "seed",
     "history",
     "workers",
+    "clear-stop",
 )
-_COUNTED: Final = ("complete", "workers")  # Judged turn by turn.
+_COUNTED: Final = ("complete", "workers", "clear-stop")  # Judged turn by turn.
 _NAMES: Final = ", ".join(SCENARIOS)
 _SPEECH: Final = ("say", "espeak-ng")  # macOS, then Linux.
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
@@ -657,6 +659,8 @@ def _scenario(name: str, *, search: bool) -> RunResult:
             return _run_scripted(Scenario.history())
         case "workers":
             return _run_scripted(Scenario.workers())
+        case "clear-stop":
+            return _run_scripted(Scenario.clear_stop())
         case _:
             raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
 
@@ -700,7 +704,8 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
     """Place the named scenarios *repeat* times, then print the totals.
 
     ``delegation`` is workers, docs and search; ``complete`` and ``partial`` are
-    briefed calls judged on their handoff; ``workers`` stops one of two workers.
+    briefed calls judged on their handoff; ``workers`` and ``clear-stop`` stop
+    one of two workers.
     A single round stops at the first scenario that does not pass. A repeated one
     goes on, because its totals are the result. Between its calls the workers of
     the last call are discarded, so that each call finds the same start. It stops

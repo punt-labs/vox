@@ -2048,7 +2048,31 @@ def test_the_scenario_names_include_the_session_scenarios() -> None:
         "seed",
         "history",
         "workers",
+        "clear-stop",
     )
+
+
+def test_the_clear_stop_scenario_asks_about_one_worker_then_says_stop_it() -> None:
+    scenario = verify_script.Scenario.clear_stop()
+    assert [t.text for t in scenario.plan[2:]] == [
+        "How is the git log worker doing?",
+        "Stop it.",
+        "Stop the git status worker.",
+        "That is all. Goodbye.",
+    ]
+    assert not any(step.unclear for step in scenario.steps)
+
+
+def test_a_clear_stop_call_is_placed_by_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = two_workers().user("How is the git log worker doing?").agent("Finished.")
+    call.user("Stop it.").stop("bbbb2222").agent("Stopped it.")
+    _repeated(monkeypatch, tmp_path, rest(call))
+    code = _run_rounds(1, "clear-stop")
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "totals clear-stop: 1 of 1 runs passed; 1 of 1 counted" in out
 
 
 # --- the same scenario, placed several times ------------------------------------
