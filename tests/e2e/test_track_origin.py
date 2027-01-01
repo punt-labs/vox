@@ -60,14 +60,17 @@ def other() -> Iterator[PrivateVox]:
         yield private
 
 
-def _listed(vox: PrivateVox, name: str) -> dict[str, object]:
-    """Return the row of the album called ``name`` once the daemon lists it."""
+def _listed(vox: PrivateVox, name: str, ready: int = 1) -> dict[str, object]:
+    """Return the row of the album called ``name`` once it has ``ready`` tracks.
+
+    The daemon may list a folder that is being copied in before all of it is there.
+    """
 
     def found() -> list[dict[str, object]]:
         albums = rows(vox.music("list"), "programs")
-        return [album for album in albums if album["name"] == name]
+        return [a for a in albums if (a["name"], a["ready"]) == (name, ready)]
 
-    vox.wait_for(lambda: bool(found()), f"{name} to be listed")
+    vox.wait_for(lambda: bool(found()), f"{name} to be listed with {ready} ready")
     return found()[0]
 
 
@@ -174,7 +177,7 @@ def test_an_exported_album_keeps_its_record_in_another_library(
 
     shutil.copytree(exported, library(other) / exported.name)
 
-    row = _listed(other, "Dawn Patrol")
+    row = _listed(other, "Dawn Patrol", ready=12)
     there = other.music("show", "Dawn Patrol")
     assert row["id"] != dawn
     assert complete_prompts(there) == complete_prompts(here)
@@ -342,7 +345,8 @@ def test_a_part_that_cannot_be_read_says_why(vox: PrivateVox) -> None:
     dawn = make(vox, _DAWN, "--title", "Dawn Patrol")
     files = tracks(vox, dawn)
     _damage(files[1])
-    files[3].unlink()
+    # Not removed: the daemon drops a track whose file is gone when it next looks.
+    files[3].chmod(0)
     files[5].write_bytes(bytes(10) + files[5].read_bytes()[10:])  # no header
 
     shown = vox.music("show", dawn)
@@ -353,11 +357,11 @@ def test_a_part_that_cannot_be_read_says_why(vox: PrivateVox) -> None:
         if "unreadable" in part
     }
     assert faults.keys() == {2, 4, 6}, faults
-    assert faults[4] == "No such file or directory"
+    assert faults[4] == "Permission denied"
     assert faults[6] == "the file has no tags"
     assert str(vox.home) not in json.dumps(faults)
     assert complete_prompts(shown) == {
         n: f"{_BASE} {variation}" for n, variation in enumerate(_VARIATIONS, start=1)
     }
     text = vox.run("show", dawn).stdout
-    assert "(tags not readable: No such file or directory)" in text
+    assert "(tags not readable: Permission denied)" in text
