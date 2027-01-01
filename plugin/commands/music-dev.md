@@ -116,7 +116,9 @@ Parse `$ARGUMENTS`; the first word is the verb:
    `base_prompt` and the 12 `variations`, adding `title` only when the user
    named one. With `--program`, pass it as `program` and leave `title` out: the
    album keeps its own name, style, mood and tracks, and each prompt that none of
-   them was made from makes a new track.
+   them was made from makes a new track. When you add tracks to a saved album, pass
+   `style` and `vibe` only when the user named them or the album's `origins` have
+   them: the new tracks record them as asked for.
    When the user wants music like a saved album, the skill reads how that album
    was made with `music_show` and passes `based_on`, and `based_on_track` for one
    track of it. It passes `user_request`, the user's own words, whenever the user
@@ -135,7 +137,8 @@ Parse `$ARGUMENTS`; the first word is the verb:
    made`; stop checking when `making` is false. When tracks are not made (an
    outage, a rejected key or an empty plan), report the reason. To retry, call
    `music_create` again with the exact same prompts and the `album_id` as
-   `program`. Pass the same `user_request`, `based_on` and `based_on_track` too;
+   `program`. Pass the same `style`, `vibe`, `user_request`, `based_on` and
+   `based_on_track` too, because the new tracks record only what this call passes;
    leave out the last two if the source has been removed since. A call without
    `program` whose prompts differ mints a new album and pays again. When `list` shows every track failed or not recorded and none finished, report
    what it shows.

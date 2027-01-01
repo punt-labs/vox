@@ -128,9 +128,12 @@ saying so.
   user asked for in their own words, and `based_on`, the id or name of the saved
   album this music starts from, with `based_on_track` for one track of it (its
   `track` number in `music_show`). Anyone given a copy of the file can read them. On a
-  retry pass the same `user_request`, `based_on` and `based_on_track`; leave out the
-  last two if the source has been removed since. A `warning` says that they were not
-  recorded: tell the user.
+  retry pass the same `style`, `vibe`, `user_request`, `based_on` and `based_on_track`,
+  because the new tracks record only what this call passes; leave out the last two if
+  the source has been removed since. When you add tracks to a saved album, pass `style`
+  and `vibe` only when the user named them or the album's `origins` have them: the new
+  tracks record them as asked for. A `warning` says that the request or the source was
+  not recorded: tell the user.
 - `mic:music_play` — play a saved album from disk; no generation, no credits.
   `program` is an id, a name, or a style or mood; the first that matches, in that
   order, decides. Once `music_list` shows a finished track in the
@@ -247,4 +250,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: b871a3bff38fc048b43fd11a0ff38c645371b842982eb11bb2b5c1b2fc7f003e -->
+<!-- vox-guide-source-sha256: cce3e719422c8c648321e2a7aa63072e3a291fb74f971367e9ff306b24201c62 -->

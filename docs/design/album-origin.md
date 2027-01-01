@@ -388,9 +388,14 @@ A limit of 256 KiB would close the connection on such a script.
   the folder is renamed.
 - **A retry.** Tracks made by a later `music_create` carry what that call
   passed, with its own date, and appear as a second entry in `origins`. The tool
-  text and the skill tell the agent to repeat `user_request`, `based_on` and
-  `based_on_track`, and to leave the last two out if the source has been removed
-  since.
+  text and the skill tell the agent to repeat `style`, `vibe`, `user_request`,
+  `based_on` and `based_on_track`, and to leave the last two out if the source has
+  been removed since. Nothing is filled in from the album: its tags may be
+  stand-ins.
+- **Adding to a saved album.** The same texts tell the agent to pass `style` and
+  `vibe` only when the user named them or the album's `origins` have them. The
+  agent may write the prompts from the tags in the album's row, but it does not
+  pass those tags on: the record would claim something nobody asked for.
 - **A failed track.** It has no audio, so it has no record. Its prompt stays in
   the index.
 - **A file whose tags cannot be read.** The part is listed by its number, as it

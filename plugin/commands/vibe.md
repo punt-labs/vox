@@ -106,7 +106,7 @@ you set the vibe:
    (`album_id`) shows a finished track, then
    `music_play(program="<that id>")`. Stop checking when its
    row's `making` is false; report any `not made` tracks (`music_create` with the
-   same prompts, and that id as `program`, retries them) and what `list` shows when none finished.
+   same prompts, `style` and `vibe`, and that id as `program`, retries them) and what `list` shows when none finished.
 
 No `music_hint` (music off) → do nothing music-wise. No text output after the
 vibe change itself — the panel confirms with the vibe shift.

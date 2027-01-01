@@ -75,9 +75,13 @@ Before asking anything, collect what the request and the session already say.
 
 ### Adding to a saved album asks nothing
 
-With `--program`, or when the user names a saved album to add to, take the style
-and the mood from that album's `music_list` row (`style` and `vibe`), not from
-the session. Do not ask the user anything. Go straight to Phase 3.
+With `--program`, or when the user names a saved album to add to, write in that
+album's style and mood, not the session's. Read them with
+`music_show(program="<album_id>")`: `origins` has the ones asked for. Where it has
+none, go by the `style` and `vibe` of the album's `program` row and by its prompts.
+The row is enough to write from, but its two tags may be stand-ins: an album made
+without a style is tagged `ambient`, and one made without a mood has its style as
+the mood. Do not ask the user anything. Go straight to Phase 3.
 
 ### Music like a saved album asks nothing
 
@@ -92,7 +96,8 @@ Dawn Patrol, but slower"), read how it was made before you write anything:
    `user_request`, the style, the mood and the `base_prompt`. A part's own text is
    its `variation`, or its complete `prompt`. An album made before vox kept this
    record has no entry: use its prompts, and the `style` and `vibe` of its
-   `program` row, and do not guess the rest.
+   `program` row, and do not guess the rest. Those two tags may be stand-ins, as
+   above: where they do not fit the prompts, go by the prompts.
 3. Take the style and the mood from that record, changed as the user asked. Do not
    ask the user anything. Go to Phase 4, and start from the album's own prompts
    instead of a template. Write new ones that carry the change: "slower" lowers
@@ -223,7 +228,9 @@ When the user names a saved album to add to, pass its id or name as `program`
 and leave `title` out. The album keeps its own name, style, mood and tracks. Each
 prompt that none of its tracks was made from makes a new track, which gets the
 next free number: 12 new variations add 12 tracks, and a `base_prompt` alone adds
-one.
+one. When you add tracks to a saved album, pass `style` and `vibe` only when the
+user named them or the album's `origins` have them: the new tracks record them as
+asked for.
 
 `music_create` is not a control action. It starts a creation and plays nothing,
 so the user hears nothing yet. Read its reply: `started` lists the tracks being
@@ -236,9 +243,9 @@ and call `music_play(program="<album_id>")`. Stop checking when the row's
 `making` is false. If tracks are `not made` (an outage, a rejected key or an
 empty plan), report the reason and say that `music_create` again retries them.
 Retry with the exact same prompts and the `album_id` as `program`. Pass the
-same `user_request`, `based_on` and `based_on_track` too, because the new tracks
-record only what this call passes; leave out the last two if the source has been
-removed since. A call
+same `style`, `vibe`, `user_request`, `based_on` and `based_on_track` too, because
+the new tracks record only what this call passes; leave out the last two if the
+source has been removed since. A call
 without `program` whose prompts differ mints a new album and pays again.
 Failed tracks are never made again; `music_show(program="<album_id>")` gives the
 reason of each.

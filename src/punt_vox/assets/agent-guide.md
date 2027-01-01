@@ -128,9 +128,12 @@ saying so.
   user asked for in their own words, and `based_on`, the id or name of the saved
   album this music starts from, with `based_on_track` for one track of it (its
   `track` number in `music_show`). Anyone given a copy of the file can read them. On a
-  retry pass the same `user_request`, `based_on` and `based_on_track`; leave out the
-  last two if the source has been removed since. A `warning` says that they were not
-  recorded: tell the user.
+  retry pass the same `style`, `vibe`, `user_request`, `based_on` and `based_on_track`,
+  because the new tracks record only what this call passes; leave out the last two if
+  the source has been removed since. When you add tracks to a saved album, pass `style`
+  and `vibe` only when the user named them or the album's `origins` have them: the new
+  tracks record them as asked for. A `warning` says that the request or the source was
+  not recorded: tell the user.
 - `mic:music_play` — play a saved album from disk; no generation, no credits.
   `program` is an id, a name, or a style or mood; the first that matches, in that
   order, decides. Once `music_list` shows a finished track in the

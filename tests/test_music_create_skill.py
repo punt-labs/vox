@@ -16,6 +16,7 @@ from typing import Self
 import pytest
 
 from punt_vox.core.types.programs.control import StartRequest
+from punt_vox.mcp.music_create import CreateArgs
 
 _PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 _SKILL_DIR = _PLUGIN / "skills" / "music-create"
@@ -336,9 +337,47 @@ def test_docs_say_how_to_make_music_like_a_saved_album(doc: Path) -> None:
         assert needed in text
 
 
-@pytest.mark.parametrize("doc", (_MUSIC_MD, _SKILL_MD, _GUIDE_MD), ids=lambda p: p.stem)
-def test_docs_say_a_retry_repeats_the_request_and_the_source(doc: Path) -> None:
+def _guidance() -> dict[str, str]:
+    """Return each text that tells an agent how to call ``music_create``."""
+    docs = {
+        "command": _MUSIC_MD,
+        "skill": _SKILL_MD,
+        "guide": _GUIDE_MD,
+        "deposited guide": _PLUGIN.parent / ".punt-labs" / "vox" / "CLAUDE.md",
+    }
+    texts = {name: doc.read_text(encoding="utf-8") for name, doc in docs.items()}
+    texts["tool"] = CreateArgs.TOOL_DESCRIPTION.replace("``", "`")
+    return {name: " ".join(text.split()) for name, text in texts.items()}
+
+
+_GUIDANCE = _guidance()
+
+
+@pytest.mark.parametrize("name", _GUIDANCE)
+def test_a_retry_repeats_all_that_the_record_takes_from_the_call(name: str) -> None:
     """Tracks that a retry makes carry only what the retry passed."""
+    repeated = "same `style`, `vibe`, `user_request`, `based_on` and `based_on_track`"
+    assert repeated in _GUIDANCE[name]
+    assert "if the source has been removed since" in _GUIDANCE[name]
+
+
+@pytest.mark.parametrize("doc", _VIBE_DOCS, ids=lambda p: p.stem)
+def test_a_retry_after_a_vibe_change_repeats_the_style_and_the_mood(doc: Path) -> None:
     text = " ".join(doc.read_text(encoding="utf-8").split())
-    assert "same `user_request`, `based_on` and `based_on_track`" in text
-    assert "if the source has been removed" in text
+    assert "same prompts, `style` and `vibe`, and that id as `program`" in text
+
+
+@pytest.mark.parametrize("name", _GUIDANCE)
+def test_adding_to_an_album_records_no_style_that_nobody_asked_for(name: str) -> None:
+    """The tags of an album may be stand-ins, and the record would claim them."""
+    rule = (
+        "pass `style` and `vibe` only when the user named them or the album's"
+        " `origins` have them"
+    )
+    assert rule in _GUIDANCE[name]
+
+
+def test_the_skill_says_that_the_tags_of_an_album_may_be_stand_ins() -> None:
+    skill = _GUIDANCE["skill"]
+    assert "take the style and the mood from that album's `music_list` row" not in skill
+    assert skill.count("may be stand-ins") == 2  # adding to an album, and one like it
