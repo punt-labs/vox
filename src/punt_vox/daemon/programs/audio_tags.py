@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
+from punt_vox.core.types.programs.track_origin import NO_ORIGIN, TrackOrigin
+
 __all__ = ["AudioTags", "Picture"]
 
 
@@ -23,7 +25,8 @@ class AudioTags:
     """The tags a player shows; a text the file lacks is empty.
 
     ``tempo`` and ``key`` are display text: ``100 BPM``, ``A minor``. A disc or
-    track number the file lacks is zero. Only a track vox made has a ``prompt``.
+    track number the file lacks is zero. Only a track vox made has a ``prompt`` and
+    an ``origin``, the record of how it was made.
     """
 
     title: str = ""
@@ -35,6 +38,7 @@ class AudioTags:
     disc: int = 0
     track: int = 0
     prompt: str = ""
+    origin: TrackOrigin = NO_ORIGIN
 
     def track_title(self, file: str, index: int) -> str:
         """Return the title to show; one that is only the file's name is no title."""

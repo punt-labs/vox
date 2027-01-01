@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.control import ProgramSummary
@@ -17,6 +18,7 @@ from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.programs.audio_tags import AudioTags
 from punt_vox.daemon.programs.mp3_file import AUDIO_FAULTS, read_tags
 from punt_vox.daemon.wire_reply import WireReply
+from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,6 +32,8 @@ if TYPE_CHECKING:
     from punt_vox.daemon.programs.service import ProgramService
 
 __all__ = ["ShowHandler"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -98,10 +102,7 @@ class ShowHandler:
         manifest = album.read()
         directory = self._library.album_dir(album)
         ready = [entry for entry in manifest.parts if entry.is_ready]
-        parts = (
-            PartView(n, entry.index, _title(directory, entry), entry.duration_ms)
-            for n, entry in enumerate(ready, start=1)
-        )
+        parts = (_part(n, directory, entry) for n, entry in enumerate(ready, start=1))
         failed = (
             PartFault(entry.index, FaultState.FAILED, entry.reason or "")
             for entry in manifest.failed_parts()
@@ -113,10 +114,36 @@ def _track(fault: PartFault) -> int:
     return fault.track
 
 
-def _title(directory: Path, entry: PartEntry) -> str:
-    """Return the title in the part's file; its number when the file has none."""
+def _part(number: int, directory: Path, entry: PartEntry) -> PartView:
+    """Return the part as its file describes it.
+
+    The manifest gives the prompt where the file has none. A part whose file cannot
+    be read is still listed, with the reason.
+    """
+    tags, unreadable = AudioTags(), ""
     try:
         tags = read_tags(directory / entry.file)
-    except AUDIO_FAULTS:
-        tags = AudioTags()  # the player logs why; the part is still worth listing
-    return tags.track_title(entry.file, entry.index)
+    except AUDIO_FAULTS as exc:
+        logger.warning("music: no tags read from %s: %s", entry.file, exc)
+        unreadable = _reason(exc)
+    return PartView(
+        number,
+        entry.index,
+        tags.track_title(entry.file, entry.index),
+        entry.duration_ms,
+        tags.prompt or entry.prompt or "",
+        tags.origin,
+        unreadable,
+    )
+
+
+def _reason(exc: Exception) -> str:
+    """Return why a file's tags cannot be read, without the path of the file.
+
+    The path is in the text of a disk fault, and in that of a mutagen error that
+    wraps one.
+    """
+    disk = exc if isinstance(exc, OSError) else exc.__context__
+    if isinstance(disk, OSError) and disk.strerror:
+        return disk.strerror
+    return SafeText.scrub(str(exc)) or "the tags are damaged"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.core.types.programs.vibe_label import VibeLabel
@@ -172,11 +173,12 @@ class AlbumCreator:
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
         self._creations.check_settings()
+        origin = request.origin(datetime.now(UTC))
         album = self._album(request, prompts)
         store = FollowedAlbum(self._catalog, album)
         # The title of an album of one track is that track's title too.
         title = (request.name or "") if prompts.track_count == 1 else ""
-        job = AlbumRequest(store, album.manifest.tags, prompts, title)
+        job = AlbumRequest(store, album.manifest.tags, prompts, title, origin=origin)
         indices = self._creations.start(album.id, job, adds=request.program is not None)
         if indices:
             return CreationStart.started(

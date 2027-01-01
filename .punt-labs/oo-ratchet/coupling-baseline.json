@@ -1344,7 +1344,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/core/types/programs/control.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1414,7 +1414,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/core/types/programs/program_view.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1437,6 +1437,13 @@
   "src/punt_vox/core/types/programs/status_views.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/punt_vox/core/types/programs/track_origin.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -2653,7 +2660,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/audio_tags.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2730,7 +2737,7 @@
     "avg_lcom": 0.373
   },
   "src/punt_vox/daemon/programs/creation/album_request.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -2905,7 +2912,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/mp3_file.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 6.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -3045,7 +3052,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/part_tags.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -3192,7 +3199,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/daemon/programs/show_handler.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

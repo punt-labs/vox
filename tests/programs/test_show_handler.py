@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from datetime import UTC, datetime, timedelta
 from shutil import rmtree
 from typing import TYPE_CHECKING, Self, cast, final
 
@@ -99,7 +100,7 @@ async def test_a_part_has_the_number_play_takes_and_its_track(tmp_path: Path) ->
     view = await _view(make_service(tmp_path), tmp_path, "a3f1c9")
     assert view.parts == (
         PartView(1, 1, "Track 1", 120_000),
-        PartView(2, 3, "Track 3", 120_000),
+        PartView(2, 3, "Track 3", 120_000, unreadable="No such file or directory"),
     )
 
 
@@ -124,6 +125,71 @@ async def test_a_track_an_outage_left_unmade_is_a_fault(tmp_path: Path) -> None:
     assert view.parts == ()
     assert [(fault.track, fault.state) for fault in view.faults] == [(1, "unmade")]
     assert view.faults[0].reason
+
+
+async def _created(service: ProgramService, *requests: StartRequest) -> None:
+    """Make the tracks of each request in turn."""
+    for request in requests:
+        service.creator.create(request)
+        async with asyncio.timeout(5):
+            while service.creator.making():
+                await asyncio.sleep(0)
+
+
+async def test_a_new_track_gives_back_how_it_was_made(tmp_path: Path) -> None:
+    service = make_service(
+        tmp_path, make_creations(ScriptedProducer(lambda _track, _call: None))
+    )
+    prompts = PromptSet("warm synthwave", ("slow arpeggio", "half-time drums"))
+    await _created(
+        service, StartRequest("synthwave", "calm", name="mix", prompts=prompts)
+    )
+
+    view = await _view(service, tmp_path, "mix")
+
+    assert [part.prompt for part in view.parts] == [
+        "warm synthwave slow arpeggio",
+        "warm synthwave half-time drums",
+    ]
+    (origin,) = {part.origin for part in view.parts}
+    assert (origin.base_prompt, origin.style, origin.mood) == (
+        "warm synthwave",
+        "synthwave",
+        "calm",
+    )
+    made = datetime.strptime(origin.date, "%Y-%m-%dT%H:%M:%S%z")
+    assert abs(datetime.now(UTC) - made) < timedelta(minutes=1)
+
+
+async def test_a_style_and_mood_nobody_asked_for_are_not_in_the_record(
+    tmp_path: Path,
+) -> None:
+    service = make_service(
+        tmp_path, make_creations(ScriptedProducer(lambda _track, _call: None))
+    )
+    await _created(service, StartRequest(name="mix", prompts=PromptSet("drone", ())))
+    (part,) = (await _view(service, tmp_path, "mix")).parts
+    assert (part.origin.style, part.origin.mood) == ("", "")
+
+
+async def test_two_creations_in_one_album_are_two_records(tmp_path: Path) -> None:
+    service = make_service(
+        tmp_path, make_creations(ScriptedProducer(lambda _track, _call: None))
+    )
+    await _created(
+        service,
+        StartRequest("jazz", name="mix", prompts=PromptSet("slow jazz", ("a", "b"))),
+        StartRequest("funk", program="mix", prompts=PromptSet("fast funk", ())),
+    )
+    reply = await _reply(service, tmp_path, "mix")
+    origins = [
+        JsonObject.coerce(item, "origin")
+        for item in JsonObject(reply, "show").require_list("origins")
+    ]
+    assert [(o.require_list("parts"), o.require_str("style")) for o in origins] == [
+        ((1, 2), "jazz"),
+        ((3,), "funk"),
+    ]
 
 
 async def test_a_program_that_cannot_be_read_says_why(tmp_path: Path) -> None:

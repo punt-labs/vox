@@ -8,11 +8,15 @@ catalogue entry -- plain value objects with no I/O, shared by CLI, MCP, and fake
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Self, cast, final
+from typing import TYPE_CHECKING, ClassVar, Self, cast, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
+from punt_vox.core.types.programs.track_origin import TrackOrigin
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.core.types.programs.wire import JsonObject
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 __all__ = [
     "CommandOutcome",
@@ -177,6 +181,19 @@ class StartRequest:
                 "'trance', or omit style"
             )
             raise ValueError(msg)
+
+    def origin(self, accepted: datetime) -> TrackOrigin:
+        """Return the record of how the tracks of this request are made.
+
+        The style and the mood are the ones asked for, never the stand-ins that an
+        album without them is tagged with. ``accepted`` is a time in UTC.
+        """
+        return TrackOrigin(
+            base_prompt=self.prompts.base if self.prompts else "",
+            style=self.style or "",
+            mood=self.vibe or "",
+            date=accepted.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
 
     def notes(self) -> dict[str, str]:
         """Return the advisory fields a ``music create`` reply carries.
