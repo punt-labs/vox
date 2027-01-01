@@ -355,8 +355,8 @@ agent closed the call)` and lists a never-discussed question as
 - The handoff is last because a long transcript can push earlier lines out of
   what a session reads; the lines the session must act on are at the end.
 - `note_handoff` is treated like the research tools: its arguments are not
-  repeated in the `tool:` line or the trace, so the person's words appear in
-  the handoff block only.
+  repeated in the `tool:` line, and the trace holds only the note's kind and
+  number, so the person's words appear in the handoff block only.
 - `vox call` follows the call until its status is terminal and, on a briefed
   call, until the handoff is sealed (the status reply's handoff state is no
   longer `collecting`), for at most 10 seconds after the terminal status. The
@@ -549,8 +549,8 @@ briefing. The human can stop the call at once with `/call stop`.
 
 **Where the content is kept.** The raw brief and the rendered prompt are held
 in memory for the call and are not persisted: not in the trace (the
-session-start row records counts only, and `note_handoff` arguments are not
-traced), not in the daemon log, not in the handoff file. Spoken content is
+session-start row records counts only, and of a `note_handoff` call only the
+note's kind and number are traced, never its words), not in the daemon log, not in the handoff file. Spoken content is
 different: the agent says the topic, reads the questions and options aloud and
 reads decisions back, so those words are in the call's transcript, in the
 `call_status` reply, in the report `vox call` prints, and so in the session's

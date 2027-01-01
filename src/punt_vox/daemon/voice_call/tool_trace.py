@@ -8,8 +8,12 @@ from typing import TYPE_CHECKING, Self, cast, final
 from punt_vox.daemon.voice_call.call_log import CallLog
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.daemon.voice_agent.events import ClientToolCall
     from punt_vox.daemon.voice_agent.trace import EventTrace
+
+    type Reply = dict[str, object]  # A tool's JSON answer; each tool has its own.
 
 __all__ = ["ToolTrace"]
 
@@ -28,49 +32,53 @@ class ToolTrace:
         return self
 
     def record(self, call: ClientToolCall, result: str) -> None:
-        """Trace a steer receipt, a worker start or a status reading.
+        """Trace a steer receipt, a worker start, a status reading or a note's kind.
 
         A note that cannot be written is logged, never raised: the trace is a
         record of the call, and losing it must not cost the call an answer.
         """
+        writers: dict[str, Callable[[ClientToolCall, Reply], None]] = {
+            "steer_worker": self._receipt,
+            "start_worker": self._started,
+            "worker_status": self._status,
+            "note_handoff": self._noted,
+        }
+        if (write := writers.get(call.tool_name)) is None:
+            return
         try:
-            if call.tool_name == "steer_worker":
-                self._receipt(call, result)
-            elif call.tool_name == "start_worker":
-                self._started(result)
-            elif call.tool_name == "worker_status":
-                self._status(result)
+            reply: object = json.loads(result)
+            if isinstance(reply, dict) and reply:
+                write(call, cast("Reply", reply))
         except (OSError, ValueError, AttributeError) as exc:
             CallLog.untraced(call.tool_name, exc)
 
-    def _started(self, result: str) -> None:
+    def _started(self, _call: ClientToolCall, started: Reply) -> None:
         """Trace which worker a start created; its task is the person's words."""
-        started = self._object(result)
         worker_id = started.get("worker_id")
         if not isinstance(worker_id, str):
             return
         self._trace.record("note", "worker_started", {"worker_id": worker_id})
 
-    @staticmethod
-    def _object(result: str) -> dict[str, object]:
-        """Return the reply as an object, empty when it is any other JSON value."""
-        reply: object = json.loads(result)
-        return cast("dict[str, object]", reply) if isinstance(reply, dict) else {}
+    def _noted(self, call: ClientToolCall, recorded: Reply) -> None:
+        """Trace what kind of note was recorded; its words are the person's."""
+        self._trace.record(
+            "note",
+            "handoff_note",
+            {
+                "tool_call_id": call.tool_call_id,
+                "kind": call.parameters.get("kind"),
+                "note": recorded.get("note"),
+            },
+        )
 
-    def _receipt(self, call: ClientToolCall, result: str) -> None:
+    def _receipt(self, call: ClientToolCall, receipt: Reply) -> None:
         """Trace a steer's receipt."""
-        receipt = self._object(result)
-        if not receipt:
-            return
         if receipt.get("choice") in ("approve", "deny"):
             receipt["prompt_seq"] = call.parameters.get("prompt_seq")
         self._trace.record("note", "worker_steer_receipt", receipt)
 
-    def _status(self, result: str) -> None:
+    def _status(self, _call: ClientToolCall, status: Reply) -> None:
         """Trace the worker, state, lifecycle and activity, minus worker text."""
-        status = self._object(result)
-        if not status:
-            return
         activity = status.get("activity")
         if isinstance(activity, dict):
             seen = dict(cast("dict[str, object]", activity))

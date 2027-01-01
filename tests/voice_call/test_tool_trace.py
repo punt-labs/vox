@@ -27,12 +27,32 @@ def test_a_started_worker_is_traced_by_id() -> None:
     ]
 
 
+def test_a_note_is_traced_by_kind_and_number_and_never_by_its_words() -> None:
+    (row,) = _record(
+        "note_handoff",
+        json.dumps({"status": "recorded", "note": 2}),
+        kind="instruction",
+        text="private words",
+        question="ferry",
+        choice="B",
+        supersedes=1,
+    )
+    assert row["type"] == "handoff_note"
+    assert row["detail"] == {
+        "tool_call_id": "call-1",
+        "kind": "instruction",
+        "note": 2,
+    }
+
+
 def test_a_start_with_no_worker_id_traces_no_worker() -> None:
     assert _record("start_worker", json.dumps({"worker_id": None})) == []
     assert _record("start_worker", json.dumps({"task": "x"})) == []
 
 
-@pytest.mark.parametrize("tool", ["start_worker", "worker_status", "steer_worker"])
+@pytest.mark.parametrize(
+    "tool", ["start_worker", "worker_status", "steer_worker", "note_handoff"]
+)
 @pytest.mark.parametrize("result", ["[]", '"text"', "3", "null"])
 def test_a_reply_that_is_not_an_object_traces_nothing_and_never_raises(
     tool: str, result: str
