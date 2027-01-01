@@ -15,6 +15,19 @@ async def _fail() -> None:
 async def _end() -> None: ...
 
 
+async def test_a_wait_in_vain_says_what_it_waited_for() -> None:
+    shown: list[str] = []
+    with pytest.raises(AssertionError) as failed:
+        await until(lambda: shown == ["the window"], within_s=0.05)
+    assert "waited 0.05 seconds in vain" in str(failed.value)
+    assert 'lambda: shown == ["the window"]' in str(failed.value)
+
+
+async def test_a_wait_in_vain_names_a_condition_that_is_a_method() -> None:
+    with pytest.raises(AssertionError, match=r"in vain for .*Event\.is_set"):
+        await until(asyncio.Event().is_set, within_s=0.05)
+
+
 async def test_the_fault_that_ended_the_code_is_what_the_test_fails_with() -> None:
     with pytest.raises(ValueError, match="the real cause"):
         async with running(_fail()):

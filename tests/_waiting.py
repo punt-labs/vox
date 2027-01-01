@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from contextlib import asynccontextmanager, suppress
+from types import FunctionType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -13,10 +15,17 @@ __all__ = ["running", "until"]
 
 
 async def until(done: Callable[[], bool], within_s: float = 30.0) -> None:
-    """Return once ``done()`` holds; raise ``TimeoutError`` after ``within_s``."""
-    async with asyncio.timeout(within_s):
-        while not done():
-            await asyncio.sleep(0.005)
+    """Return once ``done()`` holds; fail the test after ``within_s`` seconds."""
+    try:
+        async with asyncio.timeout(within_s):
+            while not done():
+                await asyncio.sleep(0.005)
+    except TimeoutError:
+        # The source of a lambda is the condition; the repr of a method names it.
+        is_written_here = isinstance(done, FunctionType)
+        what = inspect.getsource(done).strip() if is_written_here else repr(done)
+        msg = f"waited {within_s:g} seconds in vain for {what}"
+        raise AssertionError(msg) from None
 
 
 @asynccontextmanager
