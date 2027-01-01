@@ -1,7 +1,7 @@
-"""The ``music get`` manifest value objects: one album's name and its ready parts.
+"""The ``music get`` manifest value objects: one album's export name and ready parts.
 
-:class:`AlbumContents` is what a ``music get`` reply carries -- the album's on-disk
-name, a :class:`PartFile` per ready part still on disk, and the names of ready
+:class:`AlbumContents` is what a ``music get`` reply carries -- the name to export
+it under, a :class:`PartFile` per ready part still on disk, and the names of ready
 parts whose files were deleted out of band. Each ``PartFile`` is measured through
 a :class:`PartSizes` role: its bare name comes from the on-disk manifest, and the
 daemon's role validates it inside the album directory *before* it is stat'd -- a
@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.daemon.programs.album_id import export_name
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.catalog import Album
@@ -48,7 +50,7 @@ class PartFile:
 @final
 @dataclass(frozen=True, slots=True)
 class AlbumContents:
-    """An album's on-disk name, its ready parts, and the ready parts gone from disk.
+    """The name to export an album under, its ready parts, and those gone from disk.
 
     ``missing`` names ready parts whose files were deleted out of band, so a
     ``music get`` still exports every surviving part and can say which it skipped.
@@ -77,7 +79,8 @@ class AlbumContents:
                 parts.append(PartFile.measured(sizes, part))
             except FileNotFoundError:
                 missing.append(part.identity)
-        return cls(album.id.value, album.locator, tuple(parts), tuple(missing))
+        name = export_name(album.locator)
+        return cls(album.id.value, name, tuple(parts), tuple(missing))
 
     def wire(self) -> dict[str, object]:
         """Return the ``manifest`` reply frame the ``music get`` client parses."""

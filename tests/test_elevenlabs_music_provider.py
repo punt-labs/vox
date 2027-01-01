@@ -176,6 +176,20 @@ class TestSdkCallArguments:
         assert call_kwargs["prompt"] == "jazzy chill vibes"
 
     @pytest.mark.asyncio
+    async def test_the_model_it_names_is_the_one_it_sends(
+        self,
+        mock_music_client: MagicMock,
+        music_provider: ElevenLabsMusicProvider,
+        tmp_path: Path,
+    ) -> None:
+        await music_provider.generate_track(
+            TrackRequest("rock", 120_000), tmp_path / "model.mp3"
+        )
+
+        call_kwargs = mock_music_client.music.stream.call_args.kwargs
+        assert call_kwargs["model_id"] == music_provider.model == "music_v1"
+
+    @pytest.mark.asyncio
     async def test_passes_duration_ms(
         self,
         mock_music_client: MagicMock,

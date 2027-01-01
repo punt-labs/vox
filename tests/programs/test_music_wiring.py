@@ -23,6 +23,10 @@ class QuietFadingMusicProvider:
 
     __slots__ = ()
 
+    @property
+    def model(self) -> str:
+        return "music_test"
+
     async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         body = Sine(440).to_audio_segment(duration=3000, volume=-32.0)
         tail = Sine(440).to_audio_segment(duration=2000, volume=-58.0)

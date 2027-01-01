@@ -1,0 +1,34 @@
+mission_id: m-2027-01-01-014
+status: failed
+type: demo
+created_at: "2027-01-01T01:58:37Z"
+updated_at: "2027-01-01T04:01:36Z"
+closed_at: "2027-01-01T04:01:36Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-01T01:58:37Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2842
+write_set: []
+success_criteria:
+    - the tested commit is recorded
+    - each command run and its actual output are recorded
+    - any difference from the expected behaviour is reported
+budget:
+    rounds: 1
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Demonstrate album-origin through the real entry point: the installed or built command, server, hook or page a user would run. Tests alone do not count. Put the commit tested, each command and its actual output in the mission result. Change no files.
+
+    Build docs/design/album-origin.md, accepted and merged to main as 6ce93368. It fixes the behavior, the files to touch and the tests. Branch: feat/album-origin-build. Read first: docs/design/album-origin.md in full, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md, .claude/rules/python-*.md. Tests lead: each commit holds a failing test made to pass, and the first commit lands within 30 minutes. The first commit is the smallest change a user would notice: a new track's MP3 carries its record and music_show gives it back. No state machine changes, so no Z model is needed. Never raise a ratchet allowance or edit a baseline by hand; improve a touched file instead. Tests use a private voxd on a free port, never the real one: this shell's VOXD_* variables point at Jim's daemon. Never spend ElevenLabs credits; the leader makes the one paid track. In the demo stage, a green automated tier that covers the behavior through its real entry point is the result, per docs/WORKFLOW-PR-LOOP.md; the leader's recorded run covers the gaps.
+pipeline: build-2027-01-01-d5885b
+depends_on:
+    - m-2027-01-01-013

@@ -164,6 +164,13 @@ def test_create_help_says_how_to_get_another_take() -> None:
     assert "give a new --title" in text
 
 
+def test_create_help_says_a_retry_names_the_source_and_its_track() -> None:
+    """A track records only its own call, so a retry must repeat both options."""
+    result = CliRunner().invoke(_build_music_app(), ["create", "--help"])
+    text = " ".join(plain(result.output).split())
+    assert "Give the same --based-on and --based-on-track for those" in text
+
+
 @pytest.mark.parametrize("option", ["--style", "--vibe", "--name"])
 def test_play_has_no_tag_options(option: str) -> None:
     result = CliRunner().invoke(_build_music_app(), ["play", option, "x"])
@@ -448,6 +455,7 @@ def test_create_treats_a_blank_style_as_absent(
     [
         ("create", "--program"),
         ("create", "--title"),
+        ("create", "--based-on"),
         ("play",),
         ("show",),
         ("remove",),
@@ -561,6 +569,57 @@ def test_create_says_no_tracks_to_make_with_the_reason(
     assert text == reason
 
 
+def _create_line(
+    monkeypatch: pytest.MonkeyPatch, fake: FakeProgramGateway, *args: str
+) -> str:
+    """Run ``create`` with a user request in the script; return what it prints."""
+    monkeypatch.setattr(ProgramCli, "_default_gateway", staticmethod(lambda: fake))
+    script = json.dumps(
+        {"base_prompt": "x", "vibe": "calm", "user_request": "like that, but slower"}
+    )
+    result = CliRunner().invoke(_build_music_app(), ["create", *args], input=script)
+    assert result.exit_code == 0, result.output
+    return result.stdout
+
+
+def test_create_sends_the_request_and_the_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,))
+    args = ("--based-on", " a3f1c9 ", "--based-on-track", "3")
+    reply = json.loads(_create_line(monkeypatch, fake, *args, "--json"))
+    request = fake.calls[0].request
+    assert request is not None
+    assert request.user_request == "like that, but slower"
+    assert (request.based_on, request.based_on_track) == ("a3f1c9", 3)
+    assert reply["user_request"] == "like that, but slower"
+    assert reply["based_on"] == {"id": "a3f1c9", "album": "Night Drive", "track": 3}
+    assert "warning" not in reply
+
+
+def test_create_prints_what_the_program_is_based_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,))
+    text = _create_line(monkeypatch, fake, "--based-on", "a3f1c9")
+    assert "based on: Night Drive (a3f1c9)" in text
+
+
+def test_create_warns_when_an_older_voxd_drops_the_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,), records=False)
+    text = _create_line(monkeypatch, fake, "--based-on", "a3f1c9")
+    assert f"warning: {StartRequest.NOT_RECORDED}" in " ".join(text.split())
+
+
+def test_create_refuses_a_source_track_without_its_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = _refused(monkeypatch, '{"base_prompt": "x"}', ("--based-on-track", "3"))
+    assert "based_on_track needs based_on" in output
+
+
 def _refused(
     monkeypatch: pytest.MonkeyPatch, stdin: str, args: tuple[str, ...] = ()
 ) -> str:
@@ -625,6 +684,18 @@ def test_show_lists_the_parts_and_the_faults() -> None:
     payload, text = _emitted(formatter)
     assert payload == {"message": text, **PROGRAM_VIEW.to_wire()}
     assert text == PROGRAM_VIEW.display()
+
+
+def test_show_warns_when_voxd_is_too_old_to_send_the_records() -> None:
+    view = replace(PROGRAM_VIEW, has_records=False)
+    cli, formatter = _cli(FakeProgramGateway(view=view))
+
+    cli.show("a3f1c9")
+
+    payload, _ = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["warning"] == view.warning
+    assert formatter.emit.call_args.kwargs == {"warning": view.warning}
 
 
 def test_show_an_unknown_program_is_a_clean_error() -> None:

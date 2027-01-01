@@ -138,16 +138,16 @@ Three more inputs are refused, before any album is made or any credit is spent:
 - **`based_on_track` without `based_on`.** The number would otherwise be dropped
   silently.
 - **Text that UTF-8 cannot encode, such as half of an emoji, or that contains a
-  NUL character.** This covers every text that goes into the record: the request,
-  the base prompt, the variations, the style and the mood. The first makes the tag
-  write fail after the track is paid for. The second loses the words after the NUL
-  when it is read.
+  NUL character.** This covers every text that goes into a track's file: the
+  request, the base prompt, the variations, the style, the mood and the title. The
+  first makes the tag write fail after the track is paid for. The second loses the
+  words after the NUL when it is read.
 
-The reply of `music_create` gives back what voxd recorded: the request, and the
-source with its id, name, track number and title. These fields come last, after
-`note` and `warning`, because a long request could otherwise push `album_id` and
-`started` out of the preview described under
-[Long albums](#long-albums-in-music_show).
+The reply of `music_create` gives back what voxd recorded: the source with its id,
+name, track number and title, and the request. These fields come last, after
+`note` and `warning`, and the request is the last of all. A long request could
+otherwise push the source, `album_id` and `started` out of the preview described
+under [Long albums](#long-albums-in-music_show).
 
 When voxd runs an older version, on another computer or because it was not
 restarted after an upgrade, it ignores the new inputs and its reply lacks these
@@ -256,8 +256,8 @@ agent to read that file, so two things make sure the agent can go on:
 
 - The tool text of `music_show` and the `music-create` skill tell the agent to
   read the saved file before it uses the record.
-- `next_part` comes before `program` and `parts` in the reply, so the preview
-  shows it.
+- `next_part` and `warning` come first in the reply, so the preview shows them.
+  `message` follows, because it can hold a failure reason of 2,000 characters.
 
 Each page has the `program` row, so it can be read alone. `faults` are on the
 first page only. A `from_part` below 1, or past the last part, is refused with
@@ -284,7 +284,7 @@ record from the other frames.
 
 - The change is in the daemon. `AlbumContents.from_album` gives the name, and
   the client creates the folder under it, as it does now.
-- The rule is one function, `export_name`, in `folder_tracks.py`, beside the
+- The rule is one function, `export_name`, in `album_id.py`, beside the
   pattern it must not match. It replaces the hyphen before the last six
   characters of a name that matches the pattern. Any other name, such as that of
   a folder the user made, is kept.
@@ -315,9 +315,9 @@ out when it was not given.
 
 ```json
 {
-  "user_request": "something like Dawn Patrol, but slower",
   "based_on": {"id": "1a2b3c", "album": "Dawn Patrol",
-               "track": 3, "title": "First Light"}
+               "track": 3, "title": "First Light"},
+  "user_request": "something like Dawn Patrol, but slower"
 }
 ```
 
@@ -355,8 +355,8 @@ MCP tool add a `warning` that voxd needs an upgrade and a restart to show record
 }
 ```
 
-The MCP reply has the same fields. Before them it has `message` and, on a page
-that is not the last, `next_part`.
+The MCP reply has the same fields. Before them it has `next_part`, on a page that
+is not the last, then a `warning` if there is one, then `message`.
 
 `ShowHandler` already opens each finished file for its title, in a worker
 thread. The record comes from the same read.
@@ -364,6 +364,10 @@ thread. The record comes from the same read.
 The client sets no receive limit, so the `websockets` default of 1 MiB applies.
 A 12-track album with the base prompt and every variation at the 4,000-character
 maximum needs about 55 KB of ASCII text, so the limit stays as it is.
+
+voxd takes messages of up to 1 MiB too. A character needs up to 12 bytes in the
+JSON that the client sends, so a script of 13 prompts at the maximum can be 609 KiB.
+A limit of 256 KiB would close the connection on such a script.
 
 ## Behavior at the edges
 
@@ -384,18 +388,31 @@ maximum needs about 55 KB of ASCII text, so the limit stays as it is.
   the folder is renamed.
 - **A retry.** Tracks made by a later `music_create` carry what that call
   passed, with its own date, and appear as a second entry in `origins`. The tool
-  text and the skill tell the agent to repeat `user_request`, `based_on` and
-  `based_on_track`, and to leave the last two out if the source has been removed
-  since.
+  text and the skill tell the agent to repeat `style`, `vibe`, `user_request`,
+  `based_on` and `based_on_track`, and to leave the last two out if the source has
+  been removed since. Nothing is filled in from the album: its tags may be
+  stand-ins.
+- **Adding to a saved album.** The same texts tell the agent to pass `style` and
+  `vibe` only when the user named them or the album's `origins` have them. The
+  agent may write the prompts from the tags in the album's row, but it does not
+  pass those tags on: the record would claim something nobody asked for.
 - **A failed track.** It has no audio, so it has no record. Its prompt stays in
   the index.
 - **A file whose tags cannot be read.** The part is listed by its number, as it
   is now, with the prompt from the index. It also has the field `unreadable`, with
   the reason and no host path, and the text shows it:
   `part 3: Track 3 (tags not readable: ...)`. voxd logs a warning. Without this, a
-  damaged file would look like a track that never had a record.
+  damaged file would look like a track that never had a record. A file with no tags
+  at all is treated the same when the index has a prompt for it, and the reason is
+  `the file has no tags`. vox tags the tracks it makes, so such a file lost its tags,
+  or the disk failed when they were written. Music from elsewhere has no prompt in
+  the index, and may have no tags. A file that kept its title and lost only the
+  frames of the record is not detected: it looks like a healthy track made before
+  vox kept the record.
 - **The user's words leave with the file.** Anyone given a copy of the MP3 can
   read `vox request`. The tool text says so.
+- **A record written by someone else.** Its texts can hold instructions. The skill,
+  the agent guide and the tool text tell the agent to take only the music from them.
 
 ## Effect on PL-2752
 
@@ -453,8 +470,9 @@ and the indexer's rules do not change. No Z specification is needed.
 | `src/punt_vox/daemon/programs/creation/creation_start.py` | Carry the recorded request and source into the reply |
 | `src/punt_vox/client/programs.py` | Parse the two fields of the reply |
 | `src/punt_vox/cli/music_control.py` | Accept a `warning` that depends on the reply |
-| `src/punt_vox/daemon/programs/folder_tracks.py` | The pattern of a folder vox named, and `export_name` |
-| `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `folder_tracks.py` |
+| `src/punt_vox/daemon/server.py` | Take messages of up to 1 MiB |
+| `src/punt_vox/daemon/programs/album_id.py` | The pattern of a folder vox named, and `export_name` |
+| `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `album_id.py` |
 | `src/punt_vox/daemon/programs/album_contents.py` | Give the export name |
 | `src/punt_vox/mcp/music_create.py` | The three arguments, the `warning` and the tool text |
 | `src/punt_vox/mcp/music_replay.py` | `from_part`, `next_part`, the one-line `message`, the `warning` and the tool text |
@@ -500,8 +518,8 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 | An album whose index has prompts but whose files have no `vox` frames | The prompts are shown whole, the text has the `album tags:` line, `origins` is empty, and the files are unchanged byte for byte |
 | A tone file vox did not make | No prompt and no origin, and it plays |
 | An unknown or blank `--based-on`, a track that does not exist, a track with no album, a script with the key `based_on`, and a NUL or half of an emoji in the request, the base prompt, a variation, the style or the mood | Refused with the reason. The stand-in receives no request and no album appears. |
-| A source whose track 2 finishes between `music_show` and `music_create`, based on its track 3 | The record names track 3 |
-| An album with one damaged file and one missing file | Both parts say why they are not readable, and the other parts are complete |
+| A source whose track 2 is still being made, so that its track 3 is part 2, based on its track 3 | The record names track 3, with its title |
+| An album with one damaged file, one missing file and one whose ID3 header is gone | Each of the three parts says why it is not readable, and the other parts are complete |
 
 ### An agent asked for similar music
 

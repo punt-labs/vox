@@ -1,0 +1,30 @@
+results:
+    - mission: m-2027-01-01-012
+      round: 1
+      created_at: "2027-01-01T03:07:37Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.9
+      files_changed: []
+      evidence:
+        - name: 'baseline in a scratch copy of 4e3fb50b: test_track_origin.py and test_installed_mcp.py, 30 passed'
+          status: pass
+        - name: 'the same files with eight deliberate breaks: 8 failed, 22 passed; the source-by-position break was not caught end to end'
+          status: pass
+        - name: 'selected unit tests with the same breaks: 21 failed; only the frame limit break was not caught'
+          status: pass
+        - name: 'corrected source test: fails on the broken code, passes on the restored code'
+          status: pass
+        - name: probes on unbroken code confirm review findings 1, 2, 4 and 6; finding 5 was only read
+          status: pass
+      open_questions:
+        - 'Whether ElevenLabs accepts music_v1 from vox is still unproven: no paid track was made.'
+      prose: |
+        The verdict pass means that the review is complete. The review itself says:
+        change before merge. Nothing is High. Findings 1 to 3 in
+        .tmp/album-origin/review.md are required: a documented retry loses style and
+        mood, a track without its ID3 header looks unrecorded, and one end-to-end test
+        passes with the bug it is named for. Findings 4 to 6 are Low.
+
+        review.md is gitignored, so it is not in files_changed. I read findings.md
+        before I finished; review.md says which findings repeat it.

@@ -1,0 +1,33 @@
+mission_id: m-2027-01-01-006
+status: abandoned
+type: tracker
+created_at: "2027-01-01T00:54:00Z"
+updated_at: "2027-01-01T01:58:11Z"
+closed_at: "2027-01-01T01:58:11Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T00:54:00Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2842
+write_set: []
+success_criteria:
+    - the proposed changes were listed and approved by the person before any write
+    - each written issue is named in the mission result by identifier and title
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Create the issues that build the accepted design for album-origin. Read the merged docs/design/album-origin.md and the ruling in the result of the decide mission of this run (ethos mission results <id>). If that mission was replaced, read the result of the replacement that passed; ethos mission show of that mission prints Replaced by:. If the ruling is stop, reject or drop, record it on the issue if there is one and create nothing. If it is revise or redo, do not start: the leader repeats the earlier stages. The tracker line in .punt-labs/ethos.yaml says where this repository tracks work. When it is absent, work the tracker out from the repository (its instructions, its issue-tracker tools, its tracker files, the git remote), do not edit that file: give the line the leader should add to it, tracker: "<system, project or label>", in the mission result, then use that tracker's own tools. List every proposed change and get one approval from the person before writing. The ruling counts as that approval if the list is exactly what was ruled on. Change no other repository files.
+
+    PL-2842: record how each album was made, so a person can ask an agent for similar or different music. Read first: .tmp/album-origin/issue.md, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md.
+pipeline: design-2027-01-01-7d01d2
+depends_on:
+    - m-2027-01-01-005

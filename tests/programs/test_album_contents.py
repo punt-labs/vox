@@ -62,7 +62,8 @@ class TestAlbumContentsFromAlbum:
             album, ContainmentRoot(root / album.locator, _LABEL)
         )
 
-        assert contents.name == locator
+        assert locator == "pads-a3f1c9"
+        assert contents.name == "pads_a3f1c9"
         assert [part.name for part in contents.parts] == ["001.mp3", "002.mp3"]
         assert all(part.byte_count == 5 for part in contents.parts)
 

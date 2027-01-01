@@ -1,0 +1,57 @@
+results:
+    - mission: m-2027-01-01-014
+      round: 1
+      created_at: "2027-01-01T04:00:14Z"
+      author: claude
+      verdict: pass
+      confidence: 0.9
+      files_changed: []
+      evidence:
+        - name: 'make check at 252779ba: exit 0; 17,928 passed, 2 skipped; every ratchet PASS'
+          status: pass
+        - name: 'make install then make test-e2e at 252779ba, installed vox, mic server and voxd: 83 passed in 361.04s'
+          status: pass
+        - name: 'make test-call-e2e at 252779ba: 49 passed'
+          status: pass
+        - name: 'make test-roundtrip at 335d792f: 9 passed, 67 deselected'
+          status: pass
+        - name: 'one paid track through the installed vox and a private voxd, at bd4f1a56: made, and its record read back'
+          status: pass
+        - name: 'make test-agent: SKIPPED, this shell has no ANTHROPIC_API_KEY'
+          status: skip
+      prose: |
+        Commit tested: 252779ba, except where a line above names another. After
+        bd4f1a56 came one sentence of design text (335d792f) and one sentence of
+        command help with its test (252779ba).
+
+        The paid track. The installed voxd ran on a private port with a scratch HOME.
+        vox music create read script.json and made album ec77f8, one track of 2:51.
+        ElevenLabs accepted the request that names music_v1, which was unproven
+        until then. ffprobe on 001.mp3, run again at the end, prints:
+          vox request      Something calm and slow to work to, like driving at night.
+          vox style        synthwave
+          vox mood         calm
+          vox model        music_v1
+          vox date         2027-01-01T03:38:17Z
+          vox prompt       Warm analog synthwave, instrumental, loopable, 92 BPM, ...
+          vox base prompt  the same text, as the script has no variations
+          title, artist, track, album, genre, TBPM 92, TKEY Am: as before
+          duration         171.258776
+        vox music show gave the same record. Nobody has listened to the track.
+
+        vox music create --help, installed, prints: "Give the same --based-on and
+        --based-on-track for those, as a track records only what its own call was
+        given."
+
+        Differences from the expected behavior:
+        - None in the record.
+        - voxd logged "mpv unavailable" and Lux warnings in the scratch HOME. The
+          cause was not found. Playback was not part of this run; the e2e tier plays
+          on a real, silent mpv and passes.
+        - My first vox music list went to the tunnel on port 8421, because the
+          command lacked the private port. It was refused with HTTP 403 and changed
+          nothing.
+
+        Not proven: that a Claude session reads an album's record and passes the
+        source on. The agent test is that proof. It will run in GitHub Actions on
+        the pushed branch, before the merge.

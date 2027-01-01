@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.control import CommandOutcome
+from punt_vox.core.types.programs.track_origin import NO_ORIGIN, TrackOrigin
 
 if TYPE_CHECKING:
     from punt_vox.daemon.programs.album_tags import AlbumTags
@@ -59,17 +60,23 @@ class CreationStart:
     album_id: str  # the bare id ``play`` takes; the handle alone can be re-suffixed
     indices: tuple[int, ...]
     reason: str = ""
+    origin: TrackOrigin = NO_ORIGIN  # what the tracks being made will record
 
     @classmethod
     def started(
-        cls, tags: AlbumTags, indices: tuple[int, ...], *, album_id: str
+        cls,
+        tags: AlbumTags,
+        indices: tuple[int, ...],
+        *,
+        album_id: str,
+        origin: TrackOrigin,
     ) -> Self:
         """Return a start of ``indices``, named from the album's durable tags.
 
         Reads nothing from disk: the creation is already running, so no read
         error may turn its reply into a failure.
         """
-        return cls(tags.name or tags.slug(), album_id, indices)
+        return cls(tags.name or tags.slug(), album_id, indices, origin=origin)
 
     @classmethod
     def nothing_to_make(
@@ -88,6 +95,8 @@ class CreationStart:
                 started=self.indices,
                 album=self.album,
                 album_id=self.album_id,
+                user_request=self.origin.user_request,
+                based_on=self.origin.based_on,
             )
         return CommandOutcome(
             applied=False,

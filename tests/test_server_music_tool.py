@@ -8,6 +8,7 @@ what it leaves alone are asserted without a wire.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,6 +21,7 @@ from _program_fakes import (
 
 from punt_vox.core.types.programs import Format, ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
+from punt_vox.core.types.programs.program_view import PartView
 from punt_vox.core.types.programs.prompts import POOL_SIZE
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.usage import McpTool
@@ -176,6 +178,48 @@ def test_a_blank_program_is_refused(verb: str, blank: str) -> None:
     assert (program.calls, catalog.calls) == ([], [])
 
 
+_WORDS = "like that, but slower"
+
+
+def test_create_gives_back_the_request_and_the_source_last() -> None:
+    """Long words come after the fields that the agent acts on."""
+    program = FakeProgramGateway(started=(1,))
+    reply = _create(
+        program, vibe="calm", user_request=_WORDS, based_on="a3f1c9", based_on_track=3
+    )
+    request = _request(program)
+    assert (request.user_request, request.based_on) == (_WORDS, "a3f1c9")
+    assert request.based_on_track == 3
+    assert list(reply)[-2:] == ["based_on", "user_request"]
+    assert reply["user_request"] == _WORDS
+    assert reply["based_on"] == {"id": "a3f1c9", "album": "Night Drive", "track": 3}
+    assert "warning" not in reply
+
+
+def test_create_warns_when_an_older_voxd_drops_the_record() -> None:
+    program = FakeProgramGateway(started=(1,), records=False)
+    reply = _create(program, vibe="calm", user_request=_WORDS)
+    assert reply["warning"] == StartRequest.NOT_RECORDED
+
+
+def test_create_that_makes_nothing_warns_of_nothing() -> None:
+    program = FakeProgramGateway(applied=False, started=())
+    reply = _create(program, vibe="calm", user_request=_WORDS, based_on="a3f1c9")
+    assert "warning" not in reply
+
+
+def test_create_refuses_a_source_track_without_its_album() -> None:
+    program = FakeProgramGateway()
+    reply = _create(program, based_on_track=3)
+    assert "based_on_track needs based_on" in str(reply["error"])
+    assert program.calls == []
+
+
+def test_create_says_that_the_record_leaves_with_the_file() -> None:
+    doc = music_tools(FakeProgramGateway())["music_create"].__doc__ or ""
+    assert "Anyone given a copy of the file can read it" in " ".join(doc.split())
+
+
 def test_a_program_is_added_to_and_keeps_its_tags() -> None:
     program = FakeProgramGateway()
     reply = _create(program, program="a3f1c9")
@@ -260,8 +304,36 @@ def test_show_reports_the_parts_and_the_failures() -> None:
     program = FakeProgramGateway(view=PROGRAM_VIEW)
     reply = json.loads(music_tools(program)["music_show"]("Night Drive"))
     assert program.verbs() == ["show"]
-    assert reply.pop("message") == f"♪ {PROGRAM_VIEW.display()}"
+    assert reply.pop("message") == f"♪ {PROGRAM_VIEW.summary.display_line()}"
     assert reply == PROGRAM_VIEW.to_wire()
+
+
+def test_show_goes_on_from_the_part_it_is_given() -> None:
+    parts = tuple(PartView(n, n, "A", None, "x" * 3_000) for n in range(1, 7))
+    view = replace(PROGRAM_VIEW, parts=parts)
+    show = music_tools(FakeProgramGateway(view=view))["music_show"]
+    first = json.loads(show("Night Drive"))
+    second = json.loads(show("Night Drive", from_part=first["next_part"]))
+    assert second["parts"][0]["part"] == first["parts"][-1]["part"] + 1
+
+
+def test_show_refuses_a_part_that_the_album_lacks() -> None:
+    show = music_tools(FakeProgramGateway(view=PROGRAM_VIEW))["music_show"]
+    assert "has 2 finished" in json.loads(show("Night Drive", from_part=9))["error"]
+
+
+def test_show_warns_when_voxd_is_too_old_to_send_the_records() -> None:
+    view = replace(PROGRAM_VIEW, has_records=False)
+    reply = json.loads(
+        music_tools(FakeProgramGateway(view=view))["music_show"]("Night Drive")
+    )
+    assert reply["warning"] == view.warning
+
+
+def test_show_says_how_to_read_a_prompt_and_a_long_album() -> None:
+    doc = music_tools(FakeProgramGateway())["music_show"].__doc__ or ""
+    for word in ("``variation``", "``base_prompt``", "``next_part``", "saved to a"):
+        assert word in doc
 
 
 def test_show_of_an_unknown_program_is_an_error() -> None:

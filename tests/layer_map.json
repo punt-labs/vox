@@ -204,6 +204,7 @@
   "punt_vox.core.types.programs.prompts": "core_domain",
   "punt_vox.core.types.programs.status": "core_domain",
   "punt_vox.core.types.programs.status_views": "core_domain",
+  "punt_vox.core.types.programs.track_origin": "core_domain",
   "punt_vox.core.types.programs.vibe_label": "core_domain",
   "punt_vox.core.types.programs.wire": "core_domain",
   "punt_vox.core.types.provider": "core_domain",

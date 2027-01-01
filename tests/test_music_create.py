@@ -29,6 +29,11 @@ def test_values_are_trimmed() -> None:
 def test_a_call_and_a_script_ask_for_the_same_creation(
     variations: list[str] | None,  # None: a script for one track
 ) -> None:
-    script = {"base_prompt": "pads", "variations": variations, "style": "ambient"}
-    args = CreateArgs("pads", variations, "ambient")
+    script = {
+        "base_prompt": "pads",
+        "variations": variations,
+        "style": "ambient",
+        "user_request": "something calm",
+    }
+    args = CreateArgs("pads", variations, "ambient", user_request="something calm")
     assert args.request() == StartRequest.from_wire(script)

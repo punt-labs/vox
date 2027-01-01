@@ -61,17 +61,19 @@ class ControlVerb:
         nothing in JSON is a failure a ``--json`` client cannot diagnose, so the
         reason goes in both channels or neither. The same holds for *notes*,
         the request's advisories: each is a JSON field and a ``key: text`` line.
-        A creation also names the program, which the JSON has as fields.
+        A creation also names the program and what it is based on, which the JSON
+        has as fields.
         """
         line = outcome.display(self.line(kind))
         lines = [line]
         if outcome.album is not None and outcome.album_id is not None:
             lines.append(f"program: {outcome.album} [{outcome.album_id}]")
+        if outcome.based_on.is_known:
+            lines.append(f"based on: {outcome.based_on.display()}")
         lines += [f"{key}: {note}" for key, note in notes.items()]
         record = {
             kind.label: self.name,
-            **outcome.to_dict(),
-            **notes,
+            **outcome.to_dict(notes),
             "message": line,
         }
         return record, "\n".join(lines)

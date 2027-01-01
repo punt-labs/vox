@@ -1,0 +1,47 @@
+mission_id: m-2027-01-01-011
+status: closed
+type: implement
+created_at: "2027-01-01T01:58:37Z"
+updated_at: "2027-01-01T02:52:53Z"
+closed_at: "2027-01-01T02:52:53Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-01T01:58:37Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2842
+write_set:
+    - src/punt_vox/
+    - tests/
+    - plugin/skills/music-create/
+    - plugin/commands/
+    - docs/design/package-structure.csv
+    - docs/design/album-origin.md
+    - docs/architecture.tex
+    - docs/architecture.pdf
+    - README.md
+    - CHANGELOG.md
+    - TESTING.md
+    - CLAUDE.md
+    - .punt-labs/vox/CLAUDE.md
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'both outputs are recorded: a test failing before and passing after a change in behaviour; the same tests passing before and after otherwise; a new coverage test failing against deliberately broken code'
+    - the repository's checks pass
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Implement album-origin in src/punt_vox/,tests/,plugin/skills/music-create/,plugin/commands/,docs/design/package-structure.csv,docs/design/album-origin.md,docs/architecture.tex,docs/architecture.pdf,README.md,CHANGELOG.md,TESTING.md,CLAUDE.md,.punt-labs/vox/CLAUDE.md,.punt-labs/oo-ratchet/. Read the issue named in this mission's ticket field; if there is none, stop and ask. For a change in behaviour, write the failing test first. For a change that must not alter behaviour, run the same tests before and after. For added coverage, show the new test fails when the covered code is broken on purpose. Commit on the branch.
+
+    Build docs/design/album-origin.md, accepted and merged to main as 6ce93368. It fixes the behavior, the files to touch and the tests. Branch: feat/album-origin-build. Read first: docs/design/album-origin.md in full, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md, .claude/rules/python-*.md. Tests lead: each commit holds a failing test made to pass, and the first commit lands within 30 minutes. The first commit is the smallest change a user would notice: a new track's MP3 carries its record and music_show gives it back. No state machine changes, so no Z model is needed. Never raise a ratchet allowance or edit a baseline by hand; improve a touched file instead. Tests use a private voxd on a free port, never the real one: this shell's VOXD_* variables point at Jim's daemon. Never spend ElevenLabs credits; the leader makes the one paid track. In the demo stage, a green automated tier that covers the behavior through its real entry point is the result, per docs/WORKFLOW-PR-LOOP.md; the leader's recorded run covers the gaps.
+pipeline: build-2027-01-01-d5885b
+depends_on:
+    - m-2027-01-01-010

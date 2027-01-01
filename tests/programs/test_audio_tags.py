@@ -21,3 +21,19 @@ def test_a_title_that_only_repeats_the_file_name_is_replaced(
     title: str, shown: str
 ) -> None:
     assert AudioTags(title=title).track_title("002.mp3", 2) == shown
+
+
+@pytest.mark.parametrize(
+    ("title", "given"),
+    [
+        ("Dreamwave", "Dreamwave"),
+        ("Track 3", "Track 3"),
+        ("Track 2", ""),
+        ("", ""),
+        ("002.mp3", ""),
+        ("002", ""),
+    ],
+    ids=["real", "another number", "its number", "empty", "file name", "stem"],
+)
+def test_a_title_that_names_nothing_is_not_a_given_one(title: str, given: str) -> None:
+    assert AudioTags(title=title).given_title("002.mp3", 2) == given

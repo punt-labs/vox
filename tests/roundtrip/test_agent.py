@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -27,27 +26,6 @@ pytestmark = [pytest.mark.agent, pytest.mark.roundtrip]
 _PLUGIN = Path(__file__).resolve().parents[2] / "plugin"
 _RECORDING = "nightly-agent.mp3"
 _TEXT = "The garden gate is open. Please bring the flowers inside."
-
-
-@pytest.fixture
-def claude() -> str:
-    executable = shutil.which("claude")
-    missing = [
-        command
-        for command in ("voxd", "vox", "espeak-ng", "ffmpeg")
-        if shutil.which(command) is None
-    ]
-    if executable is None:
-        missing.append("claude")
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        missing.append("ANTHROPIC_API_KEY")
-    if missing:
-        reason = f"Agent tier requires: {', '.join(missing)}"
-        if os.environ.get("VOX_AGENT_REQUIRE") == "1":
-            pytest.fail(reason)
-        pytest.skip(reason)
-    assert executable is not None
-    return executable
 
 
 @pytest.fixture

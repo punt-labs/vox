@@ -20,6 +20,7 @@ from programs.conftest import QuietProducer, make_creations
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.daemon.programs import album_indexer
+from punt_vox.daemon.programs.album_id import export_name
 from punt_vox.daemon.programs.album_indexer import AlbumIndexer
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
@@ -338,6 +339,25 @@ async def test_a_synced_album_waits_for_its_manifest(
     await music.indexer.refresh()
     assert not (music.root / "calm-jazz-1a2b3c" / "manifest.json").exists()
     assert ["calm-jazz-1a2b3c" in r.getMessage() for r in caplog.records] == [True]
+
+
+@pytest.mark.parametrize(
+    ("folder", "exported"),
+    [
+        ("night-drive-1a2b3c", "night-drive_1a2b3c"),
+        ("best-facade", "best_facade"),
+        ("night-drive_1a2b3c", "night-drive_1a2b3c"),
+        ("Summer Mix", "Summer Mix"),
+        ("x-DECADE", "x-DECADE"),
+    ],
+)
+async def test_an_exported_folder_is_indexed_without_a_manifest(
+    music: _Music, folder: str, exported: str
+) -> None:
+    """Only a name that the indexer would wait for changes on the way out."""
+    assert export_name(folder) == exported
+    write_mp3(music.root / exported / "001.mp3", album="Night Drive")
+    assert (await music.album()).tags.name == "Night Drive"
 
 
 @pytest.mark.parametrize("name", ["mix-241224", "x-decade", "best-facade"])

@@ -23,6 +23,7 @@ from mutagen.id3 import (
 )
 from mutagen.mp3 import MP3
 
+from punt_vox.core.types.programs.track_origin import BasedOn, TrackOrigin
 from punt_vox.daemon.programs.audio_tags import AudioTags, Picture
 from punt_vox.daemon.programs.musical_key import MusicalKey
 
@@ -48,7 +49,19 @@ AUDIO_FAULTS: Final = (MutagenError, OSError, ValueError)
 _ARTIST: Final = "vox"  # the artist and album artist of every track vox makes
 _FRONT_COVER: Final = 3  # the ID3 picture type a player shows for the track
 _LINK: Final = "-->"  # in place of a mime type: the frame holds a URL, not a picture
-_PROMPT: Final = "vox prompt"  # describes the TXXX frame that holds a track's prompt
+# What describes each TXXX frame of a track vox made: its complete prompt, then the
+# fields of its origin.
+_PROMPT: Final = "vox prompt"
+_BASE_PROMPT: Final = "vox base prompt"
+_STYLE: Final = "vox style"
+_MOOD: Final = "vox mood"
+_MODEL: Final = "vox model"
+_DATE: Final = "vox date"
+_REQUEST: Final = "vox request"
+_SOURCE_ID: Final = "vox based on id"
+_SOURCE_ALBUM: Final = "vox based on album"
+_SOURCE_TRACK: Final = "vox based on track"
+_SOURCE_TITLE: Final = "vox based on title"
 _UTF8: Final = 3  # ID3 text-encoding byte for UTF-8 (mutagen Encoding.UTF8)
 
 
@@ -76,7 +89,8 @@ def read_tags(path: Path) -> AudioTags:
         genre=_genre(tags),
         disc=_number(_text(tags, "TPOS")),
         track=_number(_text(tags, "TRCK")),
-        prompt=_text(tags, f"TXXX:{_PROMPT}"),
+        prompt=_own(tags, _PROMPT),
+        origin=_origin(tags),
     )
 
 
@@ -106,8 +120,9 @@ def write_tags(tags: PartTags, path: Path) -> None:
         frames.add(TBPM(encoding=_UTF8, text=[str(tags.bpm)]))
     if tags.key:
         frames.add(TKEY(encoding=_UTF8, text=[tags.key]))
-    if tags.prompt:
-        frames.add(TXXX(encoding=_UTF8, desc=_PROMPT, text=[tags.prompt]))
+    for name, text in _own_frames(tags).items():
+        if text:
+            frames.add(TXXX(encoding=_UTF8, desc=name, text=[text]))
     try:
         frames.save(path)
     except MutagenError as exc:  # mutagen's wrapper around a disk error
@@ -139,6 +154,47 @@ def recorded_length(path: Path) -> int | None:
     except AUDIO_FAULTS as exc:
         logger.warning("no length recorded for %s: %s", path.name, exc)
         return None
+
+
+def _own_frames(tags: PartTags) -> dict[str, str]:
+    """Return the text of each of vox's own frames; an empty one is not written."""
+    origin, source = tags.origin, tags.origin.based_on
+    return {
+        _PROMPT: tags.prompt,
+        _BASE_PROMPT: origin.base_prompt,
+        _STYLE: origin.style,
+        _MOOD: origin.mood,
+        _MODEL: origin.model,
+        _DATE: origin.date,
+        _REQUEST: origin.user_request,
+        _SOURCE_ID: source.id,
+        _SOURCE_ALBUM: source.album,
+        _SOURCE_TRACK: str(source.track or ""),
+        _SOURCE_TITLE: source.title,
+    }
+
+
+def _origin(tags: ID3) -> TrackOrigin:
+    """Return the record of how the track was made, as far as the file has one."""
+    return TrackOrigin(
+        base_prompt=_own(tags, _BASE_PROMPT),
+        style=_own(tags, _STYLE),
+        mood=_own(tags, _MOOD),
+        model=_own(tags, _MODEL),
+        date=_own(tags, _DATE),
+        user_request=_own(tags, _REQUEST),
+        based_on=BasedOn(
+            _own(tags, _SOURCE_ID),
+            _own(tags, _SOURCE_ALBUM),
+            _number(_own(tags, _SOURCE_TRACK)),
+            _own(tags, _SOURCE_TITLE),
+        ),
+    )
+
+
+def _own(tags: ID3, name: str) -> str:
+    """Return the text of one of vox's own frames."""
+    return _text(tags, f"TXXX:{name}")
 
 
 def _genre(tags: ID3) -> str:

@@ -9,6 +9,7 @@ from itertools import chain, count
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.programs.track_origin import NO_ORIGIN, TrackOrigin
 from punt_vox.daemon.programs.album_tags import PromptFingerprint
 from punt_vox.daemon.programs.part import PartStatus
 from punt_vox.daemon.programs.part_entry import PartEntry
@@ -52,6 +53,7 @@ class AlbumRequest:
     places: Mapping[int, int] | None = None
     # Track index -> its audio, where that is in the folder but no entry lists it.
     found: Mapping[int, Path] = _NONE_FOUND
+    origin: TrackOrigin = NO_ORIGIN  # how each track is made; its file keeps it
 
     def lacking(self, ledger: AlbumLedger, *, adds: bool) -> Self:
         """Return the request for only the tracks the album does not have yet.
@@ -261,6 +263,7 @@ class AlbumRequest:
             bpm=prompt.bpm,
             key=prompt.id3_key,
             prompt=text,
+            origin=self.origin,
         )
         return PartSpec(text, index, tags)
 

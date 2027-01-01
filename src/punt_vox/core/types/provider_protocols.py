@@ -218,6 +218,11 @@ class MusicResult:
 class MusicProvider(Protocol):
     """Provider-agnostic interface for music generation engines."""
 
+    @property
+    def model(self) -> str:
+        """Return the id of the model that each request names."""
+        ...
+
     async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         """Generate a music track and write it to output_path.
 

@@ -50,6 +50,12 @@ def test_a_session_that_calls_the_tool_once_returns_its_cost() -> None:
     assert ClaudeSession(run, "key").verified_cost(_TOOL) == pytest.approx(0.0123)
 
 
+def test_a_session_that_calls_several_tools_has_a_cost_too() -> None:
+    call = _assistant({"type": "tool_use", "name": _TOOL})
+    run = _run(_init("connected", [_TOOL]), call, call, _DONE)
+    assert ClaudeSession(run, "key").cost() == pytest.approx(0.0123)
+
+
 def test_a_missing_call_reports_the_server_status_offer_and_reply() -> None:
     run = _run(
         _init("pending", []),

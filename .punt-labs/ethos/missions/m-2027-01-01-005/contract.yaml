@@ -1,0 +1,33 @@
+mission_id: m-2027-01-01-005
+status: closed
+type: git
+created_at: "2027-01-01T00:54:00Z"
+updated_at: "2027-01-01T01:58:11Z"
+closed_at: "2027-01-01T01:58:11Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T00:54:00Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2842
+write_set:
+    - docs/design/album-origin.md
+success_criteria:
+    - the merge commit is in the mission result and is on the default branch, or the result says why nothing was merged
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. For album-origin, commit docs/design/album-origin.md on a branch, open a pull request, clear its review and merge it, following the repository's rules. If the ruling was stop or reject, merge nothing and say so.
+
+    PL-2842: record how each album was made, so a person can ask an agent for similar or different music. Read first: .tmp/album-origin/issue.md, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md.
+pipeline: design-2027-01-01-7d01d2
+depends_on:
+    - m-2027-01-01-004

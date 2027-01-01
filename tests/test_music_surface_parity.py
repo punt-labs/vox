@@ -175,7 +175,9 @@ def test_show_reports_the_same_parts_and_faults() -> None:
     tool_result = _call("show", FakeProgramGateway(view=PROGRAM_VIEW), program="a3f1c9")
     cli_result = _cli_payload(formatter)
 
-    assert tool_result.pop("message") == f"♪ {cli_result.pop('message')}"
+    # The tool gives the summary alone: an agent reads the rest from the fields.
+    summary, _, _ = str(cli_result.pop("message")).partition("\n")
+    assert tool_result.pop("message") == f"♪ {summary}"
     assert cli_result == tool_result
 
 

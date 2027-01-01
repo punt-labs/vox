@@ -1,0 +1,209 @@
+schema_version: 1
+branch_head: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+base: 4b689a16ebd97a89ed7578ede2fb15de6c972713
+missions:
+    - m-2027-01-01-005
+    - m-2027-01-01-006
+    - m-2027-01-01-010
+    - m-2027-01-01-011
+    - m-2027-01-01-012
+    - m-2027-01-01-013
+    - m-2027-01-01-014
+    - m-2027-01-01-017
+associations:
+    - mission: m-2027-01-01-011
+      delegation: d-2027-01-01-009
+    - mission: m-2027-01-01-011
+      delegation: d-2027-01-01-010
+    - mission: m-2027-01-01-011
+      delegation: d-2027-01-01-011
+    - mission: m-2027-01-01-012
+      delegation: d-2027-01-01-012
+    - mission: m-2027-01-01-013
+      delegation: d-2027-01-01-013
+    - mission: m-2027-01-01-013
+      delegation: d-2027-01-01-014
+    - mission: m-2027-01-01-013
+      delegation: d-2027-01-01-015
+    - mission: m-2027-01-01-013
+      delegation: d-2027-01-01-016
+records:
+    - path: .punt-labs/ethos/missions/m-2027-01-01-005/contract.yaml
+      sha256: 834107ae31d86926ee6e638a55564f525a0339691a416430c4e69116682484f2
+    - path: .punt-labs/ethos/missions/m-2027-01-01-005/corrections.yaml
+      sha256: 51df8285bd25b7d2ac81ff52eee301258b3535c338661dbf15a52646e979cd25
+    - path: .punt-labs/ethos/missions/m-2027-01-01-005/results.yaml
+      sha256: d5e85ac02919a5e4e10b376ac77044c289a0215fa5cfd1874f3b5b023a53b7de
+    - path: .punt-labs/ethos/missions/m-2027-01-01-006/contract.yaml
+      sha256: 3ded34925723b41191b87ea2ab4849e5b9a57d109665944958a95a881544092a
+    - path: .punt-labs/ethos/missions/m-2027-01-01-006/corrections.yaml
+      sha256: 8a6cf8d32f9dcd12582e3d0f41a534d2c51f5cf59b31b9de9816f33f93cf636b
+    - path: .punt-labs/ethos/missions/m-2027-01-01-010/contract.yaml
+      sha256: 037caffb283c550e65354adbe381628064f0a356cb1460f9244ef64d4d680b66
+    - path: .punt-labs/ethos/missions/m-2027-01-01-010/corrections.yaml
+      sha256: ac9dcc23784a42004f4eb90488117c29dd453ceadcfee1cd855a3aa11b0db18e
+    - path: .punt-labs/ethos/missions/m-2027-01-01-010/results.yaml
+      sha256: 360d981a3bc5efead5907c2a510bf507652f7ec98869e9d7c60f6932f57c7b99
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/contract.yaml
+      sha256: bd376737d6262ed723382d7e0d3b378f79aace20dbc19e3269fa8acc4dbcc4f4
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/corrections.yaml
+      sha256: 06bf229a3be0961bec20fb79a7ddaf52399d14ce8f6987348b30c460ed6e5da6
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/delegations/d-2027-01-01-009/record.yaml
+      sha256: 3e47abea37300312fd3626529efff954683ecedcaa4e4bb53a964f32552dea69
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/delegations/d-2027-01-01-010/record.yaml
+      sha256: 68fd60c74383f517e9d947655080eba9b67b3e489a02075c82b2a9d06b5ac17f
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/delegations/d-2027-01-01-011/record.yaml
+      sha256: 997a6ce1d3f35600dc7d6cc375f83f9acf0bccd8f8a7cea3f1e90314bf04949c
+    - path: .punt-labs/ethos/missions/m-2027-01-01-011/results.yaml
+      sha256: 6fd9fe245933ad126841912dfc9893e0f92cd788ac6e280b0ba48f8d1d15e34d
+    - path: .punt-labs/ethos/missions/m-2027-01-01-012/contract.yaml
+      sha256: 70fcd13f822d142315aafc540636bd77d9a2099c9cbef65dbb5ac546e5221b24
+    - path: .punt-labs/ethos/missions/m-2027-01-01-012/corrections.yaml
+      sha256: 7ec1eed7171769f432a1b39b036cfcd9b2310df5bdb9fca36fd91114bc38e94f
+    - path: .punt-labs/ethos/missions/m-2027-01-01-012/delegations/d-2027-01-01-012/record.yaml
+      sha256: 5f12294119c79e396b5e3a136c7aaa40abc110841e20bf0469618a3dd094cbf1
+    - path: .punt-labs/ethos/missions/m-2027-01-01-012/results.yaml
+      sha256: 8f37cf89b11225b33bece1e4cb90d86d3cd7dc0e97714ef8934ed2360e643ae3
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/contract.yaml
+      sha256: acbd9eb596b0d24e5d7e2dd9982e37908e04254726ca49fe05df9d3feac94d39
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/corrections.yaml
+      sha256: 12786bc1978dfdd61d7a0f023c5a3909821fdc0d18b0e2f6244fd6c39f5256ad
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/delegations/d-2027-01-01-013/record.yaml
+      sha256: c7aeb0700e37e79bbb186c61995d728eccc607a0e1df61c48b5fe0dbb51abf24
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/delegations/d-2027-01-01-014/record.yaml
+      sha256: b48d7f0a721fd739e1078faba4116d27e62d3345b8b7f3a129f479eecc7a1132
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/delegations/d-2027-01-01-015/record.yaml
+      sha256: 367cbc3ed467d352bd38b8a17583e3861c206ae2f6c5e810a540e77f7abb823e
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/delegations/d-2027-01-01-016/record.yaml
+      sha256: 2e663e68dd26d805c816a29dc6f6b44d5f5881455250893fbf04ea0ff942ffeb
+    - path: .punt-labs/ethos/missions/m-2027-01-01-013/results.yaml
+      sha256: be05b09ef63b1f467aaac803b4a360fb1941a19858c89d249527ae665acefc4a
+    - path: .punt-labs/ethos/missions/m-2027-01-01-014/contract.yaml
+      sha256: 8aa2c816aad8f5e53e36cecc331716aecedd25b0b6fc6e8e22ee58bf344726f1
+    - path: .punt-labs/ethos/missions/m-2027-01-01-014/corrections.yaml
+      sha256: 222bddd42c4ae01b065be6e1759f68c46c7026c635b1eea4d7bd44c987197e53
+    - path: .punt-labs/ethos/missions/m-2027-01-01-014/results.yaml
+      sha256: 3c676166263d01e20ac2eed23b3de5b723fb8407704f2259361bd5f666e94d4c
+    - path: .punt-labs/ethos/missions/m-2027-01-01-017/contract.yaml
+      sha256: 52118e3a6e49c557256ca61f8fd4e1d9922e9efa9fe4b3cfbe7396024f346cad
+    - path: .punt-labs/ethos/missions/m-2027-01-01-017/corrections.yaml
+      sha256: 41304e08f2264fa36fd762efb7dcafa54aa94852c21be705b4d3ddc76bf49387
+    - path: .punt-labs/ethos/missions/m-2027-01-01-017/results.yaml
+      sha256: c4e3c49fae1c3c1916d2cf82f59b2a945812a0526eea80a6f06f4ccddfe17a46
+summaries:
+    - mission: m-2027-01-01-005
+      sha256: 1a9bb11a9085d4eb8611725d9b20bb0c3b890fa1a55c8402d7d1533ce083818c
+    - mission: m-2027-01-01-006
+      sha256: 9a272bd797b6d5654b907bad54dcdbc03daa4d7719467843e3c28b24e85c40cd
+    - mission: m-2027-01-01-010
+      sha256: dc67676dc021967903ea0f151d34414afd55d6d73a4fa43974deacd7fc6804d4
+    - mission: m-2027-01-01-011
+      sha256: f39bf2f731f1441fb5b44491e8ab8efaec9a7dd37f36ce61a7e8f671ed144ba3
+    - mission: m-2027-01-01-012
+      sha256: 2aa01166840da038cc9c709392983f76619db6b477a4022bdeb4eb851251714c
+    - mission: m-2027-01-01-013
+      sha256: 7d6be2676de996b466f387d14be9472670a6984dd2ea8692fdfdb940100a2f52
+    - mission: m-2027-01-01-014
+      sha256: 60cc1f0bf8452f009f8651e45da8b9d36a1a7dfeb38658cc5608fb3b200f2b04
+    - mission: m-2027-01-01-017
+      sha256: 7fee04899a3efbc10d910d12a58639c2455d4e2d9cb80228f530fbaf93a62f04
+sources:
+    - path: tests/e2e/test_track_origin.py
+      blob: aa1f80670b06b6ece4e13f85c23e3eb1abdfeb0c
+      ranges:
+        - start: 10
+          end: 10
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 10
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 69
+          end: 69
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 69
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 71
+          end: 71
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 71
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 72
+          end: 72
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 72
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 73
+          end: 73
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 73
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 75
+          end: 75
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 75
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 76
+          end: 76
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 76
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 77
+          end: 77
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 77
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 78
+          end: 78
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 78
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 79
+          end: 79
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 79
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 80
+          end: 80
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 80
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 350
+          end: 350
+          candidates: []
+          evidence:
+            commit: 461f03181a2c17981ea8dcdc0cc8976c16456b2e
+            path: tests/e2e/test_track_origin.py
+            line: 350
+          unknown: branch trailers do not establish one selected mission/delegation tuple

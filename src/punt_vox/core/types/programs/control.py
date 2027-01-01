@@ -7,12 +7,19 @@ catalogue entry -- plain value objects with no I/O, shared by CLI, MCP, and fake
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import ClassVar, Self, cast, final
+from types import MappingProxyType
+from typing import TYPE_CHECKING, ClassVar, Final, Self, cast, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
+from punt_vox.core.types.programs.track_origin import NO_SOURCE, BasedOn, TrackOrigin
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.core.types.programs.wire import JsonObject
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from datetime import datetime
 
 __all__ = [
     "CommandOutcome",
@@ -21,6 +28,8 @@ __all__ = [
     "StartRequest",
     "not_blank",
 ]
+
+_NO_NOTES: Final[Mapping[str, str]] = MappingProxyType({})
 
 
 def not_blank(value: str, what: str) -> str:
@@ -62,11 +71,20 @@ class StartRequest:
     # What the agent-facing guidance writes where a short mood belongs. Copied
     # verbatim it would become the album's tag and name, so it is refused.
     VIBE_PLACEHOLDER: ClassVar[str] = "<the new mood in one or two words>"
+    NOT_RECORDED: ClassVar[str] = (
+        "voxd did not record the user's request or the source, so the tracks being"
+        " made will not have them: upgrade voxd and restart it"
+    )
     SCRIPT_KEYS: ClassVar[tuple[str, ...]] = (
         "base_prompt",
         "variations",
         "style",
         "vibe",
+        "user_request",
+    )
+    # What a script may not hold because the command line has an option for it.
+    OPTIONS: ClassVar[frozenset[str]] = frozenset(
+        {"program", "title", "based_on", "based_on_track"}
     )
 
     style: str | None = None
@@ -75,6 +93,9 @@ class StartRequest:
     name: str | None = None
     prompts: PromptSet | None = None
     program: str | None = None  # id or name of the album to add to; None: by name
+    user_request: str | None = None  # the user's own words; None: not told
+    based_on: str | None = None  # id or name of the album this starts from, if any
+    based_on_track: int | None = None  # one track of it; None: the whole album
 
     @classmethod
     def from_script(cls, script: object) -> Self:
@@ -102,8 +123,8 @@ class StartRequest:
         if unknown is None:
             return
         advice = (
-            f"use the option --{unknown}"
-            if unknown in {"program", "title"}
+            f"use the option --{unknown.replace('_', '-')}"
+            if unknown in cls.OPTIONS
             else f"its keys are {', '.join(cls.SCRIPT_KEYS)}"
         )
         msg = f"a script has no key {unknown!r}: {advice}"
@@ -125,17 +146,23 @@ class StartRequest:
             name=fields.opt_str("name"),
             prompts=prompts,
             program=fields.opt_str("program"),
+            user_request=fields.opt_str("user_request"),
+            based_on=fields.opt_str("based_on"),
+            based_on_track=fields.opt_int("based_on_track"),
         )
 
     def wire_fields(self) -> dict[str, object]:
         """Return the wire fields this request sets; absent ones stay off."""
-        tags = {
+        given = {
             "style": self.style,
             "vibe": self.vibe,
             "name": self.name,
             "program": self.program,
+            "user_request": self.user_request,
+            "based_on": self.based_on,
+            "based_on_track": self.based_on_track,
         }
-        fields: dict[str, object] = {k: v for k, v in tags.items() if v is not None}
+        fields: dict[str, object] = {k: v for k, v in given.items() if v is not None}
         if self.prompts is not None:
             fields["base_prompt"] = self.prompts.base
             fields["variations"] = list(self.prompts.variations)
@@ -144,27 +171,65 @@ class StartRequest:
     def __post_init__(self) -> None:
         """Trim every field, so no request can carry a blank one.
 
-        A blank tag is absent; a blank title or program is refused.
-        Canonicalisation belongs to the request, not to each surface that builds
-        one: a caller that trimmed its own tags was one edit away from
-        forgetting, and a forgotten trim is a CLI/MCP divergence no type check
-        catches. Doing it here makes the blank tag unrepresentable instead.
+        A blank tag or user request is absent; a blank title, program or source is
+        refused. The request does this, not each surface that builds one, so that
+        the CLI and the MCP tool cannot differ.
 
         Raises:
             ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
                 guidance instead of replaced by the album's mood, or the style
                 has no usable text (``"!!!"``) to tag and name the album by, or
-                the title or the program is blank, or both are given.
+                the title, the program or the source is blank, or both a title
+                and a program are given, or a source track without its album, or
+                a text that the file of a track cannot keep.
         """
-        if self.program is not None:
-            object.__setattr__(self, "program", not_blank(self.program, "program"))
-        if self.name is not None:
-            object.__setattr__(self, "name", not_blank(self.name, "title"))
-        object.__setattr__(self, "style", self.canonical_tag(self.style))
-        object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
+        for field, value in (
+            ("program", self._named(self.program, "program")),
+            ("name", self._named(self.name, "title")),
+            ("based_on", self._named(self.based_on, "based_on")),
+            ("style", self.canonical_tag(self.style)),
+            ("vibe", self.canonical_tag(self.vibe)),
+            ("user_request", self.canonical_tag(self.user_request)),
+        ):
+            object.__setattr__(self, field, value)
         if self.program is not None and self.name is not None:
             msg = "pass a program or a title, not both: a title names a new album"
             raise ValueError(msg)
+        if self.based_on is None and self.based_on_track is not None:
+            msg = "based_on_track needs based_on: name the album that has the track"
+            raise ValueError(msg)
+        self._require_usable_tags()
+        self._require_lasting_texts()
+
+    @staticmethod
+    def _named(value: str | None, what: str) -> str | None:
+        """Return the name *value* trimmed, or ``None`` when there is none."""
+        return None if value is None else not_blank(value, what)
+
+    def _require_lasting_texts(self) -> None:
+        """Raise ``ValueError`` on a text that the file of a track cannot keep.
+
+        A tag write fails on a text that UTF-8 cannot encode, and a reader drops
+        what follows a NUL. Either would show only once the track is paid for.
+        """
+        texts = {
+            "user_request": self.user_request,
+            "style": self.style,
+            "vibe": self.vibe,
+            "title": self.name,
+        }
+        if self.prompts is not None:
+            texts["base_prompt"] = self.prompts.base
+            numbered = enumerate(self.prompts.variations, start=1)
+            texts |= {f"variation {n}": text for n, text in numbered}
+        for what, text in texts.items():
+            # Half of a surrogate pair is the one thing UTF-8 cannot encode.
+            if text and re.search("[\0\ud800-\udfff]", text):
+                msg = f"{what} has a NUL or half of an emoji: remove it"
+                raise ValueError(msg)
+
+    def _require_usable_tags(self) -> None:
+        """Raise ``ValueError`` on a copied placeholder or a style with no text."""
         if self._is_placeholder(self.vibe):
             msg = (
                 f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
@@ -178,8 +243,39 @@ class StartRequest:
             )
             raise ValueError(msg)
 
-    def notes(self) -> dict[str, str]:
-        """Return the advisory fields a ``music create`` reply carries.
+    def origin(self, accepted: datetime, source: BasedOn) -> TrackOrigin:
+        """Return the record of how the tracks of this request are made.
+
+        The style and the mood are the ones asked for, never the stand-ins that an
+        album without them is tagged with. ``accepted`` is a time in UTC, and
+        ``source`` is what ``based_on`` was found to name.
+        """
+        return TrackOrigin(
+            base_prompt=self.prompts.base if self.prompts else "",
+            style=self.style or "",
+            mood=self.vibe or "",
+            date=accepted.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            user_request=self.user_request or "",
+            based_on=source,
+        )
+
+    def notes(self, outcome: CommandOutcome) -> dict[str, str]:
+        """Return what a ``music create`` reply tells the user beside *outcome*."""
+        return self._mood_note() | self._record_warning(outcome)
+
+    def _record_warning(self, outcome: CommandOutcome) -> dict[str, str]:
+        """Return a warning when the tracks being made lack what this request told.
+
+        An older voxd ignores a request or a source that it does not know, and its
+        reply lacks them too.
+        """
+        is_lost = (self.user_request and not outcome.user_request) or (
+            self.based_on and not outcome.based_on.is_known
+        )
+        return {"warning": self.NOT_RECORDED} if outcome.started and is_lost else {}
+
+    def _mood_note(self) -> dict[str, str]:
+        """Return a note on how an album without a mood is tagged and named.
 
         A vibe is optional, but an album made without one has no mood: its vibe
         tag is its style. It is also named by its style, unless a title names
@@ -281,6 +377,9 @@ class CommandOutcome:
     # The style of what a ``play`` started; None when the albums it plays have
     # several, and for any other command.
     style: str | None = None
+    # What a creation wrote into its tracks of the user's words and the source.
+    user_request: str = ""
+    based_on: BasedOn = NO_SOURCE
 
     @classmethod
     def ok(cls, message: str) -> Self:
@@ -301,8 +400,12 @@ class CommandOutcome:
         """Return the daemon's reason, or ``applied_default`` when it is silent."""
         return self.message or applied_default
 
-    def to_dict(self) -> dict[str, object]:
-        """Return the wire form, with only the fields that this command has."""
+    def to_dict(self, notes: Mapping[str, str] = _NO_NOTES) -> dict[str, object]:
+        """Return the wire form, with only the fields that this command has.
+
+        The user's words come last, after the *notes* of the surface and the source:
+        they can be long, and what an agent sees of a long reply is its start.
+        """
         record: dict[str, object] = {"applied": self.applied, "message": self.message}
         if self.style is not None:
             record["style"] = self.style
@@ -311,6 +414,11 @@ class CommandOutcome:
         if self.album is not None and self.album_id is not None:
             record["album"] = self.album
             record["album_id"] = self.album_id
+        record |= notes
+        if self.based_on.is_known:
+            record["based_on"] = self.based_on.to_wire()
+        if self.user_request:
+            record["user_request"] = self.user_request
         return record
 
 

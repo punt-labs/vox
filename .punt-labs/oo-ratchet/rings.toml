@@ -56,6 +56,7 @@ domain = [
     "punt_vox.core.types.programs.prompts",
     "punt_vox.core.types.programs.status",
     "punt_vox.core.types.programs.status_views",
+    "punt_vox.core.types.programs.track_origin",
     "punt_vox.core.types.programs.vibe_label",
     "punt_vox.core.types.programs.wire",
     "punt_vox.core.types.provider",

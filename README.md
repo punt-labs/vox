@@ -126,6 +126,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/vox:music create style techno` | Make an album in a style |
 | `/vox:music create --title focus-beats` | Make an album with a title |
 | `/vox:music create --program focus-beats` | Add tracks to a saved album |
+| `/vox:music create like focus-beats, but slower` | Make a new album from how a saved one was made |
 | `/vox:music play <program>` | Play a saved album by id or name, or every album of a style or mood (zero credits) |
 | `/vox:music play` | Replay the last-played album |
 | `/vox:music pause` | Pause playback |
@@ -140,7 +141,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/vox:music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
 | `/vox:music status` | Show the current music state (same as no argument) |
 | `/vox:music list` | List saved albums |
-| `/vox:music show <program>` | Show the parts of one album, and which tracks failed and why |
+| `/vox:music show <program>` | Show the parts of one album, how each was made, and which tracks failed and why |
 | `/vox:music get <program> <dir>` | Copy an album into a directory |
 | `/vox:music remove <program>` | Delete an album; stops making or playing it first |
 | `/call --headset` | Talk to voxd's call agent, which delegates coding to persistent workers |
@@ -213,6 +214,7 @@ failure cases and a script that reads partial results.
 |---------|--------------|
 | `vox music create --title night-pads < script.json` | Make an album from the script you write; it plays nothing |
 | `vox music create --program 7f3a91 < script.json` | Add to a saved album a track for each prompt that none of its tracks was made from |
+| `vox music create --based-on 7f3a91 --based-on-track 3 < script.json` | Make a new album and record that it started from track 3 of a saved one |
 | `vox music play 7f3a91` | Play a saved album by id (zero credits) |
 | `vox music play focus-beats` | Play a saved album by name |
 | `vox music play techno` | Play every album of a style or a mood |
@@ -229,7 +231,7 @@ failure cases and a script that reads partial results.
 | `vox music speed 1.25` | Play faster at the same pitch, 1.0 to 1.5 in steps of 0.05; no value shows the speed |
 | `vox music status` | Show what is playing |
 | `vox music list` | List saved albums |
-| `vox music show 7f3a91` | Show the parts of one album, and which tracks failed and why |
+| `vox music show 7f3a91` | Show the parts of one album, how each was made, and which tracks failed and why |
 | `vox music get 7f3a91 ~/Music` | Copy an album into a directory |
 | `vox music remove 7f3a91` | Delete an album; stops making or playing it first |
 | `vox music stop` | Stop background music |
@@ -547,6 +549,10 @@ You can run Claude Code on a headless server or cloud VM and hear the audio on y
 vox passes prompts to the ElevenLabs Music API; it does not decide what a genre sounds like. On `/vox:music create` the agent writes a base prompt for the genre plus 12 variations, so the pool holds 12 different tracks in one style.
 
 Each album is saved under `~/Music/vox/<name>/`, named by `--title` or else by the style, with ID3 tags (artist, album, title, genre, track number, and the tempo and key when the prompt gives them) on every track, so the music shows up in macOS Music.app, Rhythmbox, and other players. Only making a track costs credits.
+
+Each MP3 also keeps a record of how it was made: the prompts, the style and mood you asked for, the music model, the date, your request in your own words, and the album it was based on. So you can ask for "something like Dawn Patrol, but slower", and the agent reads the record of that album and writes new prompts from it. `vox music show <program>` prints the record. It stays in the file when you copy it, so anyone you give the MP3 to can read your request. Tracks made before vox kept this record show only their prompts.
+
+`vox music get <program> <dir>` copies an album into a folder such as `night-drive_1a2b3c`. Put that folder in the `~/Music/vox` of another computer, and the vox there lists the album with its records.
 
 **Requires an ElevenLabs paid plan.** Each generated track costs about 2,000 credits (about 3 minutes of audio), so a full 12-track pool costs about **24,000 credits**.
 

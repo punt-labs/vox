@@ -37,6 +37,7 @@ from punt_vox.core.types.programs.program_view import (
     ProgramView,
 )
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.track_origin import NO_SOURCE, BasedOn
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.mcp.music_tool import ProgramTools
 from punt_vox.mcp.vibe_command import MusicPreference
@@ -87,6 +88,7 @@ class FakeProgramGateway:
         "_catalog",
         "_catalog_error",
         "_reason",
+        "_records",
         "_select_error",
         "_select_style",
         "_setting_warning",
@@ -105,6 +107,8 @@ class FakeProgramGateway:
     _catalog: tuple[ProgramSummary, ...]
     _applied: bool
     _reason: str | None
+    # False models an older voxd, which drops the user's request and the source.
+    _records: bool
     # When set, :meth:`select` raises this as a daemon reject -- the empty-request
     # "no album played yet" path the bare-``play`` surfaces render with the list.
     _select_error: str | None
@@ -135,9 +139,11 @@ class FakeProgramGateway:
         started: tuple[int, ...] | None = None,
         setting_warning: str | None = None,
         view: ProgramView | None = None,
+        records: bool = True,
     ) -> Self:
         self = super().__new__(cls)
         self._view = view
+        self._records = records
         self._started = started
         self._status = status if status is not None else ProgramStatus.idle()
         self._catalog = catalog
@@ -178,7 +184,17 @@ class FakeProgramGateway:
 
     def start(self, request: StartRequest) -> CommandOutcome:
         self.calls.append(GatewayCall("start", request=request))
-        return replace(self._outcome("on"), started=self._started)
+        outcome = replace(self._outcome("on"), started=self._started)
+        if not (self._started and self._records):
+            return outcome
+        source = BasedOn(
+            request.based_on or "", "Night Drive", request.based_on_track or 0
+        )
+        return replace(
+            outcome,
+            user_request=request.user_request or "",
+            based_on=source if request.based_on else NO_SOURCE,
+        )
 
     def stop(self) -> CommandOutcome:
         self.calls.append(GatewayCall("stop"))

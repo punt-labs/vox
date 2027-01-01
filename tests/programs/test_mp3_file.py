@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import errno
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 from _audio_files import JPEG, write_audio
 from mutagen import MutagenError
-from mutagen.id3 import APIC, ID3
+from mutagen.id3 import APIC, ID3, TXXX
 
+from punt_vox.core.types.programs.track_origin import BasedOn, TrackOrigin
 from punt_vox.daemon.programs.audio_tags import AudioTags, Picture
 from punt_vox.daemon.programs.mp3_file import (
     AUDIO_FAULTS,
@@ -135,6 +137,56 @@ def test_written_tags_are_read_back_and_the_audio_is_kept(tmp_path: Path) -> Non
         prompt="warm pads / 夜",
     )
     assert read_length(path) == length
+
+
+_ORIGIN = TrackOrigin(
+    base_prompt="warm pads,\nslow / 夜 " + "x" * 3_980,
+    style="synthwave",
+    mood="calm",
+    model="music_v1",
+    date="2026-12-31T16:54:00Z",
+    user_request="like Dawn Patrol,\nbut slower 🌙",
+    based_on=BasedOn("1a2b3c", "Dawn Patrol", 3, "First Light"),
+)
+
+
+@pytest.mark.parametrize(
+    "origin", [_ORIGIN, TrackOrigin(), TrackOrigin(based_on=BasedOn("1a2b3c", "Dawn"))]
+)
+def test_the_record_written_is_the_record_read(
+    tmp_path: Path, origin: TrackOrigin
+) -> None:
+    path = write_audio(tmp_path / "002.mp3")
+    write_tags(replace(_TAGS, origin=origin), path)
+    assert read_tags(path).origin == origin
+
+
+def _custom_frames(path: Path) -> dict[str, str]:
+    frames = ID3(path).getall("TXXX")
+    return {str(f.desc): str(f) for f in frames if isinstance(f, TXXX)}
+
+
+def test_each_fact_of_the_record_has_a_frame_and_an_unknown_one_has_none(
+    tmp_path: Path,
+) -> None:
+    path = write_audio(tmp_path / "002.mp3")
+    write_tags(replace(_TAGS, origin=_ORIGIN), path)
+    frames = _custom_frames(path)
+    assert frames == {
+        "vox prompt": "warm pads / 夜",
+        "vox base prompt": _ORIGIN.base_prompt,
+        "vox style": "synthwave",
+        "vox mood": "calm",
+        "vox model": "music_v1",
+        "vox date": "2026-12-31T16:54:00Z",
+        "vox request": "like Dawn Patrol,\nbut slower 🌙",
+        "vox based on id": "1a2b3c",
+        "vox based on album": "Dawn Patrol",
+        "vox based on track": "3",
+        "vox based on title": "First Light",
+    }
+    write_tags(_TAGS, path)
+    assert list(_custom_frames(path)) == ["vox prompt"]
 
 
 def test_tagging_a_file_that_is_no_mp3_keeps_its_bytes(tmp_path: Path) -> None:

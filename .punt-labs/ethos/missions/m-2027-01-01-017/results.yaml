@@ -1,0 +1,100 @@
+results:
+    - mission: m-2027-01-01-017
+      round: 1
+      created_at: "2027-01-01T04:01:54Z"
+      author: claude
+      verdict: pass
+      confidence: 0.93
+      files_changed: []
+      evidence:
+        - name: 'make check at 252779ba: exit 0; 17,928 passed, 2 skipped; every ratchet PASS'
+          status: pass
+        - name: 'make install then make test-e2e at 252779ba, installed vox, mic server and voxd: 83 passed in 361.04s'
+          status: pass
+        - name: 'make test-call-e2e at 252779ba: 49 passed'
+          status: pass
+        - name: 'make test-roundtrip at 335d792f: 9 passed, 67 deselected'
+          status: pass
+        - name: 'one paid track through the installed vox and a private voxd, at bd4f1a56: made'
+          status: pass
+        - name: 'vox music show of that track at 252779ba: gives the record back'
+          status: pass
+        - name: 'make test-agent: SKIPPED, this shell has no ANTHROPIC_API_KEY'
+          status: skip
+      prose: |
+        COMMIT. 252779ba, except where a line names another. After bd4f1a56 came one
+        sentence of design text (335d792f) and one sentence of command help with its
+        test (252779ba). S below stands for
+        <repo>/.tmp/claude-1000/s/329919071800/scratchpad
+
+        1. MAKE A PAID TRACK (bd4f1a56, private voxd on port 43003)
+        $ VOXD_HOST=127.0.0.1 VOXD_PORT=43003 HOME=S/live ~/.local/bin/vox music create --json < S/script.json
+        script.json:
+        {
+          "base_prompt": "Warm analog synthwave, instrumental, loopable, 92 BPM, A minor. Soft saw pads, round sub bass, gated snare, slow arpeggio, calm night-drive mood. No vocals.",
+          "style": "synthwave",
+          "vibe": "calm",
+          "user_request": "Something calm and slow to work to, like driving at night."
+        }
+        output:
+        {"music": "create", "applied": true, "message": "Making tracks; `vox music show <program>` lists the finished ones.", "started": [1], "album": "calm-synthwave-20270101-0338", "album_id": "ec77f8", "user_request": "Something calm and slow to work to, like driving at night."}
+
+        2. READ THE RECORD BACK (252779ba, a new private voxd on port 42681)
+        $ VOXD_HOST=127.0.0.1 VOXD_PORT=42681 HOME=S/live ~/.local/bin/vox music show ec77f8
+        calm-synthwave-20270101-0338 [ec77f8] — 1/1 part(s) [music]
+          part 1: Warm Analog Synthwave (2:51)
+          made from (part 1):
+            request: Something calm and slow to work to, like driving at night.
+            style: synthwave
+            mood: calm
+            model: music_v1
+            date: 2027-01-01T03:38:17Z
+            base prompt: Warm analog synthwave, instrumental, loopable, 92 BPM, A minor. Soft saw pads, round sub bass, gated snare, slow arpeggio, calm night-drive mood. No vocals.
+
+        3. READ THE FILE WITHOUT VOX
+        $ ffprobe -v error -show_entries format=duration:format_tags -of json S/live/Music/vox/synthwave--calm-ec77f8/001.mp3
+        {
+            "format": {
+                "duration": "171.258776",
+                "tags": {
+                    "title": "Warm Analog Synthwave",
+                    "artist": "vox",
+                    "track": "1/1",
+                    "album": "calm-synthwave-20270101-0338",
+                    "genre": "synthwave",
+                    "TBPM": "92",
+                    "TKEY": "Am",
+                    "album_artist": "vox",
+                    "vox mood": "calm",
+                    "vox model": "music_v1",
+                    "vox style": "synthwave",
+                    "vox date": "2027-01-01T03:38:17Z",
+                    "vox request": "Something calm and slow to work to, like driving at night.",
+                    "vox prompt": "Warm analog synthwave, instrumental, loopable, 92 BPM, A minor. Soft saw pads, round sub bass, gated snare, slow arpeggio, calm night-drive mood. No vocals.",
+                    "vox base prompt": "Warm analog synthwave, instrumental, loopable, 92 BPM, A minor. Soft saw pads, round sub bass, gated snare, slow arpeggio, calm night-drive mood. No vocals."
+                }
+            }
+        }
+
+        4. THE CORRECTED HELP (252779ba), the paragraph that changed
+        $ vox music create --help
+         The same script makes nothing the second time, except tracks that an
+         outage left unmade. Give the same --based-on and --based-on-track for
+         those, as a track records only what its own call was given. For another
+         take, give a new --title.
+
+        SCOPE. The paid track has no variations and no source. Those parts, and
+        music_show of the mic server, are shown only by the e2e tier, with a stand-in
+        for ElevenLabs. Nobody has listened to the track.
+
+        DIFFERENCES FROM THE EXPECTED BEHAVIOUR
+        - None in the record.
+        - During the paid run voxd logged "mpv unavailable" and Lux warnings in the
+          scratch HOME. The cause was not found. That run played nothing; the e2e tier
+          plays on a real, silent mpv and passes.
+        - My first vox music list went to the tunnel on port 8421, because the command
+          lacked the private port. It was refused with HTTP 403 and changed nothing.
+
+        NOT PROVEN. That a Claude session reads an album's record and passes the
+        source on. The agent test is that proof. It will run in GitHub Actions on the
+        pushed branch, before the merge.

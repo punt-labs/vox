@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Final, Self
 
 from punt_vox.core.types.provider_protocols import MusicProvider
 from punt_vox.core.types.track_request import TrackRequest
@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 __all__ = ["ElevenLabsMusicProvider"]
 
 _DEFAULT_OUTPUT_FORMAT = "mp3_44100_128"
+
+# The API's own default, named so that a track's record of it is not a guess.
+_MODEL: Final = "music_v1"
 
 
 class ElevenLabsMusicProvider(MusicProvider):
@@ -60,6 +63,11 @@ class ElevenLabsMusicProvider(MusicProvider):
         self._client = ElevenLabsClient(api_key=api_key, sdk=client)
         return self
 
+    @property
+    def model(self) -> str:
+        """Return the id of the model that each request names."""
+        return _MODEL
+
     def _generate_sync(self, request: TrackRequest, output_path: Path) -> Path:
         """Run the synchronous SDK call and file write.
 
@@ -88,6 +96,7 @@ class ElevenLabsMusicProvider(MusicProvider):
                 lambda sdk: sdk.music.stream(
                     prompt=prompt,
                     music_length_ms=duration_ms,
+                    model_id=self.model,
                     force_instrumental=True,
                     output_format=self._output_format,
                 ),

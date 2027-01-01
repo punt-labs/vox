@@ -9,15 +9,29 @@ never smuggle a path separator or non-hex junk into a directory name.
 
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import Container
 from typing import ClassVar, Final, Self, final
 
 from punt_vox.daemon.programs.hex_token import HexToken
 
-__all__ = ["AlbumId"]
+__all__ = ["VOX_FOLDER", "AlbumId", "export_name"]
 
 _ID_BYTES: Final = 3  # six hex chars -- 16.7M ids, ample for a personal library
+
+VOX_FOLDER: Final = re.compile(r"(.*)-([0-9a-f]{6})")
+"""How vox names the folder of an album it makes: its slug, then its id."""
+
+
+def export_name(folder: str) -> str:
+    """Return the name for a copy of an album's folder that holds no manifest.
+
+    A folder that vox named and that lacks its manifest looks like one that a sync
+    is still bringing, and waits to be indexed. So the copy gets another name; any
+    other name is kept.
+    """
+    return VOX_FOLDER.sub(r"\1_\2", folder) if VOX_FOLDER.fullmatch(folder) else folder
 
 
 @final

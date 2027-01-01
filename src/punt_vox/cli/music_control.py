@@ -8,7 +8,6 @@ the gateway, the guard and the formatter together where they are used.
 
 from __future__ import annotations
 
-from types import MappingProxyType
 from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
@@ -25,7 +24,10 @@ if TYPE_CHECKING:
 
 __all__ = ["ProgramControl"]
 
-_NO_NOTES: Mapping[str, str] = MappingProxyType({})
+
+def _no_notes(_outcome: CommandOutcome) -> Mapping[str, str]:
+    """Return no advisories: most verbs have nothing to add to the outcome."""
+    return {}
 
 
 @final
@@ -68,16 +70,17 @@ class ProgramControl:
         self,
         verb: ControlVerb,
         op: Callable[[ProgramGateway], CommandOutcome],
-        notes: Mapping[str, str] = _NO_NOTES,
+        notes: Callable[[CommandOutcome], Mapping[str, str]] = _no_notes,
     ) -> None:
         """Run control verb *op* against the daemon and report its outcome.
 
         The one body every control verb shares -- create, stop, play, and the
         transport steps -- so a new verb is a two-line method rather than another
-        copy of the guard-and-render shape. *notes* are the request's advisories,
-        reported beside the outcome.
+        copy of the guard-and-render shape. *notes* gives the request's advisories
+        on the outcome, reported beside it.
         """
-        self._formatter.emit(*verb.payload(self._kind, self.read(op), notes))
+        outcome = self.read(op)
+        self._formatter.emit(*verb.payload(self._kind, outcome, notes(outcome)))
 
     def setting(
         self,

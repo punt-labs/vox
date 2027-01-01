@@ -17,6 +17,7 @@ from punt_vox.core.types.programs.playback_settings import (
 )
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.track_origin import BasedOn
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -136,6 +137,28 @@ async def test_start_sends_every_authored_field_and_reads_what_it_started() -> N
     assert sent["variations"] == list(prompts.variations)
     assert outcome.started == (0, 1)
     assert (outcome.album, outcome.album_id) == ("mix", "a3f1c9")
+
+
+async def test_start_reads_back_the_request_and_the_source() -> None:
+    source = BasedOn("a3f1c9", "Night Drive", 3, "Dawn")
+    transport = _Transport(
+        {
+            "type": "program_create",
+            "id": "x",
+            "started": [1],
+            "user_request": "slower",
+            "based_on": source.to_wire(),
+        }
+    )
+
+    outcome = await transport.client().start(
+        StartRequest(user_request="slower", based_on="a3f1c9", based_on_track=3)
+    )
+
+    sent = transport.sent[0]
+    assert (sent["user_request"], sent["based_on"]) == ("slower", "a3f1c9")
+    assert sent["based_on_track"] == 3
+    assert (outcome.user_request, outcome.based_on) == ("slower", source)
 
 
 async def test_start_leaves_absent_fields_off_the_wire() -> None:
