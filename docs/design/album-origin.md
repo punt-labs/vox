@@ -4,6 +4,9 @@ Each MP3 that vox makes carries a record of how it was made, in its own tags.
 `music_show` and `vox music show` read the record back. This is the design for
 PL-2842.
 
+Status: accepted by the leader, claude, on 2026-12-31, under Jim's standing
+direction that plans need no ratification.
+
 ## Problem
 
 You cannot ask an agent for "something like that album, but slower", because
@@ -14,7 +17,7 @@ nothing says how the album was made.
 | A track's complete prompt | The album index (`manifest.json`) and the MP3, in the custom ID3 frame `vox prompt`. No command shows it. |
 | The base prompt | Only as part of a hash in the index. It cannot be read back. |
 | The style and mood asked for | Not kept as asked. The album's own tags may hold stand-ins: with no style the album is tagged `ambient`, and with no mood the style is used. |
-| The music model | Nowhere. The request to ElevenLabs names none, so vox does not know it. |
+| The music model | Nowhere. The request to ElevenLabs names none. |
 | When a track was made | Only the album has a date. |
 | The user's words | Nowhere. |
 | The album or track it was based on | Nowhere. |
@@ -78,12 +81,15 @@ and `AudioTags` (what the reader returns) each gain `origin: TrackOrigin`. Only
 
 ### The model
 
-`ElevenLabsMusicProvider` sends `model_id` with each request, and the
-`MusicProvider` protocol gains a read-only `model` property. `EdgeTrimmedMusic`,
-which wraps the provider, passes it through. Recording a model without sending
-it would be a guess. The installed SDK's `music.stream` accepts `model_id`, and
-its type names `music_v1`, `music_v2` and `music_v2_5`. See
-[Open questions](#open-questions) for which one to send.
+vox sends `model_id="music_v1"` with each music request and records the same
+value. `music_v1` is the documented default of the ElevenLabs API, so naming it
+changes neither the sound nor the price.
+
+`ElevenLabsMusicProvider` holds the id, and the `MusicProvider` protocol gains a
+read-only `model` property. `EdgeTrimmedMusic`, which wraps the provider, passes
+it through. Recording a model without sending it would be a guess. The installed
+SDK's `music.stream` accepts `model_id`, and its type names `music_v1`,
+`music_v2` and `music_v2_5`.
 
 ## The commands
 
@@ -100,12 +106,20 @@ its type names `music_v1`, `music_v2` and `music_v2_5`. See
 The argument is `user_request` because `CreateArgs` already has a method named
 `request`.
 
+`StartRequest` trims all text it is given, as it does now. A blank
+`user_request` counts as absent, as a blank style does. A blank `based_on` is
+refused, as a blank `program` is: it is most often an empty shell variable.
+
+`based_on` and `based_on_part` are options, not keys of a script. A script that
+has one is refused with the advice to use `--based-on` or `--based-on-part`, as
+one with `program` or `title` is now.
+
 voxd resolves `based_on` before it creates or changes any album. It stores the
 id, the name and, for a part, the track number and title. The record therefore
 still reads well after the source is renamed or removed. The part number itself
 is not stored, because it can change as more tracks are finished.
 
-Two inputs are refused, before any album is made or any credit is spent:
+Two more inputs are refused, before any album is made or any credit is spent:
 
 - **`based_on` names no album, or `based_on_part` no finished part.** A typing
   error would otherwise be written into paid tracks that are never made again.
@@ -116,31 +130,132 @@ Music outside the vox library can be named in `user_request`.
 
 ### Showing
 
-`music_show` and `vox music show` return the record, in one call for a whole
-album. Tracks of one creation share everything but their prompt, so the reply
-gives each distinct record once, with the parts it covers.
+`music_show` and `vox music show` return the record. Tracks of one creation
+share everything but their prompt, so the reply gives each distinct record once,
+in `origins`, with the parts it covers.
 
 ```text
-Night Drive  ...the existing summary line...
+Night Drive [861695] — 2/2 part(s) [music]
   part 1: Neon Rain (3:02)
     prompt: slow arpeggio, 84 BPM
   part 2: Last Exit (2:41)
     prompt: half-time drums, minor key
   made from (parts 1-2):
     request: something like Dawn Patrol, but slower
-    based on: Dawn Patrol (dawn-patrol-1a2b3c), track 3 "First Light"
+    based on: Dawn Patrol (1a2b3c), track 3 "First Light"
     style: synthwave
     mood: calm
-    model: <model id>
+    model: music_v1
     date: 2026-12-31T16:54:00Z
     base prompt: warm analog synthwave, instrumental, loopable
 ```
 
-In the text form, a prompt that starts with its base prompt is shown without it.
-The JSON form always has the complete prompt.
+The text form follows three rules:
+
+- A prompt that starts with its base prompt is shown without it.
+- A prompt that equals its base prompt has no `prompt:` line. This is the case
+  for an album of one track, whose script has no variations. The `base prompt:`
+  line shows the text.
+- When a part has no origin, the text ends with the album's own style and mood,
+  labelled as the album's tags, because they may be stand-ins:
+
+  ```text
+    album tags: style Classical Piano, mood calm
+  ```
+
+  An empty tag is left out, and with neither there is no line.
 
 To make similar music, the agent reads the record with `music_show`, writes new
 prompts, and passes `based_on` and `user_request` to `music_create`.
+
+### Each prompt once
+
+`PromptSet.prompt_for` joins the base prompt and a variation with one space, or
+returns the base prompt alone when there are no variations. The reply uses this
+to send each text once. A part has at most one of two fields:
+
+| Field of the part | The complete prompt is |
+|-------------------|------------------------|
+| `variation`, not empty | The `base_prompt` of its origin, one space, `variation` |
+| `variation`, empty | The `base_prompt` of its origin |
+| `prompt` | `prompt` itself |
+| neither | not known |
+
+voxd sends `variation` only when the rule gives back the exact text of
+`vox prompt`. Otherwise it sends `prompt`. That covers a part with no origin, an
+origin with no base prompt, and a file whose tags were edited by hand.
+
+`ProgramView` holds complete prompts. It takes them apart in `to_wire` and puts
+them together in `from_wire`, so no other code knows the rule. The tool text of
+`music_show` states it for the agent.
+
+### Long albums in `music_show`
+
+Claude Code passes hook output to the agent only up to 10,000 characters. A
+longer one is saved to a file, and the agent gets the path and a preview of
+2,000 characters ([Claude Code changelog][limit], version 2.1.89). This applies
+to `music_show`, because `suppress-output.sh` passes the reply to the agent as
+`additionalContext`. The hook prints the reply with `jq`, which indents it, and
+the indented text is what counts.
+
+[limit]: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+Two things keep a reply under the limit:
+
+- **No repetition.** Each text is sent once, and the `message` of the MCP reply
+  is the album's summary line alone. A sample reply for 12 tracks, with a base
+  prompt of 300 characters and variations of 130, is 4,516 characters as `jq`
+  prints it.
+- **Pages.** `music_show` gains an optional `from_part`, 1 by default. A reply
+  holds the parts from there on that fit in 9,000 characters, indented as `jq`
+  does it, with the origins of those parts. When parts remain, the reply has
+  `next_part`, and the agent calls `music_show` again with that number as
+  `from_part`. The tool text says so. The last page has no `next_part`.
+
+The 1,000 characters between the two numbers leave room for a page of one part.
+A page always has at least one part, so the agent always gets further. A
+part whose base prompt and variation both have the maximum of 4,000 characters
+gives a sample reply of 9,026. If a long `user_request` takes such a page past
+10,000, the agent gets Claude Code's file path and preview, and reads the
+complete reply from that file.
+
+Each page has the `program` row, so it can be read alone. `faults` are on the
+first page only. A `from_part` below 1, or past the last part, is refused with
+the number of parts: an empty reply would look like the end of the album. An
+album with no finished parts still answers the default call, with its faults.
+
+`ProgramView.page` makes the page, and the MCP tool calls it. voxd always sends
+the whole album, and `vox music show` prints all of it, as text and as JSON.
+
+## Exported albums
+
+`music get` names the folder it writes so that another vox library lists it.
+
+vox names an album's folder `<slug>-<id>`, for example `night-drive-1a2b3c`. The
+indexer, which looks for new music in the library, leaves such a folder alone
+while it holds a track named like `001.mp3` but no index: a sync may still be
+bringing the index. An exported folder never gets one.
+
+An exported folder is therefore named `<slug>_<id>`, for example
+`night-drive_1a2b3c`. This name does not match the pattern the indexer waits for,
+so the folder is indexed like any other folder of MP3s. The album gets its name
+and style from the standard tags, its track prompts from `vox prompt`, and its
+record from the other frames.
+
+- The change is in the daemon. `AlbumContents.from_album` gives the name, and
+  the client creates the folder under it, as it does now.
+- The rule is one function, `export_name`, in `folder_tracks.py`, beside the
+  pattern it must not match. It replaces the hyphen before the last six
+  characters of a name that matches the pattern. Any other name, such as that of
+  a folder the user made, is kept.
+- The id stays in the name, so two albums with the same slug can be exported to
+  one directory.
+- The indexer's wait does not change. An album folder that a sync is still
+  bringing is listed once its index arrives.
+
+In the library it is copied to, the album is new: it has its own id, and its
+tracks are numbered in order without gaps. Its mood tag is empty, because no
+standard frame holds it. The mood that was asked for is in the record.
 
 ## Protocol between client and daemon
 
@@ -150,15 +265,15 @@ prompts, and passes `based_on` and `user_request` to `music_create`.
 {
   "type": "program_create",
   "user_request": "something like Dawn Patrol, but slower",
-  "based_on": "dawn-patrol-1a2b3c",
+  "based_on": "1a2b3c",
   "based_on_part": 2
 }
 ```
 
 The `program_create` reply does not change.
 
-In the `program_show` reply, each part gains `prompt`, and a new list `origins`
-holds the shared records. Unknown fields are left out of an origin.
+In the `program_show` reply, each part gains `variation` or `prompt`, and a new
+list `origins` holds the shared records. Unknown fields are left out.
 
 ```json
 {
@@ -166,7 +281,7 @@ holds the shared records. Unknown fields are left out of an origin.
   "program": {},
   "parts": [
     {"part": 1, "track": 1, "title": "Neon Rain", "duration_ms": 182000,
-     "prompt": "warm analog synthwave, ... slow arpeggio, 84 BPM"}
+     "variation": "slow arpeggio, 84 BPM"}
   ],
   "faults": [],
   "origins": [
@@ -175,15 +290,18 @@ holds the shared records. Unknown fields are left out of an origin.
       "base_prompt": "warm analog synthwave, instrumental, loopable",
       "style": "synthwave",
       "mood": "calm",
-      "model": "<model id>",
+      "model": "music_v1",
       "date": "2026-12-31T16:54:00Z",
       "user_request": "something like Dawn Patrol, but slower",
-      "based_on": {"id": "dawn-patrol-1a2b3c", "album": "Dawn Patrol",
+      "based_on": {"id": "1a2b3c", "album": "Dawn Patrol",
                    "track": 3, "title": "First Light"}
     }
   ]
 }
 ```
+
+The MCP reply has the same fields, with `message` and, on a page that is not the
+last, `next_part`.
 
 `ShowHandler` already opens each finished file for its title, in a worker
 thread. The record comes from the same read. The client and the daemon ship in
@@ -191,21 +309,29 @@ one package and change together.
 
 The client sets no receive limit, so the `websockets` default of 1 MiB applies.
 A 12-track album with the base prompt and every variation at the 4,000-character
-maximum needs about 100 KB of ASCII text, so the limit stays as it is.
+maximum needs about 55 KB of ASCII text, so the limit stays as it is.
 
 ## Behavior at the edges
 
 - **Albums made before this record existed.** A part's prompt comes from its
-  file, else from the index. The album's style and mood are in the `program`
-  row, as they are now. There is no `origins` entry, and nothing is guessed.
-  Their files are not rewritten.
+  file, else from the index, and is sent whole as `prompt`. The album's style and
+  mood are in the `program` row, and in the text as the album's tags. There is no
+  `origins` entry, and nothing is guessed.
+- **Files of those albums.** They are not rewritten. A track made before vox
+  wrote `vox prompt` has its prompt only in the index. A copy of the whole album
+  folder keeps it. `music get`, or a copy of the MP3 alone, does not.
 - **Music vox did not make.** It has no prompt and no origin, and plays as
   before.
-- **A copied folder or a single copied file.** The record is in the file. A
-  copied album shows it once voxd has indexed the folder.
+- **A copied album folder or a single copied file.** The record is in the file.
+  A folder copied with its index, an exported folder, and MP3s put in a folder
+  of the user's own naming all show it once voxd has indexed them. MP3s named
+  like `001.mp3` in a folder that still has the name vox gave it, but without the
+  index, look like a sync in progress. They are listed when the index arrives or
+  the folder is renamed.
 - **A retry.** Tracks made by a later `music_create` carry what that call
   passed, with its own date, and appear as a second entry in `origins`. The tool
-  text and the skill tell the agent to repeat `user_request` and `based_on`.
+  text and the skill tell the agent to repeat `user_request` and `based_on`, and
+  to leave `based_on` and `based_on_part` out if the source has been removed since.
 - **A failed track.** It has no audio, so it has no record. Its prompt stays in
   the index.
 - **A file whose tags cannot be read.** The part is listed by its number, as it
@@ -218,8 +344,11 @@ maximum needs about 100 KB of ASCII text, so the limit stays as it is.
 PL-2752 makes creation write only MP3s and leaves the album index to the
 refresh, the job that rebuilds the index from the files. This design makes that
 easier. Creation writes the whole record into the MP3, the index gains no field
-for the refresh to rebuild, and there is one tag format. This design does not
-take on PL-2752.
+for the refresh to rebuild, and there is one tag format.
+
+It does not help with two things that only the index holds: the hash of the
+whole script, and the prompts of failed tracks. No MP3 has either. This design
+does not take on PL-2752.
 
 ## Rejected alternatives
 
@@ -231,23 +360,29 @@ take on PL-2752.
 | One frame holding JSON | A tag editor shows it as code, and one damaged value loses the whole record. |
 | Store only the track's own prompt in `vox prompt` | Finding an unlisted track depends on the complete prompt. |
 | Write the album's style and mood into the record | They may be stand-ins, so the record would claim something nobody asked for. |
-| Rewrite the files of existing albums | It changes finished files, which a sync would copy again, to add only what the index already shows. |
+| Rewrite the files of existing albums | It is a migration of finished files, which a sync would copy again. `music_show` gives their prompts, style and mood without it. |
 | A new command for the record | `music_show` already describes one album and reads the same files. |
 | Store only the id of the source | It says nothing once the source is removed. |
+| Send complete prompts and cut them when the reply is long | The agent would get part of a prompt and could not tell what is missing. |
+| Rely on the file that Claude Code saves | Every long album would need a file read, and another MCP client may have no such file. |
+| Page in voxd | The limit belongs to Claude Code, and the command line has none. |
+| Put the index in the export | It needs a second kind of file in the transfer, and the export would carry the id and the missing tracks of an album in another library. The MP3s already hold the record. |
+| Stop waiting for the index after some time | A slow sync would be listed as a second album with a new id. |
 
 ## No state machine
 
 The record is written once, before the file has its final name, and is only read
 after that. It has no modes and no transitions, and it changes no step of a
-creation. No Z specification is needed.
+creation. Each page of `music_show` depends only on its arguments and the album,
+and the indexer's rules do not change. No Z specification is needed.
 
 ## Files the build will touch
 
 | File | Change |
 |------|--------|
 | `src/punt_vox/core/types/programs/track_origin.py` (new) | `TrackOrigin`, `BasedOn` |
-| `src/punt_vox/core/types/programs/control.py` | `StartRequest`: the three inputs, the script key and the wire fields |
-| `src/punt_vox/core/types/programs/program_view.py` | The prompt of a part, `origins`, and their display |
+| `src/punt_vox/core/types/programs/control.py` | `StartRequest`: the three inputs, the script key, the advice for the two options, and the wire fields |
+| `src/punt_vox/core/types/programs/program_view.py` | The prompt of a part, `origins`, their wire form and display, the album's tags, and `page` |
 | `src/punt_vox/core/types/provider_protocols.py` | `MusicProvider.model` |
 | `src/punt_vox/daemon/programs/part_tags.py`, `audio_tags.py` | The `origin` field |
 | `src/punt_vox/daemon/programs/mp3_file.py` | Write and read the frames |
@@ -257,16 +392,23 @@ creation. No Z specification is needed.
 | `src/punt_vox/daemon/programs/edge_trim.py` | Pass the model through |
 | `src/punt_vox/daemon/providers/elevenlabs_music.py` | Send and expose the model |
 | `src/punt_vox/daemon/programs/show_handler.py` | Return prompts and origins |
-| `src/punt_vox/mcp/music_create.py`, `mcp/music_replay.py` | Arguments and tool text |
+| `src/punt_vox/daemon/programs/folder_tracks.py` | The pattern of a folder vox named, and `export_name` |
+| `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `folder_tracks.py` |
+| `src/punt_vox/daemon/programs/album_contents.py` | Give the export name |
+| `src/punt_vox/mcp/music_create.py` | The three arguments and the tool text |
+| `src/punt_vox/mcp/music_replay.py` | `from_part`, `next_part`, the one-line `message` and the tool text |
 | `src/punt_vox/cli/music.py` | The two options and the help text |
-| `plugin/skills/music-create/SKILL.md`, `plugin/commands/music.md`, and the `-dev` copy of each | When to pass the new arguments, and how to make similar music |
+| `plugin/skills/music-create/SKILL.md`, `plugin/commands/music.md`, and the `-dev` copy of each | When to pass the new arguments, how to make similar music, and how to read a long album |
 | `src/punt_vox/assets/agent-guide.md`, `.punt-labs/vox/CLAUDE.md` | The same, in the agent guide |
 | `docs/design/package-structure.csv` | A row for the new module |
-| `README.md`, `CHANGELOG.md`, `docs/architecture.tex` and its PDF | Describe the record |
+| `README.md`, `CHANGELOG.md`, `docs/architecture.tex` and its PDF | Describe the record and the name of an exported folder |
+| `TESTING.md` | The new case of the `agent` tier |
 | `tests/fixtures/mic_tool_schemas.json` | The new arguments |
+| `tests/e2e/test_track_origin.py`, `tests/roundtrip/test_agent_music.py` (new) | The cases below |
+| `tests/e2e/test_installed_mcp.py`, and the unit tests of each module above | The cases below |
 
-`plugin/hooks/suppress-output.sh` formats the `music_show` panel. The build
-checks its output with the longer text and changes it only if the panel needs it.
+`plugin/hooks/suppress-output.sh` does not change. It shows the first line of
+`message` in the panel and passes the whole reply to the agent.
 
 ## Verification
 
@@ -274,47 +416,66 @@ checks its output with the longer text and changes it only if the panel needs it
 
 These tests join the `e2e` tier. They run the installed `vox` and a private
 `voxd`, with a stand-in for ElevenLabs, so they need no credentials and spend
-nothing. The file is `tests/e2e/test_track_origin.py`, except for the MCP case,
-which belongs beside `tests/e2e/test_installed_mcp.py`.
+nothing. The file is `tests/e2e/test_track_origin.py`, except for the MCP cases,
+which belong in `tests/e2e/test_installed_mcp.py`.
 
 | Case | Expected |
 |------|----------|
 | Create a track with a request, then a second album with `--based-on` and `--based-on-part` | Each MP3 has the expected `vox ...` frames, read with mutagen. The second names the first by id, name, track and title. |
 | The same files | The title, album, artist, genre and track frames are what they are today |
-| The body the stand-in received | `model_id` equals the `vox model` frame |
+| The body the stand-in received | `model_id` is `music_v1`, and equals the `vox model` frame |
 | `vox music show`, as JSON and as text | Prompts and origin match the frames |
-| `music_create` and `music_show` through the installed `vox mcp` | One call returns the same record |
-| `vox music get` | The exported MP3 has the same frames |
-| Copy only the MP3s to a new folder in the library | The new album shows the same record |
+| `vox music show` of a one-track album, as text | It has the base prompt and no `prompt:` line |
+| `music_create` and `music_show` through the installed `vox mcp` | One call returns the same record, and `message` has one line |
+| The real `music_show` reply of a 12-track album, passed through `suppress-output.sh` | The `additionalContext` is at most 10,000 characters, and every complete prompt rebuilt from it equals the `vox prompt` frame |
+| The same for an album of 24 tracks from two scripts with long prompts | Following `next_part` gives every part once, in order. Each page passes the two checks above. |
+| A `from_part` of 0, and one past the last part | Refused, with the number of parts |
+| `vox music get`, then copy the folder into the library of a second private `voxd` | That `voxd` lists the album, and `vox music show` gives the same prompts and origin |
+| Copy an album's own folder there without its index, then add the index | It is not listed, and the log says it waits. Once the index is there, it is listed with its own id. |
+| Copy only the MP3s to a folder named `My Copy` in the library | The new album shows the same record |
 | Remove the source album | The record still names it |
 | Create with no style, mood or request | Those frames are absent, not empty and not `ambient` |
-| An album whose index has prompts but whose files have no `vox` frames | The prompts are shown, `origins` is empty, and the files are unchanged byte for byte |
+| An album whose index has prompts but whose files have no `vox` frames | The prompts are shown whole, the text has the `album tags:` line, `origins` is empty, and the files are unchanged byte for byte |
 | A tone file vox did not make | No prompt and no origin, and it plays |
-| An unknown `--based-on`, a part that does not exist, and a part with no album | Refused with the reason. The stand-in receives no request and no album appears. |
+| An unknown or blank `--based-on`, a part that does not exist, a part with no album, and a script with the key `based_on` | Refused with the reason. The stand-in receives no request and no album appears. |
+
+### An agent asked for similar music
+
+`make test-agent` gains a case, in `tests/roundtrip/test_agent_music.py`. Headless
+Claude Code loads the plugin with its hooks on and uses a private `voxd` whose
+ElevenLabs is the stand-in, so the case spends no music credits. Only the daemon
+gets the stand-in's proxy settings. The library holds one album with a record.
+
+The prompt is what a user would say: "Make something like Dawn Patrol, but
+slower." It names no tool and no argument. The case passes when the new album's
+MP3s have the id of Dawn Patrol in `vox based on id`, the user's words in
+`vox request`, and a base prompt of their own.
 
 ### Unit and component tests
 
 - `TrackOrigin` and `ProgramView` survive a round trip over the wire, whole and
   with every optional field absent.
+- Each row of the table in [Each prompt once](#each-prompt-once) gives back the
+  exact prompt. So do a prompt that does not start with its base prompt, and one
+  that starts with it but has no space after it.
+- `ProgramView.page` gives one part when that part alone is over the limit,
+  counts non-ASCII text as `jq` prints it, puts `faults` on the first page only,
+  and answers for an album with no parts.
 - `write_tags` and `read_tags` return the same origin, including text with line
   breaks, non-ASCII characters and 4,000 characters.
+- `StartRequest` trims `user_request`, takes a blank one as absent, and refuses a
+  blank `based_on`.
 - Two creations in one album give two origins with the right part numbers.
 - A track found on disk but not in the index is still recognized by its prompt
   and keeps its record.
+- `export_name` never gives a name that the indexer waits for, also for a
+  folder such as `best-facade`, and keeps every other name.
+- The existing `test_a_synced_album_waits_for_its_manifest` passes unchanged.
 - The client receives the reply for a 12-track album whose prompts are all at
   their maximum length.
 - The model reaches the tags through `EdgeTrimmedMusic`.
 - The MCP tool and the CLI build the same request, and the recorded tool schemas
   match.
 
-The `e2e` cases cover every changed behavior that they can exercise without a
-paid request. Whether ElevenLabs accepts the chosen model id is the one gap. The
-build closes it with one real track, and records the command and its output.
-
-## Open questions
-
-1. **Which music model should vox name?** Recommendation: the model ElevenLabs
-   uses today when none is named, so that neither the sound nor the price
-   changes. The SDK does not say which that is, so the build must confirm it in
-   the ElevenLabs API reference. Moving to a newer model is a separate choice,
-   to be made by listening.
+One gap is left: whether ElevenLabs accepts `music_v1` from vox. The build closes
+it with one real, paid track, and records the command and its output.
