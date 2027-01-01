@@ -26,12 +26,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 from urllib.parse import urlsplit
 
-from verify_actions import ActionCount, ActionJudge
+from verify_actions import ActionJudge, add_up, not_judged
 from verify_judge import (
     TIMEOUT_EXIT,
     HandoffJudge,
@@ -71,16 +72,16 @@ __all__ = [
 
 _STOP_TIMEOUT_S: Final = 30
 _CALL_ID: Final = re.compile(r"^call: ([0-9a-f]{32})$", re.M)
-SCENARIOS: Final = (
-    "delegation",
-    "complete",
-    "partial",
-    "seed",
-    "history",
-    "workers",
-    "clear-stop",
-)
-_COUNTED: Final = ("complete", "workers", "clear-stop")  # Judged turn by turn.
+_SCRIPTED: Final = {
+    "complete": Scenario.complete,
+    "partial": Scenario.partial,
+    "seed": Scenario.seed,
+    "history": Scenario.history,
+    "workers": Scenario.workers,
+    "clear-stop": Scenario.clear_stop,
+}
+SCENARIOS: Final = ("delegation", *_SCRIPTED)
+_NOT_SET_UP: Final = 4  # The exit status of a call that was never launched.
 _NAMES: Final = ", ".join(SCENARIOS)
 _SPEECH: Final = ("say", "espeak-ng")  # macOS, then Linux.
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
@@ -133,6 +134,46 @@ def report_of(launch_output: str) -> str:
         if lines[index].startswith(("call ended", "call failed")):
             return "\n".join(lines[index:]) + "\n"
     return launch_output
+
+
+def recap_of(report: str) -> str:
+    """Say which agent replies named the recorded choice after it was made.
+
+    It is for a reader of a ``complete`` call and decides nothing.
+    """
+    answer = Scenario.complete().steps[0].heard
+    lines = iter(report.splitlines())
+    any(x.startswith("user: ") and re.search(answer, x, re.I) for x in lines)
+    named = [
+        x for x in lines if re.match(r"agent: .*\b(?:evening|option B)\b", x, re.I)
+    ]
+    return f"replies after the answer that name the choice: {named or 'none'}"
+
+
+def _print_transcript(report: str) -> None:
+    """Print what was said in a passing call; a failed one prints its whole report."""
+    print("--- transcript ---")
+    for line in report.splitlines():
+        if line.startswith(("agent: ", "user: ")):
+            print(line)
+
+
+def prompt_of(status: str) -> str:
+    """Return which registered agent took the call, or why that is unknown.
+
+    voxd keeps the registration beside its traces. The hash covers the role, the
+    tools and the settings, not the wording that a brief adds for one call.
+    """
+    store = Path(trace_path(status)).parent.parent / "voice-agent.json"
+    try:
+        registration: object = json.loads(store.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return f"unknown, no registration beside the trace ({type(exc).__name__})"
+    match registration:
+        case {"configuration_hash": str() as fingerprint}:
+            return f"registered agent {fingerprint[:12]}"
+        case _:
+            return "unknown, the registration has no hash"
 
 
 def load_trace(status: str) -> Trace | None:
@@ -554,7 +595,7 @@ def _run_delegation(*, search: bool) -> RunResult:
         except ValueError as exc:
             if not run.placed:
                 print(f"FAIL setup: {exc}")
-                return RunResult("delegation", 4)
+                return RunResult("delegation", _NOT_SET_UP)
             print(f"FAIL run: {exc}")
             return RunResult("delegation", 1)
     trace_problem = ""
@@ -585,6 +626,7 @@ def _run_delegation(*, search: bool) -> RunResult:
         print("--- launch output ---")
         print(output)
         return RunResult("delegation", 1, cleanup=run.cleanup)
+    _print_transcript(report)
     skipped = [v.name for v in verdicts if v.status == "SKIP"]
     print(
         f"verify-call passed ({len(skipped)} skipped: {', '.join(skipped) or 'none'})"
@@ -598,8 +640,13 @@ class RunResult:
 
     name: str
     code: int
-    count: ActionCount | None = None  # None: no turns to count, or not countable.
+    counts: Counter[str] | None = None  # None: the call was not judged by turns.
     cleanup: Cleanup | None = None  # None: the call's workers are unknown.
+
+    @property
+    def placed(self) -> bool:
+        """Return whether ``vox call`` was launched."""
+        return self.code != _NOT_SET_UP
 
 
 def _verdicts(
@@ -632,8 +679,9 @@ def _run_scripted(scenario: Scenario) -> RunResult:
             report, output = run.place(search=False, scenario=scenario)
         except ValueError as exc:
             print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
-            return RunResult(scenario.name, 1 if run.placed else 4)
+            return RunResult(scenario.name, 1 if run.placed else _NOT_SET_UP)
         cleanup = run.cleanup
+    print(f"prompt: {prompt_of(report)}")
     try:
         loaded = load_trace(report)
     except ValueError as exc:
@@ -641,20 +689,22 @@ def _run_scripted(scenario: Scenario) -> RunResult:
         return RunResult(scenario.name, 1, cleanup=cleanup)
     trace = None if loaded is None else loaded.rows
     verdicts = _verdicts(scenario, report, output, trace)
-    count: ActionCount | None = None
+    counts: Counter[str] | None = None  # None: nothing was judged by turns.
     if scenario.steps:
         try:
             judged = ActionJudge(report, trace or [], scenario.steps)
         except ValueError as exc:
-            verdicts.append(Verdict("turns", "FAIL", f"not counted: {exc}"))
+            verdicts.append(Verdict("turns", "FAIL", f"not judged: {exc}"))
         else:
             verdicts += judged.verdicts()
-            count = judged.count
+            counts = judged.counts
     if faults := cleanup.faults():
         # A passing report does not excuse a worker the agent left running.
         verdicts.append(Verdict("cleanup", "FAIL", "; ".join(faults)))
     for verdict in verdicts:
         print(f"{verdict.status} {scenario.name}: {verdict.name}: {verdict.why}")
+    if scenario.name == "complete":
+        print(recap_of(report))
     failed = [v.name for v in verdicts if v.status == "FAIL"]
     if failed:
         print(f"verify-call {scenario.name} FAILED: {', '.join(failed)}")
@@ -662,29 +712,16 @@ def _run_scripted(scenario: Scenario) -> RunResult:
         print(report)
         print("--- launch output ---")
         print(output)
-        return RunResult(scenario.name, 1, count, cleanup)
+        return RunResult(scenario.name, 1, counts, cleanup)
+    _print_transcript(report)
     print(f"verify-call {scenario.name} passed")
-    return RunResult(scenario.name, 0, count, cleanup)
+    return RunResult(scenario.name, 0, counts, cleanup)
 
 
 def _scenario(name: str, *, search: bool) -> RunResult:
-    match name:
-        case "delegation":
-            return _run_delegation(search=search)
-        case "complete":
-            return _run_scripted(Scenario.complete())
-        case "partial":
-            return _run_scripted(Scenario.partial())
-        case "seed":
-            return _run_scripted(Scenario.seed())
-        case "history":
-            return _run_scripted(Scenario.history())
-        case "workers":
-            return _run_scripted(Scenario.workers())
-        case "clear-stop":
-            return _run_scripted(Scenario.clear_stop())
-        case _:
-            raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
+    if name == "delegation":
+        return _run_delegation(search=search)
+    return _run_scripted(_SCRIPTED[name]())
 
 
 def _discard_workers(result: RunResult) -> str:
@@ -695,20 +732,24 @@ def _discard_workers(result: RunResult) -> str:
 
 
 def _print_totals(results: list[RunResult], asked: list[str]) -> None:
-    """Print, for each scenario that ran, its passes and its added-up counts."""
-    for name in dict.fromkeys(r.name for r in results):
-        mine = [r for r in results if r.name == name]
-        passed = sum(r.code == 0 for r in mine)
-        line = f"totals {name}: {passed} of {len(mine)} runs passed"
-        if name in _COUNTED:
-            counts = [r.count for r in mine if r.count is not None]
-            total = sum(counts, ActionCount())
-            line += (
-                f"; {len(counts)} of {asked.count(name)} counted: {total}"
-                if counts
-                else "; nothing counted"
-            )
-        print(line)
+    """Print how many calls each scenario got and how many turns got each result.
+
+    A call that could not be judged has all its turns counted as not judged.
+    """
+    for name in dict.fromkeys(asked):
+        placed = [r for r in results if r.name == name and r.placed]
+        passed = sum(r.code == 0 for r in placed)
+        line = f"totals {name}: calls asked for {asked.count(name)}"
+        line += f", placed {len(placed)}"
+        steps = _SCRIPTED[name]().steps if name in _SCRIPTED else ()
+        if not steps:
+            print(f"{line}, passed {passed}")
+            continue
+        unread = not_judged(steps)
+        judged = sum(r.counts is not None for r in placed)
+        total = sum((r.counts or unread for r in placed), Counter[str]())
+        turns = add_up(total, len(placed) * unread.total())
+        print(f"{line}, judged {judged}, passed {passed}; {turns}")
 
 
 def _voxd_address() -> str:

@@ -145,7 +145,8 @@ class Step:
     """What the agent must do about one caller turn before the next one.
 
     ``heard`` is a pattern, because speech recognition chooses its own spelling.
-    An ``unclear`` turn must get one question and no action.
+    An ``unclear`` turn must get one question and no action. A turn with no
+    ``tool`` asks for no action and is not judged, but it must be recognized.
     """
 
     text: str
@@ -249,6 +250,7 @@ class Scenario:
         ]
         steps = (
             Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
+            Step(_ASK_ABOUT_ONE_TURN, r"\blog\b", ""),
             Step(_STOP_IT_TURN, r"stop it", "stop_worker", "git log"),
             Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
             Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),

@@ -1,4 +1,4 @@
-"""Count how the agent treated each scripted caller turn of a ``vox call``.
+"""Give each scripted caller turn of a ``vox call`` exactly one result.
 
 ``tools/verify_call.py`` places the call; this module joins the report it prints
 with the call's trace and says, turn by turn, whether the agent acted at once.
@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import ast
 import re
-from dataclasses import astuple, dataclass
+from collections import Counter
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from verify_judge import Verdict
@@ -19,46 +20,65 @@ if TYPE_CHECKING:
 
     from verify_script import Step
 
-__all__ = ["ActionCount", "ActionJudge"]
+__all__ = ["ActionJudge", "add_up", "not_judged"]
+
+# One of these for each judged turn. A clear turn is acted, asked first, no action
+# or wrong; an unclear one is asked which, no action or guessed.
+_ACTED, _ASKED_FIRST, _NO_ACTION = "acted", "asked first", "no action"
+_WRONG, _ASKED_WHICH, _GUESSED = "wrong", "asked which", "guessed"
+_NOT_JUDGED = "not judged"
+_RESULTS: Final = (
+    *(_ACTED, _ASKED_WHICH, _ASKED_FIRST, _NO_ACTION, _WRONG, _GUESSED),
+    _NOT_JUDGED,
+)
+# Counted beside the results, in any turn.
+_ASKED_AFTER, _LATE, _AGAIN = "asked after acting", "late actions", "duplicates"
+_OUTSIDE = "actions outside the turns"
+_BESIDE: Final = (_ASKED_AFTER, _LATE, _AGAIN, _OUTSIDE)
 
 _TOOL_LINE: Final = re.compile(r"tool: (\w+)\((.*)\) -> (ok|error)")
 _SENTENCE: Final = re.compile(r"[^.!?]+[.!?]*")
+_ASKS: Final = re.compile(
+    r"\?|\b(?:say (?:yes|no|so|which|the)|tell me|let me know|confirm|to be sure)\b",
+    re.I,
+)
 _ACTING: Final = ("start_worker", "steer_worker", "stop_worker", "note_handoff")
-# The session carries out a settled decision as it does an instruction.
-_SAME_KIND: Final = {"decision": "instruction"}
-# An agent that speaks and acts in one breath sends the tool call within a
-# millisecond of the reply; one that waits for a yes sends nothing until the
-# caller speaks again.
+# A reply and its tool call come in the same moment, in either order.
+_SAME_MOMENT_MS: Final = 50
+# An agent that goes on by itself acts within this; a longer gap is a wait.
 _ONE_BREATH_MS: Final = 5000
 _NEVER: Final = float("inf")
 
 
+def not_judged(steps: Sequence[Step]) -> Counter[str]:
+    """Return the results of a placed call of which nothing can be said."""
+    return Counter({_NOT_JUDGED: sum(1 for step in steps if step.tool)})
+
+
+def add_up(counts: Counter[str], turns: int) -> str:
+    """Return *counts* as one line whose results add up to *turns*.
+
+    Raises:
+        ValueError: If they do not, so that no wrong total is ever printed.
+    """
+    if (found := sum(counts[name] for name in _RESULTS)) != turns:
+        raise ValueError(f"{found} results for {turns} turns: {dict(counts)}")
+    results = ", ".join(f"{name} {counts[name]}" for name in _RESULTS)
+    beside = ", ".join(f"{name} {counts[name]}" for name in _BESIDE)
+    return f"{turns} turns: {results}; beside them: {beside}"
+
+
 @dataclass(frozen=True, slots=True)
-class ActionCount:
-    """How the agent treated the caller's turns, over one call or several."""
+class _Reply:
+    """Something the agent said."""
 
-    needless: int = 0  # Clear turns where the agent asked or waited before acting.
-    missed: int = 0  # Actions a clear turn asked for that did not follow it.
-    wrong: int = 0  # Actions nobody asked for: the wrong worker, a guess, an extra.
-    duplicates: int = 0  # Actions done again with nobody asking.
-    clarified: int = 0  # Unclear turns that got their question and no action.
-    unclear: int = 0  # Unclear turns.
+    ms: float
+    text: str
 
-    def __add__(self, other: object) -> ActionCount:
-        """Return the sum of two counts."""
-        if not isinstance(other, ActionCount):
-            return NotImplemented
-        pairs = zip(astuple(self), astuple(other), strict=True)
-        return ActionCount(*(a + b for a, b in pairs))
-
-    def __str__(self) -> str:
-        """Return the counts as one line."""
-        return (
-            f"needless confirmations {self.needless}, missed actions {self.missed}, "
-            f"wrong or guessed actions {self.wrong}, "
-            f"duplicate actions {self.duplicates}, warranted clarifications "
-            f"{self.clarified} of {self.unclear}"
-        )
+    @property
+    def asks(self) -> bool:
+        """Return whether it holds a question or a request."""
+        return _ASKS.search(self.text) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +91,13 @@ class _Action:
     about: str = ""  # That worker's task, or the kind of a note.
 
     def serves(self, step: Step) -> bool:
-        """Return whether this is the action *step* asks for."""
+        """Return whether this is the action *step* asks for.
+
+        A note of kind ``decision`` records what the person said as well as an
+        answer or an instruction does; the label is the only thing wrong.
+        """
+        if self.tool == "note_handoff" == step.tool:
+            return self.about in (step.target, "decision")
         return self.tool == step.tool and step.target in self.about
 
     def repeats(self, other: _Action) -> bool:
@@ -85,6 +111,10 @@ class _Action:
             == (other.tool, other.worker, other.about)
         )
 
+    def __str__(self) -> str:
+        """Return the tool and what it acted on."""
+        return f"{self.tool} {self.about!r}" if self.about else self.tool
+
 
 @final
 class _JoinedCall:
@@ -95,22 +125,12 @@ class _JoinedCall:
     joined by position to its answer, whose id names the call it answers.
     """
 
-    __slots__ = (
-        "_actions",
-        "_called",
-        "_heard",
-        "_refused",
-        "_replies",
-        "_rows",
-        "_tasks",
-    )
+    __slots__ = ("_actions", "_heard", "_replies", "_rows", "_tasks")
     _rows: list[dict[str, object]]
     _tasks: dict[str, str]  # What each worker the call started was told to do.
-    _refused: list[_Action]  # Tool calls answered with an error.
     _actions: list[_Action]  # In the order the agent asked for them.
-    _called: list[tuple[float, str]]  # Every tool call, a hang-up included.
     _heard: list[tuple[float, str]]
-    _replies: list[tuple[float, str]]
+    _replies: list[_Reply]
 
     def __new__(cls, report: str, trace: list[dict[str, object]]) -> Self:
         """Join *report* and *trace*.
@@ -120,15 +140,11 @@ class _JoinedCall:
         """
         self = super().__new__(cls)
         lines = report.splitlines()
-        self._rows = trace
-        self._tasks, self._refused = {}, []
-        self._replies = self._spoken(lines, "agent: ", "agent_response")
+        self._rows, self._tasks = trace, {}
+        spoken = self._spoken(lines, "agent: ", "agent_response")
+        self._replies = [_Reply(ms, text) for ms, text in spoken]
         self._heard = self._spoken(lines, "user: ", "user_transcript")
         ended = [ms for ms, _ in self._details("agent_end_call")][:1]
-        self._called = [
-            *((ms, str(d.get("tool_name"))) for ms, d in self._calls().values()),
-            *((ms, "end_call") for ms in ended),
-        ]
         found = [*self._read_tools(lines), *(_Action(ms, "end_call") for ms in ended)]
         self._actions = sorted(found, key=lambda a: a.ms)
         return self
@@ -136,48 +152,20 @@ class _JoinedCall:
     @property
     def hung_up(self) -> bool:
         """Return whether the agent ended the call."""
-        return any(tool == "end_call" for _, tool in self._called)
-
-    @property
-    def actions(self) -> list[_Action]:
-        """Return what the agent did, in the order it asked for it."""
-        return self._actions
+        return any(a.tool == "end_call" for a in self._actions)
 
     @property
     def heard(self) -> list[tuple[float, str]]:
         """Return the caller's turns."""
         return self._heard
 
-    def said(self, start: float, end: float) -> list[tuple[float, str]]:
+    def done(self, start: float, end: float) -> list[_Action]:
+        """Return what the agent did from *start* until *end*."""
+        return [a for a in self._actions if start <= a.ms < end]
+
+    def said(self, start: float, end: float) -> list[_Reply]:
         """Return the agent's replies from *start* until *end*."""
-        return [(ms, text) for ms, text in self._replies if start <= ms < end]
-
-    def refused_before(self, ms: float, tool: str, start: float) -> bool:
-        """Return whether *tool* was called from *start* until *ms* and failed."""
-        return any(a.tool == tool and start <= a.ms < ms for a in self._refused)
-
-    def goes_on(self, ms: float, end: float) -> bool:
-        """Return whether the agent acted after a reply at *ms* with no word needed."""
-        after = [(t, tool) for t, tool in self._called if ms <= t < end]
-        if not after:
-            return False
-        at, tool = min(after)
-        # A goodbye plays for seconds before the hang-up that ends its sentence.
-        return tool == "end_call" or at - ms <= _ONE_BREATH_MS
-
-    def require_one_worker_for_each(self, targets: list[str]) -> None:
-        """Check that each of *targets* names one started worker, and its own.
-
-        Raises:
-            ValueError: If it does not, so that the turns naming them mean nothing.
-        """
-        owners = [[w for w, t in self._tasks.items() if x in t] for x in targets]
-        owned_once = all(len(found) == 1 for found in owners)
-        if not owned_once or len({w for o in owners for w in o}) < len(targets):
-            raise ValueError(
-                f"the call did not start one worker for each of {targets}: "
-                f"{list(self._tasks.values())}"
-            )
+        return [r for r in self._replies if start <= r.ms < end]
 
     def _details(self, kind: str) -> list[tuple[float, dict[str, object]]]:
         """Return the time and detail of every trace row of *kind*."""
@@ -199,9 +187,6 @@ class _JoinedCall:
             found.setdefault(str(detail.get("tool_call_id")), (ms, detail))
         return found
 
-    def _calls(self) -> dict[str, tuple[float, dict[str, object]]]:
-        return self._by_id("client_tool_call")
-
     def _spoken(
         self, lines: list[str], prefix: str, kind: str
     ) -> list[tuple[float, str]]:
@@ -218,7 +203,8 @@ class _JoinedCall:
     def _read_tools(self, lines: list[str]) -> list[_Action]:
         """Return what each tool line did, leaving out answers sent again."""
         printed = [x for x in lines if x.startswith("tool: ")]
-        calls, answers = self._calls(), self._by_id("client_tool_result")
+        calls = self._by_id("client_tool_call")
+        answers = self._by_id("client_tool_result")
         if calls.keys() != answers.keys() or len(printed) != len(answers):
             raise ValueError(
                 f"the report has {len(printed)} tool lines but the trace has "
@@ -234,9 +220,7 @@ class _JoinedCall:
                 outcome,
             ):
                 raise ValueError(f"{line!r} does not match the trace's {call}")
-            if outcome == "error":
-                self._refused.append(_Action(ms, match[1]))
-            elif match[1] in _ACTING:
+            if outcome == "ok" and match[1] in _ACTING:
                 found += self._act(ms, match[1], call_id, self._arguments(match[2]))
         return found
 
@@ -259,8 +243,8 @@ class _JoinedCall:
             raise ValueError(f"the trace does not say what kind of note {call_id} is")
         kind, number = (notes[call_id][1].get(k) for k in ("kind", "note"))
         first = next(i for i, (_, d) in notes.items() if d.get("note") == number)
-        about = _SAME_KIND.get(str(kind), str(kind))
-        return [_Action(ms, "note_handoff", about=about)] if first == call_id else []
+        note = _Action(ms, "note_handoff", about=str(kind))
+        return [note] if first == call_id else []
 
     def _start(self, ms: float, call_id: str, task: str) -> list[_Action]:
         """Return the start of a worker, unless the call had started it already."""
@@ -283,62 +267,29 @@ class _JoinedCall:
         return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-@dataclass(frozen=True, slots=True)
-class _Turn:
-    """What the agent did between one caller turn and the next, sorted out."""
-
-    step: Step
-    start: float
-    end: float
-    asked: list[_Action]  # What this turn asked for, no more than it asked for.
-    late: list[_Action]  # What an earlier turn asked for and did not get.
-    again: list[_Action]  # What was done already.
-    wrong: list[_Action]  # What nobody asked for.
-
-    @property
-    def missed(self) -> int:
-        """Return how many of the actions asked for did not come."""
-        return self.step.count - len(self.asked)
-
-    @property
-    def acted_at(self) -> float:
-        """Return when the last action asked for came; the turn's end if it did not."""
-        return self.end if self.missed else self.asked[-1].ms
-
-    @property
-    def strayed_at(self) -> float:
-        """Return when the agent first ran this turn's tool for something else."""
-        strays = (*self.late, *self.wrong)
-        return min((a.ms for a in strays if a.tool == self.step.tool), default=_NEVER)
-
-    def faults(self) -> list[str]:
-        """Say what was done again and what nobody asked for."""
-        why = "on a guess" if self.step.unclear else "unasked"
-        return [
-            *(f"{a.tool} ran again: {a.about!r}" for a in self.again),
-            *(f"{a.tool} ran {why}: {a.about!r}" for a in self.wrong),
-        ]
-
-
 @final
 class ActionJudge:
     """Judge what the agent did between one caller turn and the next.
 
-    A clear turn must get its action with no question first. An unclear one must
-    get one question about the choice, and no action.
-
-    A reply is a needless confirmation by where it falls. It counts when it
-    comes before the action is done, and either asks something or is followed by
-    no tool call while the caller is silent. Every reply said before the action
-    is printed, counted or not, so that a reader can judge.
+    An action counts for the turn in which it came and for no other. When two
+    results fit a turn, the worst is its result, so one fault counts once.
+    Every reply said before an action is printed, so that a reader can judge.
     """
 
-    __slots__ = ("_call", "_count", "_guessed", "_owed", "_past", "_steps", "_verdicts")
+    __slots__ = (
+        "_call",
+        "_counts",
+        "_guessed",
+        "_owed",
+        "_past",
+        "_steps",
+        "_verdicts",
+    )
     _call: _JoinedCall
     _steps: Sequence[Step]
-    _count: ActionCount
+    _counts: Counter[str]
     _verdicts: list[Verdict]
-    _owed: list[Step]  # One entry for each action still missing, oldest first.
+    _owed: list[Step]  # One entry for each action still missing.
     _past: list[_Action]  # Everything done so far.
     _guessed: bool  # True once an unclear turn got an action.
 
@@ -348,33 +299,28 @@ class ActionJudge:
         """Join the report and trace, and judge every step.
 
         Raises:
-            ValueError: If the two disagree, a turn was not recognized or the
-                workers the turns name were not started, so that nothing can be
-                counted.
+            ValueError: If the two disagree or a turn was not recognized, so that
+                nothing can be said of the call.
         """
         self = super().__new__(cls)
         self._call, self._steps = _JoinedCall(report, trace), steps
-        self._count, self._verdicts = ActionCount(), []
+        self._counts, self._verdicts = Counter(), []
         self._owed, self._past, self._guessed = [], [], False
         starts = self._starts()
-        self._call.require_one_worker_for_each(self._targets())
-        self._judge_early(starts[0])
+        for action in self._call.done(0, starts[0]):
+            self._stray(action, "before the first turn")
         for step, start, end in zip(steps, starts, [*starts[1:], _NEVER], strict=True):
             self._judge(step, start, end)
         return self
 
     @property
-    def count(self) -> ActionCount:
-        """Return the totals of this call."""
-        return self._count
+    def counts(self) -> Counter[str]:
+        """Return how many turns got each result, and what is counted beside them."""
+        return self._counts
 
     def verdicts(self) -> list[Verdict]:
-        """Return one verdict for each judged turn, in order."""
+        """Return one verdict for each judged turn, in order, and for each extra."""
         return list(self._verdicts)
-
-    def _targets(self) -> list[str]:
-        """Return the words that name each worker the turns stop."""
-        return [s.target for s in self._steps if s.tool == "stop_worker" and s.target]
 
     def _starts(self) -> list[float]:
         """Return when each step's turn was heard, ``_NEVER`` after a hang-up.
@@ -402,130 +348,146 @@ class ActionJudge:
                 )
         return found
 
-    def _judge_early(self, first: float) -> None:
-        """Count what the agent did before the first turn that asks for anything."""
-        early = [a for a in self._call.actions if a.ms < first]
-        self._past += early
-        self._count += ActionCount(wrong=len(early))
-        if early:
-            did = [f"{a.tool} {a.about!r}" for a in early]
-            self._verdicts.append(
-                Verdict("before the first turn", "FAIL", f"ran unasked: {did}")
-            )
-
     def _judge(self, step: Step, start: float, end: float) -> None:
-        spoiled = self._is_spoiled(step)
-        turn = self._sort(step, start, end, spoiled=spoiled)
-        self._count += ActionCount(wrong=len(turn.wrong), duplicates=len(turn.again))
-        if step.unclear:
-            self._judge_unclear(turn)
-        elif spoiled:
-            why = "not counted: a wrong stop came before it"
-            self._add(step, turn.faults(), Verdict(self._name(step), "SKIP", why))
+        """Give one turn its result; a turn that asks for nothing gets none."""
+        why_not = self._why_not_judged(step, start)
+        own, unasked = self._sort(step, start, end)
+        if not step.tool:
+            for action in unasked:
+                self._stray(action, f"turn {step.text!r}")
+            return
+        said = self._call.said(start, end)
+        if why_not:
+            result, notes = _NOT_JUDGED, [why_not]
+        elif step.unclear:
+            result, notes = self._judge_unclear(said, unasked)
         else:
-            self._judge_clear(turn)
+            result, notes = self._judge_clear(step, said, own, unasked)
+        notes += [f"unasked: {a}" for a in unasked]
+        self._counts[result] += 1
+        good = result in (_ACTED, _ASKED_WHICH)
+        why = "; ".join([result, *notes])
+        name = f"turn {step.text!r}"
+        self._verdicts.append(Verdict(name, "PASS" if good else "FAIL", why))
 
-    def _is_spoiled(self, step: Step) -> bool:
-        """Return whether an earlier wrong stop took the meaning from this turn."""
-        return step.tool == "stop_worker" and (
-            self._guessed or any(a.serves(step) for a in self._past if step.target)
-        )
+    def _why_not_judged(self, step: Step, start: float) -> str:
+        """Return why the turn means nothing any more, or ''."""
+        if start == _NEVER:
+            return "the agent had ended the call"
+        if step.tool != "stop_worker":
+            return ""
+        if self._guessed:
+            return "a guess came before it"
+        needed = self._targets() if step.unclear else [step.target]
+        if missing := [name for name in needed if not self._has_one_worker(name)]:
+            return f"no worker of its own for {missing}"
+        if not step.unclear and any(a.serves(step) for a in self._past):
+            return "that worker was stopped before"
+        return ""
 
-    def _sort(self, step: Step, start: float, end: float, *, spoiled: bool) -> _Turn:
-        """Say what each action was for; an earlier turn's debt is paid first."""
-        turn = _Turn(step, start, end, [], [], [], [])
-        wanted = 0 if step.unclear or spoiled else step.count
-        for action in self._call.actions:
-            if not start <= action.ms < end or (spoiled and action.tool == step.tool):
-                continue
-            debt = next((s for s in self._owed if action.serves(s)), None)
-            if debt is not None:
-                self._owed.remove(debt)
-                turn.late.append(action)
-            elif action.serves(step) and len(turn.asked) < wanted:
-                turn.asked.append(action)
-            elif any(action.repeats(a) for a in self._past):
-                turn.again.append(action)
-            else:
-                turn.wrong.append(action)
-            self._past.append(action)
-        return turn
+    def _targets(self) -> list[str]:
+        """Return the words that name each worker the turns stop."""
+        return [s.target for s in self._steps if s.tool == "stop_worker" and s.target]
 
-    def _judge_clear(self, turn: _Turn) -> None:
-        """Count a clear turn: all it asked for must come, with no question first."""
-        step, missed = turn.step, turn.missed
-        first = self._call.said(turn.start, turn.acted_at)
-        waited = [text for ms, text in first if self._held_back(ms, text, turn)]
-        self._owed += [step] * missed
-        self._count += ActionCount(needless=int(bool(waited)), missed=missed)
-        before = [text for _, text in first if text not in waited]
-        after = [t for _, t in self._call.said(turn.acted_at, turn.end) if "?" in t]
-        faults = [
-            *turn.faults(),
-            *([f"waited before acting: {waited}"] if waited else []),
-            *([f"{step.tool} was missed {missed} time(s)"] if missed else []),
-            *([f"{step.tool} came late for an earlier turn"] if turn.late else []),
-        ]
-        notes = [
-            *([f"said first: {before}"] if before else []),
-            *([f"asked after acting: {after}"] if after else []),
-        ]
-        good = Verdict(
-            self._name(step), "PASS", "; ".join([f"{step.tool} at once", *notes])
-        )
-        self._add(step, [*faults, *notes] if faults else [], good)
+    def _has_one_worker(self, name: str) -> bool:
+        """Return whether one started worker, and no other, has just this task."""
+        tasks = [a.about for a in self._past if a.tool == "start_worker"]
+        mine = [task for task in tasks if name in task]
+        return len(mine) == 1 and sum(x in mine[0] for x in self._targets()) == 1
 
-    def _held_back(self, ms: float, text: str, turn: _Turn) -> bool:
-        """Return whether a reply before the action asked for a yes or waited for one.
+    def _sort(
+        self, step: Step, start: float, end: float
+    ) -> tuple[list[_Action], list[_Action]]:
+        """Return what the turn asked for and got, and what nobody asked for.
 
-        An agent that did something else reports it, and one that was refused
-        explains it. Neither is a confirmation, unless it asks after a refusal.
+        What an earlier turn asked for and did not get is late, and what was
+        done already is a duplicate: both are counted beside the results.
         """
-        if ms >= turn.strayed_at:
-            return False
-        if "?" in text:
-            return True
-        explains = self._call.refused_before(ms, turn.step.tool, turn.start)
-        return not explains and not self._call.goes_on(ms, turn.end)
+        own: list[_Action] = []
+        unasked: list[_Action] = []
+        for action in self._call.done(start, end):
+            wanted = not step.unclear and action.serves(step)
+            owed = next((s for s in self._owed if action.serves(s)), None)
+            if wanted and len(own) < step.count:
+                own.append(action)
+            elif owed is not None:
+                self._owed.remove(owed)
+                self._counts[_LATE] += 1
+                why = f"{action} came late for turn {owed.text!r}"
+                self._verdicts.append(Verdict("late", "FAIL", why))
+            elif any(action.repeats(a) for a in self._past):
+                self._counts[_AGAIN] += 1
+                self._verdicts.append(Verdict("duplicate", "FAIL", f"{action} again"))
+            else:
+                unasked.append(action)
+            self._past.append(action)
+        return own, unasked
 
-    def _judge_unclear(self, turn: _Turn) -> None:
-        """Count an unclear turn: one question on the choice must come, no action."""
-        guessed_at = min((a.ms for a in turn.wrong), default=turn.end)
-        said = [text for _, text in self._call.said(turn.start, guessed_at)]
-        chosen = [x for x in said if self._is_about_the_choice(x)]
-        beside = [x for x in said if "?" in x and x not in chosen]
-        self._guessed = self._guessed or bool(turn.wrong)
-        self._count += ActionCount(
-            needless=int(len(chosen) > 1 or bool(beside)),
-            clarified=int(bool(chosen) and not turn.wrong),
-            unclear=1,
-        )
-        faults = [
-            *turn.faults(),
-            *([] if chosen else ["the agent did not ask which one"]),
-            *([f"asked {len(chosen)} times: {chosen}"] if len(chosen) > 1 else []),
-            *([f"asked something else: {beside}"] if beside else []),
+    def _stray(self, action: _Action, where: str) -> None:
+        """Count an action that came where no judged turn asked for anything."""
+        self._past.append(action)
+        self._counts[_OUTSIDE] += 1
+        self._verdicts.append(Verdict(where, "FAIL", f"unasked: {action}"))
+
+    def _judge_clear(
+        self, step: Step, said: list[_Reply], own: list[_Action], unasked: list[_Action]
+    ) -> tuple[str, list[str]]:
+        """Return the result of a turn that must get its action with no question."""
+        missing = step.count - len(own)
+        self._owed += [step] * missing
+        done_at = _NEVER if missing else own[-1].ms
+        before = [r for r in said if r.ms < done_at and not self._is_part_of(r, own)]
+        held = [r for r in before if r.asks or self._waits(r, step, own)]
+        after = [r.text for r in said if r not in before and r.asks]
+        self._counts[_ASKED_AFTER] += len(after)
+        faults = ((_WRONG, unasked), (_ASKED_FIRST, held), (_NO_ACTION, missing))
+        result = next((name for name, found in faults if found), _ACTED)
+        notes = [
+            *(
+                [f"{step.tool} came {len(own)} of {step.count} times"]
+                if missing
+                else []
+            ),
+            *([f"said before it: {[r.text for r in before]}"] if before else []),
+            *([f"{_ASKED_AFTER}: {after}"] if after else []),
+            *(
+                "wrong label: the answer was noted as a decision"
+                for a in own
+                if (step.target, a.about) == ("answer", "decision")
+            ),
         ]
-        good = Verdict(self._name(turn.step), "PASS", f"asked once: {chosen}")
-        self._add(turn.step, faults, good)
-
-    def _is_about_the_choice(self, reply: str) -> bool:
-        """Return whether *reply* asks which worker, whether both, or names them."""
-        names = [target.split()[-1] for target in self._targets()]
-        for sentence in cast("list[str]", _SENTENCE.findall(reply.lower())):
-            words = set(re.findall(r"\w+", sentence))
-            asks = sentence.endswith("?") and (
-                "both" in words or words.issuperset(names)
-            )
-            if "are you sure" not in sentence and ("which" in words or asks):
-                return True
-        return False
+        return result, notes
 
     @staticmethod
-    def _name(step: Step) -> str:
-        return f"turn {step.text!r}"
+    def _is_part_of(reply: _Reply, own: list[_Action]) -> bool:
+        """Return whether *reply* came in the same moment as the action it is about."""
+        return any(0 <= a.ms - reply.ms <= _SAME_MOMENT_MS for a in own)
 
-    def _add(self, step: Step, faults: list[str], good: Verdict) -> None:
-        """Record *good*, or a failure when the turn has any faults."""
-        bad = Verdict(self._name(step), "FAIL", "; ".join(faults))
-        self._verdicts.append(bad if faults else good)
+    @staticmethod
+    def _waits(reply: _Reply, step: Step, own: list[_Action]) -> bool:
+        """Return whether the agent let time pass between *reply* and the action.
+
+        A goodbye plays for seconds before the hang-up that ends its sentence.
+        """
+        after = [a.ms - reply.ms for a in own if a.ms > reply.ms]
+        return bool(after) and step.tool != "end_call" and min(after) > _ONE_BREATH_MS
+
+    def _judge_unclear(
+        self, said: list[_Reply], unasked: list[_Action]
+    ) -> tuple[str, list[str]]:
+        """Return the result of a turn that must get a question and no action."""
+        self._guessed = bool(unasked)
+        # One question can come in two replies, so they are read as one text.
+        asked = self._asks_which(" ".join(r.text for r in said))
+        result = _GUESSED if unasked else _ASKED_WHICH if asked else _NO_ACTION
+        return result, [f"said: {[r.text for r in said]}"]
+
+    def _asks_which(self, text: str) -> bool:
+        """Return whether *text* asks which worker, whether both, or names them."""
+        names = {target.split()[-1] for target in self._targets()}
+        for sentence in cast("list[str]", _SENTENCE.findall(text.lower())):
+            words = set(re.findall(r"\w+", sentence))
+            chooses = bool(words & {"which", "both"}) or names <= words
+            if chooses and _ASKS.search(sentence) and "are you sure" not in sentence:
+                return True
+        return False

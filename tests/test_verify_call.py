@@ -2115,7 +2115,7 @@ def test_a_clear_stop_call_is_placed_by_its_name(
     code = _run_rounds(1, "clear-stop")
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "totals clear-stop: 1 of 1 runs passed; 1 of 1 counted" in out
+    assert "totals clear-stop: calls asked for 1, placed 1, judged 1, passed 1" in out
 
 
 # --- the same scenario, placed several times ------------------------------------
@@ -2164,9 +2164,10 @@ def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
     assert _run_rounds(3) == 1
     assert len(voxd.scripts()) == 3
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "totals workers: 0 of 3 runs passed; 3 of 3 counted: needless confirmations "
-        "3, missed actions 3, wrong or guessed actions 0, duplicate actions 0, "
-        "warranted clarifications 3 of 3"
+        "totals workers: calls asked for 3, placed 3, judged 3, passed 0; 15 turns: "
+        "acted 9, asked which 3, asked first 3, no action 0, wrong 0, guessed 0, "
+        "not judged 0; beside them: asked after acting 0, late actions 0, "
+        "duplicates 0, actions outside the turns 0"
     )
 
 
@@ -2189,21 +2190,21 @@ def test_one_good_round_passes_discards_nothing_and_prints_its_totals(
     code = _run_rounds(1)
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "totals workers: 1 of 1 runs passed; 1 of 1 counted" in out
+    assert "totals workers: calls asked for 1, placed 1, judged 1, passed 1" in out
     assert voxd.discards() == []
 
 
-def test_a_call_that_cannot_be_counted_fails_and_prints_no_zeros(
+def test_all_turns_of_a_call_that_cannot_be_judged_are_counted_there(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     call = rest(which_one(two_workers().user("Top hat.").agent("Sorry?")))
     _repeated(monkeypatch, tmp_path, call)
     assert _run_rounds(1) == 1
     out = capsys.readouterr().out
-    assert "FAIL workers: turns: not counted" in out
-    assert out.splitlines()[-1] == (
-        "totals workers: 0 of 1 runs passed; nothing counted"
-    )
+    assert "FAIL workers: turns: not judged" in out
+    totals = out.splitlines()[-1]
+    assert "asked for 1, placed 1, judged 0, passed 0; 5 turns: " in totals
+    assert "not judged 5;" in totals
 
 
 def test_a_repeat_stops_when_a_worker_could_not_be_discarded(
@@ -2215,7 +2216,7 @@ def test_a_repeat_stops_when_a_worker_could_not_be_discarded(
     assert len(voxd.scripts()) == 1
     out = capsys.readouterr().out
     assert "FAIL repeat: stopped after workers: vox worker retire aaaa1111" in out
-    assert "; 1 of 3 counted: " in out
+    assert "asked for 3, placed 1, judged 1, passed 1; 5 turns: " in out
 
 
 def test_a_repeat_stops_when_a_worker_could_not_be_stopped(
@@ -2289,9 +2290,59 @@ def test_a_repeat_stops_when_a_call_cannot_be_set_up(
     out = capsys.readouterr().out
     assert out.count("FAIL setup: ") == 1
     assert "FAIL repeat" not in out  # No call was placed, so no worker is in doubt.
-    assert out.splitlines()[-1] == (
-        "totals workers: 0 of 1 runs passed; nothing counted"
+    assert "asked for 3, placed 0, judged 0, passed 0; 0 turns: " in out
+
+
+def test_a_scenario_that_was_never_reached_is_printed_with_no_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = rest(which_one(two_workers().user("Stop it.").agent("Stop it, then?")))
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1, "workers", "partial", "complete") == 1
+    *_, workers, partial, complete = capsys.readouterr().out.splitlines()
+    assert "placed 1, judged 1, passed 0; 5 turns: acted 4" in workers
+    assert partial == "totals partial: calls asked for 1, placed 0, passed 0"
+    assert "placed 0, judged 0, passed 0; 0 turns: " in complete
+
+
+def test_a_passing_call_prints_what_was_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = _good_workers_call()
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1) == 0
+    said = [x for x in call.report.splitlines() if x.startswith(("agent: ", "user: "))]
+    assert "\n".join(["--- transcript ---", *said]) in capsys.readouterr().out
+
+
+def test_a_recap_is_any_reply_after_the_answer_that_names_the_choice() -> None:
+    before = (
+        "agent: A, the morning ferry, or B, the evening one?\nuser: The second one."
     )
+    silent = f"{before}\nagent: Got it.\n"
+    assert verify_call.recap_of(silent).endswith("name the choice: none")
+    recap = "agent: So: the evening ferry first."
+    assert verify_call.recap_of(silent + recap).endswith(f"choice: {[recap]}")
+
+
+@pytest.mark.parametrize(
+    ("stored", "printed"),
+    [
+        ('{"configuration_hash": "0123456789abcdef"}', "registered agent 0123456789ab"),
+        ("{}", "unknown, the registration has no hash"),
+        ("{", "unknown, no registration beside the trace (JSONDecodeError)"),
+        (None, "unknown, no registration beside the trace (FileNotFoundError)"),
+    ],
+)
+def test_the_measured_prompt_is_named_from_the_registration_beside_the_trace(
+    tmp_path: Path,
+    stored: str | None,  # None: voxd keeps no registration there.
+    printed: str,
+) -> None:
+    if stored is not None:
+        (tmp_path / "voice-agent.json").write_text(stored)
+    trace = tmp_path / "calls" / "call-1.jsonl"
+    assert verify_call.prompt_of(f"trace: {trace}") == printed
 
 
 def test_a_discard_gets_the_time_a_retire_may_take(

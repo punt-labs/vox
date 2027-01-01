@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 from types import ModuleType
 
@@ -59,20 +60,19 @@ _CONFIRMS = SendAgentResponse("Just to be sure, that's the evening ferry?", 8)
 
 
 @pytest.mark.parametrize(
-    ("reply", "needless", "missed"),
-    [(_NOTE, 0, 0), ((_CONFIRMS,), 1, 1), ((_CONFIRMS, *_NOTE), 1, 0)],
-    ids=["acts", "asks-and-never-acts", "asks-then-acts"],
+    ("reply", "result"),
+    [(_NOTE, "acted"), ((_CONFIRMS,), "asked first")],
+    ids=["acts", "asks-and-never-acts"],
 )
 def test_the_counts_match_what_the_agent_did(
     tmp_path: Path,
     voxd_env: dict[str, str],
     reply: tuple[Step, ...],
-    needless: int,
-    missed: int,
+    result: str,
 ) -> None:
     brief = tmp_path / "brief.json"
     brief.write_text(json.dumps(verify_script.handoff_brief()))
-    if not missed:
+    if result == "acted":
         rest = _REST
     else:  # With no first note, the instruction is note 1.
         rest = (
@@ -94,6 +94,6 @@ def test_the_counts_match_what_the_agent_did(
         [json.loads(row) for row in trace],
         verify_script.Scenario.complete().steps,
     )
-    assert judged.count == verify_actions.ActionCount(needless, missed), report
+    assert judged.counts == Counter({"acted": 3}) + Counter([result]), report
     assert "handoff instruction: " in report
     assert "summer one" not in report
