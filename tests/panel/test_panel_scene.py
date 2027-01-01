@@ -33,9 +33,8 @@ def _scene(
 
 class TestFrame:
     def test_the_frame_id_is_the_frame_the_scene_lands_in(self) -> None:
-        # The menu entry names this frame so the display can reopen it; a scene
-        # pushed into a differently-named frame would leave the entry reopening
-        # nothing.
+        # The menu entry names this frame, by which a click brings the panel forward.
+        # If the scene were pushed into another frame, the click would be for none.
         request = _scene().render_request()
         assert request.frame is not None
         assert (request.frame.frame_id or request.scene_id) == PanelScene.FRAME_ID

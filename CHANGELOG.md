@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `vox music status`, its `--json` form and `mic:music_status` say how far the track is: "playing 2 of 12, 1:12 of 3:15" (PL-1738).
 - The Music window shows the cover stored in the playing track (PL-2536).
 - `vox music show <program>` and `mic:music_show` show the parts of one album under the numbers that `play --part` takes, and which tracks failed or are not made and why (PL-1858).
-- The Music window and the Vox control panel open in the Room of Lux where you clicked their menu entry. This needs a Lux that has Rooms (PL-2923).
+- The Music window and the Vox control panel open in the Room of Lux where you clicked their menu entry. A window that is already open stays in its Room. This needs a Lux that has Rooms (PL-2923).
 
 ### Changed
 

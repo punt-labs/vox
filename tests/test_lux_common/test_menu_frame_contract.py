@@ -1,10 +1,9 @@
-"""Contract: vox's menu entries reach lux carrying the frame they reopen.
+"""Contract: vox's menu entries reach lux carrying the frame they are for.
 
-A menu click reopens a frame the user closed only if the entry was registered
-with that frame's id; a content push never does it. These tests run vox's two
-registration paths through lux's real client, standing in only for the HTTP call,
-so a lux that stopped accepting a ``frame_id`` -- or a vox that stopped sending
-one -- fails here.
+By that frame the display brings a docked or covered window forward, and the Hub ties
+the launch of a click to the window. These tests run vox's two registration paths
+through lux's real client, standing in only for the HTTP call, so a lux that stopped
+accepting a ``frame_id`` -- or a vox that stopped sending one -- fails here.
 """
 
 from __future__ import annotations
@@ -115,10 +114,10 @@ async def test_the_panel_entry_reaches_lux_with_the_panel_frame() -> None:
     assert [r.callback.frame_id for r in posted] == ["vox.panel"]
 
 
-async def test_the_music_entry_reopens_its_scenes_scoped_frame() -> None:
+async def test_the_music_entry_names_its_scenes_scoped_frame() -> None:
     """The Hub scopes both ids to the connection; the scoped keys must match.
 
-    A click reopens the frame the Hub derives from the entry, and the scene sits
+    A click is for the frame the Hub derives from the entry, and the scene sits
     in the frame the Hub derives from the render request, so the two derivations
     are compared through lux's own code rather than as raw strings.
     """
@@ -132,7 +131,7 @@ async def test_the_music_entry_reopens_its_scenes_scoped_frame() -> None:
     )
 
 
-async def test_the_panel_entry_reopens_its_scenes_scoped_frame() -> None:
+async def test_the_panel_entry_names_its_scenes_scoped_frame() -> None:
     """The panel's entry and its scene resolve to one connection-scoped frame."""
     frames = _ScopedFrames("conn-panel")
     service = _panel_service()

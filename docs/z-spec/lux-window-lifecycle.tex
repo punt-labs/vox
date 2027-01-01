@@ -110,11 +110,13 @@ claimed. Five differences from the model follow.
     control panel also reads its settings again and sends what changed.
     When nothing failed or changed, it sends nothing.
   \item The patch that asks whether the frame exists and the whole
-    scene behind it are two requests. While the Lux client holds a
-    generation for the frame, Lux refuses the whole scene too, as not
-    found, when the frame is gone. The client holds none after a first
-    open that got no answer, for example. Only then would a Lux
-    restart between the two requests let the scene create the window.
+    scene behind it are two requests. The patch goes first because
+    Lux can refuse vox's whole scene for a frame that is gone as
+    rejected, since no click's launch comes with it. voxd reads that
+    as a refusal over an open window, and would send the scene again
+    without end. Only the patch is always refused as not found. If
+    the frame goes between the two requests, the scene is refused,
+    nothing opens, and the patch of the next try finds the frame gone.
   \item voxd always starts with the window closed. The Lux handshake
     reports the frames Lux kept, each with its generation, and the Lux
     client adopts them. voxd does not use them to restore its belief

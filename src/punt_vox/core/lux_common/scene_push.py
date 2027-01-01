@@ -7,13 +7,13 @@ and touches frame, focus, and tab state not at all, which is what a refresh of a
 window the user is already looking at asks for. Conflating them is what makes a
 widget steal focus every time a number in it changes.
 
-``show`` never reopens a frame the user closed: a content push never writes a
-frame's visibility. An open window may still take a whole scene -- when a
-refresh changes its frame shell or element roster, or as a correction that
-reasserts every field -- but only as a :class:`RefreshWhole`, because ``show``
-can also create a window luxd does not have. The only path that opens a window is
-the user's menu click (:meth:`LiveScene.install`); the display reopens the frame
-registered with that menu entry, and the install fills it.
+vox's ``show`` opens a window only when it carries the launch of a menu click, and
+only :meth:`LiveScene.install` is that click. Lux then opens the window in the Room
+where the user clicked. A window that is docked or covered is brought forward by the
+display, which knows it by the frame registered with the menu entry. An open window
+may also take a whole scene that no click asked for -- when a refresh changes its
+frame shell or element roster, or as a correction that reasserts every field -- but
+only as a :class:`RefreshWhole`, which first asks whether the window is there.
 
 Each push knows how to complete itself, so the caller has no branch of its own:
 :class:`InstallScene` awaits ``show``; :class:`PatchScene` awaits ``update`` and
@@ -86,8 +86,8 @@ class ScenePush(Protocol):
 class InstallScene:
     """Install (or replace) the whole tree -- ``show``.
 
-    Surfacing a closed frame is NOT a side effect of this push; the display
-    reopens it when its menu entry is clicked.
+    Opens the window when the user has it closed; the display brings forward one that
+    is docked.
     """
 
     request: RenderRequest
@@ -111,14 +111,13 @@ class InstallScene:
 class RefreshWhole:
     """Send a whole scene that no user asked for, into an open window only.
 
-    Some changes no patch can express, such as an element that comes or goes. luxd
-    refuses a whole scene for a window it has lost while the lux client holds a
-    generation for that window. The client holds none after an opening that got no
-    answer, say, and then a whole scene creates the window, which only the user may
-    open. A patch creates nothing, so one goes first: if
-    luxd does not find its target the window is gone, and the scene stays unsent. A
-    patch refused for another reason still found the window, and a whole scene is what
-    mends one luxd could not draw.
+    Some changes no patch can express, such as an element that comes or goes. For a
+    window that luxd does not have, it can refuse vox's whole scene as ``rejected``,
+    since no click's launch comes with it. That reads like a refusal about a window on
+    screen, and the scene would be sent again without end. Only a patch is refused as
+    :data:`WINDOW_GONE` whenever the window is gone, so one goes first, and then the
+    scene stays unsent. A patch refused for another reason still found the window, and
+    a whole scene is what mends one luxd could not draw.
 
     ``probe`` is the id of the text element that patch addresses, one the window
     shows in every scene.

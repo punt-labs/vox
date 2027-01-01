@@ -15,16 +15,16 @@ __all__ = ["MenuEntry"]
 @final
 @dataclass(frozen=True, slots=True)
 class MenuEntry:
-    """The id a click carries back, the label shown, and the frame the click reopens.
+    """The id a click carries back, the label shown, and the frame the click is for.
 
-    ``frame_id`` is the raw id the surface's scene is pushed into. Naming it at
-    registration is what lets the display reopen a window the user closed: a
-    content push never does, so an entry registered without it reopens nothing.
+    ``frame_id`` is the raw id of the frame that the entry's scene is pushed into. It
+    is named at registration for two reasons: the display brings a docked or covered
+    window forward by it, and the Hub ties the click's launch to that window.
 
     All three fields are required non-empty, and construction refuses an entry
-    missing any of them: an empty callback id matches no click, an empty label
-    shows a blank menu item, and an empty frame id reopens nothing -- each one a
-    menu entry that silently does not work.
+    missing any of them. An empty callback id matches no click, and an empty label
+    shows a blank menu item. A click on an entry with no frame id can still open a
+    closed window, but its launch is refused when the window is open.
     """
 
     callback_id: str

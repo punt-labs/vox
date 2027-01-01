@@ -49,8 +49,8 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["VoxPanelService"]
 
-# The frame is the scene's own, so a click on the entry reopens the window the
-# scene was pushed into after the user closed it.
+# The frame is the scene's own, so that a click on the entry brings its window forward
+# and the click's launch is for that window.
 _ENTRY = MenuEntry("vox-panel", "Vox", PanelScene.FRAME_ID)
 
 

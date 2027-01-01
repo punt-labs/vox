@@ -69,7 +69,7 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
     """
 
     def frame_id(self) -> str:
-        """Return the frame the scene lands in, which a menu click reopens."""
+        """Return the frame the scene lands in, which a menu click is for."""
         ...
 
     async def install(self) -> None:
