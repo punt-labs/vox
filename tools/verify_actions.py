@@ -11,7 +11,7 @@ import ast
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Self, cast, final
+from typing import TYPE_CHECKING, Final, NamedTuple, Self, cast, final
 
 from verify_judge import Verdict
 
@@ -91,14 +91,14 @@ class _Action:
     about: str = ""  # That worker's task, or the kind of a note.
 
     def serves(self, step: Step) -> bool:
-        """Return whether this is the action *step* asks for.
+        """Return whether this is an action *step* asks for.
 
         A note of kind ``decision`` records what the person said as well as an
         answer or an instruction does; the label is the only thing wrong.
         """
         if self.tool == "note_handoff" == step.tool:
-            return self.about in (step.target, "decision")
-        return self.tool == step.tool and step.target in self.about
+            return self.about in (*step.targets, "decision")
+        return self.tool == step.tool and any(t in self.about for t in step.targets)
 
     def repeats(self, other: _Action) -> bool:
         """Return whether this does again what *other* did.
@@ -114,6 +114,14 @@ class _Action:
     def __str__(self) -> str:
         """Return the tool and what it acted on."""
         return f"{self.tool} {self.about!r}" if self.about else self.tool
+
+
+class _Sorted(NamedTuple):
+    """What came in one turn, set against what the turn asked for."""
+
+    own: list[_Action]
+    missing: list[Step]  # One entry for each action that did not come.
+    unasked: list[_Action]
 
 
 @final
@@ -308,6 +316,7 @@ class ActionJudge:
         self._owed, self._past, self._guessed = [], [], False
         starts = self._starts()
         for action in self._call.done(0, starts[0]):
+            self._past.append(action)
             self._stray(action, "before the first turn")
         for step, start, end in zip(steps, starts, [*starts[1:], _NEVER], strict=True):
             self._judge(step, start, end)
@@ -351,19 +360,23 @@ class ActionJudge:
     def _judge(self, step: Step, start: float, end: float) -> None:
         """Give one turn its result; a turn that asks for nothing gets none."""
         why_not = self._why_not_judged(step, start)
-        own, unasked = self._sort(step, start, end)
+        came = self._sort(step, start, end)
         if not step.tool:
-            for action in unasked:
+            for action in came.unasked:
                 self._stray(action, f"turn {step.text!r}")
             return
         said = self._call.said(start, end)
         if why_not:
-            result, notes = _NOT_JUDGED, [why_not]
-        elif step.unclear:
-            result, notes = self._judge_unclear(said, unasked)
+            done = [*came.own, *came.unasked]
+            self._counts[_OUTSIDE] += len(done)
+            result, notes = _NOT_JUDGED, [why_not, *(f"done: {a}" for a in done)]
         else:
-            result, notes = self._judge_clear(step, said, own, unasked)
-        notes += [f"unasked: {a}" for a in unasked]
+            result, notes = (
+                self._judge_unclear(said, came.unasked)
+                if step.unclear
+                else self._judge_clear(step, said, came)
+            )
+            notes += [f"unasked: {a}" for a in came.unasked]
         self._counts[result] += 1
         good = result in (_ACTED, _ASKED_WHICH)
         why = "; ".join([result, *notes])
@@ -378,7 +391,7 @@ class ActionJudge:
             return ""
         if self._guessed:
             return "a guess came before it"
-        needed = self._targets() if step.unclear else [step.target]
+        needed = self._targets() if step.unclear else step.targets
         if missing := [name for name in needed if not self._has_one_worker(name)]:
             return f"no worker of its own for {missing}"
         if not step.unclear and any(a.serves(step) for a in self._past):
@@ -387,7 +400,8 @@ class ActionJudge:
 
     def _targets(self) -> list[str]:
         """Return the words that name each worker the turns stop."""
-        return [s.target for s in self._steps if s.tool == "stop_worker" and s.target]
+        stops = [s for s in self._steps if s.tool == "stop_worker"]
+        return [target for s in stops for target in s.targets if target]
 
     def _has_one_worker(self, name: str) -> bool:
         """Return whether one started worker, and no other, has just this task."""
@@ -395,20 +409,18 @@ class ActionJudge:
         mine = [task for task in tasks if name in task]
         return len(mine) == 1 and sum(x in mine[0] for x in self._targets()) == 1
 
-    def _sort(
-        self, step: Step, start: float, end: float
-    ) -> tuple[list[_Action], list[_Action]]:
-        """Return what the turn asked for and got, and what nobody asked for.
+    def _sort(self, step: Step, start: float, end: float) -> _Sorted:
+        """Return what the turn got, what it lacks, and what nobody asked for.
 
         What an earlier turn asked for and did not get is late, and what was
         done already is a duplicate: both are counted beside the results.
         """
-        own: list[_Action] = []
-        unasked: list[_Action] = []
+        own, missing, unasked = came = _Sorted([], step.wants(), [])
         for action in self._call.done(start, end):
-            wanted = not step.unclear and action.serves(step)
+            wanted = next((s for s in missing if action.serves(s)), None)
             owed = next((s for s in self._owed if action.serves(s)), None)
-            if wanted and len(own) < step.count:
+            if wanted is not None:
+                missing.remove(wanted)
                 own.append(action)
             elif owed is not None:
                 self._owed.remove(owed)
@@ -421,20 +433,19 @@ class ActionJudge:
             else:
                 unasked.append(action)
             self._past.append(action)
-        return own, unasked
+        return came
 
     def _stray(self, action: _Action, where: str) -> None:
         """Count an action that came where no judged turn asked for anything."""
-        self._past.append(action)
         self._counts[_OUTSIDE] += 1
         self._verdicts.append(Verdict(where, "FAIL", f"unasked: {action}"))
 
     def _judge_clear(
-        self, step: Step, said: list[_Reply], own: list[_Action], unasked: list[_Action]
+        self, step: Step, said: list[_Reply], came: _Sorted
     ) -> tuple[str, list[str]]:
         """Return the result of a turn that must get its action with no question."""
-        missing = step.count - len(own)
-        self._owed += [step] * missing
+        own, missing, unasked = came
+        self._owed += missing
         done_at = _NEVER if missing else own[-1].ms
         before = [r for r in said if r.ms < done_at and not self._is_part_of(r, own)]
         held = [r for r in before if r.asks or self._waits(r, step, own)]
@@ -444,7 +455,7 @@ class ActionJudge:
         result = next((name for name, found in faults if found), _ACTED)
         notes = [
             *(
-                [f"{step.tool} came {len(own)} of {step.count} times"]
+                [f"{step.tool} came {len(own)} of {len(step.targets)} times"]
                 if missing
                 else []
             ),
@@ -453,7 +464,7 @@ class ActionJudge:
             *(
                 "wrong label: the answer was noted as a decision"
                 for a in own
-                if (step.target, a.about) == ("answer", "decision")
+                if (step.targets, a.about) == (("answer",), "decision")
             ),
         ]
         return result, notes

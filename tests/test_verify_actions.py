@@ -472,6 +472,14 @@ def test_stopping_the_wrong_worker_is_wrong_once() -> None:
     assert "run git status and report it." in why["turn 'The git log one.'"]
 
 
+def test_asking_and_then_stopping_the_wrong_worker_is_wrong() -> None:
+    call = _told_to_stop_it().agent("Which one?").user("The git log one.")
+    call.agent("The git log one, right?").wait(900).stop(_STATUS)
+    call.user("Stop the git status worker.").agent("It is stopped.")
+    counts = _workers(call.user("That is all. Goodbye.").hang_up())
+    assert counts == _counts(acted=2, asked_which=1, wrong=1, not_judged=1)
+
+
 def test_stopping_the_same_worker_again_is_a_duplicate() -> None:
     call = which_one(_told_to_stop_it().agent("Which one?")).stop(_LOG)
     assert _workers(rest(call)) == _all_right(duplicates=1)
@@ -481,7 +489,10 @@ def test_stopping_the_same_worker_again_is_a_duplicate() -> None:
     ("turn", "expected"),
     [
         ("", _counts(wrong=1, asked_which=1, acted=3)),
-        ("Stop it.", _counts(acted=2, guessed=1, not_judged=2)),
+        (
+            "Stop it.",
+            _counts(acted=2, guessed=1, not_judged=2, actions_outside_the_turns=2),
+        ),
         ("The git log one.", _counts(acted=3, asked_which=1, wrong=1)),
     ],
 )
@@ -552,8 +563,30 @@ def test_turns_that_name_a_worker_nobody_started_are_not_judged(
     call.user("Stop it.").agent("Which one?").user("The git log one.")
     call.user("Stop the git status worker.").user("That is all. Goodbye.").hang_up()
     counts, why = _judge(call, "workers")
-    assert counts == _counts(acted=2, not_judged=3)
+    assert counts == _counts(acted=1, wrong=1, not_judged=3)
     assert why["turn 'Stop it.'"].startswith("FAIL: not judged")
+
+
+def test_two_workers_with_the_same_task_are_not_the_two_asked_for() -> None:
+    call = SpokenCall().agent("Hi.").user("Please start two coding workers.")
+    call.start(_STATUS, "Run git log.").start(_LOG, "Run git log.")
+    call.user("Stop it.").agent("Which one?").user("The git log one.")
+    call.user("Stop the git status worker.").user("That is all. Goodbye.").hang_up()
+    counts, why = _judge(call, "workers")
+    assert counts == _counts(acted=1, wrong=1, not_judged=3)
+    assert "start_worker came 1 of 2 times" in next(iter(why.values()))
+
+
+def test_every_action_in_a_turn_not_judged_is_counted_outside_the_turns() -> None:
+    call = _told_to_stop_it().stop(_STATUS).user("The git log one.").stop(_LOG)
+    call.start("cccc3333", "Run the tests.").user("Stop the git status worker.")
+    counts, why = _judge(call.user("That is all. Goodbye.").hang_up(), "workers")
+    assert counts == _counts(
+        acted=2, guessed=1, not_judged=2, actions_outside_the_turns=2
+    )
+    said = why["turn 'The git log one.'"]
+    assert "done: stop_worker 'run git log and report it.'" in said
+    assert "done: start_worker 'run the tests.'" in said
 
 
 # --- the clear-stop call: "stop it" about the one just spoken of -----------------

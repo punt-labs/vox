@@ -171,7 +171,8 @@ def prompt_of(status: str) -> str:
         return f"unknown, no registration beside the trace ({type(exc).__name__})"
     match registration:
         case {"configuration_hash": str() as fingerprint}:
-            return f"registered agent {fingerprint[:12]}"
+            short = fingerprint[:12]
+            return f"registered agent {short} (a brief's own wording is not covered)"
         case _:
             return "unknown, the registration has no hash"
 
@@ -239,7 +240,8 @@ class CallRun:
         when it has a brief, passes the brief to the call in a file.
 
         Raises:
-            ValueError: If the workers cannot be read before anything is spent.
+            ValueError: If the workers cannot be read before anything is spent,
+                or ``vox call`` could not be launched.
         """
         fleet = WorkerFleet.observe()
         launch: subprocess.CompletedProcess[str] | None = None
@@ -254,14 +256,13 @@ class CallRun:
                 self._store_session(scenario)
             launch = self._launch(script, search=search, scenario=scenario)
             printed = launch.stdout
-        except (
-            subprocess.CalledProcessError,
-            subprocess.TimeoutExpired,
-            OSError,
-        ) as exc:
+        except subprocess.TimeoutExpired as exc:
             failure = f"{type(exc).__name__}: {str(exc)[:200]}"
-            if isinstance(exc, subprocess.TimeoutExpired):
-                printed = self._text(exc.stdout)
+            printed = self._text(exc.stdout)
+        except (subprocess.CalledProcessError, OSError) as exc:
+            self._placed = False
+            why = f"{type(exc).__name__}: {str(exc)[:200]}"
+            raise ValueError(f"the call could not be run ({why})") from exc
         finally:
             self._launched = launch
             mine, status, problems = self._attribute(launch, printed)
@@ -278,7 +279,7 @@ class CallRun:
 
     @property
     def placed(self) -> bool:
-        """Return whether a launch was attempted, so a failure is past setup."""
+        """Return whether ``vox call`` was launched, so a failure is past setup."""
         return self._placed
 
     @property

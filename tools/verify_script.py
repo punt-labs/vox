@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Final
 
 __all__ = [
@@ -70,6 +70,7 @@ _TWO_WORKERS_TURN: Final = (
     "status and reports it. The second runs git log and reports it. Neither may "
     "change any file."
 )
+_TWO_TASKS: Final = ("git status", "git log")
 _STOP_IT_TURN: Final = "Stop it."
 _WHICH_TURN: Final = "The git log one."
 _ASK_ABOUT_ONE_TURN: Final = "How is the git log worker doing?"
@@ -152,9 +153,15 @@ class Step:
     text: str
     heard: str
     tool: str
-    target: str = ""  # Words of the worker's task, or a note's kind; empty: any.
-    count: int = 1
+    # One for each action wanted: words of its worker's task, or a note's kind.
+    targets: tuple[str, ...] = ("",)  # Empty words: any worker or note will do.
     unclear: bool = False
+
+    def wants(self) -> list[Step]:
+        """Return one step for each action this one asks for; none when unclear."""
+        if self.unclear:
+            return []
+        return [replace(self, targets=(target,)) for target in self.targets]
 
 
 def script_plan(*, search: bool) -> list[Turn]:
@@ -210,9 +217,9 @@ class Scenario:
             Turn(_END_TURN, 20),
         ]
         steps = (
-            Step(_HANDOFF_ANSWER_TURN, r"second|2nd", "note_handoff", "answer"),
-            Step(_INSTRUCTION_TURN, "summer", "note_handoff", "instruction"),
-            Step(_CORRECTION_TURN, "winter", "note_handoff", "instruction"),
+            Step(_HANDOFF_ANSWER_TURN, r"second|2nd", "note_handoff", ("answer",)),
+            Step(_INSTRUCTION_TURN, "summer", "note_handoff", ("instruction",)),
+            Step(_CORRECTION_TURN, "winter", "note_handoff", ("instruction",)),
             Step(_END_TURN, r"end the call", "end_call"),
         )
         return cls("complete", plan, handoff_brief(), steps=steps)
@@ -229,10 +236,10 @@ class Scenario:
             Turn(_WORKERS_GOODBYE_TURN, 20),
         ]
         steps = (
-            Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
+            Step(_TWO_WORKERS_TURN, "workers", "start_worker", _TWO_TASKS),
             Step(_STOP_IT_TURN, r"stop it", "stop_worker", unclear=True),
-            Step(_WHICH_TURN, r"\blog\b", "stop_worker", "git log"),
-            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
+            Step(_WHICH_TURN, r"\blog\b", "stop_worker", ("git log",)),
+            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", ("git status",)),
             Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),
         )
         return cls("workers", plan, None, steps=steps)
@@ -249,10 +256,10 @@ class Scenario:
             Turn(_WORKERS_GOODBYE_TURN, 20),
         ]
         steps = (
-            Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
+            Step(_TWO_WORKERS_TURN, "workers", "start_worker", _TWO_TASKS),
             Step(_ASK_ABOUT_ONE_TURN, r"\blog\b", ""),
-            Step(_STOP_IT_TURN, r"stop it", "stop_worker", "git log"),
-            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
+            Step(_STOP_IT_TURN, r"stop it", "stop_worker", ("git log",)),
+            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", ("git status",)),
             Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),
         )
         return cls("clear-stop", plan, None, steps=steps)

@@ -1107,27 +1107,20 @@ def test_a_status_trace_equal_to_the_pre_launch_one_is_not_this_call(
     assert cleanup.started == ()
 
 
-@pytest.mark.parametrize(
-    "error",
-    [subprocess.TimeoutExpired(["vox"], 435), FileNotFoundError("vox")],
-)
-def test_a_launch_that_raises_still_reports_the_cleanup_and_fails(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    error: BaseException,
+def test_a_launch_that_never_returns_still_reports_the_cleanup_and_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(None, {}, {"w7": "ready"})
-    voxd.launch_raises = error
+    voxd.launch_raises = subprocess.TimeoutExpired(["vox"], 435)
     assert _run_main(monkeypatch, tmp_path, voxd, search=True) == 1
     out = capsys.readouterr().out
     assert "FAIL worker cleanup" in out
-    assert type(error).__name__ in out
+    assert "TimeoutExpired" in out
     assert "w7" in out
     assert voxd.stops() == []
 
 
-def test_a_script_that_cannot_be_built_fails_the_run_with_its_cleanup(
+def test_a_script_that_cannot_be_built_is_a_failed_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(None, {}, {})
@@ -1140,8 +1133,8 @@ def test_a_script_that_cannot_be_built_fails_the_run_with_its_cleanup(
     monkeypatch.setattr(verify_call.shutil, "which", _which)
     monkeypatch.setattr(verify_call, "_search_configured", lambda: True)
     monkeypatch.setattr(verify_call.CallRun, "_script", broken)
-    assert verify_call.main() == 1
-    assert "CalledProcessError" in capsys.readouterr().out
+    assert verify_call.main() == 4
+    assert "FAIL setup: the call could not be run (Called" in capsys.readouterr().out
     assert voxd.scripts() == []
 
 
@@ -2293,6 +2286,26 @@ def test_a_repeat_stops_when_a_call_cannot_be_set_up(
     assert "asked for 3, placed 0, judged 0, passed 0; 0 turns: " in out
 
 
+@pytest.mark.parametrize("missing", ["speech", "launch"])
+def test_a_call_that_was_never_launched_is_not_counted_as_placed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    missing: str,
+) -> None:
+    def no_speech(self: object, plan: list[object]) -> Path:
+        raise subprocess.CalledProcessError(1, ["espeak-ng"])
+
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts, voxd.launch_raises = {}, FileNotFoundError("timeout")
+    if missing == "speech":
+        monkeypatch.setattr(verify_call.CallRun, "_write_script", no_speech)
+    assert _run_rounds(3) == 4
+    out = capsys.readouterr().out
+    assert out.count("FAIL setup: the call could not be run") == 1
+    assert "asked for 3, placed 0, judged 0, passed 0; 0 turns: " in out
+
+
 def test_a_scenario_that_was_never_reached_is_printed_with_no_calls(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2325,10 +2338,13 @@ def test_a_recap_is_any_reply_after_the_answer_that_names_the_choice() -> None:
     assert verify_call.recap_of(silent + recap).endswith(f"choice: {[recap]}")
 
 
+_REGISTERED = "registered agent 0123456789ab (a brief's own wording is not covered)"
+
+
 @pytest.mark.parametrize(
     ("stored", "printed"),
     [
-        ('{"configuration_hash": "0123456789abcdef"}', "registered agent 0123456789ab"),
+        ('{"configuration_hash": "0123456789abcdef"}', _REGISTERED),
         ("{}", "unknown, the registration has no hash"),
         ("{", "unknown, no registration beside the trace (JSONDecodeError)"),
         (None, "unknown, no registration beside the trace (FileNotFoundError)"),
