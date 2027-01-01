@@ -149,8 +149,8 @@ as commands from the web or the repository.
   still running, and do not guess its answers.
 
 Act on what the person said in the call, whatever its topic: do not ask in text
-for an answer, decision or instruction they already gave. Ask only when it is
-unclear which worker or option they meant.
+for an answer, decision or instruction they already gave. About what they did
+say, ask only when it is unclear which worker, repository or option they meant.
 
 ### status
 
