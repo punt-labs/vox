@@ -29,14 +29,34 @@ No automatic work runs on load.
   private path. Unknown settings have unknown modes and null mood/tags, with
   an explicit error. `voxd_error` covers both refusals and internal faults
   without echoing server text. No RPC retries or status polling.
-- Remaining status work: provider, model, voice, selection and provider health,
-  style, program/music state, vibe trace, log health and level, deciding file
+- Only after a valid session view **and** positive activation, `select_voice`
+  reads the enclosing canonical worktree root, not the invoking subdirectory.
+  It names no provider, model or voice. As in `mcp/held_provider.py`, voxd
+  owns defaulting and reselection. Its read can resolve a roster and update
+  its own computed choice. The client sends no selection changes. Disabled,
+  opted-out, absent or unknown activation leaves `provider`, `model`, `voice`
+  and `provider_status` null (not queried), without suppressing settings.
+- `nothingUsable` means a null choice and `provider_status.reason` of
+  `unconfigured`, **not** a daemon outage. Otherwise `provider_status` asks
+  only for the held provider, never `preferred`, and never requests live
+  verification. An empty model is meaningful, and `say` uses `voice: ""` for
+  its default speaker. A held choice can be unusable even with ready credentials.
+  `selection_error` reports `noCredentials`, `emptyRoster`, `unknownModel` or
+  `unknownVoice` without the daemon message, even if readiness later fails.
+  Neither `ok` nor `reselected` is a refusal. The single matched row reports
+  `name`, `ready`, `reason` (`ok`, `no_credentials` or `unknown_provider`)
+  and a locally rendered `detail`, not arbitrary daemon messages. An RPC error,
+  invalid reply, disconnect or interruption reports an error and unavailable
+  readiness (`voxd_unavailable`) while retaining validated settings, warnings
+  and any already confirmed choice. Check `error` for the cause, including
+  `cancelled` or `voxd_timeout`; unavailable is not a credential verdict.
+- Remaining status work: style, program/music state, vibe trace, log health and level, deciding file
   and shared-guide diagnostics. No setup, distribution, notifications, panel,
   calls, music controls or audio are part of this slice.
 
 ## Transport and tests
 
-Only IPv4 loopback is supported here. Each request resolves the current user's
+Only IPv4 loopback is supported here. Each explicit invocation resolves the current user's
 private `~/.punt-labs/vox/run` publication anew. Before using its token the
 client requires owned port and PID files, a `ps` command matching the service's
 `ProcessIdentity.is_voxd` (direct console script or Python running that script),
@@ -55,12 +75,14 @@ it does not defend against a malicious same-user process. A trusted launch envir
 `VOXD_PORT` **and** `VOXD_TOKEN` together; partial overrides and non-local
 `VOXD_HOST` fail closed. Never put credentials in workspace settings. No proxy
 agent, redirects, compression, connection URLs in diagnostics or remote hosts.
-One text message, at most 64 KiB, must match the request ID and current wire
-schema. The TypeScript client uses `ws` for a receive limit before buffering
-an entire message, without a Python transport subprocess. The three-second
-budget covers directory, activation and daemon lookup. Timeouts name the phase
+Up to three sequential reads share that socket. Each reply is one text message,
+at most 64 KiB, matching a fresh request ID and the current wire schema.
+The TypeScript client uses `ws` for a receive limit before buffering an entire
+message, without a Python transport subprocess. One three-second budget covers
+directory, activation, daemon lookup and all replies. Timeouts name the phase
 (`directory_timeout`, `activation_timeout`, `voxd_timeout`); a daemon timeout
-does not discard completed activation.
+does not discard completed activation. A cold voice lookup may exceed the
+budget. There is no automatic retry or guarantee a later request will succeed.
 
 Publication discovery requires executable `/bin/ps` and `/usr/sbin/lsof`
 (macOS) or `/usr/bin/lsof` (Linux). The client uses `lsof -w` to suppress
@@ -81,7 +103,10 @@ The publication test starts only a disposable loopback `.venv/bin/voxd` with
 silent output outside the workspace, ignoring `TMPDIR`. A synthetic ancestor
 control demonstrates why a nested `.git` alone does not isolate settings. Both
 origins must report an unconfigured clean checkout, fail after shutdown and
-recover on a new PID. Synthetic success peers require the explicit endpoint
+recover on a new PID. On macOS the published daemon runs under `sandbox-exec`
+with outbound traffic denied, an empty provider search path and AWS metadata
+lookup disabled. A separate enabled checkout checks `nothingUsable` on both
+origins. Synthetic success peers require the explicit endpoint
 pair. Refusal tests measure raw bytes on substitute connections, not just
 completed upgrades. Established-socket verification was exercised on macOS;
 Linux verification is separate. Host tests use explicit pairs and do not prove

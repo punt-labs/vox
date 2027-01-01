@@ -36,8 +36,13 @@ async function start({ home, repo, run }, requestedPort = 0) {
   await once(reservation, 'listening');
   const port = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
-  const daemon = spawn(consolePath, ['--host', '127.0.0.1', '--port', String(port)], {
-    cwd: repo, stdio: 'ignore', env: { HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin',
+  const profile = `(version 1)(allow default)(deny network*)
+    (allow network-bind network-inbound (local ip "localhost:${port}"))`;
+  const [program, ...args] = process.platform === 'darwin'
+    ? ['/usr/bin/sandbox-exec', '-p', profile, consolePath] : [consolePath];
+  const daemon = spawn(program, [...args, '--host', '127.0.0.1', '--port', String(port)], {
+    cwd: repo, stdio: 'ignore', env: { HOME: home, TMPDIR: home, PATH: home,
+      AWS_EC2_METADATA_DISABLED: 'true',
       VOX_PCM_OUTPUT: 'silent', PUNT_TELEMETRY: 'off', VOX_TELEMETRY: 'off' },
   });
   const closed = once(daemon, 'close');
@@ -80,6 +85,18 @@ test('both origins require a current token and rediscover a restarted private vo
       assert.equal(result.warning, undefined);
       assert.ok(['n', 'y', 'c'].includes(result.notify));
       assert.ok(['n', 'y'].includes(result.speak));
+    }
+    if (process.platform === 'darwin') {
+      const enabled = `${space.home}/active`;
+      mkdirSync(`${enabled}/.git`, { recursive: true });
+      mkdirSync(`${enabled}/.punt-labs/vox`, { recursive: true });
+      writeFileSync(`${enabled}/.punt-labs/vox/enabled`, '');
+      for (const host of origins) {
+        const result = await status(host, 'isolated', enabled);
+        assert.equal(result.error, undefined);
+        assert.equal(result.provider_status.reason, 'unconfigured');
+        assert.equal(result.provider, null);
+      }
     }
     renameSync(`${run}/serve.token`, `${run}/withheld`);
     for (const host of origins) {
