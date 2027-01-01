@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 import traceback
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
-from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_id import VOX_FOLDER, AlbumId
 from punt_vox.daemon.programs.album_manifest import ManifestDraft
 from punt_vox.daemon.programs.album_tags import UNPROMPTED, AlbumTags
 from punt_vox.daemon.programs.folder_tracks import (
@@ -35,8 +34,6 @@ __all__ = ["AlbumIndexer", "IndexStore"]
 logger = logging.getLogger(__name__)
 
 _MANIFEST: Final = "manifest.json"
-# How vox names an album's folder.
-_VOX_FOLDER: Final = re.compile(r".*-[0-9a-f]{6}")
 
 # Where a fault of no single folder is logged; no folder can have this name.
 _ROOT: Final = "/"
@@ -315,7 +312,7 @@ class AlbumIndexer:
 
         So it is with a folder that vox named and that holds a track vox named.
         """
-        waits = _VOX_FOLDER.fullmatch(folder.name) is not None and any(
+        waits = VOX_FOLDER.fullmatch(folder.name) is not None and any(
             track_number(path.name) for path in paths
         )
         if waits:

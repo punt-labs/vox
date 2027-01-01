@@ -11,7 +11,6 @@ only the rest, as ``variation``.
 
 from __future__ import annotations
 
-import json
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -302,7 +301,7 @@ def _printed(reply: dict[str, object]) -> int:
     The plugin's hook prints it indented, and JavaScript counts a character
     outside the basic plane, such as an emoji, as two.
     """
-    text = json.dumps(reply, indent=2, ensure_ascii=False)
+    text = JsonObject(reply, "page").pretty()
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 

@@ -284,7 +284,7 @@ record from the other frames.
 
 - The change is in the daemon. `AlbumContents.from_album` gives the name, and
   the client creates the folder under it, as it does now.
-- The rule is one function, `export_name`, in `folder_tracks.py`, beside the
+- The rule is one function, `export_name`, in `album_id.py`, beside the
   pattern it must not match. It replaces the hyphen before the last six
   characters of a name that matches the pattern. Any other name, such as that of
   a folder the user made, is kept.
@@ -453,8 +453,8 @@ and the indexer's rules do not change. No Z specification is needed.
 | `src/punt_vox/daemon/programs/creation/creation_start.py` | Carry the recorded request and source into the reply |
 | `src/punt_vox/client/programs.py` | Parse the two fields of the reply |
 | `src/punt_vox/cli/music_control.py` | Accept a `warning` that depends on the reply |
-| `src/punt_vox/daemon/programs/folder_tracks.py` | The pattern of a folder vox named, and `export_name` |
-| `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `folder_tracks.py` |
+| `src/punt_vox/daemon/programs/album_id.py` | The pattern of a folder vox named, and `export_name` |
+| `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `album_id.py` |
 | `src/punt_vox/daemon/programs/album_contents.py` | Give the export name |
 | `src/punt_vox/mcp/music_create.py` | The three arguments, the `warning` and the tool text |
 | `src/punt_vox/mcp/music_replay.py` | `from_part`, `next_part`, the one-line `message`, the `warning` and the tool text |
