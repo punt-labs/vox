@@ -144,9 +144,9 @@ class LuxSubscription:
         """
         if not self._entry.owns(callback_id):
             return
+        _trace.info("Music menu clicked; installing the scene")
         # The loop runs what is ready in the order it became ready.
         await asyncio.sleep(0)
-        _trace.info("Music menu clicked; installing the scene")
         with LuxFaultBoundary(logger, "music menu open failed"):
             await self._presenter.install()
 

@@ -17,18 +17,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from _waiting import until
 from punt_lux.client import LuxClient
 from punt_lux.client.end_server import EndServer
 from punt_lux.client.frame import FrameAccessor
 from punt_lux.client.request_server import RequestServer
+from punt_lux.client.scene import SceneAccessor
+from punt_lux.wire.operations import SceneShown
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping
 
     import pytest
+    from punt_lux.client.request_server import RequestHandler
     from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.wire.model.frame_generation import FrameGeneration
     from punt_lux.wire.model.messages.relay_frames import RequestFrame
-    from punt_lux.wire.operations import Ok, OpError
+    from punt_lux.wire.operations import Ok, OpError, UpdateRequest
 
 __all__ = [
     "HERE",
@@ -38,6 +43,8 @@ __all__ = [
     "PrivateHub",
     "end_servers",
     "frames_read",
+    "scenes_patched",
+    "showings_noted",
 ]
 
 # Two Rooms, named the way the Display names them.
@@ -131,12 +138,15 @@ class PrivateHub:
     async def until(self, holds: Callable[[HubView], bool]) -> HubView:
         """Return the first view for which ``holds`` is true."""
         view = await self.look()
+        limit = asyncio.timeout(_WITHIN_S)
         try:
-            async with asyncio.timeout(_WITHIN_S):
+            async with limit:
                 while not holds(view):
                     await asyncio.sleep(0.02)
                     view = await self.look()
         except TimeoutError:
+            if not limit.expired():  # it came from inside the wait
+                raise
             msg = f"waited {_WITHIN_S:g} seconds in vain; the Hub holds {view}"
             raise AssertionError(msg) from None
         return view
@@ -181,11 +191,13 @@ class Held:
     begun: asyncio.Event
     may_go: asyncio.Event
     done: asyncio.Event
+    _failure: BaseException | None  # None: the step has not failed
 
     def __new__(cls) -> Self:
         self = super().__new__(cls)
         self.begun, self.may_go = asyncio.Event(), asyncio.Event()
         self.done = asyncio.Event()
+        self._failure = None
         return self
 
     @classmethod
@@ -203,23 +215,60 @@ class Held:
 
     @classmethod
     def news(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
-        """Hold the news of the close, which vox then does not know of."""
+        """Hold the news of the close, which vox then does not know of.
+
+        The step is the one inside ``serve``, which would turn a refusal into an
+        answer to the Hub and end well.
+        """
         self = cls()
-        serve = RequestServer.serve
+        invoke = RequestServer._invoke
 
-        async def held(requests: RequestServer, frame: RequestFrame) -> None:
+        async def held(
+            handler: RequestHandler, frame: RequestFrame
+        ) -> Mapping[str, object]:
             async with self._holding():
-                await serve(requests, frame)
+                return await invoke(handler, frame)
 
-        monkeypatch.setattr(RequestServer, "serve", held)
+        monkeypatch.setattr(RequestServer, "_invoke", staticmethod(held))
         return self
+
+    async def finish(self) -> None:
+        """Let the step go on, wait for its end, and raise what it raised."""
+        self.may_go.set()
+        await until(self.done.is_set)
+        if self._failure is not None:
+            raise self._failure
 
     @asynccontextmanager
     async def _holding(self) -> AsyncGenerator[None]:
         self.begun.set()
-        await self.may_go.wait()
-        yield
-        self.done.set()
+        try:
+            await self.may_go.wait()
+            yield
+        except BaseException as failure:
+            self._failure = failure
+            raise
+        finally:
+            self.done.set()
+
+
+def showings_noted(monkeypatch: pytest.MonkeyPatch) -> list[FrameGeneration]:
+    """Return a list that gets each new window once Lux's client knows of it.
+
+    The client learns of a window from the Hub's answer to the show, which comes after
+    the window is open. Until then it cannot tell an old close from a new one.
+    """
+    noted: list[FrameGeneration] = []
+    note = EndServer.note_shown
+
+    def noting(ends: EndServer, request: object, result: object) -> None:
+        note(ends, request, result)
+        shown = result.frame_generation if isinstance(result, SceneShown) else None
+        if shown is not None and shown not in noted:
+            noted.append(shown)
+
+    monkeypatch.setattr(EndServer, "note_shown", noting)
+    return noted
 
 
 def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -243,6 +292,21 @@ def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(EndServer, "start", starting)
     monkeypatch.setattr(EndServer, "clicked", clicking)
     return read
+
+
+def scenes_patched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that gets the id of each scene that vox patches from now on."""
+    patched: list[str] = []
+    update = SceneAccessor.update
+
+    async def updating(
+        scenes: SceneAccessor, scene_id: str, request: UpdateRequest | OpError
+    ) -> SceneShown | OpError:
+        patched.append(scene_id)
+        return await update(scenes, scene_id, request)
+
+    monkeypatch.setattr(SceneAccessor, "update", updating)
+    return patched
 
 
 def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:

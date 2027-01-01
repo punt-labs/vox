@@ -6,7 +6,16 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from _private_hub import HERE, THERE, Held, PrivateHub, end_servers, frames_read
+from _private_hub import (
+    HERE,
+    THERE,
+    Held,
+    PrivateHub,
+    end_servers,
+    frames_read,
+    scenes_patched,
+    showings_noted,
+)
 from _waiting import running, until
 from punt_lux.applets.identity import AppletIdentity
 
@@ -124,17 +133,23 @@ async def test_late_news_of_a_close_leaves_the_new_panel_open(
     # The closed panel went another way first, so the next click opens a new one
     # before vox hears that the user closed the old one.
     news = Held.news(monkeypatch)
+    noted = showings_noted(monkeypatch)
     entry = panel.service.entry.callback_id
     await hub.click(entry, HERE)
-    await hub.until(lambda view: bool(view.rooms))
+    await until(lambda: len(noted) == 1)
     await hub.close()
     await until(lambda: news.begun.is_set())
     await hub.clear()
     await hub.click(entry, THERE)
-    await hub.opened_in(THERE)
+    await until(lambda: len(noted) == 2)
 
-    news.may_go.set()
-    await until(lambda: news.done.is_set())
+    await news.finish()
+    # vox patches only a panel that it holds to be open. What the panel shows cannot
+    # be the check: Lux's client forgot its key to the new panel with the old close,
+    # so the Hub refuses the patch.
+    patched = scenes_patched(monkeypatch)
+    panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
+    await until(lambda: "vox.panel" in patched)
     assert (await hub.look()).rooms == (THERE,)
 
 
@@ -148,7 +163,7 @@ async def test_a_click_made_while_the_closed_panel_is_removed_opens_it(
     await hub.close()
     await until(lambda: removal.begun.is_set())
     await hub.click(entry, THERE)
-    removal.may_go.set()
+    await removal.finish()
     await hub.opened_in(THERE)
 
 

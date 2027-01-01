@@ -16,11 +16,14 @@ __all__ = ["running", "until"]
 
 async def until(done: Callable[[], bool], within_s: float = 30.0) -> None:
     """Return once ``done()`` holds; fail the test after ``within_s`` seconds."""
+    limit = asyncio.timeout(within_s)
     try:
-        async with asyncio.timeout(within_s):
+        async with limit:
             while not done():
                 await asyncio.sleep(0.005)
     except TimeoutError:
+        if not limit.expired():  # it came from inside the wait
+            raise
         # The source of a lambda is the condition; the repr of a method names it.
         is_written_here = isinstance(done, FunctionType)
         what = inspect.getsource(done).strip() if is_written_here else repr(done)

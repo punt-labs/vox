@@ -3548,8 +3548,14 @@ once: a click before the close opens nothing, one after it opens the window. Lux
 listener runs a close as a task and a click inline, so the Music click first lets
 the loop run the tasks that are ready. The panel runs its click as a task.
 
-If vox hears of a close only after a newer window has opened, lux's client drops
-it, because it names an older showing, and the new window stays.
+vox may hear of a close only after a newer window has opened. lux's client drops
+such a close once lux has answered the `show` of the newer window and the client
+has noted that answer: only then does it know that the close names an older
+showing. The new window stays. A close that is served before that reaches vox's
+handler, which closes the new window. When lux's client drops a close, it also
+forgets its key to the new window (a fault in lux). lux then refuses the next
+update as `not_found`, and the window stays on screen without updates until the
+next click.
 
 Observability is split the same way. A `show` that lux refuses is logged in
 `vox.log`. Bringing a docked window forward happens inside the display, and

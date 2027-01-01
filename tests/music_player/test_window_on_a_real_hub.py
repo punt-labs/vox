@@ -6,7 +6,16 @@ import asyncio
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from _private_hub import HERE, THERE, Held, PrivateHub, end_servers, frames_read
+from _private_hub import (
+    HERE,
+    THERE,
+    Held,
+    PrivateHub,
+    end_servers,
+    frames_read,
+    scenes_patched,
+    showings_noted,
+)
 from _waiting import running, until
 
 from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
@@ -113,21 +122,32 @@ async def test_a_close_read_in_one_go_with_the_click_before_it_closes_it(
 
 
 async def test_late_news_of_a_close_leaves_the_new_window_open(
-    hub: PrivateHub, monkeypatch: pytest.MonkeyPatch
+    hub: PrivateHub,
+    daemon: PlayerDaemon,
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The closed window went another way first, so the next click opens a new one
     # before vox hears that the user closed the old one.
     news = Held.news(monkeypatch)
+    noted = showings_noted(monkeypatch)
     await hub.click("music", HERE)
-    await hub.until(lambda view: bool(view.rooms))
+    await until(lambda: len(noted) == 1)
     await hub.close()
     await until(lambda: news.begun.is_set())
     await hub.clear()
     await hub.click("music", THERE)
-    await hub.opened_in(THERE)
+    await until(lambda: len(noted) == 2)
 
-    news.may_go.set()
-    await until(lambda: news.done.is_set())
+    await news.finish()
+    # vox patches only a window that it holds to be open. What the window shows cannot
+    # be the check: Lux's client forgot its key to the new window with the old close,
+    # so the Hub refuses the patch.
+    patched = scenes_patched(monkeypatch)
+    album = album_of("aa11bb")
+    daemon.play(album, playing_of(album, 1, 3))
+    await until(lambda: "vox.music" in patched)
     assert (await hub.look()).rooms == (THERE,)
 
 
@@ -140,7 +160,7 @@ async def test_a_click_made_while_the_closed_window_is_removed_opens_it(
     await hub.close()
     await until(lambda: removal.begun.is_set())
     await hub.click("music", THERE)
-    removal.may_go.set()
+    await removal.finish()
     await hub.opened_in(THERE)
 
 

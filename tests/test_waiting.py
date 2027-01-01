@@ -28,6 +28,14 @@ async def test_a_wait_in_vain_names_a_condition_that_is_a_method() -> None:
         await until(asyncio.Event().is_set, within_s=0.05)
 
 
+async def test_a_timeout_inside_the_condition_is_not_taken_for_the_end_of_it() -> None:
+    def done() -> bool:
+        raise TimeoutError("the real cause")
+
+    with pytest.raises(TimeoutError, match="the real cause"):
+        await until(done)
+
+
 async def test_the_fault_that_ended_the_code_is_what_the_test_fails_with() -> None:
     with pytest.raises(ValueError, match="the real cause"):
         async with running(_fail()):
