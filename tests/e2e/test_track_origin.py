@@ -7,6 +7,7 @@ reads the MP3s with mutagen or copies them to the library of a second daemon.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from typing import TYPE_CHECKING, cast
@@ -65,13 +66,18 @@ def _listed(vox: PrivateVox, name: str, ready: int = 1) -> dict[str, object]:
 
     The daemon may list a folder that is being copied in before all of it is there.
     """
+    seen: list[dict[str, object]] = []
 
-    def found() -> list[dict[str, object]]:
-        albums = rows(vox.music("list"), "programs")
-        return [a for a in albums if (a["name"], a["ready"]) == (name, ready)]
+    def is_ready() -> bool:
+        seen[:] = [a for a in rows(vox.music("list"), "programs") if a["name"] == name]
+        return any(album["ready"] == ready for album in seen)
 
-    vox.wait_for(lambda: bool(found()), f"{name} to be listed with {ready} ready")
-    return found()[0]
+    try:
+        vox.wait_for(is_ready, f"{name} to be listed with {ready} ready")
+    except pytest.fail.Exception as exc:
+        exc.add_note(f"last listed as {name}: {seen}")
+        raise
+    return next(album for album in seen if album["ready"] == ready)
 
 
 def _origins(shown: dict[str, object]) -> list[dict[str, object]]:
@@ -341,6 +347,7 @@ def _damage(audio: Path) -> None:
     audio.write_bytes(b"ID3\x09" + audio.read_bytes()[4:])
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
 def test_a_part_that_cannot_be_read_says_why(vox: PrivateVox) -> None:
     dawn = make(vox, _DAWN, "--title", "Dawn Patrol")
     files = tracks(vox, dawn)
