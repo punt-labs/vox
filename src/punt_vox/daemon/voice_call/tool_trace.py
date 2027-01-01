@@ -52,12 +52,16 @@ class ToolTrace:
         except (OSError, ValueError, AttributeError) as exc:
             CallLog.untraced(call.tool_name, exc)
 
-    def _started(self, _call: ClientToolCall, started: Reply) -> None:
+    def _started(self, call: ClientToolCall, started: Reply) -> None:
         """Trace which worker a start created; its task is the person's words."""
         worker_id = started.get("worker_id")
         if not isinstance(worker_id, str):
             return
-        self._trace.record("note", "worker_started", {"worker_id": worker_id})
+        self._trace.record(
+            "note",
+            "worker_started",
+            {"tool_call_id": call.tool_call_id, "worker_id": worker_id},
+        )
 
     def _noted(self, call: ClientToolCall, recorded: Reply) -> None:
         """Trace what kind of note was recorded; its words are the person's."""

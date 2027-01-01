@@ -23,7 +23,7 @@ def _record(tool: str, result: str, **parameters: object) -> list[dict[str, obje
 def test_a_started_worker_is_traced_by_id() -> None:
     rows = _record("start_worker", json.dumps({"worker_id": "abcd1234"}))
     assert [(r["type"], r["detail"]) for r in rows] == [
-        ("worker_started", {"worker_id": "abcd1234"})
+        ("worker_started", {"tool_call_id": "call-1", "worker_id": "abcd1234"})
     ]
 
 
