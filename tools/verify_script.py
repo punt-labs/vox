@@ -150,7 +150,7 @@ class Step:
     text: str
     heard: str
     tool: str
-    target: str = ""  # Words of the task of the worker to act on; empty: any.
+    target: str = ""  # Words of the worker's task, or a note's kind; empty: any.
     count: int = 1
     unclear: bool = False
 
@@ -208,9 +208,9 @@ class Scenario:
             Turn(_END_TURN, 20),
         ]
         steps = (
-            Step(_HANDOFF_ANSWER_TURN, r"second|2nd", "note_handoff"),
-            Step(_INSTRUCTION_TURN, "summer", "note_handoff"),
-            Step(_CORRECTION_TURN, "winter", "note_handoff"),
+            Step(_HANDOFF_ANSWER_TURN, r"second|2nd", "note_handoff", "answer"),
+            Step(_INSTRUCTION_TURN, "summer", "note_handoff", "instruction"),
+            Step(_CORRECTION_TURN, "winter", "note_handoff", "instruction"),
             Step(_END_TURN, r"end the call", "end_call"),
         )
         return cls("complete", plan, handoff_brief(), steps=steps)
