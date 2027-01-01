@@ -19,17 +19,28 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import IO, Any, NoReturn, Self, cast, final
 
 import pytest
-from _host_tools import GIT
+from _host_tools import BASH, GIT
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
+from .made_album import (
+    complete_prompts,
+    finished,
+    make,
+    record,
+    rows,
+    tracks,
+    vox_frames,
+)
+from .private_vox import PrivateVox
 from .silent_players import SilentPlayers
 
 pytestmark = pytest.mark.e2e
@@ -394,3 +405,156 @@ async def test_desktop_provider_survives_mcp_restart(desktop_sandbox: Path) -> N
         except subprocess.TimeoutExpired:
             daemon.kill()
             daemon.wait(timeout=_TIMEOUT)
+
+
+_HOOK = Path(__file__).resolve().parents[2] / "plugin" / "hooks" / "suppress-output.sh"
+# What Claude Code gives an agent of a hook's output: all of it up to the limit, and
+# of a longer one only the start.
+_HOOK_LIMIT, _PREVIEW = 10_000, 2_000
+
+
+@asynccontextmanager
+async def _mcp_client(vox: PrivateVox) -> AsyncGenerator[ClientSession]:
+    """Run the installed MCP server against the private daemon."""
+    params = StdioServerParameters(
+        command=str(_installed_binary()),
+        args=["mcp", "--sessionless"],
+        env=vox.env,
+        cwd=vox.home,
+    )
+    async with (
+        asyncio.timeout(_TIMEOUT),
+        stdio_client(params) as (rx, tx),
+        ClientSession(rx, tx) as client,
+    ):
+        await client.initialize()
+        yield client
+
+
+async def _reply(client: ClientSession, tool: str, **args: object) -> dict[str, object]:
+    """Call a tool and return the JSON object it replies with."""
+    content = (await client.call_tool(tool, args)).content[0]
+    assert content.type == "text"
+    return cast("dict[str, object]", json.loads(content.text))
+
+
+def _agent_sees(reply: dict[str, object]) -> str:
+    """Return what the plugin's hook passes to the agent of a ``music_show`` reply."""
+    text = json.dumps(reply)
+    done = subprocess.run(
+        [BASH, str(_HOOK)],
+        input=json.dumps(
+            {
+                "tool_name": "mcp__plugin_vox_mic__music_show",
+                "tool_response": [{"type": "text", "text": text}],
+            }
+        ),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=_TIMEOUT,
+    )
+    output = json.loads(done.stdout)["hookSpecificOutput"]
+    return cast("str", output["additionalContext"])
+
+
+def _script(base: int, variation: int, words: str) -> dict[str, object]:
+    """Return a script for 12 tracks whose prompts have these lengths."""
+    return {
+        "base_prompt": f"{words} pads, ".ljust(base, "é"),
+        "variations": [f"{words} {n}, ".ljust(variation, "ü") for n in range(1, 13)],
+        "style": "ambient",
+        "vibe": "calm",
+    }
+
+
+def _prompts(vox: PrivateVox, album: str) -> dict[int, str]:
+    """Return the complete prompt that each track's file holds."""
+    files = enumerate(tracks(vox, album), start=1)
+    return {number: vox_frames(audio)["vox prompt"] for number, audio in files}
+
+
+async def test_an_agent_makes_music_from_a_record_and_reads_it_back(
+    vox: PrivateVox,
+) -> None:
+    source = make(vox, {"base_prompt": "Bright brass, 120 BPM"}, "--title", "Dawn")
+    async with _mcp_client(vox) as client:
+        made = await _reply(
+            client,
+            "music_create",
+            base_prompt="Muted brass, 70 BPM",
+            style="jazz",
+            vibe="sleepy",
+            user_request="like Dawn, but slower",
+            based_on="Dawn",
+            based_on_track=1,
+        )
+        album = str(made["album_id"])
+        shown = finished(vox, album)
+        read = await _reply(client, "music_show", program=album)
+
+    based_on = cast("dict[str, object]", made["based_on"])
+    assert (based_on["id"], based_on["album"], based_on["track"]) == (source, "Dawn", 1)
+    assert made["user_request"] == "like Dawn, but slower"
+    (audio,) = tracks(vox, album)
+    (origin,) = rows(read, "origins")
+    assert origin == {"parts": [1], **record(audio)}
+    assert origin["based_on"] == based_on
+    summary, _, _ = str(shown.pop("message")).partition("\n")
+    assert read.pop("message") == f"♪ {summary}"
+    assert read == shown
+
+
+async def test_an_album_of_twelve_tracks_reaches_the_agent_whole(
+    vox: PrivateVox,
+) -> None:
+    album = make(vox, _script(300, 130, "slow"))
+    async with _mcp_client(vox) as client:
+        reply = await _reply(client, "music_show", program=album)
+
+    seen = _agent_sees(reply)
+
+    assert "next_part" not in reply
+    assert len(seen) <= _HOOK_LIMIT
+    assert complete_prompts(json.loads(seen)) == _prompts(vox, album)
+
+
+async def test_a_long_album_is_read_page_by_page(vox: PrivateVox) -> None:
+    album = make(vox, _script(1_500, 900, "slow"))
+    make(vox, _script(1_200, 800, "fast"), "--program", album)
+    read: list[int] = []
+    prompts: dict[int, str] = {}
+    async with _mcp_client(vox) as client:
+        following: object = 1
+        while following is not None:
+            page = await _reply(
+                client, "music_show", program=album, from_part=following
+            )
+            seen = _agent_sees(page)
+            assert len(seen) <= _HOOK_LIMIT
+            read += [cast("int", part["part"]) for part in rows(page, "parts")]
+            prompts |= complete_prompts(json.loads(seen))
+            following = page.get("next_part")
+        refused = [
+            await _reply(client, "music_show", program=album, from_part=number)
+            for number in (0, 25)
+        ]
+
+    assert read == list(range(1, 25))
+    assert prompts == _prompts(vox, album)
+    assert [reply["error"] for reply in refused] == [
+        f"no part {number}: the album has 24 finished" for number in (0, 25)
+    ]
+
+
+async def test_an_agent_sees_where_to_go_on_after_a_part_that_is_too_long(
+    vox: PrivateVox,
+) -> None:
+    """Each prompt is as long as it may be, in a script and in the reply of voxd."""
+    album = make(vox, _script(4_000, 4_000, "slow") | {"user_request": "w" * 3_000})
+    assert complete_prompts(vox.music("show", album)) == _prompts(vox, album)
+    async with _mcp_client(vox) as client:
+        seen = _agent_sees(await _reply(client, "music_show", program=album))
+
+    assert len(seen) > _HOOK_LIMIT
+    assert '"next_part": 2' in seen[:_PREVIEW]

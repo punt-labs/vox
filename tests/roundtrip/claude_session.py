@@ -15,11 +15,11 @@ type Event = dict[str, object]  # one stream-json line, as Claude Code emits it
 class ClaudeSession:
     """The events of one ``claude -p --output-format stream-json`` run.
 
-    ``verified_cost`` returns the run's cost when it succeeded with exactly one
-    call to the expected tool, and fails the test otherwise. A run with no call
-    is reported with what explains it: the plugin's MCP server status when the
-    session started, whether the tool was offered to the model, and what the
-    model said instead. The API key never appears in a report.
+    ``cost`` returns the cost of a run that succeeded, and fails the test
+    otherwise. ``verified_cost`` also requires exactly one call, to the expected
+    tool. A run with no call is reported with what explains it: the plugin's MCP
+    server status when the session started, whether the tool was offered to the
+    model, and what the model said instead. The API key never appears in a report.
     """
 
     __slots__ = ("_api_key", "_events", "_run")
@@ -43,6 +43,18 @@ class ClaudeSession:
 
     def verified_cost(self, tool: str) -> float:
         """Return the cost of a successful run that called ``tool`` once."""
+        cost = self.cost()
+        calls = [
+            str(block.get("name"))
+            for block in self._blocks()
+            if block.get("type") == "tool_use"
+        ]
+        if calls != [tool]:
+            pytest.fail(self._redact(self._missing_call(tool, calls)))
+        return cost
+
+    def cost(self) -> float:
+        """Return the cost of a successful run, whatever it called."""
         if self._events is None:
             # A malformed stream is the whole transcript: report its tail.
             self._fail(self._redact(self._run.stdout)[-1500:])
@@ -55,13 +67,6 @@ class ClaudeSession:
         ):
             last = result[-1] if result else {}
             self._fail(str(last.get("result") or last.get("subtype", "no result")))
-        calls = [
-            str(block.get("name"))
-            for block in self._blocks()
-            if block.get("type") == "tool_use"
-        ]
-        if calls != [tool]:
-            pytest.fail(self._redact(self._missing_call(tool, calls)))
         return float(cast("float", result[-1]["total_cost_usd"]))
 
     def _missing_call(self, tool: str, calls: list[str]) -> str:

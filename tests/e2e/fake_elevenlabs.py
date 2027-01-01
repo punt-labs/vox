@@ -13,7 +13,7 @@ import ssl
 import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from typing import TYPE_CHECKING, Self, cast, final
 
 from cryptography import x509
@@ -34,6 +34,7 @@ TONE_SECONDS = 3.0
 _HOST = "api.elevenlabs.io"
 _KEY = "made-up-key-for-the-stand-in"
 _MUSIC = "/v1/music/stream"
+_HOLD_S = 60.0  # the longest that a held request waits
 _VOICE_ID = "voice-of-the-stand-in"
 _SPEECH = f"/v1/text-to-speech/{_VOICE_ID}/stream"
 _VOICES = "/v1/voices"
@@ -192,6 +193,7 @@ class FakeElevenLabs:
 
     __slots__ = (
         "_certificate",
+        "_held",
         "_mp3s",
         "_music_requests",
         "_refused",
@@ -202,6 +204,7 @@ class FakeElevenLabs:
     )
     _mp3s: tuple[bytes, ...]
     _certificate: Path
+    _held: dict[str, Event]
     _tls: ssl.SSLContext
     _music_requests: list[dict[str, object]]
     _speech_requests: list[dict[str, object]]
@@ -214,6 +217,7 @@ class FakeElevenLabs:
         self = super().__new__(cls)
         self._mp3s = mp3s
         self._certificate = folder / "elevenlabs.pem"
+        self._held = {}
         _write_certificate(self._certificate)
         self._tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self._tls.load_cert_chain(self._certificate)
@@ -251,8 +255,22 @@ class FakeElevenLabs:
         return self._refused
 
     def answer_music(self, body: dict[str, object]) -> bytes:
-        """Keep the JSON body of a music request, and return its MP3."""
-        return self._answer(self._music_requests, body)
+        """Keep the JSON body of a music request, and return its MP3.
+
+        A request that is held gets it once its event is set.
+        """
+        mp3 = self._answer(self._music_requests, body)
+        for words, released in self._held.items():
+            if words in str(body["prompt"]):
+                released.wait(_HOLD_S)
+        return mp3
+
+    def hold(self, words: str) -> Event:
+        """Hold each music request with ``words`` in its prompt until the event is set.
+
+        Call it before the request is made.
+        """
+        return self._held.setdefault(words, Event())
 
     def answer_speech(self, body: dict[str, object]) -> bytes:
         """Keep the JSON body of a speech request, and return its MP3."""

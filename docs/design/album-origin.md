@@ -365,6 +365,10 @@ The client sets no receive limit, so the `websockets` default of 1 MiB applies.
 A 12-track album with the base prompt and every variation at the 4,000-character
 maximum needs about 55 KB of ASCII text, so the limit stays as it is.
 
+voxd takes messages of up to 1 MiB too. A character needs up to 12 bytes in the
+JSON that the client sends, so a script of 13 prompts at the maximum can be 609 KiB.
+A limit of 256 KiB would close the connection on such a script.
+
 ## Behavior at the edges
 
 - **Albums made before this record existed.** A part's prompt comes from its
@@ -453,6 +457,7 @@ and the indexer's rules do not change. No Z specification is needed.
 | `src/punt_vox/daemon/programs/creation/creation_start.py` | Carry the recorded request and source into the reply |
 | `src/punt_vox/client/programs.py` | Parse the two fields of the reply |
 | `src/punt_vox/cli/music_control.py` | Accept a `warning` that depends on the reply |
+| `src/punt_vox/daemon/server.py` | Take messages of up to 1 MiB |
 | `src/punt_vox/daemon/programs/album_id.py` | The pattern of a folder vox named, and `export_name` |
 | `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `album_id.py` |
 | `src/punt_vox/daemon/programs/album_contents.py` | Give the export name |

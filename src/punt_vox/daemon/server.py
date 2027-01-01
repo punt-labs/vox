@@ -23,10 +23,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Inbound WebSocket frame cap (uvicorn defaults to 16 MiB). 256 KiB comfortably
-# fits the largest legitimate client->daemon frame (a music request) while
-# denying multi-MB frames that would burden the daemon's event loop.
-_WS_MAX_FRAME_BYTES = 256 * 1024
+# Inbound WebSocket frame cap (uvicorn defaults to 16 MiB). 1 MiB fits the largest
+# script: 13 prompts of 4,000 characters, each at most 12 bytes as escaped JSON. It
+# denies multi-MB frames that would burden the event loop.
+_WS_MAX_FRAME_BYTES = 1024 * 1024
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 """The signals uvicorn shuts down on and re-raises after its shutdown."""
 

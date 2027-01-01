@@ -14,6 +14,7 @@ from mutagen.id3 import ID3
 from mutagen.mp3 import MP3
 
 from .fake_elevenlabs import TONE_SECONDS, FakeElevenLabs
+from .made_album import finished
 from .private_vox import PrivateVox
 
 pytestmark = pytest.mark.e2e
@@ -22,17 +23,6 @@ _PROMPT = "Slow warm pads over a soft low drone, no drums"
 _TITLE = "Slow Warm Pads"  # the name vox makes from the start of the prompt
 _SCRIPT = {"base_prompt": _PROMPT, "style": "ambient", "vibe": "calm"}
 _FRAMES = ("TALB", "TIT2", "TCON", "TRCK", "TXXX:vox prompt")
-
-
-def _finished(vox: PrivateVox, album: str) -> dict[str, object]:
-    """Return what ``vox music show`` says once the album is no longer being made."""
-
-    def making() -> object:
-        program = cast("dict[str, object]", vox.music("show", album)["program"])
-        return program["making"]
-
-    vox.wait_for(lambda: making() is False, "the track to be made")
-    return vox.music("show", album)
 
 
 def _texts(tags: ID3, frame: str) -> list[str]:
@@ -47,7 +37,7 @@ def test_a_new_track_is_tagged_and_its_length_recorded(
     assert (made["applied"], made["started"]) == (True, [1])
     album = str(made["album"])
 
-    shown = _finished(vox, album)
+    shown = finished(vox, album)
 
     assert (elevenlabs.refused, shown["faults"]) == ([], [])
     prompts = [asked["prompt"] for asked in elevenlabs.music_requests]
