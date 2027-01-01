@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import Context
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.lux_common import hub_retry
@@ -20,6 +21,10 @@ class RetryTimer:
     The delay doubles with every failure in a row, up to the cap every lux retry
     has. The owner reports what became of each attempt; the timer only knows when to
     make the next one. Every method runs on the event loop.
+
+    The action runs in an empty context. A failure is often reported from the task that
+    serves a menu click, whose context holds the click's launch, and a timer or a task
+    copies the context it is made in. Only the scene of the click may use its launch.
     """
 
     __slots__ = ("_action", "_backoff", "_failing", "_waiting")
@@ -65,7 +70,7 @@ class RetryTimer:
     def _act(self) -> None:
         """Make the attempt that was waiting."""
         self._cancel()
-        self._action()
+        Context().run(self._action)
 
     def _cancel(self) -> None:
         """Forget the waiting attempt, if there is one."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import copy_context
 from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
@@ -25,11 +26,15 @@ class _Timer:
 
     def __init__(self, due: float, call: Callable[[], None]) -> None:
         self.due = due
-        self.call = call
+        # As the event loop does, run it in the context of whoever asked for it.
+        self._call, self._context = call, copy_context()
         self.is_cancelled = False
 
     def cancel(self) -> None:
         self.is_cancelled = True
+
+    def call(self) -> None:
+        self._context.run(self._call)
 
 
 @final

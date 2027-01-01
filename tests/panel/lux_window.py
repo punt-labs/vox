@@ -10,6 +10,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.client.window_launch import WindowLaunch
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from panel.doubles import PANEL_LOGGER
@@ -54,6 +55,8 @@ class Lux:
         # What is on screen, by element id; empty when Lux has no window.
         self.window: dict[str, dict[str, object]] = {}
         self.calls: list[str] = []
+        # The launch each whole scene carried, "" for none, as Lux's client takes it.
+        self.launches: list[str] = []
         self.is_down = False
         self.refusal: OpError | None = None
         # Clear to keep every scene waiting for its answer.
@@ -74,6 +77,8 @@ class Lux:
         return self
 
     async def show(self, request: RenderRequest) -> SceneShown | OpError:
+        headers = WindowLaunch.current().headers({})
+        self.launches.append(headers.get("X-Lux-Launch", ""))
         await self._arrived("show")
         if self.refusal is not None:
             return self.refusal
