@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 from pydub import AudioSegment
@@ -45,13 +45,23 @@ def test_synthesize_returns_the_provider_s_result_and_pads_its_audio(
     unpadded = polly_provider.synthesize(request, tmp_path / "unpadded.mp3")
     out = tmp_path / "speech.mp3"
 
-    result = SynthesisBackend.synthesize(polly_provider, request, out)
+    with patch.object(
+        AudioSegment, "export", autospec=True, side_effect=AudioSegment.export
+    ) as export:
+        result = SynthesisBackend.synthesize(polly_provider, request, out)
 
     assert result == replace(unpadded, path=out)
-    padding_ms = len(AudioSegment.from_mp3(out)) - len(
-        AudioSegment.from_mp3(unpadded.path)
-    )
-    assert padding_ms == 150
+    export.assert_called_once_with(ANY, str(out), format="mp3")
+    pcm = export.call_args.args[0]
+    source = AudioSegment.from_mp3(unpadded.path)
+    assert len(pcm) - len(source) == 150
+    assert pcm[-150:].max == 0
+
+    # A second MP3 round trip can add decoder delay. Compare like encodings.
+    control = tmp_path / "control.mp3"
+    expected = source + AudioSegment.silent(duration=150, frame_rate=source.frame_rate)
+    expected.export(str(control), format="mp3")
+    assert len(AudioSegment.from_mp3(out)) == len(AudioSegment.from_mp3(control))
 
 
 async def test_audio_that_cannot_be_decoded_raises_and_leaves_no_file(
