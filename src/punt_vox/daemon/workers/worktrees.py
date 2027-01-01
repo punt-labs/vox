@@ -22,7 +22,10 @@ from punt_vox.daemon.workers.git_failure import (
     GitFailure,
     WorktreeInUseError,
 )
-from punt_vox.daemon.workers.own_checkout import require_own_checkout
+from punt_vox.daemon.workers.own_checkout import (
+    project_git_directory,
+    require_own_checkout,
+)
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
@@ -191,7 +194,7 @@ class WorkerWorktrees:
         branch = self._own_branch(worktree, worker_id)
         if force:
             require_own_checkout(project, worktree, launched=launched)
-            if not (project / ".git").exists():
+            if not project_git_directory(project).exists():
                 return self._discard_without_repository(project, worktree)
             seen = None
         else:

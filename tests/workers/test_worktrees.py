@@ -634,3 +634,65 @@ def test_an_edited_assume_unchanged_file_is_an_edit(
     dirty, _ignored = BranchStatus.checkout_state(repo, worktree)
 
     assert dirty
+
+
+@pytest.fixture
+def linked(repo: Path, tmp_path: Path) -> Path:
+    """Return a project that is itself a linked worktree of *repo*."""
+    project = tmp_path / "linked"
+    _git(repo, "worktree", "add", "-q", "-b", "feature", str(project))
+    return project
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_worker_of_a_linked_worktree_is_discarded(
+    repo: Path, linked: Path, tmp_path: Path, force: bool
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    WorkerWorktrees().discard(linked, worktree, worker_id, force=force)
+    assert not worktree.exists()
+    assert _git(repo, "branch", "--list", f"vox-worker/{worker_id}") == ""
+    assert _is_listed(repo, linked)
+
+
+def test_a_worker_of_a_linked_worktree_goes_though_its_entry_was_pruned(
+    linked: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    shutil.rmtree(BranchStatus.admin_entry(linked, worktree) or tmp_path / "none")
+    WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert not worktree.exists()
+
+
+@pytest.mark.parametrize("gone", ["repo", "linked"])
+def test_a_forced_discard_works_when_the_repository_or_the_linked_project_is_gone(
+    repo: Path, linked: Path, tmp_path: Path, gone: str
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    shutil.rmtree(repo if gone == "repo" else linked)
+    done = WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert not worktree.exists()
+    assert done[-1] == f"branch not deleted: the repository at {linked} is gone"
+
+
+def test_a_checkout_is_kept_when_nothing_says_whose_it_was(
+    repo: Path, linked: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    shutil.rmtree(linked)
+    _git(repo, "worktree", "prune")
+    with pytest.raises(ValueError, match="cannot be shown to belong to"):
+        WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert (worktree / "a.txt").exists()
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_checkout_of_another_repository_is_kept_from_a_linked_project(
+    linked: Path, tmp_path: Path, force: bool
+) -> None:
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(linked), str(other))
+    worktree, worker_id = _checkout_of(other, tmp_path)
+    with pytest.raises(ValueError, match=r"another repository|holds no entry"):
+        WorkerWorktrees().discard(linked, worktree, worker_id, force=force)
+    assert (worktree / "a.txt").exists()
