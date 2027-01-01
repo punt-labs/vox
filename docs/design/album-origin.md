@@ -509,7 +509,7 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 | An album whose index has prompts but whose files have no `vox` frames | The prompts are shown whole, the text has the `album tags:` line, `origins` is empty, and the files are unchanged byte for byte |
 | A tone file vox did not make | No prompt and no origin, and it plays |
 | An unknown or blank `--based-on`, a track that does not exist, a track with no album, a script with the key `based_on`, and a NUL or half of an emoji in the request, the base prompt, a variation, the style or the mood | Refused with the reason. The stand-in receives no request and no album appears. |
-| A source whose track 2 finishes between `music_show` and `music_create`, based on its track 3 | The record names track 3 |
+| A source whose track 2 is still being made, so that its track 3 is part 2, based on its track 3 | The record names track 3, with its title |
 | An album with one damaged file, one missing file and one whose ID3 header is gone | Each of the three parts says why it is not readable, and the other parts are complete |
 
 ### An agent asked for similar music

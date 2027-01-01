@@ -16,7 +16,6 @@ from mutagen.id3 import ID3
 
 from .made_album import (
     complete_prompts,
-    finished,
     library,
     make,
     record,
@@ -313,27 +312,24 @@ def test_a_refused_request_makes_and_spends_nothing(
 def test_the_source_is_the_track_that_was_named(
     vox: PrivateVox, elevenlabs: FakeElevenLabs
 ) -> None:
-    """Track 2 finishes late, which moves track 3 from part 2 to part 3."""
+    """Track 2 is still being made, so track 3 is part 2 and part 3 is track 4."""
     released = elevenlabs.hold("number 2,")
     made = vox.music("create", stdin=json.dumps(_DAWN))
     dawn = str(made["album_id"])
 
-    def numbers() -> list[tuple[object, object]]:
+    def titles() -> dict[tuple[object, object], object]:
         parts = rows(vox.music("show", dawn), "parts")
-        return [(part["part"], part["track"]) for part in parts]
+        return {(part["part"], part["track"]): part["title"] for part in parts}
 
     try:
-        vox.wait_for(lambda: (2, 3) in numbers(), "track 3 to be part 2")
+        vox.wait_for(lambda: {(2, 3), (3, 4)} <= titles().keys(), "tracks 3 and 4")
         assert "  part 2 (track 3): " in vox.run("show", dawn).stdout
+        slower = make(vox, _SLOWER, "--based-on", dawn, "--based-on-track", "3")
+        title = titles()[2, 3]
     finally:
         released.set()
-    shown = finished(vox, dawn)
-    assert (3, 3) in numbers()
-
-    slower = make(vox, _SLOWER, "--based-on", dawn, "--based-on-track", "3")
 
     source = cast("dict[str, object]", record(tracks(vox, slower)[0])["based_on"])
-    title = rows(shown, "parts")[2]["title"]
     assert (source["track"], source["title"]) == (3, title)
 
 
