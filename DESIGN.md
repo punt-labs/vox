@@ -3541,6 +3541,11 @@ click. That `show` carries the click's `WindowLaunch`, a key that lux accepts
 once, and lux opens the window in the Room where the user clicked. A content
 push that carries no launch never opens a closed window.
 
+A click may come while vox still removes the window the user just closed. vox
+sends its `show` after the removal, and lux accepts the launch then. If vox hears
+of a close only after a newer window has opened, lux's client drops it, because it
+names an older showing, and the new window stays.
+
 Observability is split the same way. A `show` that lux refuses is logged in
 `vox.log`. Bringing a docked window forward happens inside the display, and
 the hub accepts a menu entry's `frame_id` without checking that a frame of

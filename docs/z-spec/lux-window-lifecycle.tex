@@ -97,15 +97,22 @@ and 3, and findings 1, 4 to 8 and 10:
   \item A docked window keeps updating.
 \end{itemize}
 
-voxd does not enforce rule 5, or findings 2, 3 and 12 to 15. It
-keeps rule 4 and finding 11 except as listed here. Finding 9 is not
-claimed. Five differences from the model follow.
+Lux's client enforces finding 2 for voxd. voxd does not enforce
+rule 5, or findings 3 and 12 to 15. It keeps rule 4 and finding 11
+except as listed here. Finding 9 is not claimed. Six differences from
+the model follow.
 \begin{itemize}
   \item The model has no install that Lux answers with a refusal. In
     voxd such an install leaves the window as it was: a closed window
     stays closed until the next click (\texttt{LiveScene.retract}),
     and over an open one the scene is sent again.
-  \item An end closes the window whatever generation it carries.
+  \item voxd's own end handler closes the window whatever generation
+    the end carries. Lux's client, which voxd runs, compares first: it
+    drops an end that is older than the frame voxd last installed.
+  \item A click made while voxd removes a closed window opens the
+    window after the removal. The model has the frame gone at the
+    close, so it does not show this. Lux ties the launch to the close
+    and accepts it once the frame is gone.
   \item A reconnect sends the scenes that Lux missed or refused. The
     control panel also reads its settings again and sends what changed.
     When nothing failed or changed, it sends nothing.
@@ -815,8 +822,9 @@ fails with the counterexample shown.
 
 Each finding is a precondition or ordering the target lifecycle
 must enforce, named as the test that should carry it. voxd enforces
-findings 1, 4 to 8 and 10 today, and finding 11 in part; the rest are
-Lux's under PL-2244 (see the introduction).
+findings 1, 4 to 8 and 10 today, and finding 11 in part. Lux's client
+enforces finding 2. The rest are Lux's under PL-2244 (see the
+introduction).
 
 \begin{enumerate}
   \item \textbf{a closed window stays closed when the scene changes.}
