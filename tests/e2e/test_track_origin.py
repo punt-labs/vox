@@ -347,6 +347,7 @@ def test_a_part_that_cannot_be_read_says_why(vox: PrivateVox) -> None:
     files = tracks(vox, dawn)
     _damage(files[1])
     files[3].unlink()
+    files[5].write_bytes(bytes(10) + files[5].read_bytes()[10:])  # no header
 
     shown = vox.music("show", dawn)
 
@@ -355,8 +356,9 @@ def test_a_part_that_cannot_be_read_says_why(vox: PrivateVox) -> None:
         for part in rows(shown, "parts")
         if "unreadable" in part
     }
-    assert faults.keys() == {2, 4}, faults
+    assert faults.keys() == {2, 4, 6}, faults
     assert faults[4] == "No such file or directory"
+    assert faults[6] == "the file has no tags"
     assert str(vox.home) not in json.dumps(faults)
     assert complete_prompts(shown) == {
         n: f"{_BASE} {variation}" for n, variation in enumerate(_VARIATIONS, start=1)

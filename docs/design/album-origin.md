@@ -397,7 +397,11 @@ A limit of 256 KiB would close the connection on such a script.
   is now, with the prompt from the index. It also has the field `unreadable`, with
   the reason and no host path, and the text shows it:
   `part 3: Track 3 (tags not readable: ...)`. voxd logs a warning. Without this, a
-  damaged file would look like a track that never had a record.
+  damaged file would look like a track that never had a record. A file with no tags
+  at all is treated the same when the index has a prompt for it, and the reason is
+  `the file has no tags`. vox tags the tracks it makes, so such a file lost its tags,
+  or the disk failed when they were written. Music from elsewhere has no prompt in
+  the index, and may have no tags.
 - **The user's words leave with the file.** Anyone given a copy of the MP3 can
   read `vox request`. The tool text says so.
 
@@ -506,7 +510,7 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 | A tone file vox did not make | No prompt and no origin, and it plays |
 | An unknown or blank `--based-on`, a track that does not exist, a track with no album, a script with the key `based_on`, and a NUL or half of an emoji in the request, the base prompt, a variation, the style or the mood | Refused with the reason. The stand-in receives no request and no album appears. |
 | A source whose track 2 finishes between `music_show` and `music_create`, based on its track 3 | The record names track 3 |
-| An album with one damaged file and one missing file | Both parts say why they are not readable, and the other parts are complete |
+| An album with one damaged file, one missing file and one whose ID3 header is gone | Each of the three parts says why it is not readable, and the other parts are complete |
 
 ### An agent asked for similar music
 

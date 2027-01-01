@@ -161,6 +161,23 @@ async def test_a_new_track_gives_back_how_it_was_made(tmp_path: Path) -> None:
     assert abs(datetime.now(UTC) - made) < timedelta(minutes=1)
 
 
+async def test_a_track_vox_made_whose_file_lost_its_tags_says_so(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Without its header a file reads as one that never had a tag."""
+    service = make_service(
+        tmp_path, make_creations(ScriptedProducer(lambda _track, _call: None))
+    )
+    await _created(service, StartRequest(name="mix", prompts=PromptSet("drone", ())))
+    (audio,) = tmp_path.glob("*/001.mp3")
+    audio.write_bytes(bytes(10) + audio.read_bytes()[10:])
+
+    (part,) = (await _view(service, tmp_path, "mix")).parts
+
+    assert (part.prompt, part.unreadable) == ("drone", "the file has no tags")
+    assert "no tags read from 001.mp3: the file has no tags" in caplog.text
+
+
 async def test_a_style_and_mood_nobody_asked_for_are_not_in_the_record(
     tmp_path: Path,
 ) -> None:

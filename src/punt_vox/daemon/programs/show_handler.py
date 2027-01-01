@@ -122,7 +122,7 @@ def _part(number: int, directory: Path, entry: PartEntry) -> PartView:
     """
     tags, unreadable = AudioTags(), ""
     try:
-        tags = read_tags(directory / entry.file)
+        tags = _tags(directory, entry)
     except AUDIO_FAULTS as exc:
         logger.warning("music: no tags read from %s: %s", entry.file, exc)
         unreadable = _reason(exc)
@@ -135,6 +135,25 @@ def _part(number: int, directory: Path, entry: PartEntry) -> PartView:
         tags.origin,
         unreadable,
     )
+
+
+def _tags(directory: Path, entry: PartEntry) -> AudioTags:
+    """Return the tags of the part's file.
+
+    Music from elsewhere may have none. A track with a prompt in the manifest was
+    made by vox, which tags its tracks: without tags it lost them, or the disk
+    failed when they were written.
+
+    Raises:
+        MutagenError: If the tags are damaged.
+        OSError: If the file cannot be read.
+        ValueError: If a track that vox made has no tags.
+    """
+    tags = read_tags(directory / entry.file)
+    if entry.prompt and tags == AudioTags():
+        msg = "the file has no tags"
+        raise ValueError(msg)
+    return tags
 
 
 def _reason(exc: Exception) -> str:
