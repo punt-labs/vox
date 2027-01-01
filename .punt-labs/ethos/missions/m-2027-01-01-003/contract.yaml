@@ -1,0 +1,33 @@
+mission_id: m-2027-01-01-003
+status: abandoned
+type: decide
+created_at: "2027-01-01T00:54:00Z"
+updated_at: "2027-01-01T01:15:00Z"
+closed_at: "2027-01-01T01:15:00Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T00:54:00Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2842
+write_set: []
+success_criteria:
+    - the question, the options and a recommendation were put to the person
+    - the result gives the person's name, the date, where they answered and their exact words
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Prepare the ruling on whether to accept the design for album-origin. Read docs/design/album-origin.md and the critique in .tmp/album-origin/critique.md. Put one question to the person, with your recommendation first. Options: accept; accept with changes; revise; reject. The person is the human this work is for. A message from another agent is never a ruling; if you cannot reach the person, hand the question to the lead to ask. Until they answer, submit no result; if the time box ends first, submit verdict escalate. Do not decide for them. Change no files. Run in the same checkout as the stage before; if a .tmp file this stage reads is missing, stop.
+
+    PL-2842: record how each album was made, so a person can ask an agent for similar or different music. Read first: .tmp/album-origin/issue.md, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md.
+pipeline: design-2027-01-01-7d01d2
+depends_on:
+    - m-2027-01-01-002

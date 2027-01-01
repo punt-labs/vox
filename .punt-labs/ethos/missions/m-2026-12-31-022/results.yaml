@@ -1,0 +1,15 @@
+results:
+    - mission: m-2026-12-31-022
+      round: 1
+      created_at: "2026-12-31T21:55:24Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Merge commit 7514af4b64248e1d19d9f1279e88b70011242422 is on main
+          status: pass
+        - name: The merged head 5acedd63 is the commit the live roundtrip and the CI end-to-end job ran on
+          status: pass
+        - name: PL-2863 is completed in Linear
+          status: pass

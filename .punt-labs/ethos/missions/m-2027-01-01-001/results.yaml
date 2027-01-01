@@ -1,0 +1,26 @@
+results:
+    - mission: m-2027-01-01-001
+      round: 1
+      created_at: "2027-01-01T00:59:02Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/design/album-origin.md
+          added: 320
+          removed: 0
+      evidence:
+        - name: 'markdownlint-cli2 0.24.0 on docs/design/album-origin.md: 0 issues'
+          status: pass
+        - name: 'Read the installed SDK: music.stream accepts model_id; its type names music_v1, music_v2, music_v2_5'
+          status: pass
+        - name: 'Read the websockets default receive limit: 1048576 bytes'
+          status: pass
+      open_questions:
+        - 'Which music model should vox name in its requests? Recommendation: the one ElevenLabs uses today when none is named. The build must confirm which that is.'
+      prose: |
+        Design committed as 364ecfd7. The document has the problem, the approach, the
+        rejected alternatives and the test plan. The design has no state machine: the
+        record is written once before the file gets its name and only read afterwards.
+        So there is no formal specification and the checker was not run. No code was
+        written and nothing in the design has been executed.

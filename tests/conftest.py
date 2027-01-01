@@ -191,6 +191,20 @@ def hermetic_session_id(  # pyright: ignore[reportUnusedFunction]
 
 
 @pytest.fixture(autouse=True)
+def hermetic_daemon_address(  # pyright: ignore[reportUnusedFunction]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the daemon named by the shell that runs the suite out of every test.
+
+    A shell may point vox at a real daemon, on another computer through a tunnel.
+    A test that means to name a daemon sets these itself. The tiers that use a
+    real one start their own, and find it in the test's HOME or pass its address.
+    """
+    for name in ("VOXD_HOST", "VOXD_PORT", "VOXD_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> Path:

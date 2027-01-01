@@ -3638,7 +3638,6 @@ class TestDaemonStatusCommand:
         mock_lifecycle: MagicMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.delenv("VOXD_HOST", raising=False)
         monkeypatch.setenv("VOXD_PORT", "9000")
         mock_client_cls.return_value.health.return_value = HealthStatus.from_wire(
             {"port": 9000}
@@ -3724,7 +3723,6 @@ class TestDaemonStatusCommand:
     ) -> None:
         """``VOXD_PORT=abc vox daemon status``: the override is broken, which
         says nothing about whether a daemon runs."""
-        monkeypatch.delenv("VOXD_HOST", raising=False)
         monkeypatch.setenv("VOXD_PORT", "abc")
         result = CliRunner().invoke(app, ["daemon", "status", "--json"])
         assert result.exit_code == 1

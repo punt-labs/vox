@@ -1,0 +1,39 @@
+results:
+    - mission: m-2027-01-01-007
+      round: 1
+      created_at: "2027-01-01T01:18:57Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: tests/conftest.py
+          added: 14
+          removed: 0
+        - path: tests/test_cli.py
+          added: 0
+          removed: 2
+        - path: tests/test_client.py
+          added: 21
+          removed: 3
+      evidence:
+        - name: 'the 15 failing tests, TestShellDaemonIsolation and TestEnvVarResolution, tunnel variables set: 36 passed'
+          status: pass
+        - name: 'make check, tunnel variables set: exit 0; 17786 passed, 2 skipped'
+          status: pass
+        - name: 'make test-call-e2e: 49 passed'
+          status: pass
+        - name: 'make test-e2e against the vox already installed: 55 passed'
+          status: pass
+        - name: 'levels test_position_status.py and test_saved_settings.py: 7 passed'
+          status: pass
+        - name: 'make test-playback-capture: skipped, headless PulseAudio failed to start'
+          status: skip
+      open_questions:
+        - 'The run with the three variables unset was not done: the env command is denied in this session. Run the same tests from a shell without them, or read the CI result.'
+      prose: |
+        Commit 2c33cfe5. Before the fix, 15 tests failed with HTTP 403 from the real
+        daemon, and the new regression test failed with (True, 9, 'shell-secret').
+        An autouse fixture in tests/conftest.py removes VOXD_HOST, VOXD_PORT and
+        VOXD_TOKEN before each test. No other tier reads them from the shell: each
+        starts its own daemon and finds it by HOME or an explicit address.
+        Credentialed and live tiers were checked by reading, not run.
