@@ -41,6 +41,14 @@ class AudioTags:
     origin: TrackOrigin = NO_ORIGIN
 
     def track_title(self, file: str, index: int) -> str:
-        """Return the title to show; one that is only the file's name is no title."""
-        nameless = self.title in {"", file, file.partition(".")[0]}
-        return f"Track {index}" if nameless else self.title
+        """Return the title to show: the one given, or the track's number."""
+        return self.given_title(file, index) or self._stand_in(index)
+
+    def given_title(self, file: str, index: int) -> str:
+        """Return the title, or ``""`` for one that only repeats the file or number."""
+        nameless = {file, file.partition(".")[0], self._stand_in(index)}
+        return "" if self.title in nameless else self.title
+
+    @staticmethod
+    def _stand_in(index: int) -> str:
+        return f"Track {index}"

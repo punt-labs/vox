@@ -217,10 +217,9 @@ class AlbumCreator:
             msg = f"{name} has no finished track {number}: music show lists its tracks"
             raise ValueError(msg)
         audio = store.write_target(number).with_name(track.identity)
-        title = store.tags_of(audio).track_title(track.identity, number)
-        if title == f"Track {number}":  # a stand-in, which names nothing
+        title = store.tags_of(audio).given_title(track.identity, number)
+        if not title:
             logger.warning("music: track %d of %r has no title to record", number, name)
-            title = ""
         return BasedOn(album.id.value, name, number, title)
 
     def _album(self, request: StartRequest, prompts: PromptSet) -> Album:
