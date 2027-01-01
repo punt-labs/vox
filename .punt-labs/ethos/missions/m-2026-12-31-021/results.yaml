@@ -1,0 +1,13 @@
+results:
+    - mission: m-2026-12-31-021
+      round: 1
+      created_at: "2026-12-31T21:55:20Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Pull request https://github.com/punt-labs/vox/pull/1022
+          status: pass
+        - name: docs, lint and test passed on the merged head 5acedd63; Qodo raised no findings and there were no review threads
+          status: pass
