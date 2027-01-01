@@ -7,6 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
+from punt_observe.logging import AtomicAppendLog
 from punt_observe.logging.handler import PrivateFileHandler
 
 from punt_vox.daemon.crash_logging import CrashLogger
@@ -15,7 +16,7 @@ from punt_vox.daemon.crash_logging import CrashLogger
 def _file_logger(tmp_path: Path) -> tuple[logging.Logger, Path]:
     """Return an isolated logger appending to a private ``vox.log`` under tmp."""
     log_file = tmp_path / "vox.log"
-    handler = PrivateFileHandler(log_file)
+    handler = PrivateFileHandler(AtomicAppendLog(log_file))
     handler.setLevel(logging.DEBUG)
     logger = logging.getLogger(f"punt_vox.test.crash.{tmp_path.name}")
     logger.setLevel(logging.DEBUG)

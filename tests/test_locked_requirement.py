@@ -16,7 +16,7 @@ _PUBLISHED = "punt-lux==0.42.0"
 def test_the_line_of_the_named_package_is_returned(
     monkeypatch: pytest.MonkeyPatch, pinned: str
 ) -> None:
-    export = f"idna==3.18\npunt-lux-client==0.41.0\n{pinned}\npunt-observe==0.1.1\n"
+    export = f"idna==3.18\npunt-lux-client==0.41.0\n{pinned}\npunt-observe==0.2.0\n"
     monkeypatch.setattr(
         "tools.locked_requirement.subprocess.check_output",
         MagicMock(return_value=export),

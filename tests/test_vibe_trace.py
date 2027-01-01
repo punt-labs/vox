@@ -82,31 +82,36 @@ class TestVibeTraceLog:
         VibeTraceLog(logs / "vibe-trace.log").record("music off")
         assert (logs.stat().st_mode & 0o077) == 0
 
-    def test_record_appends_when_dir_chmod_denied(
+    def test_a_private_dir_needs_no_chmod(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A writable dir we can't ``chmod`` still accepts the trace -- no silent drop.
-
-        The 0o700 tighten is best-effort hardening, not a precondition for the
-        append. In a shared or wrong-ownership setup we can append to ``logs/``
-        but not ``chmod`` it; if the tighten were in the write path, its
-        ``PermissionError`` would drop the trace while ``is_writable`` (which
-        probes access, not chmod) still reported healthy -- status diverging
-        from reality. The append must succeed and match ``is_writable``.
-        """
+        """An already private ``logs/`` accepts the trace where ``chmod`` fails."""
         logs = tmp_path / "logs"
-        logs.mkdir()
+        logs.mkdir(mode=0o700)
         trace = VibeTraceLog(logs / "vibe-trace.log")
 
-        def deny_chmod(_self: object, _mode: int) -> None:
+        def deny_chmod(_fd: int, _mode: int) -> None:
             raise PermissionError(1, "Operation not permitted")
 
-        monkeypatch.setattr("pathlib.Path.chmod", deny_chmod)
+        monkeypatch.setattr("punt_observe._private_fs.os.fchmod", deny_chmod)
 
         trace.record("music off")
 
         assert trace.is_writable() is True  # status reports healthy...
         assert trace.path.read_text(encoding="utf-8") == "[vibe-trace] music off\n"
+
+    def test_record_refuses_a_group_writable_dir_outside_the_state_dir(
+        self, tmp_path: Path
+    ) -> None:
+        """A directory others can write to is left alone and gets no trace."""
+        logs = tmp_path / "logs"
+        logs.mkdir()
+        logs.chmod(0o770)
+
+        VibeTraceLog(logs / "vibe-trace.log").record("music off")
+
+        assert not (logs / "vibe-trace.log").exists()
+        assert logs.stat().st_mode & 0o777 == 0o770
 
     def test_record_surfaces_short_write_as_error(
         self,
