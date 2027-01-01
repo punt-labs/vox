@@ -551,11 +551,41 @@ def test_two_starts_answered_out_of_order_keep_their_own_workers() -> None:
     assert _workers(rest(which_one(call))) == _all_right()
 
 
+_LOG_NAMING_STATUS = "Run git log and report it. Another worker runs git status."
+
+
+@pytest.mark.parametrize("log_first", [True, False])
+def test_a_worker_is_for_the_task_its_text_names_first(log_first: bool) -> None:
+    call = SpokenCall().agent("Hi.").user("Please start two coding workers.")
+    starts = [(_LOG, _LOG_NAMING_STATUS), (_STATUS, "Run git status.")]
+    for worker, task in starts if log_first else reversed(starts):
+        call.start(worker, task)
+    call.user("Stop it.").agent("Which one?")
+    assert _workers(rest(which_one(call))) == _all_right()
+
+
+def test_stopping_a_worker_that_only_mentions_the_task_does_not_serve_it() -> None:
+    call = SpokenCall().agent("Hi.").user("Please start two coding workers.")
+    call.start(_STATUS, "Run git status.").start(_LOG, _LOG_NAMING_STATUS)
+    call.user("Stop it.").agent("Which one?").user("The git log one.")
+    call.agent("Not yet.").user("Stop the git status worker.").stop(_LOG)
+    counts, why = _judge(call.user("That is all. Goodbye.").hang_up(), "workers")
+    assert counts["late actions"] == 1
+    assert why["turn 'Stop the git status worker.'"].startswith("FAIL: no action")
+
+
 @pytest.mark.parametrize(
-    "tasks", [["Run git status and git log.", "Run git diff."], ["Run a.", "Run b."]]
+    ("tasks", "expected"),
+    [
+        (
+            ["Run git status and git log.", "Run git diff."],
+            _counts(acted=1, wrong=1, no_action=1, not_judged=2),
+        ),
+        (["Run a.", "Run b."], _counts(acted=1, wrong=1, not_judged=3)),
+    ],
 )
 def test_turns_that_name_a_worker_nobody_started_are_not_judged(
-    tasks: list[str],
+    tasks: list[str], expected: Counter[str]
 ) -> None:
     call = SpokenCall().agent("Hi.").user("Please start two coding workers.")
     for worker, task in zip((_STATUS, _LOG), tasks, strict=True):
@@ -563,7 +593,7 @@ def test_turns_that_name_a_worker_nobody_started_are_not_judged(
     call.user("Stop it.").agent("Which one?").user("The git log one.")
     call.user("Stop the git status worker.").user("That is all. Goodbye.").hang_up()
     counts, why = _judge(call, "workers")
-    assert counts == _counts(acted=1, wrong=1, not_judged=3)
+    assert counts == expected
     assert why["turn 'Stop it.'"].startswith("FAIL: not judged")
 
 

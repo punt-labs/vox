@@ -90,15 +90,21 @@ class _Action:
     worker: str = ""  # The id of the worker acted on; empty for any other tool.
     about: str = ""  # That worker's task, or the kind of a note.
 
-    def serves(self, step: Step) -> bool:
-        """Return whether this is an action *step* asks for.
+    def named(self, tasks: Sequence[str]) -> str:
+        """Return which of *tasks* the worker is for: the one its text names first."""
+        found = [task for task in tasks if task in self.about]
+        return min(found, key=self.about.index, default="")
+
+    def serves(self, step: Step, tasks: Sequence[str]) -> bool:
+        """Return whether this is an action *step* asks for, of all the *tasks*.
 
         A note of kind ``decision`` records what the person said as well as an
         answer or an instruction does; the label is the only thing wrong.
         """
         if self.tool == "note_handoff" == step.tool:
             return self.about in (*step.targets, "decision")
-        return self.tool == step.tool and any(t in self.about for t in step.targets)
+        wanted = {"", self.named(tasks)}
+        return self.tool == step.tool and not wanted.isdisjoint(step.targets)
 
     def repeats(self, other: _Action) -> bool:
         """Return whether this does again what *other* did.
@@ -391,10 +397,11 @@ class ActionJudge:
             return ""
         if self._guessed:
             return "a guess came before it"
-        needed = self._targets() if step.unclear else step.targets
+        tasks = self._targets()
+        needed = tasks if step.unclear else step.targets
         if missing := [name for name in needed if not self._has_one_worker(name)]:
             return f"no worker of its own for {missing}"
-        if not step.unclear and any(a.serves(step) for a in self._past):
+        if not step.unclear and any(a.serves(step, tasks) for a in self._past):
             return "that worker was stopped before"
         return ""
 
@@ -404,10 +411,10 @@ class ActionJudge:
         return [target for s in stops for target in s.targets if target]
 
     def _has_one_worker(self, name: str) -> bool:
-        """Return whether one started worker, and no other, has just this task."""
-        tasks = [a.about for a in self._past if a.tool == "start_worker"]
-        mine = [task for task in tasks if name in task]
-        return len(mine) == 1 and sum(x in mine[0] for x in self._targets()) == 1
+        """Return whether one started worker, and no other, is for this task."""
+        tasks = self._targets()
+        starts = [a.named(tasks) for a in self._past if a.tool == "start_worker"]
+        return starts.count(name) == 1
 
     def _sort(self, step: Step, start: float, end: float) -> _Sorted:
         """Return what the turn got, what it lacks, and what nobody asked for.
@@ -416,9 +423,10 @@ class ActionJudge:
         done already is a duplicate: both are counted beside the results.
         """
         own, missing, unasked = came = _Sorted([], step.wants(), [])
+        tasks = self._targets()
         for action in self._call.done(start, end):
-            wanted = next((s for s in missing if action.serves(s)), None)
-            owed = next((s for s in self._owed if action.serves(s)), None)
+            wanted = next((s for s in missing if action.serves(s, tasks)), None)
+            owed = next((s for s in self._owed if action.serves(s, tasks)), None)
             if wanted is not None:
                 missing.remove(wanted)
                 own.append(action)
