@@ -219,7 +219,10 @@ class LuxScenePublisher:
             self._log_failure(logging.WARNING, "luxd unavailable; scene push lost")
             return
         if answered.refusal is not None:
-            self._refused(answered)
+            if answered.is_click:
+                _trace.log(answered.click_level, "%s", answered.refused_click)
+            else:
+                self._refused(answered)
             return
         self._reason = ""
         if self._window.is_open:

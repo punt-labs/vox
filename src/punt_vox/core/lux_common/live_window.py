@@ -17,7 +17,9 @@ What a failed push leads to depends on what luxd said:
   nothing is sent until the user opens it again.
 * luxd refused the scene for another reason: the window is still on screen. It stays
   open, and the scene goes out again, whole. When it was the user's click on a closed
-  window, luxd opened none, and the window stays closed until the next click.
+  window, luxd opened none, and the window stays closed until the next click. A second
+  click that arrives while the first opens the window is refused like this: the window
+  stays where it opened. What goes out again is a refresh, never the click.
 * luxd did not answer, or the push was cancelled: luxd may have done what it was asked.
   The scene goes out again, whole, since a comparison with a scene luxd may not have
   would leave parts of the wrong one standing. A window whose opening went unanswered
@@ -32,6 +34,7 @@ retries end when a push succeeds or the window is closed.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
@@ -63,6 +66,37 @@ class AnsweredPush:
     push: ScenePush
     # PY-TS-14: ``None`` is success; a refusal is luxd's own account of why not.
     refusal: OpError | None
+    # Whether the user has the window open after this push, as far as is known.
+    is_open: bool
+    # Whether luxd had taken the scene before this one, or none was sent.
+    was_sure: bool
+
+    @property
+    def is_click(self) -> bool:
+        """Return whether this was the user's menu click, and not a refresh."""
+        return isinstance(self.push, InstallScene)
+
+    @property
+    def refused_click(self) -> str:
+        """Return why luxd refused a menu click, and what that means for the window."""
+        if not self.is_open:
+            window = "the window did not open"
+        elif self.was_sure:
+            window = "the window was already open"
+        else:
+            window = "asking Lux whether the window is open"
+        return f"a menu click was refused ({self.refused_because}); {window}"
+
+    @property
+    def click_level(self) -> int:
+        """Return the level at which to log a menu click that luxd refused.
+
+        Over an open window it is no fault: the user clicked twice, and the window
+        stays where the first click opened it.
+        """
+        if self.is_open:
+            return logging.INFO
+        return logging.WARNING if self.found_no_window else logging.ERROR
 
     @property
     def found_no_window(self) -> bool:
@@ -189,22 +223,23 @@ class LiveWindow:
         An exception propagates, a cancellation included: what it means is the
         caller's to decide. Whether the push landed is unknown then.
         """
+        was_sure = not self._unsure
         self._unsure = True
         try:
             refusal = await push.apply(client)
         except (Exception, asyncio.CancelledError):
             self._send_again()
             raise
-        answered = AnsweredPush(push, refusal)
-        self._unsure = refusal is not None and not answered.found_no_window
-        if answered.found_no_window:
+        if refusal is None:
+            self._unsure = False
+            self._retry.succeeded()
+        elif refusal.code == WINDOW_GONE:
+            self._unsure = False
             self._closed()
-        elif refusal is not None:
+        else:
             self._live.retract()
             self._send_again()
-        else:
-            self._retry.succeeded()
-        return answered
+        return AnsweredPush(push, refusal, self.is_open, was_sure)
 
     def _closed(self) -> None:
         """Record the window closed, with nothing left to send to it."""

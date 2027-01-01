@@ -402,7 +402,7 @@ class TestTheLog:
         panel.lux.refusal = REFUSED
         await panel.click_menu()
         [record] = [r for r in caplog.records if "rejected: bad field" in r.message]
-        assert "the panel stays closed until the next click" in record.message
+        assert "the window did not open" in record.message
         assert clock.is_idle
 
     async def test_a_refusal_of_an_open_panel_is_said_to_be_followed_up(

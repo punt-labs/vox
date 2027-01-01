@@ -1492,9 +1492,9 @@
   "src/punt_vox/core/lux_common/live_window.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 5.0,
+    "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 112.0,
+    "module_size": 133.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3132,9 +3132,9 @@
   "src/punt_vox/daemon/music_player/lux_scene_publisher.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
-    "max_complexity": 5.0,
-    "complexity_excess": 0.0,
-    "module_size": 156.0,
+    "max_complexity": 6.0,
+    "complexity_excess": 0.63,
+    "module_size": 159.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7662,9 +7662,9 @@
   "src/punt_vox/panel/panel_push.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
-    "max_complexity": 4.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 75.0,
+    "module_size": 77.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

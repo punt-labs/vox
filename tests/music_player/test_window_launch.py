@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
@@ -69,6 +70,7 @@ class _Lux(NothingPainted):
         self.has_window = False
         self.patches = 0
         self.down = False
+        self.refused = ""  # the launch lux says no to
         self.answers = asyncio.Event()  # clear to keep every scene waiting
         self.answers.set()
         self.daemon = _Daemon()
@@ -105,10 +107,12 @@ class _Lux(NothingPainted):
     ) -> Ok:
         return Ok()
 
-    async def show(self, request: RenderRequest) -> SceneShown:
-        headers = WindowLaunch.current().headers({})
-        self.shown.append(headers.get("X-Lux-Launch", ""))
+    async def show(self, request: RenderRequest) -> SceneShown | OpError:
+        launch = WindowLaunch.current().headers({}).get("X-Lux-Launch", "")
+        self.shown.append(launch)
         await self._answered()
+        if launch and launch == self.refused:
+            return OpError(code="rejected", reason="Room access unavailable")
         self.has_window = True
         return SceneShown(scene_id=request.scene_id)
 
@@ -283,3 +287,70 @@ async def test_a_scene_sent_again_carries_no_launch(
             await lux.reconnect()
         await until(lambda: len(lux.shown) == 3)
     assert lux.shown == ["here", "there", ""]
+
+
+def _said(caplog: pytest.LogCaptureFixture, part: str) -> list[tuple[int, str]]:
+    """Return the level and the text of each line of the log that has ``part``."""
+    return [(r.levelno, r.message) for r in caplog.records if part in r.message]
+
+
+async def test_a_second_click_lux_refuses_leaves_the_window_where_it_opened(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The second click arrives while the first is opening the window.
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
+    lux = _Lux()
+    lux.refused = "there"
+    async with lux.voxd():
+        lux.answers.clear()
+        await lux.click("here")
+        await until(lambda: lux.shown == ["here"])
+        await lux.click("there")
+        lux.answers.set()
+        await until(lambda: len(lux.shown) == 3)
+        await asyncio.sleep(0.1)
+    assert (lux.shown, lux.has_window) == (["here", "there", ""], True)
+    [(level, line)] = _said(caplog, "rejected: Room access unavailable")
+    assert level == logging.INFO
+    assert "a menu click was refused" in line
+    assert "the window was already open" in line
+
+
+async def test_a_refused_click_with_no_window_is_an_error_that_says_so(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    lux = _Lux()
+    lux.refused = "here"
+    async with lux.voxd():
+        await lux.click("here")
+        await until(lambda: bool(_said(caplog, "rejected: Room access unavailable")))
+        await asyncio.sleep(0.05)
+    assert (lux.shown, lux.has_window) == (["here"], False)
+    [(level, line)] = _said(caplog, "rejected: Room access unavailable")
+    assert level == logging.ERROR
+    assert "a menu click was refused" in line
+    assert "the window did not open" in line
+
+
+async def test_a_refused_click_after_an_opening_without_answer_asks_for_the_window(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody knows whether the first click opened the window, so the log must not say
+    # that it is open. The next scene asks lux, which has no window.
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 30.0)
+    lux = _Lux()
+    lux.refused, lux.down = "there", True
+    async with lux.voxd():
+        await lux.click("here")
+        await until(lambda: bool(_said(caplog, "luxd unavailable")))
+        lux.down = False
+        await lux.click("there")
+        await until(lambda: bool(_said(caplog, "a menu click was refused")))
+        [(_, line)] = _said(caplog, "a menu click was refused")
+        assert "asking Lux whether the window is open" in line
+
+        await lux.reconnect()
+        await until(lambda: bool(_said(caplog, "window closed until the user opens")))
+    assert (lux.shown, lux.has_window) == (["here", "there"], False)

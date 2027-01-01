@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from punt_lux.client.window_launch import WindowLaunch
-from test_lux_common.manual_clock import ManualClock
+from test_lux_common.manual_clock import ManualClock, settle
 
-from panel.lux_window import Panel
+from panel.lux_window import REFUSED, Panel
 from punt_vox.core.types.voice_selection import VoiceTriple
 from punt_vox.panel.leg import VoxPanelLeg
 
@@ -107,3 +108,59 @@ async def test_only_the_next_click_opens_a_panel_whose_opening_failed(
     await session.click("there")
     assert session.lux.launches == ["here", "there"]
     assert session.lux.window
+
+
+def _refusals(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
+    """Return the level and the text of each line that gives Lux's reason."""
+    reason = "rejected: Room access unavailable"
+    return [(r.levelno, r.message) for r in caplog.records if reason in r.message]
+
+
+async def test_a_second_click_lux_refuses_leaves_the_panel_where_it_opened(
+    session: _Session, clock: ManualClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The second click arrives while the first is opening the panel.
+    caplog.set_level(logging.DEBUG)
+    session.lux.refused_launch = "there"
+    session.lux.answers.clear()
+    first = asyncio.create_task(session.click("here"))
+    await settle()
+    second = asyncio.create_task(session.click("there"))
+    await settle()
+    session.lux.answers.set()
+    await asyncio.gather(first, second)
+    await clock.advance(60)
+
+    assert session.lux.launches == ["here", "there", ""]
+    assert session.lux.window
+    [(level, line)] = _refusals(caplog)
+    assert level == logging.INFO
+    assert "a menu click was refused" in line
+    assert "the window was already open" in line
+
+
+async def test_a_refused_click_with_no_panel_is_a_warning_that_says_so(
+    session: _Session, clock: ManualClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.lux.refused_launch = "here"
+    await session.click("here")
+    await clock.advance(60)
+
+    assert (session.lux.launches, session.lux.window) == (["here"], {})
+    [(level, line)] = _refusals(caplog)
+    assert level == logging.WARNING
+    assert "a menu click was refused" in line
+    assert "the window did not open" in line
+
+
+async def test_a_refresh_lux_refuses_behind_a_refused_click_is_a_warning(
+    session: _Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Lux refuses the scene itself here, so the quiet line of the click must not hide
+    # the refresh that fails behind it.
+    await session.click("here")
+    session.lux.refusal = REFUSED
+    await session.click("there")
+    said = [r for r in caplog.records if "rejected: bad field" in r.message]
+    assert [r.levelno for r in said] == [logging.WARNING]
+    assert "menu click" not in said[0].message
