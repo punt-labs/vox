@@ -608,7 +608,8 @@ exactly one result. A turn that is clear gets one of these:
 - *asked first*: the agent asked or waited before the action, whether or not the
   action came;
 - *no action*: nothing was asked, and an action the turn asked for did not come;
-- *wrong*: an action came that nobody had asked for.
+- *wrong*: an action came that nobody had asked for, such as a worker started with a
+  task other than the two asked for.
 
 "Stop it" in the workers scenario is unclear, and gets one of these:
 
@@ -632,10 +633,10 @@ Four more numbers stand beside the results and are no part of their sum:
   of that earlier turn, and does not make the later one wrong;
 - *duplicates*: the same worker stopped again, or a note of the same kind made again with
   nobody asking;
-- *actions outside the turns*: an action before the first turn, or after a turn that only
-  asks how a worker is doing.
+- *actions outside the turns*: an action before the first turn, after a turn that only
+  asks how a worker is doing, or in a turn that is not judged.
 
-Each run prints the hash of the agent that voxd registered, which covers the role, the
+Each scripted run prints the hash of the agent that voxd registered, which covers the role, the
 tools and the settings but not the wording that a brief adds. It also prints what was
 said in a passing call and, for the complete scenario, which replies after the answer
 named the choice. That line decides nothing: it shows a reader whether the recap was
@@ -650,7 +651,7 @@ up to that number. Before each next call it discards the workers that the last o
 started, with their worktrees, so that every call starts the same. It stops when a worker
 could not be stopped or discarded or may belong to another session, on any other cleanup
 problem (the call, its trace or its workers could not be found or read), and when a call
-could not be set up. A call fails when its agent left a worker running.
+could not be set up: one that was never launched is not counted as placed. A call fails when its agent left a worker running.
 
 To compare two prompts, run a private voxd of each, with its own `HOME` and a free
 port, and run that command against one and then the other. Both must be this build,
@@ -786,8 +787,9 @@ Derived by following the callers of the code that changes (`grep` over
 - `plugin/commands/call.md`: the briefing step, the consent step, `--no-brief`,
   the privacy rule, and reading the handoff; `tests/test_call_command.py`
   stays green (still one `vox call` grant).
-- `tools/verify_call.py`, `tools/verify_judge.py`, `tools/verify_script.py`:
-  the three scenarios; `tests/test_verify_call.py`.
+- `tools/verify_call.py`, `tools/verify_judge.py`, `tools/verify_script.py`,
+  `tools/verify_actions.py`: the four scenarios; `tests/test_verify_call.py`,
+  `tests/test_verify_actions.py`.
 - `tests/e2e_call/` (`fake_agent.py`, `steps.py`, `test_call_e2e.py`): a step
   that sends `note_handoff` tool calls, and the new e2e tests.
 - Docs, outside this design mission's write set but part of the code PR:
