@@ -283,12 +283,12 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,979 |
-| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 825 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 18,129 |
+| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 843 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags, length and the record of how it was made, which a copy keeps and an agent reads in pages; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 83 |
-| `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 49 |
-| `live_call` | An installed `voxd` places a scripted `vox call` to the real ElevenLabs agent with the real research tools; judged on the call's final transcript and tool results (greeting, `read_docs`, `search_web`, plain words, silence, clean end); needs credentials, `say`, `ffmpeg`; spends credits and plays audio | `make verify-call` after `make install` and `vox daemon restart` | No: run by the leader before every real-call demo | 6 expectations |
+| `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 53 |
+| `live_call` | An installed `voxd` places scripted `vox call`s to the real ElevenLabs agent with the real research tools; judged on each call's final transcript and tool results (greeting, `read_docs`, `search_web`, plain words, silence, clean end, the handoff, a stored session's context, and acting at once on a clear word); needs credentials, `say` or `espeak-ng`, `ffmpeg`; spends credits and plays audio | `make verify-call` after `make install` and `vox daemon restart` | No: run by the leader before every real-call demo | 7 scenarios |
 | `roundtrip` | Real TTS → Whisper/Scribe WER, cloud credential rejection, and agent speech | See [Integration Tests](#integration-tests) | Offline PR/push; live nightly/manual | 42 |
 | `playback` | Real daemon → virtual device monitor → Whisper, including live chunk seam | `make test-playback-capture` / `make test-playback-capture-live` | Nightly/manual | 3 |
 | `levels` | Chime/music loudness, silence, track change via ffmpeg + mpv; Previous, position, speed, skips and saved settings via a private, silent mpv; live music also `integration` | `make test-levels` / `make test-levels-live` | Nightly/manual | 48 |
@@ -298,13 +298,13 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-17,979 default / 19,031 collected across all markers. Cross-cutting markers
+18,129 default / 19,203 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (17,979 of 19,031 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (18,129 of 19,203 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
@@ -578,16 +578,28 @@ The operator's ear is for voice and delivery, which a transcript cannot judge;
 phrase scripted turns plainly, because the synthetic caller's speech is
 transcribed by the agent's recognizer and can be misheard.
 
-`make verify-call` places one real scripted `vox call` through the installed
-voxd to the real ElevenLabs agent, under `timeout` and always stopping the call
-afterwards, and fails (naming each failed expectation) unless the call opens
-with the conversational greeting, answers a repository question through
-`read_docs` in plain words, calls `search_web` when `EXA_API_KEY` is set (a
-distinct SKIP, never a pass, when it is not), never asks "are you there" during
-a long silence, and ends without a `RuntimeWarning`. It needs macOS `say`,
-`ffmpeg`, an installed and restarted voxd and an ElevenLabs key; it spends
-credits and plays audio, so it is not part of `make check`. Run it after
-`make install` and `vox daemon restart`, before the demo.
+`make verify-call` places seven real scripted calls, one for each scenario, through
+the installed voxd to the real ElevenLabs agent. It prints the voxd's host and port
+first, runs each call under `timeout`, always stops it afterwards, and stops at the
+first call that fails, naming each failed expectation. The `delegation` call must
+open with the conversational greeting, answer a repository question through
+`read_docs` in plain words, call `search_web` when `EXA_API_KEY` is set (a
+distinct SKIP, never a pass, when it is not), never ask "are you there" during
+a long silence, and end without a `RuntimeWarning`. The `complete`, `workers` and
+`clear-stop` calls check that the agent acts at once on a clear word and asks one
+question when the target is unclear. Name scenarios to place only those:
+`uv run python tools/verify_call.py complete workers clear-stop`.
+
+The agent does not act the same way every time. `--repeat N` places the named calls
+N times and prints, for each scenario, how many were placed, judged and passed, and how
+many turns got each result: acted, asked first, asked to confirm, asked which, guessed,
+wrong, no action or not judged. Each turn gets exactly one.
+[The handoff design](docs/voice-call-handoff.md) (D7) defines them and gives
+the recipe for comparing two prompts on private daemons.
+
+It needs macOS `say` or Linux `espeak-ng`, `ffmpeg`, an installed and restarted voxd
+and an ElevenLabs key; it spends credits and plays audio, so it is not part of
+`make check`. Run it after `make install` and `vox daemon restart`, before the demo.
 
 ## Integration Tests
 

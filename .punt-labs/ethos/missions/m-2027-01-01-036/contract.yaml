@@ -1,0 +1,56 @@
+mission_id: m-2027-01-01-036
+status: closed
+type: implement
+created_at: "2027-01-01T10:48:12Z"
+updated_at: "2027-01-01T15:28:57Z"
+closed_at: "2027-01-01T15:28:57Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T10:48:12Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set:
+    - src/punt_vox/daemon/voice_call/
+    - src/punt_vox/daemon/workers/own_checkout.py
+    - src/punt_vox/daemon/workers/worktrees.py
+    - src/punt_vox/daemon/workers/branch_status.py
+    - plugin/commands/call.md
+    - plugin/commands/call-dev.md
+    - tools/verify_call.py
+    - tools/verify_judge.py
+    - tools/verify_actions.py
+    - tools/verify_script.py
+    - tools/verify_workers.py
+    - tests/test_verify_call.py
+    - tests/test_verify_actions.py
+    - tests/test_call_command.py
+    - tests/voice_call/
+    - tests/workers/
+    - tests/e2e_call/
+    - docs/voice-call-handoff.md
+    - docs/voxd-agent-provisioning.md
+    - docs/design/native-vox.md
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - the closing recap is a statement said once, and a correction still replaces the note
+    - the prompt makes the agent ask which worker only when the target is unclear, and a scripted call covers a clear stop it
+    - a worker whose project is a linked worktree can be retired, and a checkout of another repository still cannot
+    - a live check run never stops or discards a worker that it did not start
+    - each judged turn has exactly one result and the printed totals add up to the turns
+    - make check passes
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 120
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Replaces m-2027-01-01-035, rejected by bwk. Work in the worktree .claude/worktrees/call-no-confirmations on fix/call-no-confirmations. Read first, in the main checkout: .tmp/call-no-confirmations/round-3.md (the brief, with limits) and .tmp/call-no-confirmations/review-2.md.'
+pipeline: build-2027-01-01-e446c4
+depends_on:
+    - m-2027-01-01-026
+replaces: m-2027-01-01-035

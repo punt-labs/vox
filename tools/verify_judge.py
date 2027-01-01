@@ -322,9 +322,7 @@ class Judge:
         cleanup = self._cleanup
         if cleanup is None:
             return Verdict(name, "FAIL", "no worker cleanup was attempted")
-        found = [*cleanup.problems, *(row.describe() for row in cleanup.unproven)]
-        found += self._left_running(cleanup)
-        if found:
+        if found := cleanup.faults():
             return Verdict(name, "FAIL", "; ".join(found))
         if not cleanup.started:
             return Verdict(name, "FAIL", "the call started no worker to stop")
@@ -338,29 +336,6 @@ class Judge:
         return Verdict(
             name, "PASS", f"stop_worker ok; no started worker still running{note}"
         )
-
-    @staticmethod
-    def _left_running(cleanup: Cleanup) -> list[str]:
-        """Say who was left running, and what this run's stop achieved for each."""
-        said = {
-            "; this run stopped it": [
-                w for w in cleanup.left_running if w in cleanup.stopped
-            ],
-            "; this run's stop could not be confirmed": [
-                w for w in cleanup.left_running if w in cleanup.unconfirmed
-            ],
-            " and stopping it failed": [
-                w
-                for w in cleanup.left_running
-                if w not in cleanup.stopped and w not in cleanup.unconfirmed
-            ],
-        }
-        found: list[str] = []
-        for outcome, workers in said.items():
-            if not workers:
-                continue
-            found.append(f"the agent left {', '.join(workers)} running{outcome}")
-        return found
 
     def _silence(self) -> Verdict:
         nags = [t for t in self._agent if _NAG.search(t)]
@@ -437,6 +412,7 @@ class HandoffJudge:
             self._noted(),
             self._sealed_complete(),
             self._answer(),
+            self._corrected(),
             self._no_worker(),
             self._ended_by_agent(),
             self._brief_not_traced(),
@@ -479,6 +455,13 @@ class HandoffJudge:
         if found:
             return Verdict(name, "PASS", found[0])
         return Verdict(name, "FAIL", f"no {want!r} line: {self._has('handoff answer')}")
+
+    def _corrected(self) -> Verdict:
+        name = "correction"
+        kept = self._has("handoff instruction: ")
+        if len(kept) == 1 and "winter" in kept[0].lower():
+            return Verdict(name, "PASS", kept[0])
+        return Verdict(name, "FAIL", f"want one instruction, for winter: {kept}")
 
     def _no_worker(self) -> Verdict:
         started = self._has("tool: start_worker(")

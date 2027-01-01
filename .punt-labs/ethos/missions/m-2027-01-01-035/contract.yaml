@@ -1,0 +1,51 @@
+mission_id: m-2027-01-01-035
+status: failed
+type: implement
+created_at: "2027-01-01T09:47:50Z"
+updated_at: "2027-01-01T10:48:06Z"
+closed_at: "2027-01-01T10:48:06Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T09:47:50Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set:
+    - src/punt_vox/daemon/voice_call/
+    - plugin/commands/call.md
+    - plugin/commands/call-dev.md
+    - tools/verify_call.py
+    - tools/verify_judge.py
+    - tools/verify_actions.py
+    - tools/verify_script.py
+    - tools/verify_workers.py
+    - tests/test_verify_call.py
+    - tests/test_verify_actions.py
+    - tests/test_call_command.py
+    - tests/voice_call/
+    - tests/e2e_call/
+    - docs/voice-call-handoff.md
+    - docs/voxd-agent-provisioning.md
+    - docs/design/native-vox.md
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - the prompt makes the agent ask which worker when several run and the person uses a singular word, and allows the question for two repositories
+    - the call command still asks about unresolved questions of a partial handoff and never asks again for what was said
+    - every item of section C of the brief is done, each with a test that failed before
+    - the handoff document matches the judge and gives a complete recipe for comparing two prompts
+    - make check passes
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 120
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Replaces m-2027-01-01-034, rejected by bwk. Work in the worktree .claude/worktrees/call-no-confirmations on fix/call-no-confirmations. Read first, in the main checkout: .tmp/call-no-confirmations/round-2.md (the brief, with limits) and .tmp/call-no-confirmations/review.md.'
+pipeline: build-2027-01-01-e446c4
+depends_on:
+    - m-2027-01-01-026
+replaces: m-2027-01-01-034

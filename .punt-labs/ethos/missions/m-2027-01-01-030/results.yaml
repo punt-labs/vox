@@ -1,0 +1,23 @@
+results:
+    - mission: m-2027-01-01-030
+      round: 1
+      created_at: "2027-01-01T17:04:52Z"
+      author: claude
+      verdict: pass
+      confidence: 0.9
+      files_changed: []
+      evidence:
+        - name: 'Commit tested: 2cd980a9, installed on okinos with make install'
+          status: pass
+        - name: 'make test-e2e on the installed version: 83 passed'
+          status: pass
+        - name: 'make test-call-e2e: 53 tests, all pass'
+          status: pass
+        - name: 'tools/verify_call.py against the installed voxd on a private port, real ElevenLabs agent: all 7 scenarios pass; the web search part of delegation was skipped'
+          status: pass
+        - name: '15 real calls with the final wording (src identical to 2cd980a9): 14 passed, no question to confirm; 1 lost its connection to ElevenLabs before the goodbye, filed as PL-2931'
+          status: pass
+        - name: 'Unclear ''Stop it.'' with two workers: old wording stopped both in 5 of 5, new wording asked ''Which one should I stop, the git status worker or the git log worker?'' in 5 of 5'
+          status: pass
+        - name: A fresh Claude session with the old call.md asked before it deleted a file the person had asked to delete in the call; with the new call.md it deleted the file without asking
+          status: pass

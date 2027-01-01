@@ -1,0 +1,72 @@
+results:
+    - mission: m-2027-01-01-029
+      round: 1
+      created_at: "2027-01-01T16:38:06Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: docs/voice-call-handoff.md
+          added: 18
+          removed: 11
+        - path: src/punt_vox/daemon/voice_call/seed_text.py
+          added: 2
+          removed: 1
+        - path: tests/test_verify_call.py
+          added: 33
+          removed: 16
+        - path: tests/voice_call/fresh_role.txt
+          added: 1
+          removed: 1
+        - path: tests/voice_call/test_seed.py
+          added: 2
+          removed: 0
+        - path: tools/verify_call.py
+          added: 11
+          removed: 10
+        - path: tools/verify_script.py
+          added: 19
+          removed: 12
+      evidence:
+        - name: 'make check on 2cd980a9: exit 0, 18092 passed, 2 skipped, every enforced ratchet passes'
+          status: pass
+        - name: 'make test-call-e2e on 2cd980a9: exit 0, 53 passed'
+          status: pass
+        - name: '5f5464e1, R4 and R5, forced retire of a worker: before, 7 failed, 43 passed, 1 skipped (tests/workers/test_worktrees.py); after, 350 passed, 1 skipped (tests/workers)'
+          status: pass
+        - name: '5f5464e1, real vox worker retire --force on a private voxd with the linked project deleted: worktree removed, branch deleted, record cleared'
+          status: pass
+        - name: 'e0244ca2, T1, R1, R2, R3 and P1, the live check: before, 9 failed, 280 passed; after, 289 passed. The T1 test passed before too; it fails when the two results are swapped'
+          status: pass
+        - name: 'f0ba4e24, D1 and D2, the handoff design: make docs reports 0 issues'
+          status: pass
+        - name: 'fa749010, S1, a worker is for the task its text names first: before, 4 failed; after, all pass'
+          status: pass
+        - name: 'c469a67c, S2, a lost submodule''s retire never reaches its parent: before, 2 failed; after, all pass'
+          status: pass
+        - name: 'b581c584, the goodbye rule says that the closing sentence alone leaves the line open: before, 2 failed; after, all pass'
+          status: pass
+        - name: '2cd980a9, asking to confirm after the action fails the turn: before, 7 failed, 296 passed; after, 303 passed'
+          status: pass
+        - name: 'Real calls with the new goodbye sentence: not run by the worker, left to the leader by the brief'
+          status: skip
+      prose: |
+        This covers the fixes made after the accepted build, commits 5f5464e1 to
+        2cd980a9 on fix/call-no-confirmations. The findings came from the leader's
+        fix-4.md and three later messages.
+
+        The fixes also changed files outside this contract's write set, on the
+        leader's instruction. They are not listed under files_changed:
+        - src/punt_vox/daemon/workers/own_checkout.py and worktrees.py
+        - tests/workers/test_worktrees.py and test_retire_safety.py
+        - tests/e2e_call/test_worker_e2e.py
+        - tools/verify_actions.py and tests/test_verify_actions.py
+        - TESTING.md and CLAUDE.md, in 2cd980a9 (the new result and the test counts)
+        - .punt-labs/oo-ratchet/, written by make update-oo and make update-coupling
+
+        Two commits in the range are the leader's own: b753d358 and 7887d717.
+
+        Known and left open, not tested: a submodule whose git directory is
+        .git/modules/worktrees/x. Its worker can be refused a forced retire, which
+        keeps the checkout. If that git directory is gone and the checkout is missing
+        or empty, git would run in .git/modules and may reach the parent repository.

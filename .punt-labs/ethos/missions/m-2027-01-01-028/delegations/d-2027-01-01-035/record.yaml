@@ -1,0 +1,10 @@
+id: d-2027-01-01-035
+tier: B
+mission: m-2027-01-01-028
+parent_session: f5a81769-a8f7-4cda-9cd1-4f91139642fb
+agent_type: pr-review-toolkit:code-reviewer
+created_at: "2027-01-01T09:24:06Z"
+closed_at: "2027-01-01T16:37:37Z"
+verdict: pass
+prompt_hash: f528011f0a50dae5861ff2709bf5f9f82052a32d5542525710a95a5147114e29
+bound_via: active_mission_sidecar_claim

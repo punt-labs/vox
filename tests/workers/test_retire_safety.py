@@ -345,7 +345,7 @@ def test_force_clears_a_worker_whose_repository_is_gone(tmp_path: Path) -> None:
     assert not Path(worker.worktree).exists()
     steps = record.last_report["discard_steps"]
     assert isinstance(steps, list)
-    assert any("is gone" in str(step) for step in steps)
+    assert any("no repository at" in str(step) for step in steps)
     assert registry.list() == []
     registry.shutdown()
 

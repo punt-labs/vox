@@ -1,0 +1,31 @@
+mission_id: m-2027-01-01-026
+status: closed
+type: git
+created_at: "2027-01-01T08:49:31Z"
+updated_at: "2027-01-01T08:49:45Z"
+closed_at: "2027-01-01T08:49:45Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T08:49:31Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set: []
+success_criteria:
+    - the branch exists and its name is in the mission result
+    - the issue is marked in progress
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    Start work on call-no-confirmations. Read the issue named in this mission's ticket field; if there is none, stop and ask. The tracker line in .punt-labs/ethos.yaml says where this repository tracks work. When it is absent, work the tracker out from the repository (its instructions, its issue-tracker tools, its tracker files, the git remote), do not edit that file: give the line the leader should add to it, tracker: "<system, project or label>", in the mission result, then use that tracker's own tools. Mark the issue in progress. This status change needs no separate approval: the run itself was approved. Create a branch for it from the up-to-date default branch, in its own worktree if other work is running. Change no other files.
+
+    Work in the worktree <repo>/.claude/worktrees/call-no-confirmations, branch fix/call-no-confirmations. Settled by Jim: no confirmations. The call agent acts on the person's clear word and never asks for it again. It asks once, and only when the target is unclear (two equally plausible workers or options). The closing recap stays. Worker permission prompts stay. The confirmation rule in plugin/commands/call.md goes: the coding agent acts on what the person said in the call. Read issue PL-1915, DESIGN.md's call entries, and docs/WORKFLOW.md first. Write the failing test first; first commit within 30 minutes. The live check must also run on Linux, where macOS say does not exist, and must never reach the real voxd on port 8421.
+pipeline: build-2027-01-01-e446c4
