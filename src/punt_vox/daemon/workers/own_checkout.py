@@ -37,7 +37,8 @@ def surviving_repository(project: Path, worktree: Path) -> Path:
 
     That is *project* while git can read it. A linked worktree that was deleted
     or pruned leaves the main repository, which the worker's ``.git`` link
-    names. The path returned does not exist when no repository is left.
+    names. A submodule's link names its own repository, never its parent's. The
+    path returned does not exist when no repository is left.
 
     Raises:
         ValueError: If a ``.git`` file names no directory.
@@ -46,7 +47,9 @@ def surviving_repository(project: Path, worktree: Path) -> Path:
         return project
     for link in (worktree / ".git", project / ".git"):
         if link.is_file():
-            return _linked_directory(link).parent.parent
+            named = _linked_directory(link)
+            is_entry = named.parent.name == "worktrees"
+            return named.parent.parent if is_entry else named
     return project / ".git"
 
 

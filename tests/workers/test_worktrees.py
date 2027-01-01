@@ -701,6 +701,27 @@ def test_a_forced_discard_reaches_the_main_repository_of_a_lost_linked_project(
     assert _git(repo, "branch", "--list", branch) == ""
 
 
+@pytest.mark.parametrize("checkout", ["whole", "empty", "missing"])
+def test_a_forced_discard_of_a_lost_submodule_never_reaches_its_parent(
+    repo: Path, tmp_path: Path, checkout: str
+) -> None:
+    project, modules = repo / "sub", repo / ".git/modules/sub"
+    modules.parent.mkdir()
+    _git(repo, "clone", "-q", "--separate-git-dir", str(modules), ".", "sub")
+    worktree, worker_id = _checkout_of(project, tmp_path)
+    branch = f"vox-worker/{worker_id}"
+    _git(repo, "branch", branch)
+    shutil.rmtree(modules)
+    if checkout != "whole":
+        shutil.rmtree(worktree)
+    if checkout == "empty":
+        worktree.mkdir()
+    done = WorkerWorktrees().discard(project, worktree, worker_id, force=True)
+    assert done[-1] == f"branch not deleted: no repository at {modules}"
+    assert not worktree.exists()
+    assert _git(repo, "branch", "--list", branch)
+
+
 def test_a_checkout_is_kept_when_another_repository_took_the_projects_place(
     repo: Path, linked: Path, tmp_path: Path
 ) -> None:
