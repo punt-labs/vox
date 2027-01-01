@@ -1,0 +1,111 @@
+results:
+    - mission: m-2027-01-01-013
+      round: 1
+      created_at: "2027-01-01T03:28:19Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.93
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 4
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 8
+          removed: 8
+        - path: .punt-labs/vox/CLAUDE.md
+          added: 7
+          removed: 4
+        - path: CLAUDE.md
+          added: 2
+          removed: 2
+        - path: TESTING.md
+          added: 3
+          removed: 3
+        - path: docs/design/album-origin.md
+          added: 26
+          removed: 17
+        - path: plugin/commands/music-dev.md
+          added: 5
+          removed: 2
+        - path: plugin/commands/music.md
+          added: 5
+          removed: 2
+        - path: plugin/commands/vibe-dev.md
+          added: 1
+          removed: 1
+        - path: plugin/commands/vibe.md
+          added: 1
+          removed: 1
+        - path: plugin/skills/music-create/SKILL.md
+          added: 15
+          removed: 8
+        - path: src/punt_vox/assets/agent-guide.md
+          added: 6
+          removed: 3
+        - path: src/punt_vox/cli/music.py
+          added: 3
+          removed: 1
+        - path: src/punt_vox/core/types/programs/control.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/core/types/programs/program_view.py
+          added: 4
+          removed: 2
+        - path: src/punt_vox/daemon/programs/album_creator.py
+          added: 2
+          removed: 3
+        - path: src/punt_vox/daemon/programs/audio_tags.py
+          added: 11
+          removed: 3
+        - path: src/punt_vox/daemon/programs/show_handler.py
+          added: 20
+          removed: 1
+        - path: src/punt_vox/mcp/music_create.py
+          added: 6
+          removed: 2
+        - path: tests/e2e/test_track_origin.py
+          added: 9
+          removed: 11
+        - path: tests/fixtures/mic_tool_schemas.json
+          added: 1
+          removed: 1
+        - path: tests/programs/test_audio_tags.py
+          added: 16
+          removed: 0
+        - path: tests/programs/test_show_handler.py
+          added: 17
+          removed: 0
+        - path: tests/test_control.py
+          added: 9
+          removed: 1
+        - path: tests/test_music_create_skill.py
+          added: 43
+          removed: 4
+        - path: tests/test_program_view.py
+          added: 8
+          removed: 3
+        - path: tests/test_server_music_tool.py
+          added: 1
+          removed: 1
+      evidence:
+        - name: 'make check at bd4f1a56: exit 0; 17,927 passed, 2 skipped'
+          status: pass
+        - name: 'tests/e2e/test_track_origin.py and test_installed_mcp.py at bd4f1a56, VOX_E2E_BINARY=.venv/bin/vox, private voxd: 30 passed'
+          status: pass
+        - name: 'findings 1 and 5, f4269763: 13 cases of tests/test_music_create_skill.py failed before, pass after'
+          status: pass
+        - name: 'finding 2, f60df6e0: unit and e2e tests failed before, pass after'
+          status: pass
+        - name: 'finding 3, 3a442eb5: the corrected test fails when the source is chosen by part number, passes on the real code'
+          status: pass
+        - name: 'findings 4 and 6, fced6033: 4 tests failed before, pass after'
+          status: pass
+      prose: |
+        Commits: fced6033, f60df6e0, 3a442eb5, f4269763, 07a53365, bd4f1a56.
+        07a53365 is the complexity step: AudioTags.given_title now knows what a
+        stand-in title is, which AlbumCreator._source had duplicated. Its complexity
+        stays 8. TrackOrigin.from_wire has no smell and is unchanged.
+        plugin/skills/music-create-dev/SKILL.md (15 added, 8 removed) is also changed,
+        as the leader's message asked. It is outside the write set, so it cannot be
+        listed under files_changed.
+        Not run: make install, the agent tier, and anything live or paid.

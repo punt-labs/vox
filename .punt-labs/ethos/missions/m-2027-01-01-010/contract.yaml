@@ -1,0 +1,31 @@
+mission_id: m-2027-01-01-010
+status: closed
+type: git
+created_at: "2027-01-01T01:58:37Z"
+updated_at: "2027-01-01T01:58:43Z"
+closed_at: "2027-01-01T01:58:43Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-01T01:58:37Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2842
+write_set: []
+success_criteria:
+    - the branch exists and its name is in the mission result
+    - the issue is marked in progress
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 180
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    Start work on album-origin. Read the issue named in this mission's ticket field; if there is none, stop and ask. The tracker line in .punt-labs/ethos.yaml says where this repository tracks work. When it is absent, work the tracker out from the repository (its instructions, its issue-tracker tools, its tracker files, the git remote), do not edit that file: give the line the leader should add to it, tracker: "<system, project or label>", in the mission result, then use that tracker's own tools. Mark the issue in progress. This status change needs no separate approval: the run itself was approved. Create a branch for it from the up-to-date default branch, in its own worktree if other work is running. Change no other files.
+
+    Build docs/design/album-origin.md, accepted and merged to main as 6ce93368. It fixes the behavior, the files to touch and the tests. Branch: feat/album-origin-build. Read first: docs/design/album-origin.md in full, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md, .claude/rules/python-*.md. Tests lead: each commit holds a failing test made to pass, and the first commit lands within 30 minutes. The first commit is the smallest change a user would notice: a new track's MP3 carries its record and music_show gives it back. No state machine changes, so no Z model is needed. Never raise a ratchet allowance or edit a baseline by hand; improve a touched file instead. Tests use a private voxd on a free port, never the real one: this shell's VOXD_* variables point at Jim's daemon. Never spend ElevenLabs credits; the leader makes the one paid track. In the demo stage, a green automated tier that covers the behavior through its real entry point is the result, per docs/WORKFLOW-PR-LOOP.md; the leader's recorded run covers the gaps.
+pipeline: build-2027-01-01-d5885b

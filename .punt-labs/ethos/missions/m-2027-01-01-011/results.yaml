@@ -1,0 +1,263 @@
+results:
+    - mission: m-2027-01-01-011
+      round: 1
+      created_at: "2027-01-01T02:46:39Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.88
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 7
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 25
+          removed: 18
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 7
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 48
+          removed: 38
+        - path: .punt-labs/oo-ratchet/rings.toml
+          added: 1
+          removed: 0
+        - path: .punt-labs/vox/CLAUDE.md
+          added: 22
+          removed: 6
+        - path: CHANGELOG.md
+          added: 7
+          removed: 0
+        - path: CLAUDE.md
+          added: 4
+          removed: 4
+        - path: README.md
+          added: 8
+          removed: 2
+        - path: TESTING.md
+          added: 13
+          removed: 6
+        - path: docs/architecture.tex
+          added: 14
+          removed: 1
+        - path: docs/design/album-origin.md
+          added: 12
+          removed: 7
+        - path: docs/design/package-structure.csv
+          added: 1
+          removed: 0
+        - path: plugin/commands/music-dev.md
+          added: 25
+          removed: 7
+        - path: plugin/commands/music.md
+          added: 25
+          removed: 7
+        - path: plugin/skills/music-create/SKILL.md
+          added: 45
+          removed: 3
+        - path: src/punt_vox/assets/agent-guide.md
+          added: 21
+          removed: 5
+        - path: src/punt_vox/cli/music.py
+          added: 37
+          removed: 6
+        - path: src/punt_vox/cli/music_control.py
+          added: 9
+          removed: 6
+        - path: src/punt_vox/cli/music_control_verb.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/client/programs.py
+          added: 3
+          removed: 0
+        - path: src/punt_vox/core/types/programs/control.py
+          added: 129
+          removed: 21
+        - path: src/punt_vox/core/types/programs/program_view.py
+          added: 192
+          removed: 14
+        - path: src/punt_vox/core/types/programs/track_origin.py
+          added: 140
+          removed: 0
+        - path: src/punt_vox/core/types/provider_protocols.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/daemon/programs/album_contents.py
+          added: 8
+          removed: 5
+        - path: src/punt_vox/daemon/programs/album_creator.py
+          added: 36
+          removed: 5
+        - path: src/punt_vox/daemon/programs/album_id.py
+          added: 15
+          removed: 1
+        - path: src/punt_vox/daemon/programs/album_indexer.py
+          added: 2
+          removed: 5
+        - path: src/punt_vox/daemon/programs/audio_tags.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/daemon/programs/creation/album_request.py
+          added: 3
+          removed: 0
+        - path: src/punt_vox/daemon/programs/creation/creation_start.py
+          added: 11
+          removed: 2
+        - path: src/punt_vox/daemon/programs/edge_trim.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/daemon/programs/mp3_file.py
+          added: 60
+          removed: 4
+        - path: src/punt_vox/daemon/programs/music_producer.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/daemon/programs/part_tags.py
+          added: 11
+          removed: 3
+        - path: src/punt_vox/daemon/programs/show_handler.py
+          added: 36
+          removed: 9
+        - path: src/punt_vox/daemon/providers/elevenlabs_music.py
+          added: 10
+          removed: 1
+        - path: src/punt_vox/daemon/server.py
+          added: 4
+          removed: 4
+        - path: src/punt_vox/mcp/music_create.py
+          added: 28
+          removed: 5
+        - path: src/punt_vox/mcp/music_replay.py
+          added: 28
+          removed: 6
+        - path: tests/_program_fakes.py
+          added: 17
+          removed: 1
+        - path: tests/e2e/fake_elevenlabs.py
+          added: 21
+          removed: 3
+        - path: tests/e2e/made_album.py
+          added: 115
+          removed: 0
+        - path: tests/e2e/test_installed_mcp.py
+          added: 166
+          removed: 2
+        - path: tests/e2e/test_making_a_track.py
+          added: 2
+          removed: 12
+        - path: tests/e2e/test_track_origin.py
+          added: 365
+          removed: 0
+        - path: tests/fixtures/mic_tool_schemas.json
+          added: 43
+          removed: 2
+        - path: tests/layer_map.json
+          added: 1
+          removed: 0
+        - path: tests/plain_albums/test_album_indexer.py
+          added: 20
+          removed: 0
+        - path: tests/programs/test_album_contents.py
+          added: 2
+          removed: 1
+        - path: tests/programs/test_based_on.py
+          added: 150
+          removed: 0
+        - path: tests/programs/test_creation_start.py
+          added: 31
+          removed: 3
+        - path: tests/programs/test_edge_trim.py
+          added: 6
+          removed: 0
+        - path: tests/programs/test_mp3_file.py
+          added: 53
+          removed: 1
+        - path: tests/programs/test_music_wiring.py
+          added: 4
+          removed: 0
+        - path: tests/programs/test_producer.py
+          added: 4
+          removed: 0
+        - path: tests/programs/test_show_handler.py
+          added: 67
+          removed: 1
+        - path: tests/roundtrip/claude_session.py
+          added: 17
+          removed: 12
+        - path: tests/roundtrip/conftest.py
+          added: 26
+          removed: 1
+        - path: tests/roundtrip/test_agent.py
+          added: 0
+          removed: 22
+        - path: tests/roundtrip/test_agent_music.py
+          added: 108
+          removed: 0
+        - path: tests/roundtrip/test_claude_session.py
+          added: 6
+          removed: 0
+        - path: tests/test_cli_music.py
+          added: 64
+          removed: 0
+        - path: tests/test_client_programs.py
+          added: 23
+          removed: 0
+        - path: tests/test_control.py
+          added: 117
+          removed: 1
+        - path: tests/test_elevenlabs_music_provider.py
+          added: 14
+          removed: 0
+        - path: tests/test_music_create.py
+          added: 7
+          removed: 2
+        - path: tests/test_music_create_skill.py
+          added: 29
+          removed: 0
+        - path: tests/test_music_surface_parity.py
+          added: 3
+          removed: 1
+        - path: tests/test_program_view.py
+          added: 217
+          removed: 1
+        - path: tests/test_server_music_tool.py
+          added: 73
+          removed: 1
+        - path: tests/test_track_origin.py
+          added: 83
+          removed: 0
+        - path: tests/test_types.py
+          added: 4
+          removed: 0
+      evidence:
+        - name: 'nice -n 19 make check: exit 0; 17909 passed, 2 skipped; run on the tree that was then committed as 4e3fb50b'
+          status: pass
+        - name: 'e2e tier against the .venv binary, before the docs commit: 82 passed, 1 failed; the failure is test_e2e_binary_is_installed_wheel_not_editable, which refuses that binary on purpose'
+          status: pass
+        - name: 'tests/e2e/test_track_origin.py and test_installed_mcp.py at 4e3fb50b against the .venv binary: 30 passed'
+          status: pass
+        - name: 'the same two files with export_name, one frame name and the page limit broken on purpose: 5 failed, 25 passed; source restored, diff empty'
+          status: pass
+        - name: failing and passing output of each step's tests is in the commit messages
+          status: pass
+      open_questions:
+        - docs/architecture.pdf was rebuilt too. It is binary, so --verify cannot count it and it is not in files_changed.
+        - plugin/skills/music-create-dev/SKILL.md (45 added, 3 removed) was edited as the task and design ask, but it is outside this contract's write set, so it is not in files_changed.
+        - The agent tier case, the e2e tier on an installed wheel and the one paid track are not run. Whether ElevenLabs accepts music_v1 from vox is unproven.
+        - Issue PL-2842 was not read; the accepted design was the authority.
+      prose: |
+        docs/design/album-origin.md is built in seven commits, 457405fc to 4e3fb50b.
+
+        The design document changed in three places. The NUL and half-emoji check
+        covers the title too. export_name is in album_id.py, not folder_tracks.py.
+        voxd takes messages of up to 1 MiB: at 256 KiB it closed the connection on a
+        script of the maximum length in non-ASCII text, which an e2e case showed.
+
+        Most e2e cases were written after the code. Five of them were then seen to fail
+        on deliberately broken code; the others were not.
+
+        Module size and complexity rose in several touched files, and the baselines
+        were recorded by make update-oo and make update-coupling. The advisory design
+        check lists one new finding, feature-envy in ShowHandler._part, and one removed.
+
+        Three text files (music.md, agent-guide.md, .punt-labs/vox/CLAUDE.md) were edited with an inline Python script, against the
+        rule on one-off scripts. Their diffs were read.

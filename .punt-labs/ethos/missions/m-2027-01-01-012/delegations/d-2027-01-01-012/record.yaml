@@ -1,0 +1,10 @@
+id: d-2027-01-01-012
+tier: B
+mission: m-2027-01-01-012
+parent_session: f5a81769-a8f7-4cda-9cd1-4f91139642fb
+agent_type: gvr
+created_at: "2027-01-01T02:53:00Z"
+closed_at: "2027-01-01T03:08:27Z"
+verdict: pass
+prompt_hash: 90feed033e7c5954e210ef58eb22633ed5c3a85decfc4b2848f9a2631075128a
+bound_via: active_mission_sidecar_claim
