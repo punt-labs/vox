@@ -285,7 +285,8 @@ async def test_a_file_of_the_users_is_not_taken_for_a_track_already_made(
         assert _checksums(folder)["003.mp3"] == mine
 
 
-@pytest.mark.parametrize("name", ["song5.mp3", "05.mp3", "005.MP3", "other.mp3"])
+# A distinct stem keeps the uppercase case from overwriting 005.mp3 on macOS.
+@pytest.mark.parametrize("name", ["song5.mp3", "05.mp3", "005a.MP3", "other.mp3"])
 async def test_a_file_that_arrives_between_two_tracks_costs_no_track_its_prompt(
     root: Path, name: str
 ) -> None:
