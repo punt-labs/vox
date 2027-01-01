@@ -74,7 +74,11 @@ Both windows run the same code,
 \texttt{core/lux\_common/live\_window.py}. It enforces rules 1, 2
 and 3, and findings 1, 4 to 8 and 10:
 \begin{itemize}
-  \item Only the menu click opens a window.
+  \item Only the menu click opens a window. Lux gives each click a
+    \emph{launch}, a key that can be used once and names the Room
+    where the user clicked. Only the install of that click carries it.
+    A refresh, a retry and a reconnect carry none. The model has no
+    Rooms, so it does not show the launch.
   \item No handshake, reconnect, retry or Lux restart opens one. A
     whole scene that no click asked for follows a one-field patch,
     and stays unsent when Lux refuses that patch as not found.

@@ -1,0 +1,132 @@
+"""Lux's real Hub, private to one test, with the user's clicks in it.
+
+The Hub runs in a process with a home of its own. Lux picks the socket of the Display
+when its Hub is imported, so a Hub inside the test process could find the user's own.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, final
+
+from punt_lux.client import LuxClient
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
+
+    import pytest
+    from punt_lux.client.end_server import EndServer
+    from punt_lux.wire.model.client_identity import ClientIdentity
+
+__all__ = ["HERE", "THERE", "HubView", "PrivateHub", "end_servers"]
+
+# Two Rooms, named the way the Display names them.
+HERE, THERE = "a" * 32, "b" * 32
+
+_PROGRAM = Path(__file__).with_name("_private_hub_program.py")
+_WITHIN_S = 30.0
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class HubView:
+    """What the Hub holds: the menu entries, and the windows that are open."""
+
+    entries: tuple[str, ...]
+    rooms: tuple[str | None, ...]  # None: a window that opened in no Room
+
+
+@final
+class PrivateHub:
+    """The running Hub, driven one action of the user at a time."""
+
+    def __init__(self, process: asyncio.subprocess.Process) -> None:
+        self._process = process
+
+    @classmethod
+    @asynccontextmanager
+    async def running(
+        cls, monkeypatch: pytest.MonkeyPatch
+    ) -> AsyncGenerator[PrivateHub]:
+        """Serve a Hub from a new home, which the clients of this test then find."""
+        # Lux refuses a home under a folder that others can write to, and the
+        # checkout that holds ``tmp_path`` may be one.
+        with tempfile.TemporaryDirectory(prefix="vox-lux-", dir="/tmp") as home:
+            process = await asyncio.create_subprocess_exec(
+                *(sys.executable, "-P", str(_PROGRAM)),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                cwd=home,
+                env={
+                    "HOME": home,
+                    "PATH": os.defpath,
+                    "LUX_SOCKET": f"{home}/display.sock",
+                    "XDG_RUNTIME_DIR": home,
+                },
+            )
+            hub = cls(process)
+            try:
+                port = await hub._line()
+                Path(home, ".punt-labs", "lux", "hub.port").write_text(port)
+                monkeypatch.setenv("HOME", home)
+                yield hub
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                await process.wait()
+
+    async def click(self, entry: str, room: str) -> None:
+        """Click ``entry`` in the menu of ``room``, once it is there."""
+        await self.until(lambda view: entry in view.entries)
+        await self._ask(do="click", entry=entry, room=room)
+
+    async def close(self) -> None:
+        """Click the close button of the one open window."""
+        await self._ask(do="close")
+
+    async def look(self) -> HubView:
+        """Return what the Hub holds now."""
+        return await self._ask(do="look")
+
+    async def until(self, holds: Callable[[HubView], bool]) -> HubView:
+        """Return the first view for which ``holds`` is true."""
+        async with asyncio.timeout(_WITHIN_S):
+            while not holds(view := await self.look()):
+                await asyncio.sleep(0.02)
+        return view
+
+    async def _ask(self, **request: object) -> HubView:
+        assert self._process.stdin is not None
+        self._process.stdin.write(f"{json.dumps(request)}\n".encode())
+        answer = json.loads(await self._line())
+        return HubView(tuple(answer["entries"]), tuple(answer["rooms"]))
+
+    async def _line(self) -> str:
+        """Return the next line the Hub's process writes."""
+        assert self._process.stdout is not None
+        async with asyncio.timeout(_WITHIN_S):
+            line = await self._process.stdout.readline()
+        assert line, "the private Hub ended; its error is in the captured output"
+        return line.decode().strip()
+
+
+def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:
+    """Return a list that gets the end server of every Lux client built from now on."""
+    built: list[EndServer | None] = []
+    build = LuxClient.for_identity
+
+    def for_identity(
+        identity: ClientIdentity, *, ends: EndServer | None = None
+    ) -> LuxClient:
+        built.append(ends)
+        return build(identity, ends=ends)
+
+    monkeypatch.setattr(LuxClient, "for_identity", for_identity)
+    return built
