@@ -124,6 +124,13 @@ saying so.
   `base_prompt` and `variations` and the `album_id` as `program`: without it, a changed
   variation is a new album and is paid for again. A rejected key or an empty
   plan stops a creation at its first answer and leaves every track unmade.
+  Each track's MP3 keeps a record of how it was made. Pass `user_request`, what the
+  user asked for in their own words, and `based_on`, the id or name of the saved
+  album this music starts from, with `based_on_track` for one track of it (its
+  `track` number in `music_show`). Anyone given a copy of the file can read them. On a
+  retry pass the same `user_request`, `based_on` and `based_on_track`; leave out the
+  last two if the source has been removed since. A `warning` says that they were not
+  recorded: tell the user.
 - `mic:music_play` — play a saved album from disk; no generation, no credits.
   `program` is an id, a name, or a style or mood; the first that matches, in that
   order, decides. Once `music_list` shows a finished track in the
@@ -153,10 +160,18 @@ saying so.
   tracks, failed tracks with the last failure reason, and tracks that
   an outage, a rejected key or an empty plan left unmade (call `music_create`
   again, with the same prompts, to make them).
-- `mic:music_show` — show the parts of one album, by id or name, and which tracks
-  failed and why. The number of a part is the one that `part` takes.
+- `mic:music_show` — show the parts of one album, by id or name, how each was made,
+  and which tracks failed and why. The number of a part is the one that `part` takes.
+  `origins` gives the request, the source, the style, the mood, the model, the date and
+  the base prompt of the parts it lists; parts with no entry have no record. A long
+  album comes in pages: when the reply has `next_part`, call again with that number as
+  `from_part` until a reply has none. If a reply was saved to a file, read that file
+  before you use the record. To make music like a saved album, read its record with
+  `music_show`, write new prompts, and pass `based_on` and `user_request` to
+  `music_create`.
 - `mic:music_get` — copy a saved album, by id or name, into the `directory` you
-  name; returns the written path.
+  name; returns the written path. The MP3s keep their records, and a vox library
+  that the folder is copied into lists it as an album.
 - `mic:music_remove` — delete an album, by id or name. If it is being made or playing, that stops first.
 - `mic:music_status` — what is playing: the daemon's `program`
   block, a coarse `music_mode`, and a `message`: a headline line, one line with
@@ -217,8 +232,9 @@ a plugin-less agent can drive vox with no MCP surface at all.
 - `vox vibe <mood>|auto|off` — set the session mood (same director role as
   `mic:vibe`).
 - `vox music create|play [<program>] [--part N]|pause|resume|stop|next|prev|back|forward|shuffle [on|off]|repeat [on|off]|speed [1.25]|status|list|show <program>|get <program> <dir>|remove <program>` — background music. `create` reads
-  its script, a JSON object with `base_prompt`, `variations`, `style` and `vibe`,
-  from stdin.
+  its script, a JSON object with `base_prompt`, `variations`, `style`, `vibe`
+  and `user_request`, from stdin; `--based-on <program>` and `--based-on-track N` name
+  the music it starts from. `show` prints how each track was made.
 - `vox status` — current provider, Speaker (the voice), Notify, Voice and vibe.
 - `vox enable` / `vox disable` — per-repo enablement, the CLI door to the marker.
 

@@ -283,28 +283,28 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,788 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 17,911 |
 | `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 791 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
-| `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags and length; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 55 |
+| `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags, length and the record of how it was made, which a copy keeps and an agent reads in pages; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 83 |
 | `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 49 |
 | `live_call` | An installed `voxd` places a scripted `vox call` to the real ElevenLabs agent with the real research tools; judged on the call's final transcript and tool results (greeting, `read_docs`, `search_web`, plain words, silence, clean end); needs credentials, `say`, `ffmpeg`; spends credits and plays audio | `make verify-call` after `make install` and `vox daemon restart` | No: run by the leader before every real-call demo | 6 expectations |
-| `roundtrip` | Real TTS → Whisper/Scribe WER, cloud credential rejection, and agent speech | See [Integration Tests](#integration-tests) | Offline PR/push; live nightly/manual | 41 |
+| `roundtrip` | Real TTS → Whisper/Scribe WER, cloud credential rejection, and agent speech | See [Integration Tests](#integration-tests) | Offline PR/push; live nightly/manual | 42 |
 | `playback` | Real daemon → virtual device monitor → Whisper, including live chunk seam | `make test-playback-capture` / `make test-playback-capture-live` | Nightly/manual | 3 |
 | `levels` | Chime/music loudness, silence, track change via ffmpeg + mpv; Previous, position, speed, skips and saved settings via a private, silent mpv; live music also `integration` | `make test-levels` / `make test-levels-live` | Nightly/manual | 48 |
 | `integration` | Live provider speech and credential rejection, music levels, and playback capture | See [Integration Tests](#integration-tests) | Nightly/manual | 37 |
-| `agent` | Paid headless Claude Code → vox plugin → recorded speech → Whisper (also `roundtrip`) | `make test-agent` | Nightly/manual | 1 |
+| `agent` | Paid headless Claude Code → vox plugin → recorded speech → Whisper, and music made like a saved album through a stand-in for ElevenLabs (also `roundtrip`) | `make test-agent` | Nightly/manual | 2 |
 | `sdk` | Real paid Claude Agent SDK session; reserved/empty | `uv run pytest -m sdk` | No | 0 |
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-17,788 default / 18,777 collected across all markers. Cross-cutting markers
+17,911 default / 18,929 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (17,788 of 18,777 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (17,911 of 18,929 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
@@ -669,6 +669,13 @@ daemon's recordings store without playing it. The same CPU Whisper oracle
 requires WER ≤ **0.02** and rejects a reference with one word changed. The
 session is limited to two turns, 90 seconds, and a $0.05 API budget. Missing
 CLI or key skips locally; `VOX_AGENT_REQUIRE=1` makes it fail in CI.
+
+A second case (`test_agent_music.py`) asks Haiku, with the plugin's hooks on, to
+"Make something like Dawn Patrol, but slower." The request names no tool. The
+private `voxd` holds one album of that name, and a stand-in takes the place of
+ElevenLabs, so the case spends no music credits. It passes when the new MP3s
+record the id of Dawn Patrol, the user's words and a base prompt of their own. The
+session is limited to 30 turns, 8 minutes, and a $1.00 API budget.
 
 ## Dev box vs CI
 

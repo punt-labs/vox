@@ -285,7 +285,9 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
              \texttt{mpv/} (the reduced-volume \texttt{mpv} player);
              \texttt{filesystem\_store.py} / \texttt{album\_manifest.py} /
              \texttt{part\_entry.py} / \texttt{part\_tags.py} (persistence,
-             per-track prompt, and ID3 tagging); the per-command handlers;
+             per-track prompt, and ID3 tagging);
+             \texttt{mp3\_file.py} (reads and writes the tags, with the
+             record of how a track was made); the per-command handlers;
              and \texttt{service.py} (composition root) \\
 \midrule
 \modpath{setup/service/} & \texttt{installer.py} & \texttt{ServiceInstaller}
@@ -969,6 +971,17 @@ the speech playback queue:
     Both the CLI and MCP can \texttt{list} and \texttt{play} a saved
     album --- replay of its finished tracks with no generation and no
     credits.
+  \item \textbf{Each track says how it was made.} A \texttt{TrackOrigin}
+    holds the base prompt, the style and mood asked for, the music model,
+    the date, the user's request and the album or track the music was based
+    on.  \texttt{AlbumCreator} builds one for each call, and
+    \texttt{mp3\_file.py} writes it into every MP3 as plain \texttt{TXXX}
+    frames beside \texttt{vox prompt}, the complete prompt.  The manifest
+    does not hold it, so the record stays with a copied file.
+    \texttt{music show} reads it from the files.  \texttt{voxd} sends the
+    whole album; the MCP tool \tool{music\_show} gives a long one in pages.
+    \texttt{music get} writes a folder named \texttt{<name>\_<id>}, which
+    the indexer of another library lists.
   \item \textbf{Separate player at reduced volume (DES-030).} Music
     plays through its own \texttt{mpv} process at a reduced volume
     (\texttt{-{}-volume=60}), completely outside the speech mutex.

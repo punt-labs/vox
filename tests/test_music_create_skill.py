@@ -313,3 +313,32 @@ def test_vibe_command_hands_the_repool_to_the_skill() -> None:
     vibe = _VIBE_MD.read_text(encoding="utf-8")
     assert "music-create" in vibe
     assert "authoring rules in `/music`" not in vibe
+
+
+def test_the_skill_may_read_how_a_saved_album_was_made() -> None:
+    frontmatter = _SKILL_MD.read_text(encoding="utf-8").split("---")[1]
+    assert "mcp__plugin_vox_mic__music_show" in frontmatter
+
+
+@pytest.mark.parametrize("doc", (_MUSIC_MD, _SKILL_MD, _GUIDE_MD), ids=lambda p: p.stem)
+def test_docs_say_how_to_make_music_like_a_saved_album(doc: Path) -> None:
+    """The record is of use only if the agent reads it, and names the source."""
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    for needed in (
+        "`music_show`",
+        "`user_request`",
+        "`based_on`",
+        "`based_on_track`",
+        "`next_part`",
+        "`from_part`",
+        "saved to a file",
+    ):
+        assert needed in text
+
+
+@pytest.mark.parametrize("doc", (_MUSIC_MD, _SKILL_MD, _GUIDE_MD), ids=lambda p: p.stem)
+def test_docs_say_a_retry_repeats_the_request_and_the_source(doc: Path) -> None:
+    """Tracks that a retry makes carry only what the retry passed."""
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    assert "same `user_request`, `based_on` and `based_on_track`" in text
+    assert "if the source has been removed" in text
