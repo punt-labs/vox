@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from _private_hub import HERE, THERE, Held, PrivateHub, end_servers
+from _private_hub import HERE, THERE, Held, PrivateHub, end_servers, frames_read
 from _waiting import running, until
 
 from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
@@ -84,6 +84,32 @@ async def test_a_click_right_behind_the_close_opens_it(hub: PrivateHub) -> None:
         await hub.close()
         await hub.click("music", room)
         await hub.opened_in(room)
+
+
+async def test_a_click_read_in_one_go_with_the_close_before_it_opens_it(
+    hub: PrivateHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read = frames_read(monkeypatch)
+    await hub.click("music", HERE)
+    await hub.opened_in(HERE)
+    await hub.at_once({"do": "close"}, {"do": "click", "entry": "music", "room": THERE})
+    await until(lambda: "turn" in read)
+    assert read == ["click", "close", "click", "turn"]
+    await hub.opened_in(THERE)
+
+
+async def test_a_close_read_in_one_go_with_the_click_before_it_closes_it(
+    hub: PrivateHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read = frames_read(monkeypatch)
+    await hub.click("music", HERE)
+    await hub.opened_in(HERE)
+    await hub.at_once({"do": "click", "entry": "music", "room": THERE}, {"do": "close"})
+    await until(lambda: "turn" in read)
+    assert read == ["click", "click", "close", "turn"]
+    await hub.until(lambda view: not view.rooms)
+    await asyncio.sleep(0.5)
+    assert (await hub.look()).rooms == ()
 
 
 async def test_late_news_of_a_close_leaves_the_new_window_open(

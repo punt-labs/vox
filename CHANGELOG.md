@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A click on Music in the Lux menu right after you close the Music window always opens it again. Before, the click was lost when voxd was busy and read the close and the click together (PL-2923).
 - A music script with very long prompts in a language that is not written in ASCII no longer loses the connection to voxd: a message may be 1 MiB, before 256 KiB (PL-2842).
 - Text with a NUL character or half of an emoji is refused in a music script. Before, the first cut the text off in the file, and the second failed after the track was paid for (PL-2842).
 - Long speech ends with 150 ms of silence, like short speech. Before, text over the provider's limit for one request ended with 300 ms. A long text that voxd already keeps in its speech cache has the old ending until it is made again (PL-2863).

@@ -11,31 +11,42 @@ import json
 import os
 import sys
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client import LuxClient
+from punt_lux.client.end_server import EndServer
 from punt_lux.client.frame import FrameAccessor
 from punt_lux.client.request_server import RequestServer
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator, Callable, Mapping
 
     import pytest
-    from punt_lux.client.end_server import EndServer
     from punt_lux.wire.model.client_identity import ClientIdentity
     from punt_lux.wire.model.messages.relay_frames import RequestFrame
     from punt_lux.wire.operations import Ok, OpError
 
-__all__ = ["HERE", "THERE", "Held", "HubView", "PrivateHub", "end_servers"]
+__all__ = [
+    "HERE",
+    "THERE",
+    "Held",
+    "HubView",
+    "PrivateHub",
+    "end_servers",
+    "frames_read",
+]
 
 # Two Rooms, named the way the Display names them.
 HERE, THERE = "a" * 32, "b" * 32
 
 _PROGRAM = Path(__file__).with_name("_private_hub_program.py")
 _WITHIN_S = 30.0
+# Time for the Hub to put what the user did on vox's socket.
+_LOOP_STOPS_S = 1.0
 
 
 @final
@@ -130,9 +141,27 @@ class PrivateHub:
             raise AssertionError(msg) from None
         return view
 
+    async def at_once(self, *actions: dict[str, str]) -> None:
+        """Do ``actions`` while vox's loop is stopped, so it finds them all waiting.
+
+        ``frames_read`` tells whether it did.
+        """
+        for action in actions:
+            self._tell(action)
+        time.sleep(_LOOP_STOPS_S)
+        for _ in actions:
+            await self._answer()
+
     async def _ask(self, **request: object) -> HubView:
+        self._tell(request)
+        return await self._answer()
+
+    def _tell(self, request: Mapping[str, object]) -> None:
+        """Write one line to the Hub's process, without giving up the loop."""
         assert self._process.stdin is not None
         self._process.stdin.write(f"{json.dumps(request)}\n".encode())
+
+    async def _answer(self) -> HubView:
         answer = json.loads(await self._line())
         return HubView(**{held: tuple(items) for held, items in answer.items()})
 
@@ -191,6 +220,29 @@ class Held:
         await self.may_go.wait()
         yield
         self.done.set()
+
+
+def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that gets each close and click as vox's listener reads it.
+
+    A close is followed by ``"turn"`` once the loop runs what was waiting for it. A
+    click ahead of that turn was read in one go with the close, so both were buffered.
+    """
+    read: list[str] = []
+    start, clicked = EndServer.start, EndServer.clicked
+
+    def starting(ends: EndServer, frame: RequestFrame) -> None:
+        read.append("close")
+        asyncio.get_running_loop().call_soon(read.append, "turn")
+        start(ends, frame)
+
+    def clicking(ends: EndServer, callback_id: str) -> None:
+        read.append("click")
+        clicked(ends, callback_id)
+
+    monkeypatch.setattr(EndServer, "start", starting)
+    monkeypatch.setattr(EndServer, "clicked", clicking)
+    return read
 
 
 def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:

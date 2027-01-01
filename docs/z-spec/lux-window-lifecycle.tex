@@ -112,7 +112,8 @@ the model follow.
   \item A click made while voxd removes a closed window opens the
     window after the removal. The model has the frame gone at the
     close, so it does not show this. Lux ties the launch to the close
-    and accepts it once the frame is gone.
+    and accepts it once the frame is gone. voxd handles the close and
+    the click in the order they came, also when it reads both at once.
   \item A reconnect sends the scenes that Lux missed or refused. The
     control panel also reads its settings again and sends what changed.
     When nothing failed or changed, it sends nothing.

@@ -20,6 +20,7 @@ one bad frame can never drop the connection.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
@@ -135,9 +136,16 @@ class LuxSubscription:
         This is the one site that opens the window, and the reason is the whole
         point of the entry: the user clicked *Music* to see the window, so showing
         its whole scene is the answer, not a side effect.
+
+        The click takes its turn behind a close that came before it. Lux's listener
+        starts a task for the close but serves the click itself, and reads both
+        without a pause when both have arrived. The close would then run second, and
+        withdraw the newer click.
         """
         if not self._entry.owns(callback_id):
             return
+        # The loop runs what is ready in the order it became ready.
+        await asyncio.sleep(0)
         _trace.info("Music menu clicked; installing the scene")
         with LuxFaultBoundary(logger, "music menu open failed"):
             await self._presenter.install()

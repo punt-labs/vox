@@ -3542,9 +3542,14 @@ once, and lux opens the window in the Room where the user clicked. A content
 push that carries no launch never opens a closed window.
 
 A click may come while vox still removes the window the user just closed. vox
-sends its `show` after the removal, and lux accepts the launch then. If vox hears
-of a close only after a newer window has opened, lux's client drops it, because it
-names an older showing, and the new window stays.
+sends its `show` after the removal, and lux accepts the launch then. vox handles a
+close and a click in the order they came, also when its listener reads both at
+once: a click before the close opens nothing, one after it opens the window. Lux's
+listener runs a close as a task and a click inline, so the Music click first lets
+the loop run the tasks that are ready. The panel runs its click as a task.
+
+If vox hears of a close only after a newer window has opened, lux's client drops
+it, because it names an older showing, and the new window stays.
 
 Observability is split the same way. A `show` that lux refuses is logged in
 `vox.log`. Bringing a docked window forward happens inside the display, and
