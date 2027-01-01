@@ -3553,7 +3553,9 @@ A close may also come while lux's answer to a `show` is still on its way. lux's
 client then holds the close until it has the answer, and every later click on that
 window behind the close. When the connection drops, lux names the close again at
 the next handshake. If the answer is still missing 2 seconds after that, the
-client leaves the connection and tries again until it has the answer.
+client leaves the connection and tries again until it has the answer. A click that
+was still waiting when the connection dropped is not served later: the client logs
+a warning with the number of clicks it dropped, and the user clicks again.
 
 An old close never ends a newer window. The click that opens the newer one waits
 for vox to hear of the close. lux refuses a `show` whose click came before the

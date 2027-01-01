@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import _private_hub
 import pytest
-from _private_hub import Held, PrivateHub
+from _private_hub import Held, HeldAnswer, Outage, PrivateHub
+from punt_lux.client.end_server import EndServer
 from punt_lux.client.frame import FrameAccessor
+from punt_lux.client.hub_client import LuxHubClient
+from punt_lux.wire.operations import SceneShown
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from _private_hub import HubView
     from punt_lux.wire.operations import Ok
+    from websockets.asyncio.client import ClientConnection
 
 pytestmark = pytest.mark.subprocess
 
@@ -76,3 +81,44 @@ async def test_a_held_step_that_fails_gives_the_test_its_error(
         await removal.finish()
     with pytest.raises(ValueError, match="the real cause"):
         await removing
+
+
+async def test_a_hold_that_expires_fails_the_test_that_releases_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_private_hub, "_WITHIN_S", 0.05)
+    answer = HeldAnswer.of_first_show(monkeypatch)
+    shown = SceneShown(scene_id="vox.music")
+    await asyncio.to_thread(EndServer(None).note_shown, object(), shown)
+    with pytest.raises(AssertionError, match="the hold expired"):
+        answer.release()
+
+
+@pytest.mark.parametrize("sessions", [1, 2], ids=["when closed", "before"])
+async def test_an_outage_gives_the_test_the_error_that_ended_the_session(
+    monkeypatch: pytest.MonkeyPatch, sessions: int
+) -> None:
+    closed = asyncio.Event()
+
+    async def run(_listener: LuxHubClient, _connection: ClientConnection) -> None:
+        if sessions == 1:
+            await closed.wait()
+        raise ValueError("the real cause")
+
+    async def close() -> None:
+        closed.set()
+
+    monkeypatch.setattr(LuxHubClient, "_run_session", run)
+    outage = Outage(monkeypatch)
+    listener = cast("LuxHubClient", object())
+    connection = cast("ClientConnection", SimpleNamespace(close=close))
+    listening = [
+        asyncio.create_task(LuxHubClient._run_session(listener, connection))
+        for _ in range(sessions)
+    ]
+    await asyncio.sleep(0)
+    with pytest.raises(ValueError, match="the real cause"):
+        await outage.begin()
+    for session in listening:
+        with pytest.raises(ValueError, match="the real cause"):
+            await session

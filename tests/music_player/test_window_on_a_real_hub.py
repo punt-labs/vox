@@ -138,8 +138,8 @@ async def test_a_close_and_a_click_during_an_unanswered_show_keep_their_order(
     assert show.waiting
     assert show.waiting != [threading.current_thread()]
     await asyncio.sleep(seconds)
-    assert taken == ["click"]
-    show.may_go.set()
+    show.release()
+    assert taken == ["click"]  # vox's loop has not run since the release
     await hub.opened_in(THERE)
     assert taken == ["click", "close", "click"]
 
@@ -158,8 +158,8 @@ async def test_a_close_owed_from_an_outage_waits_for_an_unanswered_show(
         assert (await hub.look()).rooms == ()
         outage.over.set()
         await asyncio.sleep(seconds)
-        assert taken == ["click"]
-        show.may_go.set()
+        show.release()
+        assert taken == ["click"]  # vox's loop has not run since the release
         await until(lambda: taken == ["click", "close"])
         assert "close" not in read  # only the handshake told vox
 

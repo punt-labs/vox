@@ -285,25 +285,37 @@ def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 @final
 @dataclass(frozen=True, slots=True)
 class HeldAnswer:
-    """Keeps Lux's client from noting the answer to the first show until ``may_go``."""
+    """Keeps Lux's client from noting the answer to the first show until ``release``."""
 
-    may_go: threading.Event
     waiting: list[threading.Thread]  # the one thread that waits, once it does
+    _may_go: threading.Event
+    _expired: threading.Event
 
     @classmethod
     def of_first_show(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
         """Hold the worker thread that sent the show; vox's loop goes on."""
-        self = cls(threading.Event(), [])
+        self = cls([], threading.Event(), threading.Event())
         note = EndServer.note_shown
 
         def noting(ends: EndServer, request: object, result: object) -> None:
             if isinstance(result, SceneShown) and not self.waiting:
                 self.waiting.append(threading.current_thread())
-                self.may_go.wait(_WITHIN_S)
+                if not self._may_go.wait(_WITHIN_S):
+                    self._expired.set()
             note(ends, request, result)
 
         monkeypatch.setattr(EndServer, "note_shown", noting)
         return self
+
+    def release(self) -> None:
+        """Let the answer go on, and fail if it already went on by itself.
+
+        vox would take an error raised in the worker thread for a failed push, so
+        the test has to raise it.
+        """
+        self._may_go.set()
+        msg = f"the hold expired after {_WITHIN_S:g} seconds, before its release"
+        assert not self._expired.is_set(), msg
 
 
 @final
@@ -313,27 +325,37 @@ class Outage:
     over: asyncio.Event
     _ended: asyncio.Event
     _connections: list[ClientConnection]
+    _failure: BaseException | None  # None: no session has failed
 
     def __new__(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
         self = super().__new__(cls)
         self.over, self._ended = asyncio.Event(), asyncio.Event()
         self._connections = []
+        self._failure = None
         run = LuxHubClient._run_session
 
         async def running(listener: LuxHubClient, connection: ClientConnection) -> None:
             self._connections.append(connection)
-            await run(listener, connection)
-            self._ended.set()
+            try:
+                await run(listener, connection)
+            except BaseException as failure:
+                self._failure = failure
+                raise
+            finally:
+                self._ended.set()
             await self.over.wait()
 
         monkeypatch.setattr(LuxHubClient, "_run_session", running)
         return self
 
     async def begin(self) -> None:
-        """End the one connection, and wait until vox's listener has left it."""
-        (connection,) = self._connections
-        await connection.close()
-        await until(self._ended.is_set)
+        """End the one connection, wait for its session, and raise what that raised."""
+        if self._failure is None:
+            (connection,) = self._connections
+            await connection.close()
+            await until(self._ended.is_set)
+        if self._failure is not None:
+            raise self._failure
 
 
 def handled(monkeypatch: pytest.MonkeyPatch) -> list[str]:
