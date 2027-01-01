@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** vox now requires `punt-observe` 0.2.0. It refuses to write its log and telemetry when `~/.punt-labs`, or a folder or file in it on the way to them, is a symbolic link: `voxd` does not start, and the `vox` command warns "private logging unavailable" and goes on without them. Make `~/.punt-labs` a real directory. Each process now logs "Configured <role> diagnostics (pid=N)" when it starts.
 - `vox music get` names the folder it writes `<name>_<id>` instead of `<name>-<id>`. Before, a vox library that the folder was copied into waited for an index that an export does not have, and never listed it (PL-2842).
 - `vox music show` prints the prompt of each track, its track number when that differs from its part number, and why the tags of a file cannot be read. `mic:music_show` gives the album's summary alone as its `message` (PL-2842).
 - Music requests name the model, `music_v1`, which ElevenLabs used by default. The sound and the price stay the same (PL-2842).

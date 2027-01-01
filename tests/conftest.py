@@ -329,7 +329,7 @@ def hermetic_vibe_trace(  # pyright: ignore[reportUnusedFunction]
     the default-path assertions still see the production layout.
     """
     logs = tmp_path_factory.mktemp("vibe-trace-state") / "logs"
-    logs.mkdir()
+    logs.mkdir(mode=0o700)  # the shared sink refuses a group-writable directory
     monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: logs)
     return logs
 

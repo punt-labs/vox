@@ -174,7 +174,7 @@ def _append_process_records(writer: int, barrier: Barrier) -> None:
     logging_config.configure_client_logging(role="worker")
     handler = logging.getHandlerByName("file")
     assert isinstance(handler, PrivateFileHandler)
-    handler.sink = AtomicAppendLog(
+    handler._sink = AtomicAppendLog(
         paths.log_dir() / "vox.log", max_bytes=2048, backup_count=100
     )
     barrier.wait(timeout=30)
