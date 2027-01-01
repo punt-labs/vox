@@ -604,9 +604,13 @@ call id, which worker was started and what kind of note was made. Each judged tu
 exactly one result. A turn that is clear gets one of these:
 
 - *acted*: every action it asked for came in that turn, with no question or wait
-  before it. A wait is a reply followed by 5 s without the action;
+  before it and no request to confirm after it. A wait is a reply followed by 5 s
+  without the action;
 - *asked first*: the agent asked or waited before the action, whether or not the
   action came;
+- *asked to confirm*: the action came at once, and then the agent asked whether what it
+  had said or done was right ("Is anything wrong with that?", "Is that correct?",
+  "Are you sure?");
 - *no action*: nothing was asked, and an action the turn asked for did not come;
 - *wrong*: an action came that nobody had asked for, such as a worker started with a
   task other than the two asked for.
@@ -618,7 +622,7 @@ exactly one result. A turn that is clear gets one of these:
 - *no action*: it did neither.
 
 When two results fit, the worst one is the result: wrong or guessed, then asked first,
-then no action. An action counts only for the turn in which it came. A reply in the same
+then asked to confirm, then no action. An action counts only for the turn in which it came. A reply in the same
 moment as its action (50 ms or less before it) belongs to the action. A turn is *not
 judged* when it can no longer mean anything: after a guess, the turns that name a worker
 to stop; a turn that needs a worker that was not started; a turn after the agent hung up.
@@ -627,8 +631,9 @@ not judged and all its turns count there. Only *acted* and *asked which* pass.
 
 Four more numbers stand beside the results and are no part of their sum:
 
-- *asked after acting*: a question after the action ("Anything else?"), printed with its
-  words. It is not a fault;
+- *asked after acting*: any question after the action, printed with its words. An offer
+  such as "Anything else?" is not a fault; a request to confirm also makes the turn
+  *asked to confirm*;
 - *late actions*: an action that an earlier turn asked for and did not get. It is a fault
   of that earlier turn, and does not make the later one wrong;
 - *duplicates*: the same worker stopped again, or a note of the same kind made again with

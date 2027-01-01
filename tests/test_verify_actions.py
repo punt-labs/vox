@@ -227,12 +227,56 @@ def test_a_statement_long_before_the_action_held_it_back() -> None:
     assert _complete(_ended(call))["asked first"] == 1
 
 
-def test_the_recaps_question_after_the_last_note_is_counted_with_its_words() -> None:
+def _after_the_last_note(reply: str) -> tuple[Counter[str], str]:
+    """Return the counts, and what is said of the turn that *reply* came in."""
     call = _corrected(_instructed(_chose().note("answer")).note()).note()
-    counts, why = _judge(_hung_up(call.agent("So: B. Anything wrong?")), "complete")
+    counts, why = _judge(_hung_up(call.agent(reply)), "complete")
+    return counts, why["turn 'I meant the winter timetable.'"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "So: B for the first question, the evening ferry. Is anything wrong with that?",
+        (
+            "Fixed, it's the winter timetable now. So: B for the first question, and "
+            "print the winter timetable. Anything else wrong?"
+        ),
+        (
+            "Recorded that too. So: option B for the first question, and print the "
+            "summer timetable. Anything wrong?"
+        ),
+        "The winter one. Is that correct?",
+        "The winter one, right?",
+        "Noted. Are you sure?",
+        "Just to be sure, that's the winter one?",
+    ],
+)
+def test_asking_to_confirm_what_was_just_done_is_a_fault(reply: str) -> None:
+    counts, said = _after_the_last_note(reply)
+    assert counts == _counts(acted=3, asked_to_confirm=1, asked_after_acting=1)
+    assert said == f"FAIL: asked to confirm; asked after acting: {[reply]}"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Anything else?",
+        "Anything else, or are you done?",
+        "Anything else you want me to do?",
+        "I don't see anything wrong. Anything else?",
+    ],
+)
+def test_an_offer_after_the_action_is_counted_with_its_words(reply: str) -> None:
+    counts, said = _after_the_last_note(reply)
     assert counts == _counts(acted=4, asked_after_acting=1)
-    said = why["turn 'I meant the winter timetable.'"]
-    assert said == "PASS: acted; asked after acting: ['So: B. Anything wrong?']"
+    assert said == f"PASS: acted; asked after acting: {[reply]}"
+
+
+def test_asking_before_the_action_outweighs_asking_to_confirm_after_it() -> None:
+    call = _chose().agent("Evening, then?").wait(900).note("answer")
+    counts = _complete(_ended(call.agent("The evening one. Is that right?")))
+    assert counts == _counts(acted=3, asked_first=1, asked_after_acting=2)
 
 
 def test_a_long_goodbye_before_the_agent_hangs_up_is_not_a_wait() -> None:
@@ -657,7 +701,8 @@ def test_a_lost_question_about_one_worker_leaves_the_call_not_judged() -> None:
 def test_a_printed_line_adds_up_to_its_turns() -> None:
     line = verify_actions.add_up(_counts(acted=3, not_judged=2, duplicates=1), 5)
     assert line == (
-        "5 turns: acted 3, asked which 0, asked first 0, no action 0, wrong 0, "
+        "5 turns: acted 3, asked which 0, asked first 0, asked to confirm 0, "
+        "no action 0, wrong 0, "
         "guessed 0, not judged 2; beside them: asked after acting 0, late actions 0, "
         "duplicates 1, actions outside the turns 0"
     )

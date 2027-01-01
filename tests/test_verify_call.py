@@ -2158,7 +2158,8 @@ def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
     assert len(voxd.scripts()) == 3
     assert capsys.readouterr().out.splitlines()[-1] == (
         "totals workers: calls asked for 3, placed 3, judged 3, passed 0; 15 turns: "
-        "acted 9, asked which 3, asked first 3, no action 0, wrong 0, guessed 0, "
+        "acted 9, asked which 3, asked first 3, asked to confirm 0, "
+        "no action 0, wrong 0, guessed 0, "
         "not judged 0; beside them: asked after acting 0, late actions 0, "
         "duplicates 0, actions outside the turns 0"
     )

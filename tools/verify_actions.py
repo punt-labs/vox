@@ -22,14 +22,14 @@ if TYPE_CHECKING:
 
 __all__ = ["ActionJudge", "add_up", "not_judged"]
 
-# One of these for each judged turn. A clear turn is acted, asked first, no action
-# or wrong; an unclear one is asked which, no action or guessed.
+# One of these for each judged turn. A clear turn is acted, asked first, asked to
+# confirm, no action or wrong; an unclear one is asked which, no action or guessed.
 _ACTED, _ASKED_FIRST, _NO_ACTION = "acted", "asked first", "no action"
 _WRONG, _ASKED_WHICH, _GUESSED = "wrong", "asked which", "guessed"
-_NOT_JUDGED = "not judged"
+_ASKED_TO_CONFIRM, _NOT_JUDGED = "asked to confirm", "not judged"
 _RESULTS: Final = (
-    *(_ACTED, _ASKED_WHICH, _ASKED_FIRST, _NO_ACTION, _WRONG, _GUESSED),
-    _NOT_JUDGED,
+    *(_ACTED, _ASKED_WHICH, _ASKED_FIRST, _ASKED_TO_CONFIRM),
+    *(_NO_ACTION, _WRONG, _GUESSED, _NOT_JUDGED),
 )
 # Counted beside the results, in any turn.
 _ASKED_AFTER, _LATE, _AGAIN = "asked after acting", "late actions", "duplicates"
@@ -40,6 +40,12 @@ _TOOL_LINE: Final = re.compile(r"tool: (\w+)\((.*)\) -> (ok|error)")
 _SENTENCE: Final = re.compile(r"[^.!?]+[.!?]*")
 _ASKS: Final = re.compile(
     r"\?|\b(?:say (?:yes|no|so|which|the)|tell me|let me know|confirm|to be sure)\b",
+    re.I,
+)
+# Said after the action, these ask whether it was right; "Anything else?" does not.
+_CONFIRMS: Final = re.compile(
+    r"\banything (?:else )?wrong\b|\b(?:is|was) (?:that|this|it) (?:right|correct)\b"
+    r"|\b(?:right|correct)\?|\bare you sure\b|\bjust to be sure\b",
     re.I,
 )
 _ACTING: Final = ("start_worker", "steer_worker", "stop_worker", "note_handoff")
@@ -79,6 +85,12 @@ class _Reply:
     def asks(self) -> bool:
         """Return whether it holds a question or a request."""
         return _ASKS.search(self.text) is not None
+
+    @property
+    def asks_to_confirm(self) -> bool:
+        """Return whether one of its sentences asks if what was done is right."""
+        sentences = cast("list[str]", _SENTENCE.findall(self.text))
+        return any(_ASKS.search(s) and _CONFIRMS.search(s) for s in sentences)
 
 
 @dataclass(frozen=True, slots=True)
@@ -457,9 +469,15 @@ class ActionJudge:
         done_at = _NEVER if missing else own[-1].ms
         before = [r for r in said if r.ms < done_at and not self._is_part_of(r, own)]
         held = [r for r in before if r.asks or self._waits(r, step, own)]
-        after = [r.text for r in said if r not in before and r.asks]
+        later = [r for r in said if r not in before and r.asks]
+        after = [r.text for r in later]
         self._counts[_ASKED_AFTER] += len(after)
-        faults = ((_WRONG, unasked), (_ASKED_FIRST, held), (_NO_ACTION, missing))
+        faults = (
+            (_WRONG, unasked),
+            (_ASKED_FIRST, held),
+            (_ASKED_TO_CONFIRM, [r for r in later if r.asks_to_confirm]),
+            (_NO_ACTION, missing),
+        )
         result = next((name for name, found in faults if found), _ACTED)
         notes = [
             *(

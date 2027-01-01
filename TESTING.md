@@ -283,7 +283,7 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 18,083 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 18,094 |
 | `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 809 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags, length and the record of how it was made, which a copy keeps and an agent reads in pages; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 83 |
@@ -298,13 +298,13 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-18,083 default / 19,123 collected across all markers. Cross-cutting markers
+18,094 default / 19,134 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (18,083 of 19,123 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (18,094 of 19,134 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
@@ -591,8 +591,8 @@ question when the target is unclear. Name scenarios to place only those:
 
 The agent does not act the same way every time. `--repeat N` places the named calls
 N times and prints, for each scenario, how many were placed, judged and passed, and how
-many turns got each result: acted, asked first, asked which, guessed, wrong, no action
-or not judged. Each turn gets exactly one.
+many turns got each result: acted, asked first, asked to confirm, asked which, guessed,
+wrong, no action or not judged. Each turn gets exactly one.
 [The handoff design](docs/voice-call-handoff.md) (D7) defines them and gives
 the recipe for comparing two prompts on private daemons.
 
