@@ -22,8 +22,10 @@ from _waiting import until
 from punt_lux.client import LuxClient
 from punt_lux.client.end_server import EndServer
 from punt_lux.client.frame import FrameAccessor
+from punt_lux.client.hub_client import LuxHubClient
 from punt_lux.client.request_server import RequestServer
-from punt_lux.client.scene import SceneAccessor
+from punt_lux.wire.model.messages.listen import CallbackFrame, ServerFrames
+from punt_lux.wire.model.messages.relay_frames import RequestFrame
 from punt_lux.wire.operations import SceneShown
 
 from punt_vox.core.lux_common.live_window import LiveWindow
@@ -34,9 +36,8 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.client.request_server import RequestHandler
     from punt_lux.wire.model.client_identity import ClientIdentity
-    from punt_lux.wire.model.frame_generation import FrameGeneration
-    from punt_lux.wire.model.messages.relay_frames import RequestFrame
-    from punt_lux.wire.operations import Ok, OpError, RenderRequest, UpdateRequest
+    from punt_lux.wire.operations import Ok, OpError, RenderRequest
+    from websockets.asyncio.client import ClientConnection
 
     from punt_vox.core.lux_common.live_window import AnsweredPush
 
@@ -46,12 +47,11 @@ __all__ = [
     "Held",
     "HeldAnswer",
     "HubView",
+    "Outage",
     "PrivateHub",
     "end_servers",
     "frames_read",
     "handled",
-    "scenes_patched",
-    "showings_noted",
 ]
 
 # Two Rooms, named the way the Display names them.
@@ -259,45 +259,26 @@ class Held:
             self.done.set()
 
 
-def showings_noted(monkeypatch: pytest.MonkeyPatch) -> list[FrameGeneration]:
-    """Return a list that gets each new window once Lux's client knows of it.
-
-    The client learns of a window from the Hub's answer to the show, which comes after
-    the window is open. Until then it cannot tell an old close from a new one.
-    """
-    noted: list[FrameGeneration] = []
-    note = EndServer.note_shown
-
-    def noting(ends: EndServer, request: object, result: object) -> None:
-        note(ends, request, result)
-        shown = result.frame_generation if isinstance(result, SceneShown) else None
-        if shown is not None and shown not in noted:
-            noted.append(shown)
-
-    monkeypatch.setattr(EndServer, "note_shown", noting)
-    return noted
-
-
 def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Return a list that gets each close and click as vox's listener reads it.
+    """Return a list that gets each close and click as it is read from the socket.
 
-    A close is followed by ``"turn"`` once the loop runs what was waiting for it. A
-    click ahead of that turn was read in one go with the close, so both were buffered.
+    Lux's client may serve a click later than it reads it. A close is followed by
+    ``"turn"`` once the loop runs what was waiting for it. A click ahead of that turn
+    was read in one go with the close, so both were buffered.
     """
     read: list[str] = []
-    start, clicked = EndServer.start, EndServer.clicked
+    dispatch = LuxHubClient._dispatch
 
-    def starting(ends: EndServer, frame: RequestFrame) -> None:
-        read.append("close")
-        asyncio.get_running_loop().call_soon(read.append, "turn")
-        start(ends, frame)
+    async def dispatching(listener: LuxHubClient, raw: str | bytes) -> None:
+        frame = ServerFrames.validate_json(raw)
+        if isinstance(frame, CallbackFrame):
+            read.append("click")
+        elif isinstance(frame, RequestFrame):
+            read.append("close")
+            asyncio.get_running_loop().call_soon(read.append, "turn")
+        await dispatch(listener, raw)
 
-    def clicking(ends: EndServer, callback_id: str) -> None:
-        read.append("click")
-        clicked(ends, callback_id)
-
-    monkeypatch.setattr(EndServer, "start", starting)
-    monkeypatch.setattr(EndServer, "clicked", clicking)
+    monkeypatch.setattr(LuxHubClient, "_dispatch", dispatching)
     return read
 
 
@@ -325,6 +306,36 @@ class HeldAnswer:
         return self
 
 
+@final
+class Outage:
+    """Keeps vox's listener off the Hub, from ``begin`` until ``over`` is set."""
+
+    over: asyncio.Event
+    _ended: asyncio.Event
+    _connections: list[ClientConnection]
+
+    def __new__(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
+        self = super().__new__(cls)
+        self.over, self._ended = asyncio.Event(), asyncio.Event()
+        self._connections = []
+        run = LuxHubClient._run_session
+
+        async def running(listener: LuxHubClient, connection: ClientConnection) -> None:
+            self._connections.append(connection)
+            await run(listener, connection)
+            self._ended.set()
+            await self.over.wait()
+
+        monkeypatch.setattr(LuxHubClient, "_run_session", running)
+        return self
+
+    async def begin(self) -> None:
+        """End the one connection, and wait until vox's listener has left it."""
+        (connection,) = self._connections
+        await connection.close()
+        await until(self._ended.is_set)
+
+
 def handled(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Return a list that gets each close and click as vox's window takes it."""
     taken: list[str] = []
@@ -345,21 +356,6 @@ def handled(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(LiveWindow, "install", installing)
     monkeypatch.setattr(LiveWindow, "close", closing)
     return taken
-
-
-def scenes_patched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Return a list that gets the id of each scene that vox patches from now on."""
-    patched: list[str] = []
-    update = SceneAccessor.update
-
-    async def updating(
-        scenes: SceneAccessor, scene_id: str, request: UpdateRequest | OpError
-    ) -> SceneShown | OpError:
-        patched.append(scene_id)
-        return await update(scenes, scene_id, request)
-
-    monkeypatch.setattr(SceneAccessor, "update", updating)
-    return patched
 
 
 def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:

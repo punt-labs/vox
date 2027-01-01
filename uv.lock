@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -8,8 +8,6 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
-
-[manifest]
 
 [[manifest.dependency-metadata]]
 name = "cyclopts"
@@ -57,7 +55,7 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
 wheels = [
@@ -72,7 +70,7 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version >= '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -1825,7 +1823,7 @@ wheels = [
 [[package]]
 name = "punt-lux"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?rev=7ddae73280d5242b20a46f87a6efa668aba4ed59#7ddae73280d5242b20a46f87a6efa668aba4ed59" }
+source = { git = "https://github.com/punt-labs/lux?rev=02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f#02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f" }
 dependencies = [
     { name = "authlib" },
     { name = "cryptography" },
@@ -1849,7 +1847,7 @@ dependencies = [
 [[package]]
 name = "punt-lux-client"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=7ddae73280d5242b20a46f87a6efa668aba4ed59#7ddae73280d5242b20a46f87a6efa668aba4ed59" }
+source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f#02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f" }
 dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
@@ -1890,7 +1888,7 @@ wheels = [
 [[package]]
 name = "punt-service"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=7ddae73280d5242b20a46f87a6efa668aba4ed59#7ddae73280d5242b20a46f87a6efa668aba4ed59" }
+source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f#02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f" }
 
 [[package]]
 name = "punt-vox"
@@ -1972,7 +1970,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0,<3" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=7ddae73280d5242b20a46f87a6efa668aba4ed59" },
+    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydub", specifier = ">=0.25.0" },
     { name = "sounddevice", marker = "extra == 'call'", specifier = ">=0.5.6" },

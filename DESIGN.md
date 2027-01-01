@@ -3544,18 +3544,21 @@ push that carries no launch never opens a closed window.
 A click may come while vox still removes the window the user just closed. vox
 sends its `show` after the removal, and lux accepts the launch then. vox handles a
 close and a click in the order they came, also when its listener reads both at
-once: a click before the close opens nothing, one after it opens the window. Lux's
-listener runs a close as a task and a click inline, so the Music click first lets
-the loop run the tasks that are ready. The panel runs its click as a task.
+once: a click before the close opens nothing, one after it opens the window. lux's
+client keeps that order. It serves a click only once vox's end handler has started
+on each earlier close of the same window. Both handlers of vox put the close ahead
+of the click before they first wait.
 
-vox may hear of a close only after a newer window has opened. lux's client drops
-such a close once lux has answered the `show` of the newer window and the client
-has noted that answer: only then does it know that the close names an older
-showing. The new window stays. A close that is served before that reaches vox's
-handler, which closes the new window. When lux's client drops a close, it also
-forgets its key to the new window (a fault in lux). lux then refuses the next
-update as `not_found`, and the window stays on screen without updates until the
-next click.
+A close may also come while lux's answer to a `show` is still on its way. lux's
+client then holds the close until it has the answer, and every later click on that
+window behind the close. When the connection drops, lux names the close again at
+the next handshake. If the answer is still missing 2 seconds after that, the
+client leaves the connection and tries again until it has the answer.
+
+An old close never ends a newer window. The click that opens the newer one waits
+for vox to hear of the close. lux refuses a `show` whose click came before the
+window went away. lux also drops a close that it still owes to vox when a newer
+window opens.
 
 Observability is split the same way. A `show` that lux refuses is logged in
 `vox.log`. Bringing a docked window forward happens inside the display, and

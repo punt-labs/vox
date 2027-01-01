@@ -237,18 +237,6 @@ async def test_a_close_drops_the_launch_of_the_click_it_withdraws() -> None:
     assert lux.shown == ["first", "next"]
 
 
-async def test_a_close_does_not_withdraw_the_click_right_behind_it() -> None:
-    # Lux's listener starts a task for the close and goes straight on to the click.
-    lux = _Lux()
-    async with lux.voxd():
-        await lux.open("first")
-        closing = asyncio.create_task(lux.close())
-        await lux.click("second")
-        await closing
-        await until(lambda: lux.shown == ["first", "second"])
-        assert lux.has_window
-
-
 async def test_only_the_next_click_opens_a_window_whose_opening_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

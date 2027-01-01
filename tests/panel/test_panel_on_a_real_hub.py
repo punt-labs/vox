@@ -12,12 +12,11 @@ from _private_hub import (
     THERE,
     Held,
     HeldAnswer,
+    Outage,
     PrivateHub,
     end_servers,
     frames_read,
     handled,
-    scenes_patched,
-    showings_noted,
 )
 from _waiting import running, until
 from punt_lux.applets.identity import AppletIdentity
@@ -130,11 +129,11 @@ async def test_a_close_read_in_one_go_with_the_click_before_it_closes_it(
     assert (await hub.look()).rooms == ()
 
 
+@pytest.mark.parametrize("seconds", [0.5, 3.0])
 async def test_a_close_and_a_click_during_an_unanswered_show_keep_their_order(
-    hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch
+    hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch, seconds: float
 ) -> None:
-    answer = HeldAnswer.of_first_show(monkeypatch)
-    noted = showings_noted(monkeypatch)
+    show = HeldAnswer.of_first_show(monkeypatch)
     read, taken = frames_read(monkeypatch), handled(monkeypatch)
     entry = panel.service.entry.callback_id
     await hub.click(entry, HERE)
@@ -143,38 +142,66 @@ async def test_a_close_and_a_click_during_an_unanswered_show_keep_their_order(
     await hub.click(entry, THERE)
     await until(lambda: read.count("click") == 2)
     assert [frame for frame in read if frame != "turn"] == ["click", "close", "click"]
-    assert answer.waiting
-    assert answer.waiting != [threading.current_thread()]
-    assert noted == []
-    answer.may_go.set()
+    assert show.waiting
+    assert show.waiting != [threading.current_thread()]
+    await asyncio.sleep(seconds)
+    assert taken == ["click"]
+    show.may_go.set()
     await hub.opened_in(THERE)
     assert taken == ["click", "close", "click"]
 
 
-async def test_late_news_of_a_close_leaves_the_new_panel_open(
+@pytest.mark.parametrize("seconds", [0.5, 3.0])
+async def test_a_close_owed_from_an_outage_waits_for_an_unanswered_show(
+    panel: Panel, monkeypatch: pytest.MonkeyPatch, seconds: float
+) -> None:
+    outage, show = Outage(monkeypatch), HeldAnswer.of_first_show(monkeypatch)
+    read, taken = frames_read(monkeypatch), handled(monkeypatch)
+    entry = panel.service.entry.callback_id
+    async with PrivateHub.running(monkeypatch) as hub, _serving(panel):
+        await hub.click(entry, HERE)
+        await hub.opened_in(HERE)
+        await outage.begin()
+        await hub.close()
+        assert (await hub.look()).rooms == ()
+        outage.over.set()
+        await asyncio.sleep(seconds)
+        assert taken == ["click"]
+        show.may_go.set()
+        await until(lambda: taken == ["click", "close"])
+        assert "close" not in read  # only the handshake told vox
+
+        await hub.click(entry, THERE)
+        await hub.opened_in(THERE)
+        view = await hub.look()
+        assert view.launched == ("PUT /scenes/vox.panel",) * 2
+    assert taken == ["click", "close", "click"]
+
+
+async def test_a_click_waits_until_vox_hears_of_the_close_before_it(
     hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The closed panel went another way first, so the next click opens a new one
-    # before vox hears that the user closed the old one.
+    # The closed panel went another way first, so only the order of the two keeps the
+    # late close from ending the panel that the click opens.
     news = Held.news(monkeypatch)
-    noted = showings_noted(monkeypatch)
+    read, taken = frames_read(monkeypatch), handled(monkeypatch)
     entry = panel.service.entry.callback_id
     await hub.click(entry, HERE)
-    await until(lambda: len(noted) == 1)
+    await hub.opened_in(HERE)
     await hub.close()
     await until(lambda: news.begun.is_set())
     await hub.clear()
     await hub.click(entry, THERE)
-    await until(lambda: len(noted) == 2)
+    await until(lambda: read.count("click") == 2)
+    await asyncio.sleep(0.5)
+    assert taken == ["click"]
 
     await news.finish()
-    # vox patches only a panel that it holds to be open. What the panel shows cannot
-    # be the check: Lux's client forgot its key to the new panel with the old close,
-    # so the Hub refuses the patch.
-    patched = scenes_patched(monkeypatch)
+    await hub.opened_in(THERE)
+    assert taken == ["click", "close", "click"]
     panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
-    await until(lambda: "vox.panel" in patched)
-    assert (await hub.look()).rooms == (THERE,)
+    view = await hub.until(lambda view: "alloy" in "".join(view.contents))
+    assert view.rooms == (THERE,)
 
 
 async def test_a_click_made_while_the_closed_panel_is_removed_opens_it(

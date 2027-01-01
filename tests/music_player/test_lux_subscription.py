@@ -640,22 +640,6 @@ async def test_on_callback_logs_the_menu_click(
     )
 
 
-async def test_a_click_cancelled_before_its_turn_is_logged(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    opener = _FakeOpener()
-    with caplog.at_level(logging.INFO):
-        clicking = asyncio.create_task(
-            _subscription(opener=opener).on_callback("music")
-        )
-        await asyncio.sleep(0)
-        clicking.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await clicking
-    assert opener.opens == 0
-    assert "Music menu clicked" in caplog.text
-
-
 async def test_on_event_play_dispatches_to_replay_album(album_of: AlbumFactory) -> None:
     # The offline substitute for a live click: play -> resolve the anchor name to its
     # album id -> replay_album (invariant V).
