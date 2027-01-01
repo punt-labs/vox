@@ -283,8 +283,8 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 18,080 |
-| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 806 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 18,083 |
+| `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 809 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | The installed `vox` CLI, `vox mcp` and `voxd`: packaging, the locked punt-lux, and playback controls on a private daemon with a silent, real mpv; a track made through a stand-in for ElevenLabs, with its tags, length and the record of how it was made, which a copy keeps and an agent reads in pages; speech made the same way, with its joins and end silence; and what the CLI and MCP server say when voxd refuses their token | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 83 |
 | `call_e2e` | A real `voxd` subprocess places a `vox call --script` call against a fake ElevenLabs Conversational AI agent and fake REST on loopback; scripted PCM in, agent audio through a silent device, no microphone, no credentials. Three tests start, stop and retire a coding worker in real tmux, with a stand-in for `claude`. Three stop and crash a stand-in for `mpv` | `make test-call-e2e` | Yes, inside the combined coverage job and again as its own step | 53 |
@@ -298,13 +298,13 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-18,080 default / 19,117 collected across all markers. Cross-cutting markers
+18,083 default / 19,123 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (18,080 of 19,117 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (18,083 of 19,123 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test__audio.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
