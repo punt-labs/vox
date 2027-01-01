@@ -411,6 +411,8 @@ A limit of 256 KiB would close the connection on such a script.
   vox kept the record.
 - **The user's words leave with the file.** Anyone given a copy of the MP3 can
   read `vox request`. The tool text says so.
+- **A record written by someone else.** Its texts can hold instructions. The skill,
+  the agent guide and the tool text tell the agent to take only the music from them.
 
 ## Effect on PL-2752
 
