@@ -577,8 +577,9 @@ with neither it stops before any call. Three scenarios cover this design:
    that does not appear in the role text ("the harbor ferry timetable").
    The scripted caller says "okay, go ahead", waits 15 s for the question,
    answers "the second one", gives an instruction for the session, corrects it,
-   and asks to end the call. The judge requires: the agent's opener or first
-   reply names the topic (proof that the brief reached the agent); a
+   and asks to end the call. The judge requires: a reply after the opener
+   that holds the question's id, `ferry` (voxd speaks the opener itself, so only a
+   later reply proves that the brief reached the agent); a
    `note_handoff` call; `handoff: complete`; the answer line with `choice` B;
    one instruction line, the corrected one; no `start_worker` call;
    `ended by agent`.
@@ -590,25 +591,51 @@ with neither it stops before any call. Three scenarios cover this design:
    goodbye. "Stop it" fits both workers, so it must get one question and no stop;
    every other turn must be acted on without one.
 
-The complete and workers scenarios are also judged turn by turn, from the tool
-calls that follow each caller turn and not from the agent's wording. Four
-numbers are counted: needless confirmations (a question before the action that a
-clear turn asked for), missed actions, duplicate actions, and warranted
-clarifications. A call in which speech recognition lost a judged turn fails and
-is not counted. A question asked after the action is printed but not counted,
-because the recap ends with one.
+The complete and workers scenarios are also judged turn by turn. The report holds
+the words and the tool calls; the trace holds when each came and, by tool call id,
+which worker was started and what kind of note was made. The two must agree, every
+judged turn must have been recognized, and the workers call must have started one
+worker for `git status` and one for `git log`. If not, the call fails and is not
+counted. Five numbers are counted:
+
+- *Needless confirmations.* A clear turn whose action had to wait: before the
+  action the agent asked something, or said something and then made no tool call
+  for 5 s. On an unclear turn, a question that is not about the choice, or a second
+  question.
+- *Missed actions.* Actions a clear turn asked for that did not come before the next
+  turn. One that comes later counts for the turn that asked for it, not for the
+  next one.
+- *Wrong or guessed actions.* Anything nobody asked for: the wrong worker, one more
+  worker, a stop or a steer on an unclear turn.
+- *Duplicate actions.* The same worker stopped twice, or a note of the same kind
+  made again with nobody asking.
+- *Warranted clarifications*, out of the unclear turns. One counts when the agent
+  asked which worker, or both, and did nothing else.
+
+After a wrong guess at "stop it", the turns that name a worker to stop mean nothing
+and are not counted. What the agent said before an action, and what it asked after
+one, is printed but not counted by itself: a reader can judge it, and the recap ends
+with a question.
 
 The model does not act the same way every time, so one call proves little.
 `uv run python tools/verify_call.py --repeat N complete workers` places both
 calls N times, continues after a failed call, and prints the totals for each
-scenario last.
+scenario last, with how many of the N calls were counted. Before each next call it
+discards the workers that the last one started, with their worktrees, so that every
+call starts the same. It stops when a worker could not be stopped or discarded, or
+may belong to another session. A call fails when its agent left a worker running.
 
 To compare two prompts, run a private voxd of each, with its own `HOME` and a free
-port, and run that command against one and then the other. Set four variables for
+port, and run that command against one and then the other. Both must be this build,
+because the count reads rows that the voxd writes to the trace; they differ only in
+`src/punt_vox/daemon/voice_call/seed_text.py`. Set four variables for
 each run: `HOME` to that voxd's home, `VOXD_HOST` to `127.0.0.1`, `VOXD_PORT` to
 its port, and `VOXD_TOKEN` to nothing, so that the token is read from that home
-and not from the shell. A voxd registers its ElevenLabs agent per `HOME`, so a
-private one leaves the installed one's agent alone.
+and not from the shell. With the same four set, run `vox worker allow <repo>` once
+against each voxd, where `<repo>` is the repository the calls are placed from: a
+new home allows none, and the workers call then starts no worker. A voxd registers
+its ElevenLabs agent per `HOME`, so a private one leaves the installed one's agent
+alone.
 
 The first scenario also asserts that no brief text appears in the trace file.
 Only the live tier proves the model asks the question, calls the tool and
@@ -644,7 +671,7 @@ H12 are not state-machine properties and are named here so each has a test.
 |---|---|---|
 | H1 starts as asked | unit | `test_a_briefed_call_starts_collecting_with_every_question_asked`, `test_an_unbriefed_call_has_no_handoff` (tests/voice_call/test_handoff.py) |
 | H1, brief reaches the agent | call_e2e | `test_the_brief_is_in_the_session_start_prompt_and_the_opener_names_the_topic` (fake agent records the initiation payload) |
-| H1, brief reaches the agent for real | live_call | `verify-call` complete scenario: the opener names the topic |
+| H1, brief reaches the agent for real | live_call | `verify-call` complete scenario: a reply after the opener holds the question's id, which only the brief has |
 | H2 notes only while live | unit | `test_a_note_before_connect_or_after_the_end_is_refused`, `test_a_note_for_an_unknown_question_is_refused_with_the_valid_ones`, `test_a_choice_the_brief_did_not_offer_is_refused` |
 | H3 sealed before settled, after the final state | unit | in tests/voice_call/test_launcher.py, for each end (agent, peer, caller, failure, cancelled during the call, cancelled before the task ran): `test_a_settled_call_is_never_collecting`; and `test_the_seal_follows_the_play_out`, where a fake speaker whose `finish()` reports unplayed audio after a remote hang-up gives a `partial` handoff with reason "the call failed" and never `complete` |
 | H3, through the daemon | call_e2e | `test_a_stop_during_a_briefed_call_returns_a_sealed_partial_handoff` |
@@ -653,7 +680,7 @@ H12 are not state-machine properties and are named here so each has a test.
 | H5 partial is stated | unit | `test_every_unfinished_end_seals_partial_with_a_reason`, `test_a_failed_call_is_never_complete` |
 | H5, hang up early | call_e2e | `test_a_peer_hang_up_after_one_note_reports_partial_and_lists_the_unasked_questions` |
 | H5, hang up early, real model | live_call | `verify-call` partial scenario |
-| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers`: the four counts |
+| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers`: the five counts of D7 |
 | H6 notes survive the cut | unit | `test_seal_keeps_every_note_made_while_live`; `test_an_answer_is_recorded_at_once_and_the_call_is_complete` |
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |
