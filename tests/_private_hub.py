@@ -14,7 +14,7 @@ import tempfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client import LuxClient
 
@@ -47,8 +47,12 @@ class HubView:
 class PrivateHub:
     """The running Hub, driven one action of the user at a time."""
 
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
+    _process: asyncio.subprocess.Process
+
+    def __new__(cls, process: asyncio.subprocess.Process) -> Self:
+        self = super().__new__(cls)
         self._process = process
+        return self
 
     @classmethod
     @asynccontextmanager
