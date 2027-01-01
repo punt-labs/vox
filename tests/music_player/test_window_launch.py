@@ -303,7 +303,7 @@ async def test_a_second_click_lux_refuses_leaves_the_window_where_it_opened(
     [(level, line)] = _said(caplog, "rejected: Room access unavailable")
     assert level == logging.INFO
     assert "a menu click was refused" in line
-    assert "the window was already open" in line
+    assert "asking Lux whether the window is open" in line
 
 
 async def test_a_refused_click_with_no_window_is_an_error_that_says_so(
@@ -337,9 +337,13 @@ async def test_a_refused_click_after_an_opening_without_answer_asks_for_the_wind
         lux.down = False
         await lux.click("there")
         await until(lambda: bool(_said(caplog, "a menu click was refused")))
-        [(_, line)] = _said(caplog, "a menu click was refused")
+        [(level, line)] = _said(caplog, "a menu click was refused")
+        assert level == logging.INFO
         assert "asking Lux whether the window is open" in line
 
         await lux.reconnect()
         await until(lambda: bool(_said(caplog, "window closed until the user opens")))
+        [(level, line)] = _said(caplog, "window closed until the user opens")
+        assert level == logging.WARNING
+        assert "not_found" in line
     assert (lux.shown, lux.has_window) == (["here", "there"], False)

@@ -15,11 +15,12 @@ What a failed push leads to depends on what luxd said:
 
 * luxd does not have the scene, as after a lux restart: the window is closed, and
   nothing is sent until the user opens it again.
-* luxd refused the scene for another reason: the window is still on screen. It stays
-  open, and the scene goes out again, whole. When it was the user's click on a closed
-  window, luxd opened none, and the window stays closed until the next click. A second
-  click that arrives while the first opens the window is refused like this: the window
-  stays where it opened. What goes out again is a refresh, never the click.
+* luxd refused the scene for another reason: that does not say whether luxd has the
+  window. One that counted as open still does, and the scene goes out again, whole,
+  which finds out. When it was the user's click on a closed window, luxd opened none,
+  and the window stays closed until the next click. A second click that arrives while
+  the first opens the window can be refused like this. What goes out again is a
+  refresh, never the click.
 * luxd did not answer, or the push was cancelled: luxd may have done what it was asked.
   The scene goes out again, whole, since a comparison with a scene luxd may not have
   would leave parts of the wrong one standing. A window whose opening went unanswered
@@ -68,8 +69,6 @@ class AnsweredPush:
     refusal: OpError | None
     # Whether the user has the window open after this push, as far as is known.
     is_open: bool
-    # Whether luxd had taken the scene before this one, or none was sent.
-    was_sure: bool
 
     @property
     def is_click(self) -> bool:
@@ -78,21 +77,21 @@ class AnsweredPush:
 
     @property
     def refused_click(self) -> str:
-        """Return why luxd refused a menu click, and what that means for the window."""
-        if not self.is_open:
-            window = "the window did not open"
-        elif self.was_sure:
-            window = "the window was already open"
-        else:
-            window = "asking Lux whether the window is open"
+        """Return why luxd refused a menu click, and what follows for the window."""
+        window = (
+            "asking Lux whether the window is open"
+            if self.is_open
+            else "the window did not open"
+        )
         return f"a menu click was refused ({self.refused_because}); {window}"
 
     @property
     def click_level(self) -> int:
         """Return the level at which to log a menu click that luxd refused.
 
-        Over an open window it is no fault: the user clicked twice, and the window
-        stays where the first click opened it.
+        While the window counts as open, it is not yet known to be a fault: luxd may
+        have the window from an earlier click. The scene that goes out next asks, and
+        a window that is not there is logged then.
         """
         if self.is_open:
             return logging.INFO
@@ -223,7 +222,6 @@ class LiveWindow:
         An exception propagates, a cancellation included: what it means is the
         caller's to decide. Whether the push landed is unknown then.
         """
-        was_sure = not self._unsure
         self._unsure = True
         try:
             refusal = await push.apply(client)
@@ -239,7 +237,7 @@ class LiveWindow:
         else:
             self._live.retract()
             self._send_again()
-        return AnsweredPush(push, refusal, self.is_open, was_sure)
+        return AnsweredPush(push, refusal, self.is_open)
 
     def _closed(self) -> None:
         """Record the window closed, with nothing left to send to it."""

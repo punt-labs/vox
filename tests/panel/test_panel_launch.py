@@ -136,7 +136,7 @@ async def test_a_second_click_lux_refuses_leaves_the_panel_where_it_opened(
     [(level, line)] = _refusals(caplog)
     assert level == logging.INFO
     assert "a menu click was refused" in line
-    assert "the window was already open" in line
+    assert "asking Lux whether the window is open" in line
 
 
 async def test_a_refused_click_with_no_panel_is_a_warning_that_says_so(
@@ -151,6 +151,28 @@ async def test_a_refused_click_with_no_panel_is_a_warning_that_says_so(
     assert level == logging.WARNING
     assert "a menu click was refused" in line
     assert "the window did not open" in line
+
+
+async def test_a_refused_click_after_an_opening_without_answer_asks_for_the_panel(
+    session: _Session, clock: ManualClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody knows whether the first click opened the panel. The next scene asks Lux,
+    # which has no window.
+    caplog.set_level(logging.DEBUG)
+    session.lux.refused_launch = "there"
+    session.lux.is_down = True
+    await session.click("here")
+    session.lux.is_down = False
+    await session.click("there")
+    await clock.advance(60)
+
+    assert (session.lux.launches, session.lux.window) == (["here", "there"], {})
+    [(level, line)] = _refusals(caplog)
+    assert level == logging.INFO
+    assert "asking Lux whether the window is open" in line
+    [gone] = [r for r in caplog.records if "not_found" in r.message]
+    assert gone.levelno == logging.WARNING
+    assert "the panel stays closed until the next click" in gone.message
 
 
 async def test_a_refresh_lux_refuses_behind_a_refused_click_is_a_warning(
