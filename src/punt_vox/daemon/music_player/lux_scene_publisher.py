@@ -234,8 +234,12 @@ class LuxScenePublisher:
         """Send the scene the way its delivery asks for: a menu click, or a refresh."""
         client = self._ensure_client()
         request = self._tabs.name_in(delivery.scene(self._look.look))
-        send = self._window.install if delivery.install else self._window.refresh
-        return await send(client, request)
+        if delivery.launch is None:
+            return await self._window.refresh(client, request)
+        # Only the scene of the click may carry its launch, which opens the window
+        # in the Room where the user clicked.
+        with delivery.launch.serving():
+            return await self._window.install(client, request)
 
     def _log_failure(self, level: int, cause: str) -> None:
         """Log why a push failed and what follows, once for as long as that is so."""
