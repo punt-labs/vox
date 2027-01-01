@@ -3533,18 +3533,21 @@ wrong.
 
 **Superseded:** luxd removed the agent-facing `raise_frame` operation
 (agents read the display, only the user modifies it), so the explicit raise
-above answers 404. A closed frame is now reopened by the display itself when
-its menu entry is clicked: vox registers `Music` and `Vox` with the frame
-each scene lands in (`vox.music`, `vox.panel`), and `FrameRaiser` is deleted.
-A content push still never reopens a closed frame.
+above answers 404, and `FrameRaiser` is deleted. vox registers `Music` and
+`Vox` with the frame each scene lands in (`vox.music`, `vox.panel`). On a
+click, the display brings forward that frame if it still exists, docked or
+covered. A window the user closed is opened by the `show` that answers the
+click. That `show` carries the click's `WindowLaunch`, a key that lux accepts
+once, and lux opens the window in the Room where the user clicked. A content
+push that carries no launch never opens a closed window.
 
-Observability moved with the reopen. `FrameRaiser` logged a refused or
-missing raise in `vox.log`; now the reopen happens inside the display on the
-click, and the hub accepts a menu entry's `frame_id` without checking that a
-frame of that name exists. So `vox.log` records only which frame each entry
-was registered for (the registration and refusal lines carry the entry, frame
-included). A reopen that does nothing — a frame id that drifted from the
-scene's, a failed restore in the display, or a luxd too old to act on
+Observability is split the same way. A `show` that lux refuses is logged in
+`vox.log`. Bringing a docked window forward happens inside the display, and
+the hub accepts a menu entry's `frame_id` without checking that a frame of
+that name exists. So for that step `vox.log` records only which frame each
+entry was registered for (the registration and refusal lines carry the entry,
+frame included). A click that brings nothing forward — a frame id that drifted
+from the scene's, a failed restore in the display, or a luxd too old to act on
 `frame_id` — shows up only on the lux side (`error.ls`, `event.ls`). Drift is
 caught at CI time by `tests/test_lux_common/test_menu_frame_contract.py`,
 which compares lux's own computation of the registered frame with the frame
