@@ -1,0 +1,24 @@
+results:
+    - mission: m-2027-01-01-009
+      round: 1
+      created_at: "2027-01-01T01:19:19Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.88
+      files_changed:
+        - path: docs/design/album-origin.md
+          added: 220
+          removed: 59
+      evidence:
+        - name: 'markdownlint-cli2 0.24.0 on docs/design/album-origin.md: 0 issues'
+          status: pass
+        - name: 'Claude Code changelog 2.1.89 (local cached copy): hook output over 10,000 characters is saved to disk with a path and a 2,000-character preview'
+          status: pass
+        - name: 'Sample replies printed by jq: 12 tracks, base 300 and variations 130, is 4,516 characters; one part at both 4,000-character maxima is 9,026'
+          status: pass
+        - name: 'Read the code for each claim: album_indexer.py, folder_tracks.py, album_contents.py, prompts.py, control.py, program_view.py, music_replay.py, suppress-output.sh'
+          status: pass
+      prose: |
+        Every ruling (H1, H2, M1 to M5, L1 to L4) is applied. Design only: paging,
+        the export name and the agent case are not built, so no behavior was run.
+        The hooks reference page was not read; the limit is cited from the changelog.

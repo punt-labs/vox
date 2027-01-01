@@ -1,0 +1,33 @@
+mission_id: m-2027-01-01-001
+status: closed
+type: write
+created_at: "2027-01-01T00:54:00Z"
+updated_at: "2027-01-01T01:10:50Z"
+closed_at: "2027-01-01T01:10:50Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T00:54:00Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2842
+write_set:
+    - docs/design/album-origin.md
+success_criteria:
+    - covers the problem, the chosen approach and the rejected alternatives
+    - names how the design will be verified
+    - if the design has a state machine, its formal specification passes the repository's checker and the output is recorded
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    Write the design for album-origin in docs/design/album-origin.md: the problem, the chosen approach, the alternatives rejected and why. Specify a state machine formally.
+
+    PL-2842: record how each album was made, so a person can ask an agent for similar or different music. Read first: .tmp/album-origin/issue.md, docs/WORKFLOW.md, docs/design/oo-ratchet-advice.md.
+pipeline: design-2027-01-01-7d01d2
