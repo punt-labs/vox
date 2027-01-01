@@ -192,13 +192,13 @@ them together in `from_wire`, so no other code knows the rule. The tool text of
 ### Long albums in `music_show`
 
 Claude Code passes hook output to the agent only up to 10,000 characters. A
-longer one is saved to a file, and the agent gets the path and a preview of
-2,000 characters ([Claude Code changelog][limit], version 2.1.89). This applies
+longer one is saved to a file, and the agent gets the path and a preview of up
+to 2,000 characters ([Claude Code hooks reference][limit]). This applies
 to `music_show`, because `suppress-output.sh` passes the reply to the agent as
 `additionalContext`. The hook prints the reply with `jq`, which indents it, and
 the indented text is what counts.
 
-[limit]: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+[limit]: https://code.claude.com/docs/en/hooks
 
 Two things keep a reply under the limit:
 
@@ -215,9 +215,18 @@ Two things keep a reply under the limit:
 The 1,000 characters between the two numbers leave room for a page of one part.
 A page always has at least one part, so the agent always gets further. A
 part whose base prompt and variation both have the maximum of 4,000 characters
-gives a sample reply of 9,026. If a long `user_request` takes such a page past
-10,000, the agent gets Claude Code's file path and preview, and reads the
-complete reply from that file.
+gives a sample reply of 9,026.
+
+A page of one part can still pass 10,000 characters. `user_request` has no length
+limit, and each page repeats it. With prompts at the maximum, a request of about
+1,000 characters is enough; with ordinary prompts it takes about 8,600. Nothing is
+lost, because the saved file has the whole reply. Claude Code does not ask the
+agent to read that file, so two things make sure the agent can go on:
+
+- The tool text of `music_show` and the `music-create` skill tell the agent to
+  read the saved file before it uses the record.
+- `next_part` comes before `program` and `parts` in the reply, so the preview
+  shows it.
 
 Each page has the `program` row, so it can be read alone. `faults` are on the
 first page only. A `from_part` below 1, or past the last part, is refused with
@@ -300,8 +309,8 @@ list `origins` holds the shared records. Unknown fields are left out.
 }
 ```
 
-The MCP reply has the same fields, with `message` and, on a page that is not the
-last, `next_part`.
+The MCP reply has the same fields. Before them it has `message` and, on a page
+that is not the last, `next_part`.
 
 `ShowHandler` already opens each finished file for its title, in a worker
 thread. The record comes from the same read. The client and the daemon ship in
@@ -429,6 +438,7 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 | `music_create` and `music_show` through the installed `vox mcp` | One call returns the same record, and `message` has one line |
 | The real `music_show` reply of a 12-track album, passed through `suppress-output.sh` | The `additionalContext` is at most 10,000 characters, and every complete prompt rebuilt from it equals the `vox prompt` frame |
 | The same for an album of 24 tracks from two scripts with long prompts | Following `next_part` gives every part once, in order. Each page passes the two checks above. |
+| A page of one part that is over the limit, with more parts after it, passed through `suppress-output.sh` | `next_part` is in the first 2,000 characters of the `additionalContext` |
 | A `from_part` of 0, and one past the last part | Refused, with the number of parts |
 | `vox music get`, then copy the folder into the library of a second private `voxd` | That `voxd` lists the album, and `vox music show` gives the same prompts and origin |
 | Copy an album's own folder there without its index, then add the index | It is not listed, and the log says it waits. Once the index is there, it is listed with its own id. |
