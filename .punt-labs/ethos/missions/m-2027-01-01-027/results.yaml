@@ -1,0 +1,62 @@
+results:
+    - mission: m-2027-01-01-027
+      round: 1
+      created_at: "2027-01-01T09:15:38Z"
+      author: rmh
+      verdict: escalate
+      confidence: 0.8
+      files_changed:
+        - path: docs/voice-call-handoff.md
+          added: 0
+          removed: 0
+        - path: plugin/commands/call.md
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/voice_call/seed_text.py
+          added: 0
+          removed: 0
+        - path: tests/test_verify_call.py
+          added: 0
+          removed: 0
+        - path: tests/voice_call/fresh_role.txt
+          added: 0
+          removed: 0
+        - path: tests/voice_call/test_acts_on_clear_words.py
+          added: 0
+          removed: 0
+        - path: tools/verify_call.py
+          added: 0
+          removed: 0
+        - path: tools/verify_judge.py
+          added: 0
+          removed: 0
+        - path: tools/verify_script.py
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'make check on 705cf91a: exit 0, 17983 passed, 2 skipped, every enforced ratchet passes'
+          status: pass
+        - name: 'Prompt wording: before, all 12 cases failed; after, they pass. Proves the words are there, not the model''s behaviour'
+          status: pass
+        - name: '/call wording: before, 1 failed; after, 19 passed'
+          status: pass
+        - name: 'Live check unit tests: 10 failed, 202 passed with six deliberate faults; 212 passed restored'
+          status: pass
+        - name: 'Turn counts on a real voxd''s report and trace with a fake agent: 3 passed'
+          status: pass
+        - name: 'make test-call-e2e: 52 passed'
+          status: pass
+        - name: 'verify_call.py with VOXD_PORT=8421 (host unreachable): refused, exit 2'
+          status: pass
+      open_questions:
+        - 'Request write_set expansion: the five files named in the prose'
+      prose: |
+        The work is complete and committed in 9abd6f52, 53ed12c7, de778c05 and
+        705cf91a. The only reason for escalating is that the five files below, which
+        the work needed, are outside the write set.
+
+        Changed outside the write set, so absent from files_changed:
+        .punt-labs/oo-ratchet/oo-audit.jsonl and oo-baseline.json (written by make
+        update-oo), plugin/commands/call-dev.md (the copy of call.md),
+        tests/test_call_command.py (it asserted the old confirmation rule), and
+        tests/e2e_call/test_judge_e2e.py (new: the judge on a real voxd's output).

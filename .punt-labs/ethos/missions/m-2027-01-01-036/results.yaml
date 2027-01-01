@@ -1,0 +1,87 @@
+results:
+    - mission: m-2027-01-01-036
+      round: 1
+      created_at: "2027-01-01T15:14:19Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 0
+          removed: 0
+        - path: docs/design/native-vox.md
+          added: 0
+          removed: 0
+        - path: docs/voice-call-handoff.md
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/voice_call/seed_text.py
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/workers/own_checkout.py
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/workers/worktrees.py
+          added: 0
+          removed: 0
+        - path: tests/e2e_call/test_judge_e2e.py
+          added: 0
+          removed: 0
+        - path: tests/e2e_call/test_worker_e2e.py
+          added: 0
+          removed: 0
+        - path: tests/test_verify_actions.py
+          added: 0
+          removed: 0
+        - path: tests/test_verify_call.py
+          added: 0
+          removed: 0
+        - path: tests/voice_call/fresh_role.txt
+          added: 0
+          removed: 0
+        - path: tests/voice_call/test_acts_on_clear_words.py
+          added: 0
+          removed: 0
+        - path: tests/workers/test_finished.py
+          added: 0
+          removed: 0
+        - path: tests/workers/test_worktrees.py
+          added: 0
+          removed: 0
+        - path: tools/verify_actions.py
+          added: 0
+          removed: 0
+        - path: tools/verify_call.py
+          added: 0
+          removed: 0
+        - path: tools/verify_script.py
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'make check on debc130d: exit 0, 18074 passed, 2 skipped, every enforced ratchet passes'
+          status: pass
+        - name: 'make test-call-e2e on debc130d: 52 passed'
+          status: pass
+        - name: 'A, closing recap: before 2 failed; after 1252 passed in tests/voice_call'
+          status: pass
+        - name: 'A2, stop it about the worker just spoken of: before 9 failed, 280 passed; after 289 passed'
+          status: pass
+        - name: 'A3, adopt a call only by its printed id: before 7 failed, 207 passed; after 214 passed'
+          status: pass
+        - name: 'B, retire for a linked worktree: before 8 failed, 64 passed, and the real command refused; after 365 passed and 4 end-to-end passed'
+          status: pass
+        - name: 'C, one result for each turn: before 71 failed, 214 passed; after 285 passed'
+          status: pass
+        - name: 'D, documents: make docs reports 0 issues'
+          status: pass
+        - name: 'Real calls: none made by the worker, left to the leader by the brief'
+          status: skip

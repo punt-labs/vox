@@ -1,0 +1,34 @@
+mission_id: m-2027-01-01-030
+status: closed
+type: demo
+created_at: "2027-01-01T08:49:31Z"
+updated_at: "2027-01-01T17:07:45Z"
+closed_at: "2027-01-01T17:07:45Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T08:49:31Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set: []
+success_criteria:
+    - the tested commit is recorded
+    - each command run and its actual output are recorded
+    - any difference from the expected behaviour is reported
+budget:
+    rounds: 1
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Demonstrate call-no-confirmations through the real entry point: the installed or built command, server, hook or page a user would run. Tests alone do not count. Put the commit tested, each command and its actual output in the mission result. Change no files.
+
+    Work in the worktree <repo>/.claude/worktrees/call-no-confirmations, branch fix/call-no-confirmations. Settled by Jim: no confirmations. The call agent acts on the person's clear word and never asks for it again. It asks once, and only when the target is unclear (two equally plausible workers or options). The closing recap stays. Worker permission prompts stay. The confirmation rule in plugin/commands/call.md goes: the coding agent acts on what the person said in the call. Read issue PL-1915, DESIGN.md's call entries, and docs/WORKFLOW.md first. Write the failing test first; first commit within 30 minutes. The live check must also run on Linux, where macOS say does not exist, and must never reach the real voxd on port 8421.
+pipeline: build-2027-01-01-e446c4
+depends_on:
+    - m-2027-01-01-029

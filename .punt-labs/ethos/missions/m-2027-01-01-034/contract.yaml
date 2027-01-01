@@ -1,0 +1,48 @@
+mission_id: m-2027-01-01-034
+status: failed
+type: implement
+created_at: "2027-01-01T09:16:14Z"
+updated_at: "2027-01-01T09:39:04Z"
+closed_at: "2027-01-01T09:39:04Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T09:16:14Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set:
+    - src/punt_vox/daemon/voice_call/seed_text.py
+    - plugin/commands/call.md
+    - plugin/commands/call-dev.md
+    - tools/verify_call.py
+    - tools/verify_judge.py
+    - tools/verify_script.py
+    - tests/test_verify_call.py
+    - tests/test_call_command.py
+    - tests/voice_call/
+    - tests/e2e_call/test_judge_e2e.py
+    - docs/voice-call-handoff.md
+    - docs/voxd-agent-provisioning.md
+    - .punt-labs/oo-ratchet/oo-baseline.json
+    - .punt-labs/oo-ratchet/oo-audit.jsonl
+success_criteria:
+    - the call agent's prompt says to act at once on a clear word and to ask once only when the target is unclear, with a test that failed before
+    - the confirmation rule is gone from the call command, its copy and the handoff document
+    - the live check covers the acceptance cases of PL-1915, counts the four numbers, repeats N times and runs on Linux
+    - the live check runs against an installed voxd on port 8421 as well as a private one
+    - make check passes
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'Replaces m-2027-01-01-027, whose write set left out five files that the work needs. The work is committed in 9abd6f52, 53ed12c7, de778c05 and 705cf91a on fix/call-no-confirmations, in the worktree .claude/worktrees/call-no-confirmations. What remains: remove the refusal of port 8421 from tools/verify_call.py, its tests and the handoff document, because an installed voxd listens there and make verify-call exists to test it. Correct the mention of macOS say in docs/voxd-agent-provisioning.md. The worker places no real call and contacts no voxd on port 8421.'
+pipeline: build-2027-01-01-e446c4
+depends_on:
+    - m-2027-01-01-026
+replaces: m-2027-01-01-027
