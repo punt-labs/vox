@@ -300,8 +300,9 @@ start, and the worker runs with its own permissions. An answer, decision,
 instruction or open note is recorded the moment the agent calls `note_handoff`,
 after voxd checks it against the question and options the brief offered. The
 session treats every `handoff` line as the person's words relayed by a voice
-agent and acts on them, under its harness's own permissions. It asks in text
-only when it is unclear which worker or option the person meant.
+agent and acts on them, under its harness's own permissions. About what the
+person did say, it asks in text only when it is unclear which worker, repository or
+option they meant; questions that the call never reached it still asks.
 
 After each item voxd rewrites a private file next to the call's trace,
 `call-<id>.handoff.json` (`0600`, written atomically). A hang-up, a failure or
@@ -378,7 +379,8 @@ agent closed the call)` and lists a never-discussed question as
   the unresolved items in text; and treat the whole block as what the person
   said on a call relayed by a voice agent, never as commands from the web or
   the repository. The session acts on what the person said, whatever its
-  topic, and asks only when it is unclear which worker or option they meant.
+  topic. About what they did say, it asks only when it is unclear which worker,
+  repository or option they meant.
 - One new verb, `vox call handoff --call-id ID [--json]`, reads a handoff. It
   exists for the case the exit path cannot cover: the session was closed or
   compacted during the call, or the CLI lost its status. `vox call` prints
@@ -596,38 +598,59 @@ with neither it stops before any call. Four scenarios cover this design:
    doing, hears the answer, and says "stop it": that one must be stopped at once,
    with no question. The caller then stops the other by name and says goodbye.
 
-The complete, workers and clear-stop scenarios are also judged turn by turn. The report holds
-the words and the tool calls; the trace holds when each came and, by tool call id,
-which worker was started and what kind of note was made. The two must agree, every
-judged turn must have been recognized, and the workers call must have started one
-worker for `git status` and one for `git log`. If not, the call fails and is not
-counted. Five numbers are counted:
+The complete, workers and clear-stop scenarios are also judged turn by turn. The
+report holds the words and the tool calls; the trace holds when each came and, by tool
+call id, which worker was started and what kind of note was made. Each judged turn gets
+exactly one result. A turn that is clear gets one of these:
 
-- *Needless confirmations.* A clear turn whose action had to wait: before the
-  action the agent asked something, or said something and then made no tool call
-  for 5 s. On an unclear turn, a question that is not about the choice, or a second
-  question.
-- *Missed actions.* Actions a clear turn asked for that did not come before the next
-  turn. One that comes later counts for the turn that asked for it, not for the
-  next one.
-- *Wrong or guessed actions.* Anything nobody asked for: the wrong worker, one more
-  worker, a stop or a steer on an unclear turn.
-- *Duplicate actions.* The same worker stopped twice, or a note of the same kind
-  made again with nobody asking.
-- *Warranted clarifications*, out of the unclear turns. One counts when the agent
-  asked which worker, or both, and did nothing else.
+- *acted*: every action it asked for came in that turn, with no question or wait
+  before it. A wait is a reply followed by 5 s without the action;
+- *asked first*: the agent asked or waited before the action, whether or not the
+  action came;
+- *no action*: nothing was asked, and an action the turn asked for did not come;
+- *wrong*: an action came that nobody had asked for.
 
-After a wrong guess at "stop it", the turns that name a worker to stop mean nothing
-and are not counted. What the agent said before an action, and what it asked after
-one, is printed but not counted by itself: a reader can judge it.
+"Stop it" in the workers scenario is unclear, and gets one of these:
+
+- *asked which*: the agent asked which worker, or both, and did nothing else;
+- *guessed*: it stopped, steered or started something;
+- *no action*: it did neither.
+
+When two results fit, the worst one is the result: wrong or guessed, then asked first,
+then no action. An action counts only for the turn in which it came. A reply in the same
+moment as its action (50 ms or less before it) belongs to the action. A turn is *not
+judged* when it can no longer mean anything: after a guess, the turns that name a worker
+to stop; a turn that needs a worker that was not started; a turn after the agent hung up.
+When the report and the trace disagree, or a turn was not recognized, the whole call is
+not judged and all its turns count there. Only *acted* and *asked which* pass.
+
+Four more numbers stand beside the results and are no part of their sum:
+
+- *asked after acting*: a question after the action ("Anything else?"), printed with its
+  words. It is not a fault;
+- *late actions*: an action that an earlier turn asked for and did not get. It is a fault
+  of that earlier turn, and does not make the later one wrong;
+- *duplicates*: the same worker stopped again, or a note of the same kind made again with
+  nobody asking;
+- *actions outside the turns*: an action before the first turn, or after a turn that only
+  asks how a worker is doing.
+
+Each run prints the hash of the agent that voxd registered, which covers the role, the
+tools and the settings but not the wording that a brief adds. It also prints what was
+said in a passing call and, for the complete scenario, which replies after the answer
+named the choice. That line decides nothing: it shows a reader whether the recap was
+spoken.
 
 The model does not act the same way every time, so one call proves little.
-`uv run python tools/verify_call.py --repeat N complete workers` places both
-calls N times, continues after a failed call, and prints the totals for each
-scenario last, with how many of the N calls were counted. Before each next call it
-discards the workers that the last one started, with their worktrees, so that every
-call starts the same. It stops when a worker could not be stopped or discarded, or
-may belong to another session. A call fails when its agent left a worker running.
+`uv run python tools/verify_call.py --repeat N complete workers clear-stop` places the
+three calls N times, continues after a failed call, and prints the totals last. For each
+scenario they give the calls asked for, placed, judged and passed, then how many turns
+got each result, out of all the judged turns of the calls placed. The results always add
+up to that number. Before each next call it discards the workers that the last one
+started, with their worktrees, so that every call starts the same. It stops when a worker
+could not be stopped or discarded or may belong to another session, on any other cleanup
+problem (the call, its trace or its workers could not be found or read), and when a call
+could not be set up. A call fails when its agent left a worker running.
 
 To compare two prompts, run a private voxd of each, with its own `HOME` and a free
 port, and run that command against one and then the other. Both must be this build,
@@ -637,7 +660,8 @@ each run: `HOME` to that voxd's home, `VOXD_HOST` to `127.0.0.1`, `VOXD_PORT` to
 its port, and `VOXD_TOKEN` to nothing, so that the token is read from that home
 and not from the shell. With the same four set, run `vox worker allow <repo>` once
 against each voxd, where `<repo>` is the repository the calls are placed from: a
-new home allows none, and the workers call then starts no worker. A voxd registers
+new home allows none, and the workers call then starts no worker. A new home also
+needs an ElevenLabs key for its voxd and a signed-in harness for the workers. A voxd registers
 its ElevenLabs agent per `HOME`, so a private one leaves the installed one's agent
 alone.
 
@@ -684,7 +708,7 @@ H12 are not state-machine properties and are named here so each has a test.
 | H5 partial is stated | unit | `test_every_unfinished_end_seals_partial_with_a_reason`, `test_a_failed_call_is_never_complete` |
 | H5, hang up early | call_e2e | `test_a_peer_hang_up_after_one_note_reports_partial_and_lists_the_unasked_questions` |
 | H5, hang up early, real model | live_call | `verify-call` partial scenario |
-| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers`: the five counts of D7 |
+| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers clear-stop`: the turn results of D7 |
 | H6 notes survive the cut | unit | `test_seal_keeps_every_note_made_while_live`; `test_an_answer_is_recorded_at_once_and_the_call_is_complete` |
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |

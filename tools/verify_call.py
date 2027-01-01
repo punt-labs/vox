@@ -772,7 +772,7 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
     A single round stops at the first scenario that does not pass. A repeated one
     goes on, because its totals are the result. Between its calls the workers of
     the last call are discarded, so that each call finds the same start. It stops
-    when they could not be, or when a call could not be set up. Exits non-zero on
+    on any cleanup problem, or when a call could not be set up. Exits non-zero on
     any FAIL.
     """
     if unknown := next((n for n in scenarios if n not in SCENARIOS), None):
