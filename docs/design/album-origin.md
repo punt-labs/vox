@@ -101,7 +101,7 @@ SDK's `music.stream` accepts `model_id`, and its type names `music_v1`,
 |--------------|-----|---------|
 | `user_request` | key `user_request` in the script on stdin | What the user asked for, in their words |
 | `based_on` | `--based-on` | The id or name of the album this one starts from |
-| `based_on_part` | `--based-on-part` | One part of it, by the number `music_play` takes |
+| `based_on_track` | `--based-on-track` | One track of it, by its `track` number in `music_show` |
 
 The argument is `user_request` because `CreateArgs` already has a method named
 `request`.
@@ -110,21 +110,52 @@ The argument is `user_request` because `CreateArgs` already has a method named
 `user_request` counts as absent, as a blank style does. A blank `based_on` is
 refused, as a blank `program` is: it is most often an empty shell variable.
 
-`based_on` and `based_on_part` are options, not keys of a script. A script that
-has one is refused with the advice to use `--based-on` or `--based-on-part`, as
+The source is named by track number, not by part number. A part number is the
+position among the finished tracks, so it can change between `music_show` and
+`music_create`, and the wrong track would be recorded for good. The number of a
+track that vox made does not change in its album. Other files, and those of an
+exported album, can get new numbers when a file is added to their folder. The
+reply of `music_create` has the title of the source, so the agent can notice a
+wrong track. The text form of `music_show` adds the track number to a part
+when the two differ: `part 2 (track 3): First Light (3:10)`.
+
+`based_on` and `based_on_track` are options, not keys of a script. A script that
+has one is refused with the advice to use `--based-on` or `--based-on-track`, as
 one with `program` or `title` is now.
 
 voxd resolves `based_on` before it creates or changes any album. It stores the
-id, the name and, for a part, the track number and title. The record therefore
-still reads well after the source is renamed or removed. The part number itself
-is not stored, because it can change as more tracks are finished.
+id, the name and, for a track, its number and title. The record therefore
+still reads well after the source is renamed or removed. When the title cannot be
+read from the source file, or the file has none, it is left out and voxd logs a
+warning. It is also left out when it is the stand-in for that track, such as
+`Track 3`. vox writes the stand-in into the file itself when a prompt gives no
+name, so finding it there does not make it a title.
 
-Two more inputs are refused, before any album is made or any credit is spent:
+Three more inputs are refused, before any album is made or any credit is spent:
 
-- **`based_on` names no album, or `based_on_part` no finished part.** A typing
+- **`based_on` names no album, or `based_on_track` no finished track.** A typing
   error would otherwise be written into paid tracks that are never made again.
-- **`based_on_part` without `based_on`.** The number would otherwise be dropped
+- **`based_on_track` without `based_on`.** The number would otherwise be dropped
   silently.
+- **Text that UTF-8 cannot encode, such as half of an emoji, or that contains a
+  NUL character.** This covers every text that goes into the record: the request,
+  the base prompt, the variations, the style and the mood. The first makes the tag
+  write fail after the track is paid for. The second loses the words after the NUL
+  when it is read.
+
+The reply of `music_create` gives back what voxd recorded: the request, and the
+source with its id, name, track number and title. These fields come last, after
+`note` and `warning`, because a long request could otherwise push `album_id` and
+`started` out of the preview described under
+[Long albums](#long-albums-in-music_show).
+
+When voxd runs an older version, on another computer or because it was not
+restarted after an upgrade, it ignores the new inputs and its reply lacks these
+fields. So when the client sent a `user_request` or a `based_on`, and `started`
+is not empty, it checks that the same field is in the reply. If not, the CLI and
+the MCP tool add a `warning`: voxd did not record the request or the source, the
+tracks being made will not have it, and voxd needs an upgrade and a restart. A
+call that starts no tracks records nothing and gives no such warning.
 
 Music outside the vox library can be named in `user_request`.
 
@@ -156,8 +187,8 @@ The text form follows three rules:
 - A prompt that equals its base prompt has no `prompt:` line. This is the case
   for an album of one track, whose script has no variations. The `base prompt:`
   line shows the text.
-- When a part has no origin, the text ends with the album's own style and mood,
-  labelled as the album's tags, because they may be stand-ins:
+- When a part whose tags were read has no origin, the text ends with the album's
+  own style and mood, labelled as the album's tags, because they may be stand-ins:
 
   ```text
     album tags: style Classical Piano, mood calm
@@ -275,14 +306,26 @@ standard frame holds it. The mood that was asked for is in the record.
   "type": "program_create",
   "user_request": "something like Dawn Patrol, but slower",
   "based_on": "1a2b3c",
-  "based_on_part": 2
+  "based_on_track": 3
 }
 ```
 
-The `program_create` reply does not change.
+The `program_create` reply gains the same record, resolved. Each field is left
+out when it was not given.
 
-In the `program_show` reply, each part gains `variation` or `prompt`, and a new
-list `origins` holds the shared records. Unknown fields are left out.
+```json
+{
+  "user_request": "something like Dawn Patrol, but slower",
+  "based_on": {"id": "1a2b3c", "album": "Dawn Patrol",
+               "track": 3, "title": "First Light"}
+}
+```
+
+In the `program_show` reply, each part gains `variation` or `prompt`, and
+`unreadable` when its tags cannot be read. A new list `origins` holds the shared
+records. Fields that are not known are left out, but `origins` is always there,
+even when empty. A reply without it comes from an older voxd, and the CLI and the
+MCP tool add a `warning` that voxd needs an upgrade and a restart to show records.
 
 ```json
 {
@@ -290,7 +333,10 @@ list `origins` holds the shared records. Unknown fields are left out.
   "program": {},
   "parts": [
     {"part": 1, "track": 1, "title": "Neon Rain", "duration_ms": 182000,
-     "variation": "slow arpeggio, 84 BPM"}
+     "variation": "slow arpeggio, 84 BPM"},
+    {"part": 2, "track": 3, "title": "Track 3", "duration_ms": 181000,
+     "prompt": "warm analog synthwave, instrumental, loopable half-time drums",
+     "unreadable": "the tags are damaged"}
   ],
   "faults": [],
   "origins": [
@@ -313,8 +359,7 @@ The MCP reply has the same fields. Before them it has `message` and, on a page
 that is not the last, `next_part`.
 
 `ShowHandler` already opens each finished file for its title, in a worker
-thread. The record comes from the same read. The client and the daemon ship in
-one package and change together.
+thread. The record comes from the same read.
 
 The client sets no receive limit, so the `websockets` default of 1 MiB applies.
 A 12-track album with the base prompt and every variation at the 4,000-character
@@ -339,12 +384,16 @@ maximum needs about 55 KB of ASCII text, so the limit stays as it is.
   the folder is renamed.
 - **A retry.** Tracks made by a later `music_create` carry what that call
   passed, with its own date, and appear as a second entry in `origins`. The tool
-  text and the skill tell the agent to repeat `user_request` and `based_on`, and
-  to leave `based_on` and `based_on_part` out if the source has been removed since.
+  text and the skill tell the agent to repeat `user_request`, `based_on` and
+  `based_on_track`, and to leave the last two out if the source has been removed
+  since.
 - **A failed track.** It has no audio, so it has no record. Its prompt stays in
   the index.
 - **A file whose tags cannot be read.** The part is listed by its number, as it
-  is now, with the prompt from the index and no origin.
+  is now, with the prompt from the index. It also has the field `unreadable`, with
+  the reason and no host path, and the text shows it:
+  `part 3: Track 3 (tags not readable: ...)`. voxd logs a warning. Without this, a
+  damaged file would look like a track that never had a record.
 - **The user's words leave with the file.** Anyone given a copy of the MP3 can
   read `vox request`. The tool text says so.
 
@@ -390,8 +439,8 @@ and the indexer's rules do not change. No Z specification is needed.
 | File | Change |
 |------|--------|
 | `src/punt_vox/core/types/programs/track_origin.py` (new) | `TrackOrigin`, `BasedOn` |
-| `src/punt_vox/core/types/programs/control.py` | `StartRequest`: the three inputs, the script key, the advice for the two options, and the wire fields |
-| `src/punt_vox/core/types/programs/program_view.py` | The prompt of a part, `origins`, their wire form and display, the album's tags, and `page` |
+| `src/punt_vox/core/types/programs/control.py` | `StartRequest`: the three inputs, the script key, the advice for the two options, the text checks and the wire fields. `CommandOutcome`: the two fields of the reply, and the one rule for the `warning` that the CLI and the MCP tool share |
+| `src/punt_vox/core/types/programs/program_view.py` | The prompt of a part, `origins`, `unreadable`, their wire form and display, the track number in the text, the album's tags, the `warning` for a reply without `origins`, and `page` |
 | `src/punt_vox/core/types/provider_protocols.py` | `MusicProvider.model` |
 | `src/punt_vox/daemon/programs/part_tags.py`, `audio_tags.py` | The `origin` field |
 | `src/punt_vox/daemon/programs/mp3_file.py` | Write and read the frames |
@@ -400,13 +449,16 @@ and the indexer's rules do not change. No Z specification is needed.
 | `src/punt_vox/daemon/programs/music_producer.py` | Add the model |
 | `src/punt_vox/daemon/programs/edge_trim.py` | Pass the model through |
 | `src/punt_vox/daemon/providers/elevenlabs_music.py` | Send and expose the model |
-| `src/punt_vox/daemon/programs/show_handler.py` | Return prompts and origins |
+| `src/punt_vox/daemon/programs/show_handler.py` | Return prompts, origins and why a file is not readable |
+| `src/punt_vox/daemon/programs/creation/creation_start.py` | Carry the recorded request and source into the reply |
+| `src/punt_vox/client/programs.py` | Parse the two fields of the reply |
+| `src/punt_vox/cli/music_control.py` | Accept a `warning` that depends on the reply |
 | `src/punt_vox/daemon/programs/folder_tracks.py` | The pattern of a folder vox named, and `export_name` |
 | `src/punt_vox/daemon/programs/album_indexer.py` | Take the pattern from `folder_tracks.py` |
 | `src/punt_vox/daemon/programs/album_contents.py` | Give the export name |
-| `src/punt_vox/mcp/music_create.py` | The three arguments and the tool text |
-| `src/punt_vox/mcp/music_replay.py` | `from_part`, `next_part`, the one-line `message` and the tool text |
-| `src/punt_vox/cli/music.py` | The two options and the help text |
+| `src/punt_vox/mcp/music_create.py` | The three arguments, the `warning` and the tool text |
+| `src/punt_vox/mcp/music_replay.py` | `from_part`, `next_part`, the one-line `message`, the `warning` and the tool text |
+| `src/punt_vox/cli/music.py` | The two options, the `warning` and the help text |
 | `plugin/skills/music-create/SKILL.md`, `plugin/commands/music.md`, and the `-dev` copy of each | When to pass the new arguments, how to make similar music, and how to read a long album |
 | `src/punt_vox/assets/agent-guide.md`, `.punt-labs/vox/CLAUDE.md` | The same, in the agent guide |
 | `docs/design/package-structure.csv` | A row for the new module |
@@ -430,7 +482,7 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 
 | Case | Expected |
 |------|----------|
-| Create a track with a request, then a second album with `--based-on` and `--based-on-part` | Each MP3 has the expected `vox ...` frames, read with mutagen. The second names the first by id, name, track and title. |
+| Create a track with a request, then a second album with `--based-on` and `--based-on-track` | Each MP3 has the expected `vox ...` frames, read with mutagen. The second names the first by id, name, track and title. |
 | The same files | The title, album, artist, genre and track frames are what they are today |
 | The body the stand-in received | `model_id` is `music_v1`, and equals the `vox model` frame |
 | `vox music show`, as JSON and as text | Prompts and origin match the frames |
@@ -447,7 +499,9 @@ which belong in `tests/e2e/test_installed_mcp.py`.
 | Create with no style, mood or request | Those frames are absent, not empty and not `ambient` |
 | An album whose index has prompts but whose files have no `vox` frames | The prompts are shown whole, the text has the `album tags:` line, `origins` is empty, and the files are unchanged byte for byte |
 | A tone file vox did not make | No prompt and no origin, and it plays |
-| An unknown or blank `--based-on`, a part that does not exist, a part with no album, and a script with the key `based_on` | Refused with the reason. The stand-in receives no request and no album appears. |
+| An unknown or blank `--based-on`, a track that does not exist, a track with no album, a script with the key `based_on`, and a NUL or half of an emoji in the request, the base prompt, a variation, the style or the mood | Refused with the reason. The stand-in receives no request and no album appears. |
+| A source whose track 2 finishes between `music_show` and `music_create`, based on its track 3 | The record names track 3 |
+| An album with one damaged file and one missing file | Both parts say why they are not readable, and the other parts are complete |
 
 ### An agent asked for similar music
 
@@ -474,7 +528,17 @@ MP3s have the id of Dawn Patrol in `vox based on id`, the user's words in
 - `write_tags` and `read_tags` return the same origin, including text with line
   breaks, non-ASCII characters and 4,000 characters.
 - `StartRequest` trims `user_request`, takes a blank one as absent, and refuses a
-  blank `based_on`.
+  blank `based_on`, and a NUL or text that UTF-8 cannot encode in any text of the
+  record.
+- A `program_create` reply without the record gives the `warning`, in the CLI and
+  in the MCP tool, when the request had a `user_request` or a `based_on`. A reply
+  that started no tracks does not.
+- A `program_show` reply without `origins` gives the `warning`, and one with an
+  empty list does not.
+- A source track with no readable title, or with the title tag `Track 3` on track
+  3, is recorded without `vox based on title`.
+- A part whose number differs from its track number is shown as
+  `part 2 (track 3): ...`.
 - Two creations in one album give two origins with the right part numbers.
 - A track found on disk but not in the index is still recognized by its prompt
   and keeps its record.
