@@ -21,8 +21,8 @@ def role(request: pytest.FixtureRequest) -> str:
 
 def test_every_call_acts_at_once_on_what_the_person_clearly_says(role: str) -> None:
     assert (
-        "Act at once on a clear answer, choice, correction, instruction or goodbye"
-        in role
+        "Act at once when the person gives you a clear answer, choice, correction "
+        "or instruction" in role
     )
 
 
@@ -34,9 +34,29 @@ def test_an_ordinal_or_a_letter_after_options_is_clear(role: str) -> None:
     assert '"the second one" or a letter is clear' in role
 
 
-def test_a_doubtful_target_is_asked_about_once_then_acted_on(role: str) -> None:
-    assert "could equally mean two workers or two options" in role
-    assert "ask once which one, then act on the reply" in role
+def test_a_singular_word_with_several_workers_running_is_asked_about(role: str) -> None:
+    assert (
+        'While two or more workers are running, "stop it" or "that one" is unclear'
+        in role
+    )
+    assert "ask which one, or both, before calling any tool" in role
+
+
+def test_a_singular_word_never_stops_or_steers_several_workers(role: str) -> None:
+    assert "Never stop or steer several workers on a singular word" in role
+    assert '"Stop both" and "stop them" are clear' in role
+
+
+def test_an_unclear_repository_or_option_may_be_asked_about(role: str) -> None:
+    assert "which of several repositories or options they mean" in role
+
+
+def test_an_unclear_target_is_asked_about_once_then_acted_on(role: str) -> None:
+    assert "Ask once, then act on the reply" in role
+
+
+def test_a_goodbye_is_ruled_on_in_one_place(role: str) -> None:
+    assert role.count("goodbye") == 1
 
 
 def test_a_workers_permission_still_needs_an_explicit_yes_or_no(role: str) -> None:
@@ -52,4 +72,7 @@ def test_the_recap_never_holds_back_a_note_or_the_goodbye() -> None:
 
 def test_a_goodbye_ends_a_briefed_call_at_any_point() -> None:
     text = _flat(SeedText.CLARIFY)
-    assert "If they say goodbye or ask you to end the call at any point" in text
+    assert (
+        "If they say goodbye or ask you to end the call at any point, end it "
+        "immediately, with no recap" in text
+    )

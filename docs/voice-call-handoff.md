@@ -169,12 +169,22 @@ When a brief is present, the prompt gains this section (proposed wording):
 > answers. The session does the work after the call: do not start, steer or
 > stop a worker unless the person explicitly asks you to.
 
-The role text that every call carries, briefed or not, adds the rule for a
-clear word: the agent acts at once on a clear answer, choice, correction,
-instruction or goodbye and never repeats it back as a question. "The second
-one" after options is clear. It asks once, and only when the words could mean
-two workers or two options. A worker's own permission question still needs an
-explicit yes or no.
+The role text that every call carries, briefed or not, adds two rules:
+
+> - Act at once when the person gives you a clear answer, choice, correction or
+>   instruction: never repeat it back as a question or ask whether they are
+>   sure. After you read out options, "the second one" or a letter is clear. A
+>   worker's permission question still needs an explicit yes or no.
+> - While two or more workers are running, "stop it" or "that one" is unclear,
+>   even right after the person asked for both: ask which one, or both, before
+>   calling any tool. Never stop or steer several workers on a singular word.
+>   "Stop both" and "stop them" are clear. Also ask when you cannot tell which
+>   of several repositories or options they mean. Ask once, then act on the
+>   reply.
+
+A goodbye has its own rule in the same text: one short closing sentence, then
+`end_call`. The repositories are named because `start_worker` without a project
+is refused when several are allowlisted.
 
 Workers stay available. A person on a briefed call who says "and start a worker
 on that now" gets one: the worker starts when the agent calls the tool. What changes is
