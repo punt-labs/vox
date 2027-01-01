@@ -64,10 +64,20 @@ def test_a_workers_permission_still_needs_an_explicit_yes_or_no(role: str) -> No
     assert "If the answer is ambiguous, ask yes or no again instead of steering" in role
 
 
-def test_the_recap_never_holds_back_a_note_or_the_goodbye() -> None:
+def test_the_recap_is_a_statement_said_once() -> None:
     text = _flat(SeedText.CLARIFY)
     assert "give ONE short recap" in text
-    assert "The notes already stand, so never wait for a yes" in text
+    assert "Say it once, as a statement: never ask whether it is right" in text
+    assert "ask whether anything is wrong" not in text
+
+
+def test_a_correction_replaces_the_note_and_gets_no_second_recap() -> None:
+    text = _flat(SeedText.CLARIFY)
+    assert (
+        "If they correct something at any time, call note_handoff again with the "
+        "corrected words and the number of the note it changes as supersedes, say "
+        '"got it", and do not recap again' in text
+    )
 
 
 def test_a_goodbye_ends_a_briefed_call_at_any_point() -> None:

@@ -160,14 +160,15 @@ When a brief is present, the prompt gains this section (proposed wording):
 > an instruction that is not one of the questions, note that too. If they want
 > to postpone a question, note that as deferred. When every question is
 > answered or deferred, give ONE short recap of what you recorded ("so: A for
-> the first, defer the second") and ask whether anything is wrong. The notes
-> already stand, so never wait for a yes. If they correct something, call
-> note_handoff again with the corrected words and the number of the note it
-> changes as supersedes. The call ends when they say they are done: say one
-> short goodbye and call end_call. If they say goodbye or ask you to end the
-> call at any point, end it immediately, with no recap; do not press for
-> answers. The session does the work after the call: do not start, steer or
-> stop a worker unless the person explicitly asks you to.
+> the first, defer the second"). Say it once, as a statement: never ask whether
+> it is right, because the notes already stand. If they correct something at any
+> time, call note_handoff again with the corrected words and the number of the
+> note it changes as supersedes, say "got it", and do not recap again. The call
+> ends when they say they are done: say one short goodbye and call end_call. If
+> they say goodbye or ask you to end the call at any point, end it immediately,
+> with no recap; do not press for answers. The session does the work after the
+> call: do not start, steer or stop a worker unless the person explicitly asks
+> you to.
 
 The role text that every call carries, briefed or not, adds two rules:
 
@@ -614,8 +615,7 @@ counted. Five numbers are counted:
 
 After a wrong guess at "stop it", the turns that name a worker to stop mean nothing
 and are not counted. What the agent said before an action, and what it asked after
-one, is printed but not counted by itself: a reader can judge it, and the recap ends
-with a question.
+one, is printed but not counted by itself: a reader can judge it.
 
 The model does not act the same way every time, so one call proves little.
 `uv run python tools/verify_call.py --repeat N complete workers` places both
