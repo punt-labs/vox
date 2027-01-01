@@ -679,6 +679,18 @@ def test_show_lists_the_parts_and_the_faults() -> None:
     assert text == PROGRAM_VIEW.display()
 
 
+def test_show_warns_when_voxd_is_too_old_to_send_the_records() -> None:
+    view = replace(PROGRAM_VIEW, has_records=False)
+    cli, formatter = _cli(FakeProgramGateway(view=view))
+
+    cli.show("a3f1c9")
+
+    payload, _ = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["warning"] == view.warning
+    assert formatter.emit.call_args.kwargs == {"warning": view.warning}
+
+
 def test_show_an_unknown_program_is_a_clean_error() -> None:
     cli, _ = _cli(FakeProgramGateway())
 

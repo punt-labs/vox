@@ -612,7 +612,7 @@
     }
   },
   "music_show": {
-    "description": "Show the parts of one album, and which tracks failed and why.\n\nArgs:\n    program: The id or name of the album.\n\nReturns:\n    JSON string: ``{\"message\", \"program\", \"parts\", \"faults\"}``. The\n    ``part`` number of a part is the one that ``music_play`` takes. An\n    unknown album is an ``{\"error\": ...}`` envelope.\n",
+    "description": "Show one album: its parts, how each was made, and which tracks failed.\n\nUse it to choose a part to play, or to make music like this album: read\nhow it was made, write new prompts, and pass ``based_on`` and\n``user_request`` to ``music_create``.\n\nAn entry of ``origins`` says how the parts it lists were made: what the\nuser asked for, the album the music was based on, the style, the mood, the\nmodel, the date and the ``base_prompt``. The complete prompt of a part is\nits ``prompt`` if it has one. If it has ``variation``, it is the\n``base_prompt`` of its entry, a space and the variation, or the\n``base_prompt`` alone when the variation is empty. With neither, the\nprompt is not known. Music made before vox kept this record, and music\nfrom elsewhere, has no entry: do not guess one.\n\nA long album comes in pages. When the reply has ``next_part``, call again\nwith that number as ``from_part`` until a reply has none. If the reply was\nsaved to a file, read that file before you use the record.\n\nArgs:\n    program: The id or name of the album.\n    from_part: The part to start at, from 1.\n\nReturns:\n    JSON string: ``{\"message\", \"program\", \"parts\", \"faults\",\n    \"origins\"}``, and ``next_part`` when more parts follow. ``faults`` are\n    on the first page only. ``music_play`` takes the ``part`` number of a\n    part, and ``based_on_track`` its ``track`` number. ``unreadable`` says\n    why the tags of a part's file cannot be read. A ``warning`` says that\n    voxd is too old to give the records: tell the user. An unknown album\n    or part is an ``{\"error\": ...}`` envelope.\n",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -620,6 +620,11 @@
         "program": {
           "type": "string",
           "description": "The id or name of the album."
+        },
+        "from_part": {
+          "type": "integer",
+          "default": 1,
+          "description": "The part to start at, from 1."
         }
       },
       "required": [

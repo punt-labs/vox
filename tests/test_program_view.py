@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -172,3 +173,98 @@ def test_an_unknown_fault_state_is_refused() -> None:
     fault = JsonObject({"track": 1, "state": "lost", "reason": "x"}, "fault")
     with pytest.raises(ValueError, match="lost"):
         PartFault.from_wire(fault)
+
+
+def _long_view(variation: int, count: int = 12, text: str = "v") -> ProgramView:
+    """Return a view of *count* parts whose variations have that many characters."""
+    parts = tuple(
+        _part(n, f"warm synthwave {text * variation}", _ORIGIN)
+        for n in range(1, count + 1)
+    )
+    return replace(_view(*parts), faults=PROGRAM_VIEW.faults)
+
+
+def _units(page: dict[str, object]) -> int:
+    """Return the length of *page* as jq prints it and JavaScript counts it."""
+    text = json.dumps(page, indent=2, ensure_ascii=False)
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _numbers(page: dict[str, object]) -> list[int]:
+    """Return the numbers of the parts on *page*."""
+    parts = JsonObject(page, "page").require_list("parts")
+    return [JsonObject.coerce(part, "part").require_int("part") for part in parts]
+
+
+def test_a_short_album_is_one_page() -> None:
+    page = PROGRAM_VIEW.page(1)
+    assert page == {
+        "message": f"♪ {PROGRAM_VIEW.summary.display_line()}",
+        **PROGRAM_VIEW.to_wire(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("variation", "text"), [(900, "v"), (450, "\U0001f3b5"), (700, "é"), (450, '"')]
+)
+def test_the_pages_of_a_long_album_cover_each_part_once(
+    variation: int, text: str
+) -> None:
+    view = _long_view(variation, text=text)
+    seen: list[int] = []
+    start: object = 1
+    while start is not None:
+        assert isinstance(start, int)
+        page = view.page(start)
+        assert _units(page) <= 9_000
+        assert page["program"] == view.summary.to_wire()
+        seen += _numbers(page)
+        start = page.get("next_part")
+    assert seen == list(range(1, 13))
+    assert view.page(1)["next_part"] != 2  # a page is filled, not one part each
+
+
+def test_the_next_part_comes_before_the_long_fields() -> None:
+    page = _long_view(3_000).page(1)
+    assert list(page)[:3] == ["message", "next_part", "program"]
+
+
+def test_only_the_first_page_has_the_faults() -> None:
+    view = _long_view(3_000)
+    assert view.page(1)["faults"] == [f.to_wire() for f in PROGRAM_VIEW.faults]
+    assert view.page(2)["faults"] == []
+
+
+def test_a_page_has_the_records_of_its_own_parts_only() -> None:
+    view = _view(
+        _part(1, "warm synthwave " + "a" * 3_900, _ORIGIN),
+        _part(2, "fast funk " + "b" * 3_900, replace(_LATER, base_prompt="fast funk")),
+        _part(3, "warm synthwave " + "c" * 3_900, _ORIGIN),
+    )
+    page = view.page(3)
+    origins = JsonObject(page, "page").require_list("origins")
+    assert origins == ({"parts": [3], **_ORIGIN.to_wire()},)
+
+
+def test_a_part_longer_than_a_page_is_sent_alone() -> None:
+    view = _long_view(10_000, count=2)
+    assert (_numbers(view.page(1)), view.page(1)["next_part"]) == ([1], 2)
+    assert _numbers(view.page(2)) == [2]
+
+
+@pytest.mark.parametrize("start", [0, -1, 3])
+def test_a_page_past_the_parts_is_refused_with_their_number(start: int) -> None:
+    with pytest.raises(ValueError, match=f"no part {start}: .* has 2 finished"):
+        PROGRAM_VIEW.page(start)
+
+
+def test_an_album_without_finished_parts_still_has_a_first_page() -> None:
+    view = replace(PROGRAM_VIEW, parts=())
+    page = view.page(1)
+    assert (page["parts"], "next_part" in page) == ([], False)
+    assert page["faults"] == view.to_wire()["faults"]
+
+
+def test_a_page_of_an_older_voxd_carries_the_warning() -> None:
+    page = replace(PROGRAM_VIEW, has_records=False).page(1)
+    assert "upgrade" in str(page["warning"])

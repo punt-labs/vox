@@ -238,15 +238,19 @@ class ProgramCli:
         self._formatter.emit(payload, summary)
 
     def show(self, program: SavedProgram) -> None:
-        """Show the parts of one program, and which tracks failed and why.
+        """Show one program: its parts, how each was made, and which tracks failed.
 
-        A part's number is the one that 'play --part' takes.
+        A part's number is the one that 'play --part' takes. Where its track
+        number differs, that is shown too: 'create --based-on-track' takes it.
 
         Exit code 0: the program exists.
         """
         view = self._control.read(lambda g: g.show(program))
         text = view.display()
-        self._formatter.emit({"message": text, **view.to_wire()}, text)
+        told = {} if view.warning is None else {"warning": view.warning}
+        self._formatter.emit(
+            {"message": text, **told, **view.to_wire()}, text, warning=view.warning
+        )
 
     def play(
         self,

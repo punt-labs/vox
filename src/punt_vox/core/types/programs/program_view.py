@@ -11,7 +11,9 @@ only the rest, as ``variation``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from bisect import bisect_right
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import groupby
 from typing import TYPE_CHECKING, Final, Self, final
@@ -24,6 +26,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
 __all__ = ["FaultState", "PartFault", "PartView", "ProgramView"]
+
+# Claude Code saves hook output over 10,000 characters to a file and gives the agent
+# only its start. The rest is room for a page of one part with the longest prompts.
+_PAGE: Final = 9_000
 
 _NO_RECORDS: Final = (
     "voxd runs an older version, which cannot show how the tracks were made:"
@@ -213,6 +219,41 @@ class ProgramView:
             ],
         }
 
+    def page(self, from_part: int) -> dict[str, object]:
+        """Return the reply that gives an agent the parts from ``from_part`` on.
+
+        It has as many parts as fit in :data:`_PAGE`, and at least one, so that an
+        agent always gets further. ``next_part`` is where the next page begins; it
+        comes early, because of a reply that is too long an agent sees the start.
+
+        Raises:
+            ValueError: If there is no such part. Part 1 may always be asked for,
+                as an album with no finished part still has its faults.
+        """
+        rest = len(self.parts) + 1 - from_part
+        if from_part != 1 and not 1 <= rest <= len(self.parts):
+            msg = f"no part {from_part}: the album has {len(self.parts)} finished"
+            raise ValueError(msg)
+        fitting = bisect_right(
+            range(1, rest + 1), _PAGE, key=lambda n: _printed(self._page(from_part, n))
+        )
+        return self._page(from_part, max(fitting, 1))
+
+    def _page(self, from_part: int, count: int) -> dict[str, object]:
+        """Return the reply with ``count`` parts from ``from_part`` on."""
+        following = from_part + count
+        shown = replace(
+            self,
+            parts=self.parts[from_part - 1 : following - 1],
+            faults=self.faults if from_part == 1 else (),
+        )
+        reply: dict[str, object] = {"message": f"♪ {self.summary.display_line()}"}
+        if following <= len(self.parts):
+            reply["next_part"] = following
+        if self.warning is not None:
+            reply["warning"] = self.warning
+        return reply | shown.to_wire()
+
     @property
     def warning(self) -> str | None:  # None: there is nothing to warn of
         """Return what to do when voxd is too old to send the records."""
@@ -253,6 +294,16 @@ class ProgramView:
         known = ", ".join(f"{name} {value}" for name, value in tags.items() if value)
         if known and any(part.lacks_origin for part in self.parts):
             yield f"album tags: {known}"
+
+
+def _printed(reply: dict[str, object]) -> int:
+    """Return the length of ``reply`` as Claude Code counts it.
+
+    The plugin's hook prints it indented, and JavaScript counts a character
+    outside the basic plane, such as an emoji, as two.
+    """
+    text = json.dumps(reply, indent=2, ensure_ascii=False)
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
 def _shared_origin(obj: JsonObject) -> tuple[tuple[object, ...], TrackOrigin]:
