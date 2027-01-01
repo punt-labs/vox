@@ -15,6 +15,7 @@ import pytest
 from test_verify_actions import SpokenCall, rest, two_workers, which_one
 
 from punt_vox.client.endpoint import RunFiles
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.hook_exchanges import HookExchanges
 from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.voice_call.session_block import SessionBlock
@@ -589,6 +590,9 @@ class _Voxd:
         self.trace = trace
         self.before = before
         self.after = after
+        self.starts: dict[str, str] = {}  # The workers every launch adds to after.
+        self.stop_worker_code = 0
+        self.retire_code = 0
         self.launched = False
         self.launch_code = 0
         self.launch_out: str | None = None  # None: the report of ``trace``.
@@ -629,23 +633,39 @@ class _Voxd:
             )
         if "--script" in command:
             self.launched = True
+            self.after |= self.starts
             if self.launch_raises is not None:
                 raise self.launch_raises
             out = _report(self.trace) if self.launch_out is None else self.launch_out
             err = "Call unavailable" if self.launch_code else ""
             return subprocess.CompletedProcess(command, self.launch_code, out, err)
-        if command[-2:] == ["worker", "list"]:
-            code = self.after_code if self.launched else self.before_code
-            workers = self.after if self.launched else self.before
-            rows = [
-                {"id": i, "state": s, "task": f"task of {i}"}
-                for i, s in workers.items()
-            ]
-            out = json.dumps(rows) if code == 0 else ""
-            return subprocess.CompletedProcess(command, code, out, "no voxd")
-        if command[3:5] == ["worker", "stop"]:
-            self.after[command[-1]] = "stopped"
+        if command[3:4] == ["worker"]:
+            return self._worker(command)
         return subprocess.CompletedProcess(command, 0, "", "")
+
+    def _worker(self, command: list[str]) -> subprocess.CompletedProcess[str]:
+        code, out = 0, ""
+        match command[4:]:
+            case ["list"]:
+                code = self.after_code if self.launched else self.before_code
+                workers = self.after if self.launched else self.before
+                rows = [
+                    {"id": i, "state": s, "task": f"task of {i}"}
+                    for i, s in workers.items()
+                ]
+                out = json.dumps(rows) if code == 0 else ""
+            case ["stop", worker]:
+                if (code := self.stop_worker_code) == 0:
+                    self.after[worker] = "stopped"
+            case ["retire", worker, "--force"]:
+                if (code := self.retire_code) == 0:
+                    del self.after[worker]
+            case other:
+                raise AssertionError(f"unexpected worker command: {other}")
+        return subprocess.CompletedProcess(command, code, out, "no voxd")
+
+    def discards(self) -> list[str]:
+        return [c[5] for c in self.commands if c[3:5] == ["worker", "retire"]]
 
     def stops(self) -> list[str]:
         return [c[-1] for c in self.commands if c[3:5] == ["worker", "stop"]]
@@ -2033,13 +2053,21 @@ def test_the_scenario_names_include_the_session_scenarios() -> None:
 
 # --- the same scenario, placed several times ------------------------------------
 
+_TWO = {"aaaa1111": "stopped", "bbbb2222": "stopped"}
 
-def _run_repeated(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: SpokenCall, repeat: int
-) -> tuple[int, _Voxd]:
+
+def _good_workers_call() -> SpokenCall:
+    return rest(which_one(two_workers().user("Stop it.").agent("Which one?")))
+
+
+def _repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: SpokenCall
+) -> _Voxd:
+    """Return a voxd on which each placed call is *call* and starts two workers."""
     trace = tmp_path / "call.jsonl"
     trace.write_text("".join(json.dumps(row) + "\n" for row in call.trace))
-    voxd = _Voxd(trace, {}, {"aaaa1111": "stopped", "bbbb2222": "stopped"})
+    voxd = _Voxd(trace, {}, {})
+    voxd.starts = dict(_TWO)
     voxd.launch_out = f"{call.report}\ntrace: {trace}\n"
     voxd.status_out = voxd.launch_out
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
@@ -2051,8 +2079,12 @@ def _run_repeated(
         return tmp_path / "script.jsonl"
 
     monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
-    words = ["--repeat", str(repeat), "workers"]
-    return int(verify_call._from_command_line(words)), voxd
+    return voxd
+
+
+def _run_rounds(repeat: int, *names: str) -> int:
+    words = ["--repeat", str(repeat), *(names or ("workers",))]
+    return int(verify_call._from_command_line(words))
 
 
 def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
@@ -2061,37 +2093,134 @@ def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
     call = which_one(two_workers().user("Stop it.").agent("Which one?"))
     call.user("Stop the git status worker.").agent("The git status worker, right?")
     call.user("That is all. Goodbye.").hang_up()
-    # After the first call its two workers exist already, so each later sweep
-    # reports them: the counts are what this test reads.
-    code, voxd = _run_repeated(monkeypatch, tmp_path, call, 3)
-    assert code == 1
+    voxd = _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(3) == 1
     assert len(voxd.scripts()) == 3
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "totals workers: 0 of 3 runs passed; 3 counted: needless confirmations 3, "
-        "missed actions 3, wrong or guessed actions 0, duplicate actions 0, "
+        "totals workers: 0 of 3 runs passed; 3 of 3 counted: needless confirmations "
+        "3, missed actions 3, wrong or guessed actions 0, duplicate actions 0, "
         "warranted clarifications 3 of 3"
     )
 
 
-def test_one_good_round_passes_and_prints_its_totals(
+def test_each_round_starts_without_the_workers_of_the_round_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    call = rest(which_one(two_workers().user("Stop it.").agent("Which one?")))
-    code, _ = _run_repeated(monkeypatch, tmp_path, call, 1)
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before["mine0000"] = "stopped"
+    voxd.after["mine0000"] = "stopped"
+    code = _run_rounds(3)
+    assert code == 0, capsys.readouterr().out
+    # The last round's workers stay, and so does one that was there before.
+    assert voxd.discards() == ["aaaa1111", "bbbb2222"] * 2
+
+
+def test_one_good_round_passes_discards_nothing_and_prints_its_totals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    code = _run_rounds(1)
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "totals workers: 1 of 1 runs passed; 1 counted" in out
+    assert "totals workers: 1 of 1 runs passed; 1 of 1 counted" in out
+    assert voxd.discards() == []
 
 
-def test_a_call_that_cannot_be_counted_fails_and_stays_out_of_the_counts(
+def test_a_call_that_cannot_be_counted_fails_and_prints_no_zeros(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     call = rest(which_one(two_workers().user("Top hat.").agent("Sorry?")))
-    code, _ = _run_repeated(monkeypatch, tmp_path, call, 1)
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1) == 1
     out = capsys.readouterr().out
-    assert code == 1
     assert "FAIL workers: turns: not counted" in out
-    assert "0 of 1 runs passed; 0 counted" in out
+    assert out.splitlines()[-1] == (
+        "totals workers: 0 of 1 runs passed; nothing counted"
+    )
+
+
+def test_a_repeat_stops_when_a_worker_could_not_be_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.retire_code = 1
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    out = capsys.readouterr().out
+    assert "FAIL repeat: stopped after workers: vox worker retire aaaa1111" in out
+    assert "; 1 of 3 counted: " in out
+
+
+def test_a_repeat_stops_when_a_worker_could_not_be_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["bbbb2222"] = "ready"
+    voxd.stop_worker_code = 1
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    assert voxd.discards() == []
+    assert "FAIL repeat: stopped after workers: " in capsys.readouterr().out
+
+
+def test_a_repeat_stops_at_a_worker_it_cannot_prove_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["cccc3333"] = "ready"
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    assert voxd.stops() == []
+    assert voxd.discards() == []
+    out = capsys.readouterr().out
+    assert "FAIL workers: cleanup: worker cccc3333" in out
+    assert "stop it by hand with: vox worker stop cccc3333" in out
+
+
+def test_a_scripted_call_fails_when_its_agent_left_a_worker_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["bbbb2222"] = "ready"
+    assert _run_rounds(1) == 1
+    assert voxd.stops() == ["bbbb2222"]
+    assert "left bbbb2222 running; this run stopped it" in capsys.readouterr().out
+
+
+def test_a_repeat_stops_when_a_call_cannot_be_set_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before_code = 1  # The worker list cannot be read before the call.
+    assert _run_rounds(3) == 4
+    out = capsys.readouterr().out
+    assert out.count("FAIL setup: ") == 1
+    assert "FAIL repeat" not in out  # No call was placed, so no worker is in doubt.
+    assert out.splitlines()[-1] == (
+        "totals workers: 0 of 1 runs passed; nothing counted"
+    )
+
+
+def test_a_discard_gets_the_time_a_retire_may_take(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    _run_rounds(2)
+    retire = next(c for c in voxd.commands if c[3:5] == ["worker", "retire"])
+    assert retire == [
+        *("timeout", str(WorkerDeadlines.RETIRE), "vox", "worker", "retire"),
+        *("aaaa1111", "--force"),
+    ]
+
+
+def test_the_speech_tool_is_named_once_before_the_first_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _repeated(monkeypatch, tmp_path, _good_workers_call())
+    _run_rounds(2)
+    out = capsys.readouterr().out
+    assert out.splitlines()[1] == "the caller speaks through say"
+    assert out.count("speaks through") == 1
 
 
 @pytest.mark.parametrize("rounds", ["0", "-1", "x"])

@@ -9,7 +9,8 @@ Some calls start read-only workers; any that the agent left behind is stopped
 afterwards.
 
 To compare two prompts, run ``verify_call.py --repeat N complete workers`` against
-a private voxd of each and compare the totals it prints last.
+a private voxd of each and compare the totals it prints last. Between the calls of
+a repeat, the workers of the last call are discarded with their worktrees.
 """
 
 from __future__ import annotations
@@ -87,6 +88,11 @@ def is_live(status: str) -> bool:
     """Return whether ``vox call status`` text reports a call in progress."""
     first = status.splitlines()[0] if status.strip() else ""
     return first.startswith(("call live", "call connecting"))
+
+
+def speech_tool() -> str:
+    """Return the tool that speaks the caller's turns, or '' if none is installed."""
+    return next((tool for tool in _SPEECH if shutil.which(tool)), "")
 
 
 def trace_path(status: str) -> str:
@@ -398,12 +404,10 @@ class CallRun:
         if not text:  # Silence: 16 kHz mono s16le zeros for the lead-in.
             pcm.write_bytes(bytes(16000 * 2 * pause_s))
             return pcm
-        if shutil.which("say"):
-            spoken = self._directory / f"turn{index}.aiff"
-            subprocess.run(["say", "-o", str(spoken), text], check=True)
-        else:
-            spoken = self._directory / f"turn{index}.wav"
-            subprocess.run(["espeak-ng", "-w", str(spoken), text], check=True)
+        tool = speech_tool()
+        kind, flag = ("aiff", "-o") if tool == "say" else ("wav", "-w")
+        spoken = self._directory / f"turn{index}.{kind}"
+        subprocess.run([tool, flag, str(spoken), text], check=True)
         subprocess.run(
             [
                 "ffmpeg",
@@ -517,8 +521,8 @@ def _search_configured() -> bool:
     )
 
 
-def _run_delegation(*, search: bool) -> int:
-    """Place the delegation call, print each verdict; return the exit status."""
+def _run_delegation(*, search: bool) -> RunResult:
+    """Place the delegation call, print each verdict; return the result."""
     with tempfile.TemporaryDirectory(prefix="verify-call-") as directory:
         run = CallRun(Path(directory))
         try:
@@ -526,9 +530,9 @@ def _run_delegation(*, search: bool) -> int:
         except ValueError as exc:
             if not run.placed:
                 print(f"FAIL setup: {exc}")
-                return 4
+                return RunResult("delegation", 4)
             print(f"FAIL run: {exc}")
-            return 1
+            return RunResult("delegation", 1)
     trace_problem = ""
     try:
         loaded = load_trace(report)
@@ -556,12 +560,12 @@ def _run_delegation(*, search: bool) -> int:
         print(report)
         print("--- launch output ---")
         print(output)
-        return 1
+        return RunResult("delegation", 1, cleanup=run.cleanup)
     skipped = [v.name for v in verdicts if v.status == "SKIP"]
     print(
         f"verify-call passed ({len(skipped)} skipped: {', '.join(skipped) or 'none'})"
     )
-    return 0
+    return RunResult("delegation", 0, cleanup=run.cleanup)
 
 
 @dataclass(frozen=True, slots=True)
@@ -571,6 +575,7 @@ class RunResult:
     name: str
     code: int
     count: ActionCount | None = None  # None: no turns to count, or not countable.
+    cleanup: Cleanup | None = None  # None: the call's workers are unknown.
 
 
 def _verdicts(
@@ -604,12 +609,12 @@ def _run_scripted(scenario: Scenario) -> RunResult:
         except ValueError as exc:
             print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
             return RunResult(scenario.name, 1 if run.placed else 4)
-        problems = run.cleanup.problems
+        cleanup = run.cleanup
     try:
         loaded = load_trace(report)
     except ValueError as exc:
         print(f"FAIL run: trace unreadable ({exc})")
-        return RunResult(scenario.name, 1)
+        return RunResult(scenario.name, 1, cleanup=cleanup)
     trace = None if loaded is None else loaded.rows
     verdicts = _verdicts(scenario, report, output, trace)
     count: ActionCount | None = None
@@ -621,10 +626,9 @@ def _run_scripted(scenario: Scenario) -> RunResult:
         else:
             verdicts += judged.verdicts()
             count = judged.count
-    if problems:
-        # A passing report does not excuse a worker the call left running or a
-        # sweep that could not check one.
-        verdicts.append(Verdict("cleanup", "FAIL", "; ".join(problems)))
+    if faults := cleanup.faults():
+        # A passing report does not excuse a worker the agent left running.
+        verdicts.append(Verdict("cleanup", "FAIL", "; ".join(faults)))
     for verdict in verdicts:
         print(f"{verdict.status} {scenario.name}: {verdict.name}: {verdict.why}")
     failed = [v.name for v in verdicts if v.status == "FAIL"]
@@ -634,15 +638,15 @@ def _run_scripted(scenario: Scenario) -> RunResult:
         print(report)
         print("--- launch output ---")
         print(output)
-        return RunResult(scenario.name, 1, count)
+        return RunResult(scenario.name, 1, count, cleanup)
     print(f"verify-call {scenario.name} passed")
-    return RunResult(scenario.name, 0, count)
+    return RunResult(scenario.name, 0, count, cleanup)
 
 
 def _scenario(name: str, *, search: bool) -> RunResult:
     match name:
         case "delegation":
-            return RunResult(name, _run_delegation(search=search))
+            return _run_delegation(search=search)
         case "complete":
             return _run_scripted(Scenario.complete())
         case "partial":
@@ -657,7 +661,14 @@ def _scenario(name: str, *, search: bool) -> RunResult:
             raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
 
 
-def _print_totals(results: list[RunResult]) -> None:
+def _discard_workers(result: RunResult) -> str:
+    """Remove the workers a call started; return why the next may not be placed."""
+    if result.cleanup is None:
+        return "its workers are unknown"
+    return WorkerFleet.discard(result.cleanup)
+
+
+def _print_totals(results: list[RunResult], asked: list[str]) -> None:
     """Print, for each scenario that ran, its passes and its added-up counts."""
     for name in dict.fromkeys(r.name for r in results):
         mine = [r for r in results if r.name == name]
@@ -666,7 +677,11 @@ def _print_totals(results: list[RunResult]) -> None:
         if name in _COUNTED:
             counts = [r.count for r in mine if r.count is not None]
             total = sum(counts, ActionCount())
-            line += f"; {len(counts)} counted: {total}"
+            line += (
+                f"; {len(counts)} of {asked.count(name)} counted: {total}"
+                if counts
+                else "; nothing counted"
+            )
         print(line)
 
 
@@ -687,14 +702,16 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
     ``delegation`` is workers, docs and search; ``complete`` and ``partial`` are
     briefed calls judged on their handoff; ``workers`` stops one of two workers.
     A single round stops at the first scenario that does not pass. A repeated one
-    goes on, because its totals are the result, and stops only when a call could
-    not be set up. Exits non-zero on any FAIL.
+    goes on, because its totals are the result. Between its calls the workers of
+    the last call are discarded, so that each call finds the same start. It stops
+    when they could not be, or when a call could not be set up. Exits non-zero on
+    any FAIL.
     """
     if unknown := next((n for n in scenarios if n not in SCENARIOS), None):
         print(f"FAIL usage: unknown scenario {unknown!r}; one of: {_NAMES}")
         return 2
     missing = [tool for tool in ("ffmpeg", "vox", "timeout") if not shutil.which(tool)]
-    if not any(shutil.which(tool) for tool in _SPEECH):
+    if not (speech := speech_tool()):
         missing.insert(0, f"a speech tool ({' or '.join(_SPEECH)})")
     if missing:
         print(f"FAIL setup: missing {', '.join(missing)}")
@@ -704,6 +721,7 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
     except VoxdConnectionError as exc:
         print(f"FAIL setup: {exc}")
         return 2
+    print(f"the caller speaks through {speech}", flush=True)
     try:
         live = is_live(CallRun.status())
     except ValueError as exc:
@@ -713,13 +731,18 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
         print("FAIL setup: a call is already live; refusing to run or stop it")
         return 3
     search = _search_configured()
+    asked = list(scenarios) * repeat
     results: list[RunResult] = []
-    for name in list(scenarios) * repeat:
+    fault = ""
+    for name in asked:
+        if results and repeat > 1 and (fault := _discard_workers(results[-1])):
+            print(f"FAIL repeat: stopped after {results[-1].name}: {fault}")
+            break
         results.append(_scenario(name, search=search))
         if (code := results[-1].code) and (repeat == 1 or code != 1):
             break
-    _print_totals(results)
-    return next((r.code for r in reversed(results) if r.code), 0)
+    _print_totals(results, asked)
+    return next((r.code for r in reversed(results) if r.code), int(bool(fault)))
 
 
 def _round_count(text: str) -> int:
