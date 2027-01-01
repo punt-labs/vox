@@ -215,6 +215,10 @@ class TestMusicProvider:
 
     def test_conforming_class_is_recognized(self) -> None:
         class FakeMusic:
+            @property
+            def model(self) -> str:
+                return "music_test"
+
             async def generate_track(
                 self, request: TrackRequest, output_path: Path
             ) -> Path:

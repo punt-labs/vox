@@ -20,6 +20,7 @@ from punt_vox.core.types.track_request import TrackRequest
 from punt_vox.daemon._audio import AudioSegment
 from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.daemon.programs.loudness_level import LoudnessTarget
+from punt_vox.daemon.programs.mp3_file import read_tags
 from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 from punt_vox.daemon.programs.part_tags import PartTags
@@ -49,6 +50,10 @@ class PaddedMusicProvider:
 
     __slots__ = ()
 
+    @property
+    def model(self) -> str:
+        return "music_test"
+
     async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         return _track(output_path, lead_ms=2000, tone_ms=1000, tail_ms=3000)
 
@@ -69,6 +74,7 @@ class TestEdgeTrimmedMusic:
         assert lead <= 60
         assert tail <= 60
         assert ID3(target)["TIT2"].text == ["calm"]
+        assert read_tags(target).origin.model == "music_test"
 
 
 class TestEdgeTrimLevels:

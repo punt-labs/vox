@@ -50,6 +50,10 @@ class FakeMusicProvider:
         self._error = error
         return self
 
+    @property
+    def model(self) -> str:
+        return "music_test"
+
     async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         if self._error is not None:
             raise self._error

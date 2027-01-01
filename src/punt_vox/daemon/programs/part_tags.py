@@ -9,8 +9,8 @@ after the audio bytes are written.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import final
+from dataclasses import dataclass, replace
+from typing import Self, final
 
 from punt_vox.core.types.programs.track_origin import NO_ORIGIN, TrackOrigin
 
@@ -39,3 +39,7 @@ class PartTags:
     key: str = ""
     prompt: str = ""
     origin: TrackOrigin = NO_ORIGIN
+
+    def made_by(self, model: str) -> Self:
+        """Return the same tags, with ``model`` in the record."""
+        return replace(self, origin=replace(self.origin, model=model))

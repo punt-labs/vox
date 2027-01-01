@@ -174,6 +174,11 @@ class EdgeTrimmedMusic:
         self._level = level
         return self
 
+    @property
+    def model(self) -> str:
+        """Return the id of the model that the wrapped provider names."""
+        return self._inner.model
+
     async def generate_track(self, request: TrackRequest, output_path: Path) -> Path:
         """Generate the track, then level and trim it in place."""
         path = await self._inner.generate_track(request, output_path)

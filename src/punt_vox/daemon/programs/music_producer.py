@@ -154,7 +154,7 @@ class MusicProducer:
             partial.unlink(missing_ok=True)
             raise
         try:
-            write_tags(spec.tags, partial)
+            write_tags(spec.tags.made_by(provider.model), partial)
         finally:
             partial.replace(target)
 
