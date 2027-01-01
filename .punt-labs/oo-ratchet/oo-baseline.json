@@ -2023,8 +2023,8 @@
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
     "max_complexity": 7.0,
-    "complexity_excess": 1.42,
-    "module_size": 212.0,
+    "complexity_excess": 1.41,
+    "module_size": 213.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

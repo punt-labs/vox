@@ -143,11 +143,11 @@ Three more inputs are refused, before any album is made or any credit is spent:
   first makes the tag write fail after the track is paid for. The second loses the
   words after the NUL when it is read.
 
-The reply of `music_create` gives back what voxd recorded: the request, and the
-source with its id, name, track number and title. These fields come last, after
-`note` and `warning`, because a long request could otherwise push `album_id` and
-`started` out of the preview described under
-[Long albums](#long-albums-in-music_show).
+The reply of `music_create` gives back what voxd recorded: the source with its id,
+name, track number and title, and the request. These fields come last, after
+`note` and `warning`, and the request is the last of all. A long request could
+otherwise push the source, `album_id` and `started` out of the preview described
+under [Long albums](#long-albums-in-music_show).
 
 When voxd runs an older version, on another computer or because it was not
 restarted after an upgrade, it ignores the new inputs and its reply lacks these
@@ -256,8 +256,8 @@ agent to read that file, so two things make sure the agent can go on:
 
 - The tool text of `music_show` and the `music-create` skill tell the agent to
   read the saved file before it uses the record.
-- `next_part` comes before `program` and `parts` in the reply, so the preview
-  shows it.
+- `next_part` and `warning` come first in the reply, so the preview shows them.
+  `message` follows, because it can hold a failure reason of 2,000 characters.
 
 Each page has the `program` row, so it can be read alone. `faults` are on the
 first page only. A `from_part` below 1, or past the last part, is refused with
@@ -315,9 +315,9 @@ out when it was not given.
 
 ```json
 {
-  "user_request": "something like Dawn Patrol, but slower",
   "based_on": {"id": "1a2b3c", "album": "Dawn Patrol",
-               "track": 3, "title": "First Light"}
+               "track": 3, "title": "First Light"},
+  "user_request": "something like Dawn Patrol, but slower"
 }
 ```
 
@@ -355,8 +355,8 @@ MCP tool add a `warning` that voxd needs an upgrade and a restart to show record
 }
 ```
 
-The MCP reply has the same fields. Before them it has `message` and, on a page
-that is not the last, `next_part`.
+The MCP reply has the same fields. Before them it has `next_part`, on a page that
+is not the last, then a `warning` if there is one, then `message`.
 
 `ShowHandler` already opens each finished file for its title, in a worker
 thread. The record comes from the same read.

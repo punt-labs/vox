@@ -403,7 +403,7 @@ class CommandOutcome:
     def to_dict(self, notes: Mapping[str, str] = _NO_NOTES) -> dict[str, object]:
         """Return the wire form, with only the fields that this command has.
 
-        The user's words come last, with the *notes* of the surface before them:
+        The user's words come last, after the *notes* of the surface and the source:
         they can be long, and what an agent sees of a long reply is its start.
         """
         record: dict[str, object] = {"applied": self.applied, "message": self.message}
@@ -415,10 +415,10 @@ class CommandOutcome:
             record["album"] = self.album
             record["album_id"] = self.album_id
         record |= notes
-        if self.user_request:
-            record["user_request"] = self.user_request
         if self.based_on.is_known:
             record["based_on"] = self.based_on.to_wire()
+        if self.user_request:
+            record["user_request"] = self.user_request
         return record
 
 

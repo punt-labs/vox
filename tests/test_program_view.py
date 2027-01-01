@@ -224,9 +224,14 @@ def test_the_pages_of_a_long_album_cover_each_part_once(
     assert view.page(1)["next_part"] != 2  # a page is filled, not one part each
 
 
-def test_the_next_part_comes_before_the_long_fields() -> None:
-    page = _long_view(3_000).page(1)
-    assert list(page)[:3] == ["message", "next_part", "program"]
+def test_a_long_failure_reason_leaves_the_next_part_in_the_preview() -> None:
+    """The message has the last reason, and an agent sees 2,000 characters."""
+    view = _long_view(3_000)
+    summary = replace(view.summary, failed=1, last_failure="r" * 2_000)
+    page = replace(view, summary=summary, has_records=False).page(1)
+    preview = json.dumps(page, indent=2)[:2_000]
+    assert '"next_part": 2' in preview
+    assert "restart voxd" in preview
 
 
 def test_only_the_first_page_has_the_faults() -> None:

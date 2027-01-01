@@ -223,7 +223,7 @@ class ProgramView:
 
         It has as many parts as fit in :data:`_PAGE`, and at least one, so that an
         agent always gets further. ``next_part`` is where the next page begins; it
-        comes early, because of a reply that is too long an agent sees the start.
+        comes first, because of a reply that is too long an agent sees the start.
 
         Raises:
             ValueError: If there is no such part. Part 1 may always be asked for,
@@ -246,11 +246,13 @@ class ProgramView:
             parts=self.parts[from_part - 1 : following - 1],
             faults=self.faults if from_part == 1 else (),
         )
-        reply: dict[str, object] = {"message": f"♪ {self.summary.display_line()}"}
+        reply: dict[str, object] = {}
         if following <= len(self.parts):
             reply["next_part"] = following
         if self.warning is not None:
             reply["warning"] = self.warning
+        # After the two above, as the reason of a failure in it can be long.
+        reply["message"] = f"♪ {self.summary.display_line()}"
         return reply | shown.to_wire()
 
     @property

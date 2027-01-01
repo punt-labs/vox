@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from punt_vox.core.types.programs.control import (
@@ -114,9 +116,15 @@ def _started(
     )
 
 
+def test_a_long_request_leaves_the_source_in_the_preview() -> None:
+    """An agent is told to check the source, and sees 2,000 characters."""
+    record = _started("w" * 2_500, _SOURCE).to_dict()
+    assert "First Light" in json.dumps(record, indent=2)[:2_000]
+
+
 def test_a_reply_ends_with_what_was_recorded() -> None:
     record = _started("slower", _SOURCE).to_dict({"note": "no vibe"})
-    assert list(record)[-3:] == ["note", "user_request", "based_on"]
+    assert list(record)[-3:] == ["note", "based_on", "user_request"]
     assert record["based_on"] == {
         "id": "1a2b3c",
         "album": "Dawn Patrol",

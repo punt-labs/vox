@@ -190,7 +190,7 @@ def test_create_gives_back_the_request_and_the_source_last() -> None:
     request = _request(program)
     assert (request.user_request, request.based_on) == (_WORDS, "a3f1c9")
     assert request.based_on_track == 3
-    assert list(reply)[-2:] == ["user_request", "based_on"]
+    assert list(reply)[-2:] == ["based_on", "user_request"]
     assert reply["user_request"] == _WORDS
     assert reply["based_on"] == {"id": "a3f1c9", "album": "Night Drive", "track": 3}
     assert "warning" not in reply
