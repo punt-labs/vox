@@ -406,7 +406,9 @@ A limit of 256 KiB would close the connection on such a script.
   at all is treated the same when the index has a prompt for it, and the reason is
   `the file has no tags`. vox tags the tracks it makes, so such a file lost its tags,
   or the disk failed when they were written. Music from elsewhere has no prompt in
-  the index, and may have no tags.
+  the index, and may have no tags. A file that kept its title and lost only the
+  frames of the record is not detected: it looks like a healthy track made before
+  vox kept the record.
 - **The user's words leave with the file.** Anyone given a copy of the MP3 can
   read `vox request`. The tool text says so.
 
