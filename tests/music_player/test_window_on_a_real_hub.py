@@ -6,8 +6,8 @@ import asyncio
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from _private_hub import HERE, THERE, PrivateHub, end_servers
-from _waiting import running
+from _private_hub import HERE, THERE, Held, PrivateHub, end_servers
+from _waiting import running, until
 
 from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
 
@@ -77,6 +77,83 @@ async def test_a_closed_window_opens_in_the_room_of_the_next_click(
     assert view.rooms == (THERE,)
 
 
+async def test_a_click_right_behind_the_close_opens_it(hub: PrivateHub) -> None:
+    await hub.click("music", HERE)
+    await hub.opened_in(HERE)
+    for room in (THERE, HERE) * 3:
+        await hub.close()
+        await hub.click("music", room)
+        await hub.opened_in(room)
+
+
+async def test_late_news_of_a_close_leaves_the_new_window_open(
+    hub: PrivateHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The closed window went another way first, so the next click opens a new one
+    # before vox hears that the user closed the old one.
+    news = Held.news(monkeypatch)
+    await hub.click("music", HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.close()
+    await until(lambda: news.begun.is_set())
+    await hub.clear()
+    await hub.click("music", THERE)
+    await hub.opened_in(THERE)
+
+    news.may_go.set()
+    await until(lambda: news.done.is_set())
+    assert (await hub.look()).rooms == (THERE,)
+
+
+async def test_a_click_made_while_the_closed_window_is_removed_opens_it(
+    hub: PrivateHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    removal = Held.removal(monkeypatch)
+    await hub.click("music", HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.close()
+    await until(lambda: removal.begun.is_set())
+    await hub.click("music", THERE)
+    removal.may_go.set()
+    await hub.opened_in(THERE)
+
+
+async def test_a_refresh_reaches_the_open_window_in_its_room(
+    hub: PrivateHub,
+    daemon: PlayerDaemon,
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+) -> None:
+    await hub.click("music", HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    album = album_of("aa11bb")
+    daemon.play(album, playing_of(album, 1, 3))
+    view = await hub.until(lambda view: '"playing"' in "".join(view.contents))
+    assert (view.rooms, len(view.launched)) == ((HERE,), 1)
+
+
+async def test_a_control_of_the_open_window_works(
+    hub: PrivateHub,
+    daemon: PlayerDaemon,
+    album_of: AlbumFactory,
+    playing_of: PlayingFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paused = asyncio.Event()
+
+    def pause(_daemon: PlayerDaemon) -> bool:
+        paused.set()
+        return True
+
+    monkeypatch.setattr(PlayerDaemon, "pause", pause, raising=False)
+    album = album_of("aa11bb")
+    daemon.play(album, playing_of(album, 1, 3))
+    await hub.click("music", HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.press("music.transport", "region_selected", "pause")
+    await hub.until(lambda view: paused.is_set())
+
+
 async def test_every_client_shares_one_end_server(
     monkeypatch: pytest.MonkeyPatch,
     daemon: PlayerDaemon,
@@ -91,7 +168,7 @@ async def test_every_client_shares_one_end_server(
         await hub.until(lambda view: bool(view.rooms))
         album = album_of("aa11bb")
         daemon.play(album, playing_of(album, 1, 3))
-        await asyncio.sleep(0.5)
+        await hub.until(lambda view: '"playing"' in "".join(view.contents))
         await hub.close()
         await hub.until(lambda view: not view.rooms)
     assert None not in built

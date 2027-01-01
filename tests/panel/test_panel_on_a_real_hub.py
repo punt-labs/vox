@@ -6,8 +6,8 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from _private_hub import HERE, THERE, PrivateHub, end_servers
-from _waiting import running
+from _private_hub import HERE, THERE, Held, PrivateHub, end_servers
+from _waiting import running, until
 from punt_lux.applets.identity import AppletIdentity
 
 from panel.lux_window import Panel
@@ -78,6 +78,69 @@ async def test_a_closed_panel_opens_in_the_room_of_the_next_click(
     assert view.rooms == (THERE,)
 
 
+async def test_a_click_right_behind_the_close_opens_it(
+    hub: PrivateHub, panel: Panel
+) -> None:
+    entry = panel.service.entry.callback_id
+    await hub.click(entry, HERE)
+    await hub.opened_in(HERE)
+    for room in (THERE, HERE) * 3:
+        await hub.close()
+        await hub.click(entry, room)
+        await hub.opened_in(room)
+
+
+async def test_late_news_of_a_close_leaves_the_new_panel_open(
+    hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The closed panel went another way first, so the next click opens a new one
+    # before vox hears that the user closed the old one.
+    news = Held.news(monkeypatch)
+    entry = panel.service.entry.callback_id
+    await hub.click(entry, HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.close()
+    await until(lambda: news.begun.is_set())
+    await hub.clear()
+    await hub.click(entry, THERE)
+    await hub.opened_in(THERE)
+
+    news.may_go.set()
+    await until(lambda: news.done.is_set())
+    assert (await hub.look()).rooms == (THERE,)
+
+
+async def test_a_click_made_while_the_closed_panel_is_removed_opens_it(
+    hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    removal = Held.removal(monkeypatch)
+    entry = panel.service.entry.callback_id
+    await hub.click(entry, HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.close()
+    await until(lambda: removal.begun.is_set())
+    await hub.click(entry, THERE)
+    removal.may_go.set()
+    await hub.opened_in(THERE)
+
+
+async def test_a_refresh_reaches_the_open_panel_in_its_room(
+    hub: PrivateHub, panel: Panel
+) -> None:
+    await hub.click(panel.service.entry.callback_id, HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
+    view = await hub.until(lambda view: "alloy" in "".join(view.contents))
+    assert (view.rooms, len(view.launched)) == ((HERE,), 1)
+
+
+async def test_a_control_of_the_open_panel_works(hub: PrivateHub, panel: Panel) -> None:
+    await hub.click(panel.service.entry.callback_id, HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.press("vox.panel.notify", "value_changed", 2)
+    await hub.until(lambda view: panel.store.read().notify == "c")
+
+
 async def test_every_client_shares_one_end_server(
     monkeypatch: pytest.MonkeyPatch, panel: Panel
 ) -> None:
@@ -88,7 +151,7 @@ async def test_every_client_shares_one_end_server(
         await hub.click(panel.service.entry.callback_id, HERE)
         await hub.until(lambda view: bool(view.rooms))
         panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
-        await asyncio.sleep(1.5)  # longer than the panel waits between settings checks
+        await hub.until(lambda view: "alloy" in "".join(view.contents))
         await hub.close()
         await hub.until(lambda view: not view.rooms)
     assert None not in built

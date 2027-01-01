@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, cast
 import anyio
 import uvicorn
 from punt_lux.wire.model import RemoteEventHandlerInvocation
+from punt_lux.wire.model.elements.draw import DrawElement
+from punt_lux.wire.model.ids import ElementId
 from punt_lux.wire.model.room_placement import RoomPlacement
 from punt_lux.wire.model.session_callback import CallbackInvocation
 from starlette.datastructures import Headers
@@ -35,6 +37,8 @@ _LUXD = import_module("punt_lux.hub.luxd")
 _LAYOUT = "c" * 32
 
 _LAUNCHED: list[str] = []
+# What the Hub was last told about the place of each window.
+_PLACED: dict[str, RoomPlacement] = {}
 
 
 def _noting_launches(app: ASGIApp) -> ASGIApp:
@@ -82,16 +86,25 @@ def _open() -> list[SceneId]:
 
 
 def _place(scene: SceneId) -> None:
-    """Tell the Hub which Room the window is in, as a Display does on drawing it."""
+    """Tell the Hub which Room a window is in, once, as a Display does on drawing it.
+
+    The Hub takes a second report for a move by the user, and drops what the user did
+    in the window before it.
+    """
     shown = _STORE.hub_display.frames.presentation_for(scene)
+    generation = _STORE.hub_display.frames.generation_of(shown.frame_id)
+    room = shown.initial_room or ""
+    told = _PLACED.get(shown.frame_id)
+    if told is not None and told.matches(generation, room, minimized=False):
+        return
     placement = RoomPlacement(
-        generation=_STORE.hub_display.frames.generation_of(shown.frame_id),
+        generation=generation,
         serial=time.monotonic_ns(),
-        room=shown.initial_room or "",
+        room=room,
         layout_id=_LAYOUT,
         minimized=False,
-        user_placed=True,
     )
+    _PLACED[shown.frame_id] = placement
     _DISPATCH.HubInteractionDispatch.dispatch(
         placement.event(shown.frame_id, scene, "")
     )
@@ -103,6 +116,29 @@ def _rooms() -> list[str | None]:
     return [frames.presentation_for(scene).initial_room for scene in _open()]
 
 
+def _contents() -> list[str]:
+    """Return the elements of each open window, as JSON."""
+    return [
+        json.dumps([root.to_dict() for root in _STORE.hub_display.scene_roots(scene)])
+        for scene in _open()
+    ]
+
+
+def _value(scene: SceneId, request: dict[str, object]) -> object:
+    """Return what a Display sends as the value of a press on a control."""
+    element = _STORE.hub_display.resolve(scene, ElementId(str(request["element"])))
+    if isinstance(element, DrawElement):
+        return element.selection_value(str(request["value"]))
+    return request["value"]
+
+
+def _clear() -> None:
+    """Take every window away, as an agent that clears the display does."""
+    for scene in _open():
+        frame = _STORE.hub_display.frames.presentation_for(scene).frame_id
+        _STORE.hub_display.frames.remove_frame(frame)
+
+
 def _done(request: dict[str, object]) -> RemoteEventHandlerInvocation:
     """Return the message a Display sends for what the user did."""
     if request["do"] == "click":
@@ -112,6 +148,14 @@ def _done(request: dict[str, object]) -> RemoteEventHandlerInvocation:
             value={"room": request["room"]},
         )
     (scene,) = _open()
+    if request["do"] == "press":
+        return RemoteEventHandlerInvocation(
+            element_id=str(request["element"]),
+            scene_id=scene,
+            action="press",
+            event_kind=str(request["kind"]),
+            value=_value(scene, request),
+        )
     frame = _STORE.hub_display.frames.presentation_for(scene).frame_id
     return RemoteEventHandlerInvocation(
         element_id=frame,
@@ -132,11 +176,18 @@ def main() -> None:
     _say(str(_served()))
     for line in sys.stdin:
         request = cast("dict[str, object]", json.loads(line))
-        if request["do"] != "look":
+        if request["do"] == "clear":
+            _clear()
+        elif request["do"] != "look":
             _DISPATCH.HubInteractionDispatch.dispatch(_done(request))
         for scene in _open():
             _place(scene)
-        answer = {"entries": list(_entries()), "rooms": _rooms(), "launched": _LAUNCHED}
+        answer = {
+            "entries": list(_entries()),
+            "rooms": _rooms(),
+            "launched": _LAUNCHED,
+            "contents": _contents(),
+        }
         _say(json.dumps(answer))
 
 

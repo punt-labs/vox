@@ -12,11 +12,13 @@ import os
 import sys
 import tempfile
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client import LuxClient
+from punt_lux.client.frame import FrameAccessor
+from punt_lux.client.request_server import RequestServer
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -24,8 +26,10 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.client.end_server import EndServer
     from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.wire.model.messages.relay_frames import RequestFrame
+    from punt_lux.wire.operations import Ok, OpError
 
-__all__ = ["HERE", "THERE", "HubView", "PrivateHub", "end_servers"]
+__all__ = ["HERE", "THERE", "Held", "HubView", "PrivateHub", "end_servers"]
 
 # Two Rooms, named the way the Display names them.
 HERE, THERE = "a" * 32, "b" * 32
@@ -42,6 +46,7 @@ class HubView:
     entries: tuple[str, ...]
     rooms: tuple[str | None, ...]  # None: a window that opened in no Room
     launched: tuple[str, ...]  # each request so far that carried a click's launch
+    contents: tuple[str, ...] = field(repr=False)  # each window's elements, as JSON
 
 
 @final
@@ -92,13 +97,25 @@ class PrivateHub:
         await self.until(lambda view: entry in view.entries)
         await self._ask(do="click", entry=entry, room=room)
 
+    async def press(self, element: str, kind: str, value: object) -> None:
+        """Use a control inside the one open window."""
+        await self._ask(do="press", element=element, kind=kind, value=value)
+
     async def close(self) -> None:
         """Click the close button of the one open window."""
         await self._ask(do="close")
 
+    async def clear(self) -> None:
+        """Take every window away without asking vox, as clearing the display does."""
+        await self._ask(do="clear")
+
     async def look(self) -> HubView:
         """Return what the Hub holds now."""
         return await self._ask(do="look")
+
+    async def opened_in(self, room: str) -> None:
+        """Wait until the one open window is one that opened in ``room``."""
+        await self.until(lambda view: view.rooms == (room,))
 
     async def until(self, holds: Callable[[HubView], bool]) -> HubView:
         """Return the first view for which ``holds`` is true."""
@@ -126,6 +143,54 @@ class PrivateHub:
             line = await self._process.stdout.readline()
         assert line, "the private Hub ended; its error is in the captured output"
         return line.decode().strip()
+
+
+@final
+class Held:
+    """Keeps one step of vox's answer to a close waiting until ``may_go`` is set."""
+
+    begun: asyncio.Event
+    may_go: asyncio.Event
+    done: asyncio.Event
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.begun, self.may_go = asyncio.Event(), asyncio.Event()
+        self.done = asyncio.Event()
+        return self
+
+    @classmethod
+    def removal(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
+        """Hold the removal: vox knows of the close, and the Hub has the window."""
+        self = cls()
+        remove = FrameAccessor.remove
+
+        async def held(frames: FrameAccessor, frame_id: str) -> Ok | OpError:
+            async with self._holding():
+                return await remove(frames, frame_id)
+
+        monkeypatch.setattr(FrameAccessor, "remove", held)
+        return self
+
+    @classmethod
+    def news(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
+        """Hold the news of the close, which vox then does not know of."""
+        self = cls()
+        serve = RequestServer.serve
+
+        async def held(requests: RequestServer, frame: RequestFrame) -> None:
+            async with self._holding():
+                await serve(requests, frame)
+
+        monkeypatch.setattr(RequestServer, "serve", held)
+        return self
+
+    @asynccontextmanager
+    async def _holding(self) -> AsyncGenerator[None]:
+        self.begun.set()
+        await self.may_go.wait()
+        yield
+        self.done.set()
 
 
 def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:
