@@ -7,7 +7,7 @@ import io
 import json
 import socket
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,6 +16,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from punt_vox import VoiceTarget
 from punt_vox.client.driver import SyncDriver
+from punt_vox.client.env import DaemonEnv
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.client.results import CacheStatus
 from punt_vox.client.sync import VoxClientSync
@@ -2377,14 +2378,31 @@ class TestVoxClientSyncFrameDispatch:
 # ---------------------------------------------------------------------------
 
 
+class TestShellDaemonIsolation:
+    """The shared fixtures hide the daemon named by the shell that runs the suite."""
+
+    @pytest.fixture(scope="class", autouse=True)
+    @classmethod
+    def shell_daemon(cls) -> Iterator[None]:
+        """Name a daemon as a shell does: before any function-scoped fixture runs."""
+        with pytest.MonkeyPatch.context() as shell:
+            shell.setenv("VOXD_HOST", "shell.example")
+            shell.setenv("VOXD_PORT", "9")
+            shell.setenv("VOXD_TOKEN", "shell-secret")
+            yield
+
+    def test_a_test_sees_no_daemon_address_or_token(self) -> None:
+        env = DaemonEnv.read()
+        assert (env.names_host(), env.port(), env.token()) == (False, None, None)
+
+
 class TestEnvVarResolution:
     def test_voxd_host_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         assert client._transport._endpoint._host == "10.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
-    def test_voxd_host_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("VOXD_HOST", raising=False)
+    def test_voxd_host_default(self) -> None:
         client = VoxClient(port=8421, token=_AUTH_VALUE)
         assert client._transport._endpoint._host == "127.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
