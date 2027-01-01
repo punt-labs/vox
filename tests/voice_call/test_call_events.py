@@ -759,7 +759,10 @@ async def test_a_started_worker_is_traced_by_id_without_its_task() -> None:
     )
     row = json.loads(stream.getvalue())
     assert row["type"] == "worker_started"
-    assert row["detail"] == {"worker_id": workers.known[-1]["id"]}
+    assert row["detail"] == {
+        "tool_call_id": "start",
+        "worker_id": workers.known[-1]["id"],
+    }
     assert "private task words" not in stream.getvalue()
 
 

@@ -156,3 +156,35 @@ def test_a_disallowed_repository_starts_no_worker(workers: WorkerCommands) -> No
 
     workers.run("allow", repo)
     assert workers.run("repos").split() == [repo]
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_a_worker_of_a_linked_worktree_retires(
+    workers: WorkerCommands, tmp_path: Path, lost: bool
+) -> None:
+    linked = tmp_path / "linked"
+    subprocess.run(
+        [GIT, "-C", str(workers.repo), "worktree", "add", "-q", str(linked)],
+        check=True,
+    )
+    workers.run("allow", str(linked))
+    started = workers.run("start", "--task", "wait", "--project", str(linked))
+    record = cast("dict[str, object]", json.loads(started))
+    worker_id, worktree = str(record["id"]), Path(str(record["worktree"]))
+    workers.run("stop", worker_id)
+
+    if lost:
+        shutil.rmtree(linked)
+        workers.run("retire", worker_id, "--force")
+    else:
+        workers.run("retire", worker_id)
+    assert not worktree.exists()
+    assert workers.states() == {}
+    for listing in (("branch", "--list"), ("worktree", "list")):
+        left = subprocess.run(
+            [GIT, "-C", str(workers.repo), *listing],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        assert worker_id not in left

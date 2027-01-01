@@ -22,7 +22,10 @@ from punt_vox.daemon.workers.git_failure import (
     GitFailure,
     WorktreeInUseError,
 )
-from punt_vox.daemon.workers.own_checkout import require_own_checkout
+from punt_vox.daemon.workers.own_checkout import (
+    require_own_checkout,
+    surviving_repository,
+)
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 
@@ -191,7 +194,8 @@ class WorkerWorktrees:
         branch = self._own_branch(worktree, worker_id)
         if force:
             require_own_checkout(project, worktree, launched=launched)
-            if not (project / ".git").exists():
+            project = surviving_repository(project, worktree)
+            if not project.exists():
                 return self._discard_without_repository(project, worktree)
             seen = None
         else:
@@ -350,15 +354,17 @@ class WorkerWorktrees:
             )
         return seen
 
-    def _discard_without_repository(self, project: Path, worktree: Path) -> list[str]:
-        """Clear a forced retire whose project repository no longer exists.
+    def _discard_without_repository(
+        self, repository: Path, worktree: Path
+    ) -> list[str]:
+        """Clear a forced retire whose *repository* does not exist.
 
         Nothing can unregister the worktree or delete the branch, so only the
         directory goes; the reply says what could not be done.
         """
         logger.warning(
-            "Worker repository %s is gone: removing %s without git",
-            project,
+            "No worker repository at %s: removing %s without git",
+            repository,
             worktree,
         )
         existed = worktree.exists()
@@ -366,7 +372,7 @@ class WorkerWorktrees:
         self._remove_empty_parent(worktree)
         return [
             self._tree_said(worktree, existed=existed),
-            f"branch not deleted: the repository at {project} is gone",
+            f"branch not deleted: no repository at {repository}",
         ]
 
     def _unregister(self, project: Path, worktree: Path, *, force: bool) -> None:

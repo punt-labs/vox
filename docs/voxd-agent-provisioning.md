@@ -710,8 +710,9 @@ of the registration file, and no dashboard step.
 
 Scripts are JSON Lines of `{"pcm_path": "<absolute path>", "pause_s": N}` for
 16 kHz mono signed 16-bit little-endian PCM turns. Make each turn from text
-with a local tool that does not touch ElevenLabs (macOS `say -o turn.aiff
-"..."`, then `ffmpeg -i turn.aiff -ar 16000 -ac 1 -f s16le turn.pcm`).
+with a local tool that does not touch ElevenLabs: `say -o turn.aiff "..."` on
+macOS or `espeak-ng -w turn.wav "..."` on Linux. Then convert that file, for
+example `ffmpeg -i turn.wav -ar 16000 -ac 1 -f s16le turn.pcm`.
 
 - **B1. Teardown the old agent (D17).** With the current binary,
   `vox call teardown`. Then install the new build and `vox call doctor`.

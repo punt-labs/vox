@@ -12,6 +12,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Final, Self, cast, final
 
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
+
 __all__ = ["Cleanup", "WorkerFleet"]
 
 _TIMEOUT_S: Final = 30
@@ -58,6 +60,32 @@ class Cleanup:
     ignored: tuple[WorkerRow, ...] = ()  # New and already ended: nothing left to stop.
     stopped: tuple[str, ...] = ()  # Left running, then stopped and confirmed ended.
     unconfirmed: tuple[str, ...] = ()  # Stop exited 0; the follow-up list failed.
+
+    def faults(self) -> list[str]:
+        """Say what went wrong, how to stop an unproven worker, and who was left."""
+        return [
+            *self.problems,
+            *(row.describe() for row in self.unproven),
+            *self._left(),
+        ]
+
+    def blocks_the_next_call(self) -> bool:
+        """Return whether something from this call may still run or is unknown."""
+        return bool(self.problems or self.unproven or self.unconfirmed)
+
+    def _left(self) -> list[str]:
+        """Say who was left running, and what this run's stop achieved for each."""
+        ended = {*self.stopped, *self.unconfirmed}
+        said = {
+            "; this run stopped it": self.stopped,
+            "; this run's stop could not be confirmed": self.unconfirmed,
+            " and stopping it failed": [w for w in self.left_running if w not in ended],
+        }
+        return [
+            f"the agent left {', '.join(workers)} running{outcome}"
+            for outcome, workers in said.items()
+            if workers
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +159,24 @@ class WorkerFleet:
             started, left, tuple(problems), unproven, ignored, confirmed, unconfirmed
         )
 
+    @classmethod
+    def discard(cls, cleanup: Cleanup) -> str:
+        """Remove the workers of a finished call; return why not, or ''.
+
+        The next call of a repeat must not find them. Each was started by the
+        call to read only, so its worktree is discarded with whatever it holds.
+        Nothing is removed while a worker of the call may still run, or when
+        any worker's owner is in doubt.
+        """
+        if cleanup.blocks_the_next_call():
+            return "; ".join(cleanup.faults())
+        for worker in dict.fromkeys(cleanup.started):
+            words = ("retire", worker, "--force")
+            done = cls._vox(*words, timeout_s=WorkerDeadlines.RETIRE)
+            if isinstance(done, str):
+                return f"vox worker retire {worker} failed: {done}"
+        return ""
+
     def _still_running(self, stopped: tuple[str, ...]) -> _StillRunning:
         """Return which workers a stop that exited 0 left running, and why."""
         try:
@@ -182,23 +228,25 @@ class WorkerFleet:
         return ""
 
     @staticmethod
-    def _vox(*words: str) -> subprocess.CompletedProcess[str] | str:
+    def _vox(
+        *words: str, timeout_s: int = _TIMEOUT_S
+    ) -> subprocess.CompletedProcess[str] | str:
         """Run ``vox worker <words>`` under a timeout; return failure text on error."""
-        command = ["timeout", str(_TIMEOUT_S), "vox", "worker", *words]
+        command = ["timeout", str(timeout_s), "vox", "worker", *words]
         try:
             done = subprocess.run(
                 command,
                 capture_output=True,
                 text=True,
                 check=False,
-                timeout=_TIMEOUT_S + 5,
+                timeout=timeout_s + 5,
             )
         except subprocess.TimeoutExpired:
-            return f"timed out after {_TIMEOUT_S} s"
+            return f"timed out after {timeout_s} s"
         except OSError as exc:
             return type(exc).__name__
         if done.returncode == 124:  # The timeout command's own exit status.
-            return f"timed out after {_TIMEOUT_S} s"
+            return f"timed out after {timeout_s} s"
         if done.returncode != 0:
             detail = done.stderr.strip()[:_STDERR_CHARS] or "no stderr"
             return f"exit {done.returncode}: {detail}"

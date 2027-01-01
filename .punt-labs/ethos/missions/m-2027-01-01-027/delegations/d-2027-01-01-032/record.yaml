@@ -1,0 +1,10 @@
+id: d-2027-01-01-032
+tier: B
+mission: m-2027-01-01-027
+parent_session: f5a81769-a8f7-4cda-9cd1-4f91139642fb
+agent_type: rmh
+created_at: "2027-01-01T08:50:08Z"
+closed_at: "2027-01-01T09:15:57Z"
+verdict: aborted
+prompt_hash: 75d261ba049ad80620a4cc8ece53f2ef710945623c048cdc9281f98ae1cce5ba
+bound_via: active_mission_sidecar_claim

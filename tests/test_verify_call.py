@@ -12,12 +12,17 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
+from test_verify_actions import SpokenCall, rest, two_workers, which_one
 
+from punt_vox.client.endpoint import RunFiles
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.hook_exchanges import HookExchanges
 from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.daemon.hook_snapshot import HookContextSnapshot
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -36,6 +41,7 @@ def _load(name: str) -> ModuleType:
 verify_workers = _load("verify_workers")  # verify_call imports it by name.
 verify_judge = _load("verify_judge")  # verify_call imports it by name.
 verify_script = _load("verify_script")
+verify_actions = _load("verify_actions")
 verify_call = _load("verify_call")
 _CLEAN = verify_workers.Cleanup(started=("abcd1234",), left_running=(), problems=())
 
@@ -339,6 +345,13 @@ def _which(tool: str) -> str:
     return f"/bin/{tool}"
 
 
+@pytest.fixture(autouse=True)
+def _named_voxd(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name a voxd for the tool to call, and never wait: every command is faked."""
+    monkeypatch.setenv("VOXD_PORT", "50001")
+    monkeypatch.setattr(verify_call, "_SETTLE_WAIT_S", 0.0)
+
+
 class _Recorder:
     """Stand in for subprocess.run: record every command, answer status as live."""
 
@@ -568,6 +581,9 @@ def _report(trace: Path | None) -> str:
     return _GOOD.replace("trace: /scratch/call.jsonl\n", line)
 
 
+_CALL, _OTHER_CALL = "c" * 32, "d" * 32  # This run's call and another session's.
+
+
 class _Voxd:
     """Stand in for subprocess.run around one placed call and its workers."""
 
@@ -577,8 +593,12 @@ class _Voxd:
         self.trace = trace
         self.before = before
         self.after = after
+        self.starts: dict[str, str] = {}  # The workers every launch adds to after.
+        self.stop_worker_code = 0
+        self.retire_code = 0
         self.launched = False
         self.launch_code = 0
+        self.printed_id = f"call: {_CALL}\n"  # The first line a launch prints.
         self.launch_out: str | None = None  # None: the report of ``trace``.
         self.status_out: str | None = None  # None: the report of ``trace``.
         self.before_code = 0
@@ -617,23 +637,40 @@ class _Voxd:
             )
         if "--script" in command:
             self.launched = True
+            self.after |= self.starts
             if self.launch_raises is not None:
                 raise self.launch_raises
             out = _report(self.trace) if self.launch_out is None else self.launch_out
+            out = self.printed_id + out
             err = "Call unavailable" if self.launch_code else ""
             return subprocess.CompletedProcess(command, self.launch_code, out, err)
-        if command[-2:] == ["worker", "list"]:
-            code = self.after_code if self.launched else self.before_code
-            workers = self.after if self.launched else self.before
-            rows = [
-                {"id": i, "state": s, "task": f"task of {i}"}
-                for i, s in workers.items()
-            ]
-            out = json.dumps(rows) if code == 0 else ""
-            return subprocess.CompletedProcess(command, code, out, "no voxd")
-        if command[3:5] == ["worker", "stop"]:
-            self.after[command[-1]] = "stopped"
+        if command[3:4] == ["worker"]:
+            return self._worker(command)
         return subprocess.CompletedProcess(command, 0, "", "")
+
+    def _worker(self, command: list[str]) -> subprocess.CompletedProcess[str]:
+        code, out = 0, ""
+        match command[4:]:
+            case ["list"]:
+                code = self.after_code if self.launched else self.before_code
+                workers = self.after if self.launched else self.before
+                rows = [
+                    {"id": i, "state": s, "task": f"task of {i}"}
+                    for i, s in workers.items()
+                ]
+                out = json.dumps(rows) if code == 0 else ""
+            case ["stop", worker]:
+                if (code := self.stop_worker_code) == 0:
+                    self.after[worker] = "stopped"
+            case ["retire", worker, "--force"]:
+                if (code := self.retire_code) == 0:
+                    del self.after[worker]
+            case other:
+                raise AssertionError(f"unexpected worker command: {other}")
+        return subprocess.CompletedProcess(command, code, out, "no voxd")
+
+    def discards(self) -> list[str]:
+        return [c[5] for c in self.commands if c[3:5] == ["worker", "retire"]]
 
     def stops(self) -> list[str]:
         return [c[-1] for c in self.commands if c[3:5] == ["worker", "stop"]]
@@ -645,8 +682,8 @@ class _Voxd:
         return [c for c in self.commands if "--script" in c]
 
 
-def _trace_file(directory: Path, *worker_ids: str) -> Path:
-    path = directory / "call.jsonl"
+def _trace_file(directory: Path, *worker_ids: str, call_id: str = _CALL) -> Path:
+    path = directory / f"call-{call_id}.jsonl"
     rows = [
         {"ms": 1, "dir": "note", "type": "worker_started", "detail": {"worker_id": i}}
         for i in worker_ids
@@ -732,7 +769,7 @@ def test_a_call_cancelled_mid_launch_reports_the_start_and_names_new_workers(
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert status == ""
     assert voxd.stops() == []
-    assert "timed out" in cleanup.problems[0]
+    assert "could not be found" in cleanup.problems[0]
     assert [r.id for r in cleanup.unproven] == ["w2"]
 
 
@@ -754,7 +791,7 @@ def test_a_refused_launch_never_sweeps_the_previous_calls_trace(
     voxd = _Voxd(None, {"old-worker": "ready"}, {"old-worker": "ready"})
     voxd.launch_code = 1
     voxd.launch_out = ""
-    voxd.pre_status = _report(_trace_file(older, "old-worker"))
+    voxd.pre_status = _report(_trace_file(older, "old-worker", call_id=_OTHER_CALL))
     voxd.status_out = voxd.pre_status
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert voxd.stops() == []
@@ -770,7 +807,7 @@ def test_a_status_that_belongs_to_another_call_is_not_the_report(
     other.mkdir()
     mine = _trace_file(tmp_path, "new")
     voxd = _Voxd(mine, {}, {"new": "stopped"})
-    voxd.status_out = _report(_trace_file(other, "someone-elses"))
+    voxd.status_out = _report(_trace_file(other, "someone-elses", call_id=_OTHER_CALL))
     # A real launch prints its progress lines, then the end-of-call report.
     voxd.launch_out = (
         "call connecting | 0 tool calls\n"
@@ -910,7 +947,7 @@ def test_a_finished_launch_has_nothing_left_to_stop(
     voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
     other = tmp_path / "foreign"
     other.mkdir()
-    voxd.status_out = _live(_trace_file(other, "x"))
+    voxd.status_out = _live(_trace_file(other, "x", call_id=_OTHER_CALL))
     _place(tmp_path, monkeypatch, voxd)
     assert voxd.call_stops() == []
 
@@ -920,7 +957,7 @@ def test_a_live_call_with_a_foreign_trace_is_never_stopped(
 ) -> None:
     other = tmp_path / "foreign"
     other.mkdir()
-    foreign = _trace_file(other, "x")
+    foreign = _trace_file(other, "x", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {}, {})
     voxd.pre_status = _report(foreign)
     voxd.launch_code = 124
@@ -1057,7 +1094,7 @@ def test_a_failed_call_stop_is_reported(
 def test_a_status_trace_equal_to_the_pre_launch_one_is_not_this_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    older = _trace_file(tmp_path, "old-worker")
+    older = _trace_file(tmp_path, "old-worker", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {"old-worker": "ready"}, {"old-worker": "ready"})
     voxd.pre_status = _report(older)
     voxd.launch_code = 124
@@ -1070,27 +1107,20 @@ def test_a_status_trace_equal_to_the_pre_launch_one_is_not_this_call(
     assert cleanup.started == ()
 
 
-@pytest.mark.parametrize(
-    "error",
-    [subprocess.TimeoutExpired(["vox"], 435), FileNotFoundError("vox")],
-)
-def test_a_launch_that_raises_still_reports_the_cleanup_and_fails(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    error: BaseException,
+def test_a_launch_that_never_returns_still_reports_the_cleanup_and_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(None, {}, {"w7": "ready"})
-    voxd.launch_raises = error
+    voxd.launch_raises = subprocess.TimeoutExpired(["vox"], 435)
     assert _run_main(monkeypatch, tmp_path, voxd, search=True) == 1
     out = capsys.readouterr().out
     assert "FAIL worker cleanup" in out
-    assert type(error).__name__ in out
+    assert "TimeoutExpired" in out
     assert "w7" in out
     assert voxd.stops() == []
 
 
-def test_a_script_that_cannot_be_built_fails_the_run_with_its_cleanup(
+def test_a_script_that_cannot_be_built_is_a_failed_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     voxd = _Voxd(None, {}, {})
@@ -1103,8 +1133,8 @@ def test_a_script_that_cannot_be_built_fails_the_run_with_its_cleanup(
     monkeypatch.setattr(verify_call.shutil, "which", _which)
     monkeypatch.setattr(verify_call, "_search_configured", lambda: True)
     monkeypatch.setattr(verify_call.CallRun, "_script", broken)
-    assert verify_call.main() == 1
-    assert "CalledProcessError" in capsys.readouterr().out
+    assert verify_call.main() == 4
+    assert "FAIL setup: the call could not be run (Called" in capsys.readouterr().out
     assert voxd.scripts() == []
 
 
@@ -1152,10 +1182,56 @@ def test_a_new_worker_that_already_ended_is_information_not_a_failure() -> None:
     assert "already ended" in why
 
 
+def _hung_beside_another_call(tmp_path: Path) -> _Voxd:
+    """Return a voxd whose launch is killed while another session's call is live."""
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    voxd = _Voxd(None, {}, {})
+    voxd.starts = {"w1": "ready", "w2": "ready"}
+    voxd.launch_code = 124
+    voxd.launch_out = ""
+    voxd.status_out = _live(_trace_file(theirs, "w1", "w2", call_id=_OTHER_CALL))
+    return voxd
+
+
+def test_a_hung_launch_never_touches_the_call_and_workers_of_another_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _hung_beside_another_call(tmp_path)
+    cleanup, status = _place(tmp_path, monkeypatch, voxd)
+    assert (voxd.call_stops(), voxd.stops()) == ([], [])
+    assert (status, cleanup.started) == ("", ())
+    assert any(f"call {_CALL} could not be found" in p for p in cleanup.problems)
+
+
+@pytest.mark.parametrize("printed", ["", "call: \n", "call: d\n"])
+def test_a_launch_that_printed_no_call_id_adopts_nothing_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, printed: str
+) -> None:
+    voxd = _hung_beside_another_call(tmp_path)
+    voxd.printed_id = printed
+    cleanup, _ = _place(tmp_path, monkeypatch, voxd)
+    assert (voxd.call_stops(), voxd.stops()) == ([], [])
+    assert cleanup.started == ()
+    assert any("printed no call id" in p for p in cleanup.problems)
+
+
+def test_a_launch_that_never_returned_is_found_by_the_id_it_had_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "ready"})
+    voxd.launch_raises = subprocess.TimeoutExpired(
+        ["vox"], 435, output=f"call: {_CALL}\n".encode()
+    )
+    cleanup, _ = _place(tmp_path, monkeypatch, voxd)
+    assert voxd.stops() == ["new"]
+    assert cleanup.started == ("new",)
+
+
 def _refused_launch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, code: int, live_trace: Path
 ) -> tuple[_Voxd, _Cleanup, str]:
-    previous = _trace_file(tmp_path, "mine-previous")
+    previous = _trace_file(tmp_path, "mine-previous", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {"theirs": "ready"}, {"theirs": "ready"})
     voxd.pre_status = _report(previous)
     voxd.launch_code = code
@@ -1171,14 +1247,17 @@ def test_a_launch_that_exits_one_without_a_report_adopts_no_call(
     other = tmp_path / "other"
     other.mkdir()
     voxd, cleanup, status = _refused_launch(
-        tmp_path, monkeypatch, code=1, live_trace=_trace_file(other, "theirs")
+        tmp_path,
+        monkeypatch,
+        code=1,
+        live_trace=_trace_file(other, "theirs", call_id=_OTHER_CALL),
     )
     assert voxd.call_stops() == []
     assert voxd.stops() == []
     assert status == ""
     assert cleanup.started == ()
     assert any("exited 1 without a report" in p for p in cleanup.problems)
-    assert all("timed out" not in p for p in cleanup.problems)
+    assert all("could not be found" not in p for p in cleanup.problems)
 
 
 def test_a_killed_launch_still_adopts_the_call_that_appeared(
@@ -1234,7 +1313,11 @@ def test_a_status_taken_over_by_another_call_is_said_plainly(
     voxd = _Voxd(trace, {}, {"new": "stopped"})
     voxd.launch_code = 124
     voxd.launch_out = ""
-    voxd.post_statuses = [_live(trace), _live(trace), _report(_trace_file(other))]
+    voxd.post_statuses = [
+        _live(trace),
+        _live(trace),
+        _report(_trace_file(other, call_id=_OTHER_CALL)),
+    ]
     cleanup, _ = _place(tmp_path, monkeypatch, voxd)
     assert any("another call replaced the status" in p for p in cleanup.problems)
     assert all("never ended" not in p for p in cleanup.problems)
@@ -1257,7 +1340,7 @@ def test_a_failure_after_the_call_was_placed_is_not_called_setup(
     voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
 
     def broken(
-        self: object, launch: object, before: str, *, killed: bool
+        self: object, launch: object, printed: str
     ) -> tuple[str, str, list[str]]:
         raise ValueError("boom")
 
@@ -1291,7 +1374,7 @@ def test_a_status_read_that_fails_while_hanging_up_says_to_run_vox_call_stop(
     voxd.launch_code = 124
     voxd.launch_out = ""
     voxd.post_statuses = [_live(trace), _live(trace)]
-    voxd.status_fails = {3}  # The read inside the hang-up.
+    voxd.status_fails = {2}  # The read inside the hang-up.
     cleanup, _ = _place(tmp_path, monkeypatch, voxd)
     joined = "; ".join(cleanup.problems)
     assert voxd.call_stops() == []
@@ -1321,25 +1404,10 @@ def test_a_failed_status_read_after_the_launch_is_reported_not_swallowed(
     voxd = _Voxd(trace, {}, {"new": "stopped"})
     voxd.launch_code = 124
     voxd.launch_out = ""
-    voxd.status_fails = {2}  # The read that recovers the report.
+    voxd.status_fails = {1}  # The read that recovers the report.
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert status == ""
     assert any("could not read the call status" in p for p in cleanup.problems)
-
-
-def test_a_failed_status_read_before_the_launch_is_a_setup_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    voxd = _Voxd(_trace_file(tmp_path), {}, {})
-    voxd.status_fails = {1}
-    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
-    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
-    _stub_script(monkeypatch, tmp_path)
-    run = verify_call.CallRun(tmp_path)
-    with pytest.raises(ValueError, match="could not read the call status before"):
-        run.place(search=False)
-    assert voxd.scripts() == []
-    assert not run.placed
 
 
 def test_a_failed_status_read_is_not_taken_for_no_live_call(
@@ -1355,7 +1423,7 @@ def test_a_failed_status_read_is_not_taken_for_no_live_call(
 def test_dropped_trace_rows_fail_the_cleanup_verdict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text(
         '[1]\n{"type": "worker_started", "detail": {"worker_id": "new"}}\n'
     )
@@ -1367,7 +1435,7 @@ def test_dropped_trace_rows_fail_the_cleanup_verdict(
 def test_a_half_written_trace_fails_the_run_but_the_other_verdicts_are_judged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text(
         '{"type": "worker_started", "detail": {"worker_id": "new"}}\n{"ms": 1, "ty'
     )
@@ -1480,7 +1548,7 @@ def test_the_scripted_status_turn_is_the_one_the_judge_looks_for() -> None:
 def test_a_running_worker_is_named_when_its_start_record_was_lost_to_a_bad_trace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text('{"ms": 1, "type": "agent_resp')  # Half-written, nothing else.
     voxd = _Voxd(trace, {}, {"lost": "ready"})
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
@@ -1528,6 +1596,7 @@ ended by agent
 trace: /scratch/call.jsonl
 handoff: complete
 handoff answer ferry [B] The evening ferry
+handoff instruction: print the winter timetable
 """
 _HANDOFF_PARTIAL = """\
 call ended by caller | 0 tool calls | agent: Which ferry?
@@ -1577,6 +1646,11 @@ def test_a_partial_handoff_report_passes_every_expectation() -> None:
         (("tool: note_handoff({}) -> ok", "tool: x({}) -> ok"), "note"),
         (("handoff: complete", "handoff: partial (x)"), "handoff complete"),
         (("[B]", "[A]"), "answer"),
+        (("print the winter", "print the summer"), "correction"),
+        (
+            ("handoff instruction", "handoff instruction: summer\nhandoff instruction"),
+            "correction",
+        ),
         (("ended by agent", "ended by caller"), "ended by agent"),
         (("agent: Goodbye.\n", "tool: start_worker({}) -> ok\n"), "no worker"),
     ],
@@ -1625,26 +1699,31 @@ def test_a_partial_handoff_that_says_complete_fails() -> None:
     assert verdicts["unresolved"] == "FAIL"
 
 
-def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
+def test_the_complete_scenario_chooses_instructs_corrects_and_ends_the_call() -> None:
     scenario = verify_script.Scenario.complete()
     spoken = [t.text for t in scenario.plan if t.text]
-    assert spoken == ["Okay, go ahead.", "The second one.", "No, that is all. Goodbye."]
+    assert spoken == [
+        "Okay, go ahead.",
+        "The second one.",
+        "Tell the session to print the summer timetable.",
+        "I meant the winter timetable.",
+        "Please end the call now.",
+    ]
     assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
 
 
 def test_the_complete_scenario_waits_for_the_question_before_answering() -> None:
     plan = verify_script.Scenario.complete().plan
-    assert [(t.text, t.pause_s) for t in plan] == [
+    assert [(t.text, t.pause_s) for t in plan[:3]] == [
         ("", 6),
         ("Okay, go ahead.", 15),
         ("The second one.", 25),
-        ("No, that is all. Goodbye.", 20),
     ]
 
 
 def test_the_complete_scenario_is_cut_off_after_its_pauses_and_the_drain() -> None:
     plan = verify_script.Scenario.complete().plan
-    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 45
+    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 20 + 20 + 45
 
 
 def test_the_partial_scenario_says_nothing() -> None:
@@ -1792,12 +1871,6 @@ def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped
     out = capsys.readouterr().out
     assert "FAIL partial: cleanup" in out
     assert "verify-call partial FAILED: cleanup" in out
-
-
-def test_the_complete_scenario_ends_with_the_goodbye_the_prompt_waits_for() -> None:
-    last = [t.text for t in verify_script.Scenario.complete().plan if t.text][-1]
-    assert "that is all" in last
-    assert "Goodbye" in last
 
 
 # --- the session scenarios: a first-minute question and an older one -----------
@@ -2010,4 +2083,394 @@ def test_the_scenario_names_include_the_session_scenarios() -> None:
         "partial",
         "seed",
         "history",
+        "workers",
+        "clear-stop",
     )
+
+
+def test_the_clear_stop_scenario_asks_about_one_worker_then_says_stop_it() -> None:
+    scenario = verify_script.Scenario.clear_stop()
+    assert [t.text for t in scenario.plan[2:]] == [
+        "How is the git log worker doing?",
+        "Stop it.",
+        "Stop the git status worker.",
+        "That is all. Goodbye.",
+    ]
+    assert not any(step.unclear for step in scenario.steps)
+
+
+def test_a_clear_stop_call_is_placed_by_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = two_workers().user("How is the git log worker doing?").agent("Finished.")
+    call.user("Stop it.").stop("bbbb2222").agent("Stopped it.")
+    _repeated(monkeypatch, tmp_path, rest(call))
+    code = _run_rounds(1, "clear-stop")
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "totals clear-stop: calls asked for 1, placed 1, judged 1, passed 1" in out
+
+
+# --- the same scenario, placed several times ------------------------------------
+
+_TWO = {"aaaa1111": "stopped", "bbbb2222": "stopped"}
+
+
+def _good_workers_call() -> SpokenCall:
+    return rest(which_one(two_workers().user("Stop it.").agent("Which one?")))
+
+
+def _repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: SpokenCall
+) -> _Voxd:
+    """Return a voxd on which each placed call is *call* and starts two workers."""
+    trace = tmp_path / f"call-{_CALL}.jsonl"
+    trace.write_text("".join(json.dumps(row) + "\n" for row in call.trace))
+    voxd = _Voxd(trace, {}, {})
+    voxd.starts = dict(_TWO)
+    voxd.launch_out = f"{call.report}\ntrace: {trace}\n"
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    return voxd
+
+
+def _run_rounds(repeat: int, *names: str) -> int:
+    words = ["--repeat", str(repeat), *(names or ("workers",))]
+    return int(verify_call._from_command_line(words))
+
+
+def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = which_one(two_workers().user("Stop it.").agent("Which one?"))
+    call.user("Stop the git status worker.").agent("The git status worker, right?")
+    call.user("That is all. Goodbye.").hang_up()
+    voxd = _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 3
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "totals workers: calls asked for 3, placed 3, judged 3, passed 0; 15 turns: "
+        "acted 9, asked which 3, asked first 3, asked to confirm 0, "
+        "no action 0, wrong 0, guessed 0, "
+        "not judged 0; beside them: asked after acting 0, late actions 0, "
+        "duplicates 0, actions outside the turns 0"
+    )
+
+
+def test_each_round_starts_without_the_workers_of_the_round_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before["mine0000"] = "stopped"
+    voxd.after["mine0000"] = "stopped"
+    code = _run_rounds(3)
+    assert code == 0, capsys.readouterr().out
+    # The last round's workers stay, and so does one that was there before.
+    assert voxd.discards() == ["aaaa1111", "bbbb2222"] * 2
+
+
+def test_one_good_round_passes_discards_nothing_and_prints_its_totals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    code = _run_rounds(1)
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "totals workers: calls asked for 1, placed 1, judged 1, passed 1" in out
+    assert voxd.discards() == []
+
+
+def test_all_turns_of_a_call_that_cannot_be_judged_are_counted_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = rest(which_one(two_workers().user("Top hat.").agent("Sorry?")))
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1) == 1
+    out = capsys.readouterr().out
+    assert "FAIL workers: turns: not judged" in out
+    totals = out.splitlines()[-1]
+    assert "asked for 1, placed 1, judged 0, passed 0; 5 turns: " in totals
+    assert "not judged 5;" in totals
+
+
+def test_a_repeat_stops_when_a_worker_could_not_be_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.retire_code = 1
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    out = capsys.readouterr().out
+    assert "FAIL repeat: stopped after workers: vox worker retire aaaa1111" in out
+    assert "asked for 3, placed 1, judged 1, passed 1; 5 turns: " in out
+
+
+def test_a_repeat_stops_when_a_worker_could_not_be_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["bbbb2222"] = "ready"
+    voxd.stop_worker_code = 1
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    assert voxd.discards() == []
+    assert "FAIL repeat: stopped after workers: " in capsys.readouterr().out
+
+
+def test_a_repeat_stops_at_a_worker_it_cannot_prove_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["cccc3333"] = "ready"
+    assert _run_rounds(3) == 1
+    assert len(voxd.scripts()) == 1
+    assert voxd.stops() == []
+    assert voxd.discards() == []
+    out = capsys.readouterr().out
+    assert "FAIL workers: cleanup: worker cccc3333" in out
+    assert "stop it by hand with: vox worker stop cccc3333" in out
+
+
+def test_a_repeat_never_touches_a_worker_that_existed_before_the_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before["bbbb2222"] = "ready"
+    voxd.starts = {"aaaa1111": "stopped", "bbbb2222": "ready"}
+    assert _run_rounds(3) == 1
+    assert (voxd.stops(), voxd.discards()) == ([], [])
+    assert len(voxd.scripts()) == 1
+    out = capsys.readouterr().out
+    assert "FAIL repeat: stopped after workers: worker bbbb2222 existed before" in out
+
+
+def test_a_repeat_discards_nothing_after_a_launch_that_hung_beside_another_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    hung = _hung_beside_another_call(tmp_path)
+    voxd.launch_code, voxd.launch_out = 124, ""
+    voxd.starts, voxd.status_out = hung.starts, hung.status_out
+    assert _run_rounds(3) == 1
+    assert (voxd.stops(), voxd.discards(), voxd.call_stops()) == ([], [], [])
+    assert len(voxd.scripts()) == 1
+    assert "FAIL repeat: stopped after workers" in capsys.readouterr().out
+
+
+def test_a_scripted_call_fails_when_its_agent_left_a_worker_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts["bbbb2222"] = "ready"
+    assert _run_rounds(1) == 1
+    assert voxd.stops() == ["bbbb2222"]
+    assert "left bbbb2222 running; this run stopped it" in capsys.readouterr().out
+
+
+def test_a_repeat_stops_when_a_call_cannot_be_set_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before_code = 1  # The worker list cannot be read before the call.
+    assert _run_rounds(3) == 4
+    out = capsys.readouterr().out
+    assert out.count("FAIL setup: ") == 1
+    assert "FAIL repeat" not in out  # No call was placed, so no worker is in doubt.
+    assert "asked for 3, placed 0, judged 0, passed 0; 0 turns: " in out
+
+
+@pytest.mark.parametrize("missing", ["speech", "launch"])
+def test_a_call_that_was_never_launched_is_not_counted_as_placed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    missing: str,
+) -> None:
+    def no_speech(self: object, plan: list[object]) -> Path:
+        raise subprocess.CalledProcessError(1, ["espeak-ng"])
+
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.starts, voxd.launch_raises = {}, FileNotFoundError("timeout")
+    if missing == "speech":
+        monkeypatch.setattr(verify_call.CallRun, "_write_script", no_speech)
+    assert _run_rounds(3) == 4
+    out = capsys.readouterr().out
+    assert out.count("FAIL setup: the call could not be run") == 1
+    assert "asked for 3, placed 0, judged 0, passed 0; 0 turns: " in out
+
+
+def test_a_scenario_that_was_never_reached_is_printed_with_no_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = rest(which_one(two_workers().user("Stop it.").agent("Stop it, then?")))
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1, "workers", "partial", "complete") == 1
+    *_, workers, partial, complete = capsys.readouterr().out.splitlines()
+    assert "placed 1, judged 1, passed 0; 5 turns: acted 4" in workers
+    assert partial == "totals partial: calls asked for 1, placed 0, passed 0"
+    assert "placed 0, judged 0, passed 0; 0 turns: " in complete
+
+
+def test_a_passing_call_prints_what_was_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = _good_workers_call()
+    _repeated(monkeypatch, tmp_path, call)
+    assert _run_rounds(1) == 0
+    said = [x for x in call.report.splitlines() if x.startswith(("agent: ", "user: "))]
+    assert "\n".join(["--- transcript ---", *said]) in capsys.readouterr().out
+
+
+def test_a_recap_is_any_reply_after_the_answer_that_names_the_choice() -> None:
+    before = (
+        "agent: A, the morning ferry, or B, the evening one?\nuser: The second one."
+    )
+    silent = f"{before}\nagent: Got it.\n"
+    assert verify_call.recap_of(silent).endswith("name the choice: none")
+    recap = "agent: So: the evening ferry first."
+    assert verify_call.recap_of(silent + recap).endswith(f"choice: {[recap]}")
+
+
+_REGISTERED = "registered agent 0123456789ab (a brief's own wording is not covered)"
+
+
+@pytest.mark.parametrize(
+    ("stored", "printed"),
+    [
+        ('{"configuration_hash": "0123456789abcdef"}', _REGISTERED),
+        ("{}", "unknown, the registration has no hash"),
+        ("{", "unknown, no registration beside the trace (JSONDecodeError)"),
+        (None, "unknown, no registration beside the trace (FileNotFoundError)"),
+    ],
+)
+def test_the_measured_prompt_is_named_from_the_registration_beside_the_trace(
+    tmp_path: Path,
+    stored: str | None,  # None: voxd keeps no registration there.
+    printed: str,
+) -> None:
+    if stored is not None:
+        (tmp_path / "voice-agent.json").write_text(stored)
+    trace = tmp_path / "calls" / "call-1.jsonl"
+    assert verify_call.prompt_of(f"trace: {trace}") == printed
+
+
+def test_a_discard_gets_the_time_a_retire_may_take(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    _run_rounds(2)
+    retire = next(c for c in voxd.commands if c[3:5] == ["worker", "retire"])
+    assert retire == [
+        *("timeout", str(WorkerDeadlines.RETIRE), "vox", "worker", "retire"),
+        *("aaaa1111", "--force"),
+    ]
+
+
+def test_the_speech_tool_is_named_once_before_the_first_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _repeated(monkeypatch, tmp_path, _good_workers_call())
+    _run_rounds(2)
+    out = capsys.readouterr().out
+    assert out.splitlines()[1] == "the caller speaks through say"
+    assert out.count("speaks through") == 1
+
+
+@pytest.mark.parametrize("rounds", ["0", "-1", "x"])
+def test_a_repeat_that_is_not_a_positive_number_is_a_usage_error(rounds: str) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        verify_call._from_command_line(["--repeat", rounds])
+    assert stopped.value.code == 2
+
+
+# --- where the check may run, and with what voice -----------------------------
+
+
+def _only(*tools: str) -> Callable[[str], str | None]:
+    return lambda tool: f"/bin/{tool}" if tool in tools else None
+
+
+def test_an_installed_voxd_on_port_8421_is_accepted_and_named_without_its_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A live call stops the run just after the voxd is first asked anything.
+    recorder = _Recorder(_LIVE)
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setenv("VOXD_HOST", "voxd.example")
+    monkeypatch.setenv("VOXD_PORT", "8421")
+    monkeypatch.setenv("VOXD_TOKEN", "not-to-be-printed")
+    assert verify_call.main(("workers",)) == 3
+    assert len(recorder.commands) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "calling through voxd at voxd.example:8421"
+    assert "not-to-be-printed" not in out
+
+
+def test_without_a_port_variable_the_published_port_is_named(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_call.subprocess, "run", _Recorder(_LIVE))
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.delenv("VOXD_PORT")
+    monkeypatch.setattr(RunFiles, "port", lambda: 8421)
+    assert verify_call.main(("workers",)) == 3
+    assert "voxd at 127.0.0.1:8421\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("variable", "said"),
+    [("", "voxd is not running"), ("84x21", "VOXD_PORT=")],
+)
+def test_no_voxd_to_be_found_is_a_setup_failure_before_any_command_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    said: str,
+) -> None:
+    recorder = _Recorder(_LIVE)
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setenv("VOXD_PORT", variable)
+    monkeypatch.setattr(RunFiles, "port", lambda: None)
+    assert verify_call.main(("workers",)) == 2
+    assert recorder.commands == []
+    out = capsys.readouterr().out
+    assert out.startswith("FAIL setup: ")
+    assert said in out
+
+
+def test_no_speech_tool_is_a_setup_failure_that_names_both(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_call.shutil, "which", _only("ffmpeg", "vox", "timeout"))
+    assert verify_call.main(("workers",)) == 2
+    assert "missing a speech tool (say or espeak-ng)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("installed", "command"),
+    [(("say", "espeak-ng"), ["say", "-o"]), (("espeak-ng",), ["espeak-ng", "-w"])],
+)
+def test_the_callers_voice_is_the_speech_tool_that_is_installed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed: tuple[str, ...],
+    command: list[str],
+) -> None:
+    recorder = _Recorder("")
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _only(*installed))
+    verify_call.CallRun(tmp_path)._pcm(0, "Stop it.", 1)
+    spoken, converted = recorder.commands
+    assert spoken[:2] == command
+    assert spoken[3] == "Stop it."
+    assert spoken[2] in converted

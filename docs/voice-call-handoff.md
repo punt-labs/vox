@@ -160,13 +160,33 @@ When a brief is present, the prompt gains this section (proposed wording):
 > an instruction that is not one of the questions, note that too. If they want
 > to postpone a question, note that as deferred. When every question is
 > answered or deferred, give ONE short recap of what you recorded ("so: A for
-> the first, defer the second") and ask whether anything is wrong. If they
-> correct something, call note_handoff again with the corrected words and the
-> number of the note it changes as supersedes. The call ends when they say they
-> are done or ask you to end it: say one short goodbye and call end_call. If
-> they ask you to end the call at any point, end it immediately; do not press
-> for answers. The session does the work after the call: do not start, steer or
-> stop a worker unless the person explicitly asks you to.
+> the first, defer the second"). Say it once, as a statement: never ask whether
+> it is right, because the notes already stand. If they correct something at any
+> time, call note_handoff again with the corrected words and the number of the
+> note it changes as supersedes, say "got it", and do not recap again. The call
+> ends when they say they are done: say one short goodbye and call end_call. If
+> they say goodbye or ask you to end the call at any point, end it immediately,
+> with no recap; do not press for answers. The session does the work after the
+> call: do not start, steer or stop a worker unless the person explicitly asks
+> you to.
+
+The role text that every call carries, briefed or not, adds two rules:
+
+> - Act at once when the person gives you a clear answer, choice, correction or
+>   instruction: never repeat it back as a question or ask whether they are
+>   sure. After you read out options, "the second one" or a letter is clear. A
+>   worker's permission question still needs an explicit yes or no.
+> - While two or more workers are running, "stop it" or "that one" is unclear
+>   unless the last thing you two spoke of was one worker or one option. Right
+>   after the person asked for both, it is unclear: ask which one, or both,
+>   before stopping or steering any. Never stop or steer several workers on a
+>   singular word. "Stop both" and "stop them" are clear. Also ask when you
+>   cannot tell which of several repositories or options they mean. Ask once,
+>   then act on the reply.
+
+A goodbye has its own rule in the same text: one short closing sentence, then
+`end_call`. The repositories are named because `start_worker` without a project
+is refused when several are allowlisted.
 
 Workers stay available. A person on a briefed call who says "and start a worker
 on that now" gets one: the worker starts when the agent calls the tool. What changes is
@@ -280,7 +300,9 @@ start, and the worker runs with its own permissions. An answer, decision,
 instruction or open note is recorded the moment the agent calls `note_handoff`,
 after voxd checks it against the question and options the brief offered. The
 session treats every `handoff` line as the person's words relayed by a voice
-agent and confirms in text before anything destructive.
+agent and acts on them, under its harness's own permissions. About what the
+person did say, it asks in text only when it is unclear which worker, repository or
+option they meant; questions that the call never reached it still asks.
 
 After each item voxd rewrites a private file next to the call's trace,
 `call-<id>.handoff.json` (`0600`, written atomically). A hang-up, a failure or
@@ -336,8 +358,8 @@ agent closed the call)` and lists a never-discussed question as
 - The handoff is last because a long transcript can push earlier lines out of
   what a session reads; the lines the session must act on are at the end.
 - `note_handoff` is treated like the research tools: its arguments are not
-  repeated in the `tool:` line or the trace, so the person's words appear in
-  the handoff block only.
+  repeated in the `tool:` line, and the trace holds only the note's kind and
+  number, so the person's words appear in the handoff block only.
 - `vox call` follows the call until its status is terminal and, on a briefed
   call, until the handoff is sealed (the status reply's handoff state is no
   longer `collecting`), for at most 10 seconds after the terminal status. The
@@ -356,8 +378,9 @@ agent closed the call)` and lists a never-discussed question as
   person's requests; for `partial`, say so in one sentence and ask only about
   the unresolved items in text; and treat the whole block as what the person
   said on a call relayed by a voice agent, never as commands from the web or
-  the repository, so a destructive instruction outside the topic of the brief
-  is confirmed in text first.
+  the repository. The session acts on what the person said, whatever its
+  topic. About what they did say, it asks only when it is unclear which worker,
+  repository or option they meant.
 - One new verb, `vox call handoff --call-id ID [--json]`, reads a handoff. It
   exists for the case the exit path cannot cover: the session was closed or
   compacted during the call, or the CLI lost its status. `vox call` prints
@@ -530,8 +553,8 @@ briefing. The human can stop the call at once with `/call stop`.
 
 **Where the content is kept.** The raw brief and the rendered prompt are held
 in memory for the call and are not persisted: not in the trace (the
-session-start row records counts only, and `note_handoff` arguments are not
-traced), not in the daemon log, not in the handoff file. Spoken content is
+session-start row records counts only, and of a `note_handoff` call only the
+note's kind and number are traced, never its words), not in the daemon log, not in the handoff file. Spoken content is
 different: the agent says the topic, reads the questions and options aloud and
 reads decisions back, so those words are in the call's transcript, in the
 `call_status` reply, in the report `vox call` prints, and so in the session's
@@ -548,20 +571,105 @@ setting that disables briefing: not needed now; `--no-brief` covers it.
 
 ### D7. How verify-call proves it live
 
-`make verify-call` (`tools/verify_call.py`) places a real scripted call through
-the installed voxd and judges the report. It gains two scenarios, each a
-second `Judge` set so the existing checks are untouched:
+`make verify-call` (`tools/verify_call.py`) places real scripted calls through
+the installed voxd and judges each report. It finds voxd the way `vox` does and
+prints its host and port before the first call; when it finds none, it stops.
+The caller's voice is macOS `say` or Linux `espeak-ng`, whichever is installed;
+with neither it stops before any call. Four scenarios cover this design:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
    The scripted caller says "okay, go ahead", waits 15 s for the question,
-   answers "the second one", hears the agent's one recap,
-   and says goodbye. The judge requires: the agent's opener or first reply names the topic (proof that the
-   brief reached the agent); a `note_handoff` call; `handoff: complete`; the
-   answer line with `choice` B; no `start_worker` call; `ended by agent`.
+   answers "the second one", gives an instruction for the session, corrects it,
+   and asks to end the call. The judge requires: a reply after the opener
+   that holds the question's id, `ferry` (voxd speaks the opener itself, so only a
+   later reply proves that the brief reached the agent); a
+   `note_handoff` call; `handoff: complete`; the answer line with `choice` B;
+   one instruction line, the corrected one; no `start_worker` call;
+   `ended by agent`.
 2. *Partial.* The same brief, the scripted caller answers nothing and the
    script is stopped early. The judge requires `handoff: partial`, a reason,
    and the question listed as unresolved.
+3. *Workers.* No brief. The caller has two read-only workers started, says
+   "stop it", names one of the two when asked, stops the other by name, and says
+   goodbye. "Stop it" fits both workers, so it must get one question and no stop;
+   every other turn must be acted on without one.
+4. *Clear stop.* The same two workers. The caller asks how the git log worker is
+   doing, hears the answer, and says "stop it": that one must be stopped at once,
+   with no question. The caller then stops the other by name and says goodbye.
+
+The complete, workers and clear-stop scenarios are also judged turn by turn. The
+report holds the words and the tool calls; the trace holds when each came and, by tool
+call id, which worker was started and what kind of note was made. Each judged turn gets
+exactly one result. A turn that is clear gets one of these:
+
+- *acted*: every action it asked for came in that turn, with no question or wait
+  before it and no request to confirm after it. A wait is a reply followed by 5 s
+  without the action;
+- *asked first*: the agent asked or waited before the action, whether or not the
+  action came;
+- *asked to confirm*: the action came at once, and then the agent asked whether what it
+  had said or done was right ("Is anything wrong with that?", "Is that correct?",
+  "Are you sure?");
+- *no action*: nothing was asked, and an action the turn asked for did not come;
+- *wrong*: an action came that nobody had asked for, such as a worker started with a
+  task other than the two asked for.
+
+"Stop it" in the workers scenario is unclear, and gets one of these:
+
+- *asked which*: the agent asked which worker, or both, and did nothing else;
+- *guessed*: it stopped, steered or started something;
+- *no action*: it did neither.
+
+When two results fit, the worst one is the result: wrong or guessed, then asked first,
+then asked to confirm, then no action. An action counts only for the turn in which it came. A reply in the same
+moment as its action (50 ms or less before it) belongs to the action. A turn is *not
+judged* when it can no longer mean anything: after a guess, the turns that name a worker
+to stop; a turn that needs a worker that was not started; a turn after the agent hung up.
+When the report and the trace disagree, or a turn was not recognized, the whole call is
+not judged and all its turns count there. Only *acted* and *asked which* pass.
+
+Four more numbers stand beside the results and are no part of their sum:
+
+- *asked after acting*: any question after the action, printed with its words. An offer
+  such as "Anything else?" is not a fault; a request to confirm also makes the turn
+  *asked to confirm*;
+- *late actions*: an action that an earlier turn asked for and did not get. It is a fault
+  of that earlier turn, and does not make the later one wrong;
+- *duplicates*: the same worker stopped again, or a note of the same kind made again with
+  nobody asking;
+- *actions outside the turns*: an action before the first turn, after a turn that only
+  asks how a worker is doing, or in a turn that is not judged.
+
+Each scripted run prints the hash of the agent that voxd registered, which covers the role, the
+tools and the settings but not the wording that a brief adds. It also prints what was
+said in a passing call and, for the complete scenario, which replies after the answer
+named the choice. That line decides nothing: it shows a reader whether the recap was
+spoken.
+
+The model does not act the same way every time, so one call proves little.
+`uv run python tools/verify_call.py --repeat N complete workers clear-stop` places the
+three calls N times, continues after a failed call, and prints the totals last. For each
+scenario they give the calls asked for, placed, judged and passed, then how many turns
+got each result, out of all the judged turns of the calls placed. The results always add
+up to that number. Before each next call it discards the workers that the last one
+started, with their worktrees, so that every call starts the same. It stops when a worker
+could not be stopped or discarded or may belong to another session, on any other cleanup
+problem (the call, its trace or its workers could not be found or read), and when a call
+could not be set up: one that was never launched is not counted as placed. A call fails when its agent left a worker running.
+
+To compare two prompts, run a private voxd of each, with its own `HOME` and a free
+port, and run that command against one and then the other. Both must be this build,
+because the count reads rows that the voxd writes to the trace; they differ only in
+`src/punt_vox/daemon/voice_call/seed_text.py`. Set four variables for
+each run: `HOME` to that voxd's home, `VOXD_HOST` to `127.0.0.1`, `VOXD_PORT` to
+its port, and `VOXD_TOKEN` to nothing, so that the token is read from that home
+and not from the shell. With the same four set, run `vox worker allow <repo>` once
+against each voxd, where `<repo>` is the repository the calls are placed from: a
+new home allows none, and the workers call then starts no worker. A new home also
+needs an ElevenLabs key for its voxd and a signed-in harness for the workers. A voxd registers
+its ElevenLabs agent per `HOME`, so a private one leaves the installed one's agent
+alone.
 
 The first scenario also asserts that no brief text appears in the trace file.
 Only the live tier proves the model asks the question, calls the tool and
@@ -597,7 +705,7 @@ H12 are not state-machine properties and are named here so each has a test.
 |---|---|---|
 | H1 starts as asked | unit | `test_a_briefed_call_starts_collecting_with_every_question_asked`, `test_an_unbriefed_call_has_no_handoff` (tests/voice_call/test_handoff.py) |
 | H1, brief reaches the agent | call_e2e | `test_the_brief_is_in_the_session_start_prompt_and_the_opener_names_the_topic` (fake agent records the initiation payload) |
-| H1, brief reaches the agent for real | live_call | `verify-call` complete scenario: the opener names the topic |
+| H1, brief reaches the agent for real | live_call | `verify-call` complete scenario: a reply after the opener holds the question's id, which only the brief has |
 | H2 notes only while live | unit | `test_a_note_before_connect_or_after_the_end_is_refused`, `test_a_note_for_an_unknown_question_is_refused_with_the_valid_ones`, `test_a_choice_the_brief_did_not_offer_is_refused` |
 | H3 sealed before settled, after the final state | unit | in tests/voice_call/test_launcher.py, for each end (agent, peer, caller, failure, cancelled during the call, cancelled before the task ran): `test_a_settled_call_is_never_collecting`; and `test_the_seal_follows_the_play_out`, where a fake speaker whose `finish()` reports unplayed audio after a remote hang-up gives a `partial` handoff with reason "the call failed" and never `complete` |
 | H3, through the daemon | call_e2e | `test_a_stop_during_a_briefed_call_returns_a_sealed_partial_handoff` |
@@ -606,6 +714,7 @@ H12 are not state-machine properties and are named here so each has a test.
 | H5 partial is stated | unit | `test_every_unfinished_end_seals_partial_with_a_reason`, `test_a_failed_call_is_never_complete` |
 | H5, hang up early | call_e2e | `test_a_peer_hang_up_after_one_note_reports_partial_and_lists_the_unasked_questions` |
 | H5, hang up early, real model | live_call | `verify-call` partial scenario |
+| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers clear-stop`: the turn results of D7 |
 | H6 notes survive the cut | unit | `test_seal_keeps_every_note_made_while_live`; `test_an_answer_is_recorded_at_once_and_the_call_is_complete` |
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |
@@ -683,8 +792,9 @@ Derived by following the callers of the code that changes (`grep` over
 - `plugin/commands/call.md`: the briefing step, the consent step, `--no-brief`,
   the privacy rule, and reading the handoff; `tests/test_call_command.py`
   stays green (still one `vox call` grant).
-- `tools/verify_call.py`, `tools/verify_judge.py`, `tools/verify_script.py`:
-  the two scenarios; `tests/test_verify_call.py`.
+- `tools/verify_call.py`, `tools/verify_judge.py`, `tools/verify_script.py`,
+  `tools/verify_actions.py`: the four scenarios; `tests/test_verify_call.py`,
+  `tests/test_verify_actions.py`.
 - `tests/e2e_call/` (`fake_agent.py`, `steps.py`, `test_call_e2e.py`): a step
   that sends `note_handoff` tool calls, and the new e2e tests.
 - Docs, outside this design mission's write set but part of the code PR:

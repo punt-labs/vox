@@ -1,0 +1,86 @@
+results:
+    - mission: m-2027-01-01-035
+      round: 1
+      created_at: "2027-01-01T10:17:04Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 0
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 0
+          removed: 0
+        - path: docs/voice-call-handoff.md
+          added: 0
+          removed: 0
+        - path: plugin/commands/call-dev.md
+          added: 0
+          removed: 0
+        - path: plugin/commands/call.md
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/voice_call/seed_text.py
+          added: 0
+          removed: 0
+        - path: src/punt_vox/daemon/voice_call/tool_trace.py
+          added: 0
+          removed: 0
+        - path: tests/e2e_call/test_judge_e2e.py
+          added: 0
+          removed: 0
+        - path: tests/test_call_command.py
+          added: 0
+          removed: 0
+        - path: tests/test_verify_actions.py
+          added: 0
+          removed: 0
+        - path: tests/test_verify_call.py
+          added: 0
+          removed: 0
+        - path: tests/voice_call/fresh_role.txt
+          added: 0
+          removed: 0
+        - path: tests/voice_call/test_acts_on_clear_words.py
+          added: 0
+          removed: 0
+        - path: tests/voice_call/test_call_events.py
+          added: 0
+          removed: 0
+        - path: tests/voice_call/test_tool_trace.py
+          added: 0
+          removed: 0
+        - path: tools/verify_actions.py
+          added: 0
+          removed: 0
+        - path: tools/verify_call.py
+          added: 0
+          removed: 0
+        - path: tools/verify_judge.py
+          added: 0
+          removed: 0
+        - path: tools/verify_script.py
+          added: 0
+          removed: 0
+        - path: tools/verify_workers.py
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'make check on 9c6e89b1: exit 0, 18048 passed, 2 skipped, every enforced ratchet passes'
+          status: pass
+        - name: 'make test-call-e2e on 9c6e89b1: exit 0, 52 passed'
+          status: pass
+        - name: 'Prompt, singular word with several workers: before, 12 failed; after, all passed'
+          status: pass
+        - name: 'Call command asks about unresolved questions: before, 1 failed, 20 passed; after, 21 passed'
+          status: pass
+        - name: 'Turn judge: before, 34 failed, 21 passed; after, 56 passed (one test added)'
+          status: pass
+        - name: 'Repeat, cleanup and totals: before, 11 failed, 195 passed; after, 206 passed'
+          status: pass
+        - name: 'Real calls with the new prompt: not run, left to the leader by the brief'
+          status: skip

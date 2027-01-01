@@ -78,6 +78,28 @@ def test_retire_removes_the_worktree_the_branch_and_the_record(
     registry.shutdown()
 
 
+@pytest.mark.subprocess
+@pytest.mark.parametrize("mode", [DiscardMode.RETIRE, DiscardMode.FORCE])
+def test_retire_works_for_a_project_that_is_a_linked_worktree(
+    tmp_path: Path, mode: DiscardMode
+) -> None:
+    main, project = tmp_path / "main", tmp_path / "linked"
+    _init_repo(main)
+    _git(main, "worktree", "add", "-q", "-b", "feature", str(project))
+    registry = _registry(project, FakeWorkerProvider(), WorkerWorktrees())
+    worker = registry.start(
+        WorkerStart("work", str(project), provider="fake", harness="test")
+    )
+    registry.stop(worker.id)
+
+    registry.finishing.retire(worker.id, mode=mode)
+
+    assert not Path(worker.worktree).exists()
+    assert _git(main, "branch", "--list", worker.branch) == ""
+    assert registry.list() == []
+    registry.shutdown()
+
+
 def test_retire_clears_a_worker_that_exited_on_its_own(
     tmp_path: Path, no_unsaved_work: None
 ) -> None:

@@ -1,0 +1,24 @@
+results:
+    - mission: m-2027-01-01-028
+      round: 1
+      created_at: "2027-01-01T16:32:07Z"
+      author: bwk
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .tmp/call-no-confirmations/review.md
+          added: 0
+          removed: 0
+      evidence:
+        - name: 'Review complete in three rounds: the first build (3a870c2f) and the second (38f662fb) rejected, the third (e1f27352) accepted'
+          status: pass
+        - name: 'make check in a detached worktree on e1f27352: exit 0, 18074 passed, 2 skipped'
+          status: pass
+        - name: 'Deliberate faults: 27 of 30 caught on 38f662fb, 24 of 25 caught on e1f27352'
+          status: pass
+        - name: 'Forced retire on real repositories: 80 cases of a foreign directory, all refused, on e1f27352 and on 2cd980a9'
+          status: pass
+        - name: 'Verifying review of e1f27352..2cd980a9 in src and tools: no High or Medium finding'
+          status: pass
+        - name: 'Real calls: none placed by the reviewer'
+          status: skip

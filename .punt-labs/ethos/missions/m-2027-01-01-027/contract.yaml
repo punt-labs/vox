@@ -1,0 +1,41 @@
+mission_id: m-2027-01-01-027
+status: escalated
+type: implement
+created_at: "2027-01-01T08:49:31Z"
+updated_at: "2027-01-01T09:15:57Z"
+closed_at: "2027-01-01T09:15:57Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2027-01-01T08:49:31Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1915
+write_set:
+    - src/punt_vox/daemon/voice_call/seed_text.py
+    - plugin/commands/call.md
+    - tools/verify_call.py
+    - tools/verify_judge.py
+    - tools/verify_script.py
+    - tests/test_verify_call.py
+    - tests/voice_call
+    - docs/voice-call-handoff.md
+success_criteria:
+    - 'both outputs are recorded: a test failing before and passing after a change in behaviour; the same tests passing before and after otherwise; a new coverage test failing against deliberately broken code'
+    - the repository's checks pass
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Implement call-no-confirmations in src/punt_vox/daemon/voice_call/seed_text.py,plugin/commands/call.md,tools/verify_call.py,tools/verify_judge.py,tools/verify_script.py,tests/test_verify_call.py,tests/voice_call,docs/voice-call-handoff.md. Read the issue named in this mission's ticket field; if there is none, stop and ask. For a change in behaviour, write the failing test first. For a change that must not alter behaviour, run the same tests before and after. For added coverage, show the new test fails when the covered code is broken on purpose. Commit on the branch.
+
+    Work in the worktree <repo>/.claude/worktrees/call-no-confirmations, branch fix/call-no-confirmations. Settled by Jim: no confirmations. The call agent acts on the person's clear word and never asks for it again. It asks once, and only when the target is unclear (two equally plausible workers or options). The closing recap stays. Worker permission prompts stay. The confirmation rule in plugin/commands/call.md goes: the coding agent acts on what the person said in the call. Read issue PL-1915, DESIGN.md's call entries, and docs/WORKFLOW.md first. Write the failing test first; first commit within 30 minutes. The live check must also run on Linux, where macOS say does not exist, and must never reach the real voxd on port 8421.
+pipeline: build-2027-01-01-e446c4
+depends_on:
+    - m-2027-01-01-026
