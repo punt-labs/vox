@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -25,6 +26,8 @@ from punt_lux.client.request_server import RequestServer
 from punt_lux.client.scene import SceneAccessor
 from punt_lux.wire.operations import SceneShown
 
+from punt_vox.core.lux_common.live_window import LiveWindow
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping
 
@@ -33,16 +36,20 @@ if TYPE_CHECKING:
     from punt_lux.wire.model.client_identity import ClientIdentity
     from punt_lux.wire.model.frame_generation import FrameGeneration
     from punt_lux.wire.model.messages.relay_frames import RequestFrame
-    from punt_lux.wire.operations import Ok, OpError, UpdateRequest
+    from punt_lux.wire.operations import Ok, OpError, RenderRequest, UpdateRequest
+
+    from punt_vox.core.lux_common.live_window import AnsweredPush
 
 __all__ = [
     "HERE",
     "THERE",
     "Held",
+    "HeldAnswer",
     "HubView",
     "PrivateHub",
     "end_servers",
     "frames_read",
+    "handled",
     "scenes_patched",
     "showings_noted",
 ]
@@ -292,6 +299,52 @@ def frames_read(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(EndServer, "start", starting)
     monkeypatch.setattr(EndServer, "clicked", clicking)
     return read
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class HeldAnswer:
+    """Keeps Lux's client from noting the answer to the first show until ``may_go``."""
+
+    may_go: threading.Event
+    waiting: list[threading.Thread]  # the one thread that waits, once it does
+
+    @classmethod
+    def of_first_show(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
+        """Hold the worker thread that sent the show; vox's loop goes on."""
+        self = cls(threading.Event(), [])
+        note = EndServer.note_shown
+
+        def noting(ends: EndServer, request: object, result: object) -> None:
+            if isinstance(result, SceneShown) and not self.waiting:
+                self.waiting.append(threading.current_thread())
+                self.may_go.wait(_WITHIN_S)
+            note(ends, request, result)
+
+        monkeypatch.setattr(EndServer, "note_shown", noting)
+        return self
+
+
+def handled(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that gets each close and click as vox's window takes it."""
+    taken: list[str] = []
+    install, close = LiveWindow.install, LiveWindow.close
+
+    async def installing(
+        window: LiveWindow, client: LuxClient, request: RenderRequest
+    ) -> AnsweredPush:
+        taken.append("click")
+        return await install(window, client, request)
+
+    async def closing(
+        window: LiveWindow, connect: Callable[[], LuxClient], frame_id: str
+    ) -> Ok | OpError:
+        taken.append("close")
+        return await close(window, connect, frame_id)
+
+    monkeypatch.setattr(LiveWindow, "install", installing)
+    monkeypatch.setattr(LiveWindow, "close", closing)
+    return taken
 
 
 def scenes_patched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
