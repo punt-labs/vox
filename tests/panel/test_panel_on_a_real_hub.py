@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
 from _private_hub import HERE, THERE, PrivateHub, end_servers
+from _waiting import running
 from punt_lux.applets.identity import AppletIdentity
 
 from panel.lux_window import Panel
@@ -17,6 +17,7 @@ from punt_vox.panel.topics import PanelTopic
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
 pytestmark = pytest.mark.subprocess
@@ -28,17 +29,12 @@ def panel(tmp_path: Path) -> Panel:
     return Panel(tmp_path / "repo")
 
 
-@asynccontextmanager
-async def _serving(panel: Panel) -> AsyncGenerator[None]:
+def _serving(panel: Panel) -> AbstractAsyncContextManager[None]:
     """Run the panel's leg with the clients the applet itself uses."""
     identity = AppletIdentity.for_session("vox-panel", 1).client
-    leg = VoxPanelLeg(identity, panel.service, topics=tuple(PanelTopic))
-    task = asyncio.create_task(leg.serve())
-    try:
-        yield
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    return running(
+        VoxPanelLeg(identity, panel.service, topics=tuple(PanelTopic)).serve()
+    )
 
 
 @pytest.fixture
@@ -46,8 +42,8 @@ async def hub(
     monkeypatch: pytest.MonkeyPatch, panel: Panel
 ) -> AsyncGenerator[PrivateHub]:
     """Return a Hub in whose menu the Vox entry appears."""
-    async with PrivateHub.running(monkeypatch) as running, _serving(panel):
-        yield running
+    async with PrivateHub.running(monkeypatch) as started, _serving(panel):
+        yield started
 
 
 async def test_it_opens_in_the_room_of_the_click(hub: PrivateHub, panel: Panel) -> None:

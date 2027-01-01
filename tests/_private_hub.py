@@ -101,9 +101,15 @@ class PrivateHub:
 
     async def until(self, holds: Callable[[HubView], bool]) -> HubView:
         """Return the first view for which ``holds`` is true."""
-        async with asyncio.timeout(_WITHIN_S):
-            while not holds(view := await self.look()):
-                await asyncio.sleep(0.02)
+        view = await self.look()
+        try:
+            async with asyncio.timeout(_WITHIN_S):
+                while not holds(view):
+                    await asyncio.sleep(0.02)
+                    view = await self.look()
+        except TimeoutError:
+            msg = f"waited {_WITHIN_S:g} seconds in vain; the Hub holds {view}"
+            raise AssertionError(msg) from None
         return view
 
     async def _ask(self, **request: object) -> HubView:

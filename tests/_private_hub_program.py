@@ -9,6 +9,7 @@ each window is in, enters where a Display's messages do.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import threading
 import time
@@ -37,8 +38,11 @@ def _served() -> int:
     server = uvicorn.Server(
         uvicorn.Config(_LUXD.build_app(), host="127.0.0.1", port=0, log_level="warning")
     )
-    threading.Thread(target=lambda: anyio.run(server.serve), daemon=True).start()
+    serving = threading.Thread(target=lambda: anyio.run(server.serve), daemon=True)
+    serving.start()
     while not server.started:
+        if not serving.is_alive():
+            sys.exit("the Hub's server ended before it served")
         time.sleep(0.01)
     return int(server.servers[0].sockets[0].getsockname()[1])
 
@@ -107,7 +111,8 @@ def _say(line: str) -> None:
 
 
 def main() -> None:
-    """Serve until the input ends."""
+    """Serve until the input ends, with the Hub's own account on stderr."""
+    logging.basicConfig(level=logging.INFO)
     _say(str(_served()))
     for line in sys.stdin:
         request = cast("dict[str, object]", json.loads(line))

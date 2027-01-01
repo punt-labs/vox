@@ -15,17 +15,16 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from _lux_display_fake import FakeDisplay, NothingPainted
-from _playback_doubles import UnusedPlaybackControls
-from _waiting import until
+from _waiting import running, until
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.client.window_launch import WindowLaunch
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
-from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.daemon.music_player import lux_scene_publisher
 from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
-from punt_vox.daemon.programs.change_signal import ChangeSignal
+
+from .player_daemon import PlayerDaemon
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -35,26 +34,12 @@ if TYPE_CHECKING:
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from punt_lux.wire.operations import RenderRequest, UpdateRequest
 
+    from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.daemon.music_player.command_ports import ProgramSeam
     from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]
-
-
-@final
-class _Daemon(UnusedPlaybackControls):
-    """A daemon that plays nothing until it is told to."""
-
-    def __init__(self) -> None:
-        self.now = ProgramStatus.idle()
-        self.albums: tuple[Album, ...] = ()
-
-    def status(self, *, user_pause_only: bool) -> ProgramStatus:
-        return self.now
-
-    def catalog_albums(self) -> tuple[Album, ...]:
-        return self.albums
 
 
 @final
@@ -73,8 +58,7 @@ class _Lux(NothingPainted):
         self.refused = ""  # the launch lux says no to
         self.answers = asyncio.Event()  # clear to keep every scene waiting
         self.answers.set()
-        self.daemon = _Daemon()
-        self.changes = ChangeSignal()
+        self.daemon = PlayerDaemon()
         self._ends: EndServer | None = None
         self._on_callback: CallbackHandler | None = None
         self._on_connect: ConnectHandler | None = None
@@ -161,24 +145,14 @@ class _Lux(NothingPainted):
         if (answer := self._on_connect()) is not None:
             await answer
 
-    def play(self, album: Album, status: ProgramStatus) -> None:
-        """Start playback, whose Playing tab only a whole scene can add."""
-        self.daemon.albums, self.daemon.now = (album,), status
-        self.changes.emit()
-
     @contextlib.asynccontextmanager
     async def voxd(self) -> AsyncGenerator[None]:
         """Run the real player, publisher and listener against this Lux."""
         service = cast("ProgramSeam", self.daemon)
-        music = asyncio.create_task(
-            MusicPlayerSubsystem(service, self.changes, self).run()
-        )
-        try:
+        music = MusicPlayerSubsystem(service, self.daemon.changes, self)
+        async with running(music.run()):
             await until(lambda: self._on_callback is not None)
             yield
-        finally:
-            music.cancel()
-            await asyncio.gather(music, return_exceptions=True)
 
 
 async def test_a_music_click_opens_the_window_in_the_room_of_the_click() -> None:
@@ -205,7 +179,7 @@ async def test_a_whole_scene_nobody_asked_for_carries_no_launch(
     async with lux.voxd():
         await lux.open("here")
         album = album_of("aa11bb", on_disk=0)
-        lux.play(album, playing_of(album, 1, 3))
+        lux.daemon.play(album, playing_of(album, 1, 3))
         await until(lambda: len(lux.shown) == 2)
     assert lux.shown == ["here", ""]
 
@@ -223,7 +197,7 @@ async def test_the_scene_of_a_waiting_click_takes_the_newest_launch(
         await lux.click("second")
         await lux.click("third")
         album = album_of("aa11bb", on_disk=0)
-        lux.play(album, playing_of(album, 1, 3))
+        lux.daemon.play(album, playing_of(album, 1, 3))
         lux.answers.set()
         await until(lambda: len(lux.shown) > 1)
     assert lux.shown == ["first", "third"]
@@ -240,7 +214,7 @@ async def test_a_close_drops_the_launch_of_the_click_it_withdraws() -> None:
         await asyncio.sleep(0.05)
         lux.answers.set()
         await closing
-        lux.changes.emit()
+        lux.daemon.changes.emit()
         await asyncio.sleep(0.1)
         assert (lux.shown, lux.has_window) == (["first"], False)
 
