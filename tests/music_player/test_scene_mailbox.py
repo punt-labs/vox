@@ -13,6 +13,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import pytest
+from punt_lux.client.window_launch import WindowLaunch
 from punt_lux.wire.operations import RenderRequest
 
 from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
@@ -85,6 +86,52 @@ class TestInstallIntent:
         await mailbox.get()
         mailbox.submit(_scene("refresh"))
         assert (await mailbox.get()).install is False
+
+
+class TestTheLaunchOfAClick:
+    """The launch a delivery carries is that of the newest click, or none."""
+
+    @staticmethod
+    def _click(mailbox: SceneMailbox, launch: str) -> None:
+        with WindowLaunch(launch).serving():
+            mailbox.reinstall(_scene(launch))
+
+    @staticmethod
+    async def _launch(mailbox: SceneMailbox) -> str:
+        """Return the launch that the next scene sent would carry."""
+        launch = (await mailbox.get()).launch
+        assert launch is not None
+        return launch.headers({}).get("X-Lux-Launch", "")
+
+    async def test_a_newer_scene_keeps_it(self) -> None:
+        mailbox = SceneMailbox()
+        self._click(mailbox, "here")
+        mailbox.submit(_scene("newer"))
+        assert await self._launch(mailbox) == "here"
+
+    async def test_a_newer_click_replaces_it(self) -> None:
+        mailbox = SceneMailbox()
+        self._click(mailbox, "here")
+        self._click(mailbox, "there")
+        assert await self._launch(mailbox) == "there"
+
+    async def test_a_newer_click_without_a_launch_replaces_it_too(self) -> None:
+        mailbox = SceneMailbox()
+        self._click(mailbox, "here")
+        mailbox.reinstall(_scene("clicked"))
+        assert await self._launch(mailbox) == ""
+
+    async def test_a_withdrawn_click_leaves_none(self) -> None:
+        mailbox = SceneMailbox()
+        self._click(mailbox, "here")
+        mailbox.withdraw()
+        assert (await mailbox.get()).launch is None
+
+    async def test_a_refresh_from_the_task_of_a_click_has_none(self) -> None:
+        mailbox = SceneMailbox()
+        with WindowLaunch("here").serving():
+            mailbox.submit(_scene("refresh"))
+        assert (await mailbox.get()).launch is None
 
 
 async def test_get_self_heals_from_a_wake_with_no_scene(

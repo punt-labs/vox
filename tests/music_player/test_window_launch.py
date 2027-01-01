@@ -12,18 +12,22 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING, cast, final
 
+import pytest
 from _lux_display_fake import FakeDisplay, NothingPainted
 from _playback_doubles import UnusedPlaybackControls
 from _waiting import until
+from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.client.window_launch import WindowLaunch
+from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.daemon.music_player import lux_scene_publisher
 from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
 from punt_vox.daemon.programs.change_signal import ChangeSignal
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
 
     from punt_lux.client import LuxClient
     from punt_lux.client.end_server import EndServer
@@ -33,16 +37,23 @@ if TYPE_CHECKING:
     from punt_vox.daemon.music_player.command_ports import ProgramSeam
     from punt_vox.daemon.programs.catalog import Album
 
+    type AlbumFactory = Callable[..., Album]
+    type PlayingFactory = Callable[[Album, int, int], ProgramStatus]
+
 
 @final
-class _Silence(UnusedPlaybackControls):
-    """A daemon with no albums that plays nothing."""
+class _Daemon(UnusedPlaybackControls):
+    """A daemon that plays nothing until it is told to."""
+
+    def __init__(self) -> None:
+        self.now = ProgramStatus.idle()
+        self.albums: tuple[Album, ...] = ()
 
     def status(self, *, user_pause_only: bool) -> ProgramStatus:
-        return ProgramStatus.idle()
+        return self.now
 
     def catalog_albums(self) -> tuple[Album, ...]:
-        return ()
+        return self.albums
 
 
 @final
@@ -51,14 +62,23 @@ class _Lux(NothingPainted):
 
     def __init__(self) -> None:
         self.scene = self
+        self.frame = self
         self.callback = self
         self.display = FakeDisplay()
         self.shown: list[str] = []  # the launch of each whole scene, "" for none
+        self.has_window = False
+        self.patches = 0
+        self.down = False
+        self.answers = asyncio.Event()  # clear to keep every scene waiting
+        self.answers.set()
+        self.daemon = _Daemon()
         self.changes = ChangeSignal()
+        self._ends: EndServer | None = None
         self._on_callback: CallbackHandler | None = None
         self._on_connect: ConnectHandler | None = None
 
     def serving(self, ends: EndServer) -> _Lux:
+        self._ends = ends
         return self
 
     def client(self) -> LuxClient:
@@ -88,12 +108,28 @@ class _Lux(NothingPainted):
     async def show(self, request: RenderRequest) -> SceneShown:
         headers = WindowLaunch.current().headers({})
         self.shown.append(headers.get("X-Lux-Launch", ""))
+        await self._answered()
+        self.has_window = True
         return SceneShown(scene_id=request.scene_id)
 
     async def update(
         self, scene_id: str, request: UpdateRequest | OpError
-    ) -> SceneShown:
+    ) -> SceneShown | OpError:
+        assert not WindowLaunch.current()
+        self.patches += 1
+        await self._answered()
+        if not self.has_window:
+            return OpError(code="not_found", reason="no such scene")
         return SceneShown(scene_id=scene_id)
+
+    async def remove(self, frame_id: str) -> Ok:
+        self.has_window = False
+        return Ok()
+
+    async def _answered(self) -> None:
+        await self.answers.wait()
+        if self.down:
+            raise HubUnavailableError("luxd is not running")
 
     async def click(self, launch: str) -> None:
         """Click Music in the menu, in the Room that ``launch`` stands for."""
@@ -102,10 +138,34 @@ class _Lux(NothingPainted):
             if (answer := self._on_callback("music")) is not None:
                 await answer
 
+    async def open(self, launch: str) -> None:
+        """Click Music and wait for the window."""
+        await self.click(launch)
+        await until(lambda: self.has_window)
+
+    async def close(self) -> None:
+        """Click the close button of the window, which the Hub relays to its owner."""
+        assert self._ends is not None
+        generation = FrameGeneration(boot="b", serial=1).model_dump()
+        await self._ends.serve_request(
+            "frame", "end", {"frame_id": "vox.music", "generation": generation}
+        )
+
+    async def reconnect(self) -> None:
+        """Shake hands again, as the listener does when luxd is back."""
+        assert self._on_connect is not None
+        if (answer := self._on_connect()) is not None:
+            await answer
+
+    def play(self, album: Album, status: ProgramStatus) -> None:
+        """Start playback, whose Playing tab only a whole scene can add."""
+        self.daemon.albums, self.daemon.now = (album,), status
+        self.changes.emit()
+
     @contextlib.asynccontextmanager
     async def voxd(self) -> AsyncGenerator[None]:
         """Run the real player, publisher and listener against this Lux."""
-        service = cast("ProgramSeam", _Silence())
+        service = cast("ProgramSeam", self.daemon)
         music = asyncio.create_task(
             MusicPlayerSubsystem(service, self.changes, self).run()
         )
@@ -123,3 +183,103 @@ async def test_a_music_click_opens_the_window_in_the_room_of_the_click() -> None
         await lux.click("here")
         await until(lambda: bool(lux.shown))
     assert lux.shown == ["here"]
+
+
+async def test_a_click_on_an_open_window_carries_its_own_launch() -> None:
+    lux = _Lux()
+    async with lux.voxd():
+        await lux.open("here")
+        await lux.click("there")
+        await until(lambda: len(lux.shown) == 2)
+    assert lux.shown == ["here", "there"]
+
+
+async def test_a_whole_scene_nobody_asked_for_carries_no_launch(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    lux = _Lux()
+    async with lux.voxd():
+        await lux.open("here")
+        album = album_of("aa11bb", on_disk=0)
+        lux.play(album, playing_of(album, 1, 3))
+        await until(lambda: len(lux.shown) == 2)
+    assert lux.shown == ["here", ""]
+
+
+async def test_the_scene_of_a_waiting_click_takes_the_newest_launch(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # Two clicks and a change wait behind a scene that lux is slow to answer. One
+    # scene goes out for all three, to the Room of the second click.
+    lux = _Lux()
+    async with lux.voxd():
+        lux.answers.clear()
+        await lux.click("first")
+        await until(lambda: lux.shown == ["first"])
+        await lux.click("second")
+        await lux.click("third")
+        album = album_of("aa11bb", on_disk=0)
+        lux.play(album, playing_of(album, 1, 3))
+        lux.answers.set()
+        await until(lambda: len(lux.shown) > 1)
+    assert lux.shown == ["first", "third"]
+
+
+async def test_a_close_drops_the_launch_of_the_click_it_withdraws() -> None:
+    lux = _Lux()
+    async with lux.voxd():
+        lux.answers.clear()
+        await lux.click("first")
+        await until(lambda: lux.shown == ["first"])
+        await lux.click("withdrawn")
+        closing = asyncio.create_task(lux.close())
+        await asyncio.sleep(0.05)
+        lux.answers.set()
+        await closing
+        lux.changes.emit()
+        await asyncio.sleep(0.1)
+        assert (lux.shown, lux.has_window) == (["first"], False)
+
+        await lux.open("next")
+    assert lux.shown == ["first", "next"]
+
+
+async def test_only_the_next_click_opens_a_window_whose_opening_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", 0.02)
+    lux = _Lux()
+    lux.down = True
+    async with lux.voxd():
+        await lux.click("here")
+        await until(lambda: lux.shown == ["here"])
+        lux.down = False
+        await until(lambda: lux.patches > 0)  # the retry asks for the window first
+        await asyncio.sleep(0.1)
+        assert (lux.shown, lux.has_window) == (["here"], False)
+
+        await lux.open("there")
+    assert lux.shown == ["here", "there"]
+
+
+@pytest.mark.parametrize("delay", [0.02, 30.0], ids=["retry", "reconnect"])
+async def test_a_scene_sent_again_carries_no_launch(
+    delay: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The second click finds the window open, and lux does not answer it. Its scene
+    # goes out again after the delay, or at once when the connection returns.
+    monkeypatch.setattr(lux_scene_publisher, "_RETRY_SECONDS", delay)
+    lux = _Lux()
+    async with lux.voxd():
+        await lux.open("here")
+        lux.answers.clear()
+        lux.down = True
+        await lux.click("there")
+        await until(lambda: lux.shown == ["here", "there"])
+        lux.answers.set()
+        await asyncio.sleep(0.01)
+        lux.down = False
+        if delay > 1:
+            await lux.reconnect()
+        await until(lambda: len(lux.shown) == 3)
+    assert lux.shown == ["here", "there", ""]
