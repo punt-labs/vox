@@ -41,6 +41,7 @@ class HubView:
 
     entries: tuple[str, ...]
     rooms: tuple[str | None, ...]  # None: a window that opened in no Room
+    launched: tuple[str, ...]  # each request so far that carried a click's launch
 
 
 @final
@@ -116,7 +117,7 @@ class PrivateHub:
         assert self._process.stdin is not None
         self._process.stdin.write(f"{json.dumps(request)}\n".encode())
         answer = json.loads(await self._line())
-        return HubView(tuple(answer["entries"]), tuple(answer["rooms"]))
+        return HubView(**{held: tuple(items) for held, items in answer.items()})
 
     async def _line(self) -> str:
         """Return the next line the Hub's process writes."""

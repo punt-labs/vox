@@ -21,9 +21,11 @@ import uvicorn
 from punt_lux.wire.model import RemoteEventHandlerInvocation
 from punt_lux.wire.model.room_placement import RoomPlacement
 from punt_lux.wire.model.session_callback import CallbackInvocation
+from starlette.datastructures import Headers
 
 if TYPE_CHECKING:
     from punt_lux.wire.model.ids import SceneId
+    from starlette.types import ASGIApp, Receive, Scope, Send
 
 # Lux ships no types for its Hub, so these are loaded by name.
 _STORE = import_module("punt_lux.hub.hub_store_factory")
@@ -32,11 +34,25 @@ _LUXD = import_module("punt_lux.hub.luxd")
 
 _LAYOUT = "c" * 32
 
+_LAUNCHED: list[str] = []
+
+
+def _noting_launches(app: ASGIApp) -> ASGIApp:
+    """Return ``app``, with each request that carries a launch put in ``_LAUNCHED``."""
+
+    async def noting(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and "x-lux-launch" in Headers(scope=scope):
+            _LAUNCHED.append(f"{scope['method']} {scope['path']}")
+        await app(scope, receive, send)
+
+    return noting
+
 
 def _served() -> int:
     """Start the Hub and return its port."""
+    app = _noting_launches(_LUXD.build_app())
     server = uvicorn.Server(
-        uvicorn.Config(_LUXD.build_app(), host="127.0.0.1", port=0, log_level="warning")
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     )
     serving = threading.Thread(target=lambda: anyio.run(server.serve), daemon=True)
     serving.start()
@@ -120,7 +136,7 @@ def main() -> None:
             _DISPATCH.HubInteractionDispatch.dispatch(_done(request))
         for scene in _open():
             _place(scene)
-        answer = {"entries": list(_entries()), "rooms": _rooms()}
+        answer = {"entries": list(_entries()), "rooms": _rooms(), "launched": _LAUNCHED}
         _say(json.dumps(answer))
 
 

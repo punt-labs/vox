@@ -53,7 +53,7 @@ class _Lux(NothingPainted):
         self.display = FakeDisplay()
         self.shown: list[str] = []  # the launch of each whole scene, "" for none
         self.has_window = False
-        self.patches = 0
+        self.patched: list[bool] = []  # whether each patch was sent under a launch
         self.down = False
         self.refused = ""  # the launch lux says no to
         self.answers = asyncio.Event()  # clear to keep every scene waiting
@@ -103,8 +103,7 @@ class _Lux(NothingPainted):
     async def update(
         self, scene_id: str, request: UpdateRequest | OpError
     ) -> SceneShown | OpError:
-        assert not WindowLaunch.current()
-        self.patches += 1
+        self.patched.append(bool(WindowLaunch.current()))
         await self._answered()
         if not self.has_window:
             return OpError(code="not_found", reason="no such scene")
@@ -153,6 +152,8 @@ class _Lux(NothingPainted):
         async with running(music.run()):
             await until(lambda: self._on_callback is not None)
             yield
+        # A whole scene follows some patches, and would spend a launch left over.
+        assert not any(self.patched), "a refresh was sent under a click's launch"
 
 
 async def test_a_music_click_opens_the_window_in_the_room_of_the_click() -> None:
@@ -203,6 +204,20 @@ async def test_the_scene_of_a_waiting_click_takes_the_newest_launch(
     assert lux.shown == ["first", "third"]
 
 
+async def test_a_click_made_while_the_look_is_asked_for_gives_the_launch() -> None:
+    # The first click waits until Lux tells the size of the user's text.
+    lux = _Lux()
+    async with lux.voxd():
+        lux.display.answers.clear()
+        await lux.click("first")
+        await until(lambda: lux.display.asked == 1)
+        await lux.click("second")
+        lux.display.answers.set()
+        await until(lambda: bool(lux.shown))
+        await asyncio.sleep(0.3)
+    assert lux.shown == ["second"]
+
+
 async def test_a_close_drops_the_launch_of_the_click_it_withdraws() -> None:
     lux = _Lux()
     async with lux.voxd():
@@ -232,7 +247,7 @@ async def test_only_the_next_click_opens_a_window_whose_opening_failed(
         await lux.click("here")
         await until(lambda: lux.shown == ["here"])
         lux.down = False
-        await until(lambda: lux.patches > 0)  # the retry asks for the window first
+        await until(lambda: bool(lux.patched))  # the retry asks for the window first
         await asyncio.sleep(0.1)
         assert (lux.shown, lux.has_window) == (["here"], False)
 

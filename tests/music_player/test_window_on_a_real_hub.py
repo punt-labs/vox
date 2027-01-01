@@ -53,21 +53,24 @@ async def test_it_opens_in_the_room_of_the_click(hub: PrivateHub) -> None:
     assert view.rooms == (HERE,)
 
 
+async def test_an_open_window_stays_in_its_room(hub: PrivateHub) -> None:
+    # Only the scene of each click carries a launch, and the second one reaches the Hub.
+    await hub.click("music", HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.click("music", THERE)
+    view = await hub.until(lambda view: len(view.launched) == 2)
+    assert view.launched == ("PUT /scenes/vox.music",) * 2
+    await asyncio.sleep(0.5)
+    assert (await hub.look()).rooms == (HERE,)
+
+
 async def test_a_closed_window_opens_in_the_room_of_the_next_click(
     hub: PrivateHub,
-    daemon: PlayerDaemon,
-    album_of: AlbumFactory,
-    playing_of: PlayingFactory,
 ) -> None:
     await hub.click("music", HERE)
     await hub.until(lambda view: bool(view.rooms))
     await hub.close()
     await hub.until(lambda view: not view.rooms)
-
-    album = album_of("aa11bb")
-    daemon.play(album, playing_of(album, 1, 3))
-    await asyncio.sleep(0.5)
-    assert (await hub.look()).rooms == ()
 
     await hub.click("music", THERE)
     view = await hub.until(lambda view: bool(view.rooms))

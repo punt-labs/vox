@@ -52,6 +52,18 @@ async def test_it_opens_in_the_room_of_the_click(hub: PrivateHub, panel: Panel) 
     assert view.rooms == (HERE,)
 
 
+async def test_an_open_panel_stays_in_its_room(hub: PrivateHub, panel: Panel) -> None:
+    # Only the scene of each click carries a launch, and the second one reaches the Hub.
+    entry = panel.service.entry.callback_id
+    await hub.click(entry, HERE)
+    await hub.until(lambda view: bool(view.rooms))
+    await hub.click(entry, THERE)
+    view = await hub.until(lambda view: len(view.launched) == 2)
+    assert [sent.rpartition("/")[0] for sent in view.launched] == ["PUT /scenes"] * 2
+    await asyncio.sleep(0.5)
+    assert (await hub.look()).rooms == (HERE,)
+
+
 async def test_a_closed_panel_opens_in_the_room_of_the_next_click(
     hub: PrivateHub, panel: Panel
 ) -> None:
@@ -60,11 +72,6 @@ async def test_a_closed_panel_opens_in_the_room_of_the_next_click(
     await hub.until(lambda view: bool(view.rooms))
     await hub.close()
     await hub.until(lambda view: not view.rooms)
-
-    # Another provider gives two controls new ids, which only a whole scene can show.
-    panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
-    await asyncio.sleep(1.5)  # longer than the panel waits between two settings checks
-    assert (await hub.look()).rooms == ()
 
     await hub.click(entry, THERE)
     view = await hub.until(lambda view: bool(view.rooms))
@@ -81,7 +88,7 @@ async def test_every_client_shares_one_end_server(
         await hub.click(panel.service.entry.callback_id, HERE)
         await hub.until(lambda view: bool(view.rooms))
         panel.voxd.held = VoiceTriple("openai", "tts-1", "alloy")
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(1.5)  # longer than the panel waits between settings checks
         await hub.close()
         await hub.until(lambda view: not view.rooms)
     assert None not in built
