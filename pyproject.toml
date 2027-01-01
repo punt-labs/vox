@@ -152,7 +152,7 @@ build-backend = "uv_build"
 # punt-lux-client and punt-service are workspace members of the same repository, and
 # uv takes them from the commit that punt-lux is pinned to.
 [tool.uv.sources]
-punt-lux = { git = "https://github.com/punt-labs/lux", rev = "02efd5ea61a76a3c87c4d7a7d767cc11cdcdc97f" }
+punt-lux = { git = "https://github.com/punt-labs/lux", rev = "0772059fdcd5031f4c63beff76cef83a50669d01" }
 
 # The parser distributions share an import namespace; install only the fork.
 [[tool.uv.dependency-metadata]]
