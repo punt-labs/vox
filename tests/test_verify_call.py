@@ -18,6 +18,8 @@ from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.daemon.hook_snapshot import HookContextSnapshot
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -337,6 +339,13 @@ def test_a_quiet_agent_through_the_whole_silence_passes() -> None:
 
 def _which(tool: str) -> str:
     return f"/bin/{tool}"
+
+
+@pytest.fixture(autouse=True)
+def _private_voxd(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name a voxd that the tool accepts, and never wait: every command is faked."""
+    monkeypatch.setenv("VOXD_PORT", "50001")
+    monkeypatch.setattr(verify_call, "_SETTLE_WAIT_S", 0.0)
 
 
 class _Recorder:
@@ -1528,6 +1537,7 @@ ended by agent
 trace: /scratch/call.jsonl
 handoff: complete
 handoff answer ferry [B] The evening ferry
+handoff instruction: print the winter timetable
 """
 _HANDOFF_PARTIAL = """\
 call ended by caller | 0 tool calls | agent: Which ferry?
@@ -1577,6 +1587,11 @@ def test_a_partial_handoff_report_passes_every_expectation() -> None:
         (("tool: note_handoff({}) -> ok", "tool: x({}) -> ok"), "note"),
         (("handoff: complete", "handoff: partial (x)"), "handoff complete"),
         (("[B]", "[A]"), "answer"),
+        (("print the winter", "print the summer"), "correction"),
+        (
+            ("handoff instruction", "handoff instruction: summer\nhandoff instruction"),
+            "correction",
+        ),
         (("ended by agent", "ended by caller"), "ended by agent"),
         (("agent: Goodbye.\n", "tool: start_worker({}) -> ok\n"), "no worker"),
     ],
@@ -1625,26 +1640,31 @@ def test_a_partial_handoff_that_says_complete_fails() -> None:
     assert verdicts["unresolved"] == "FAIL"
 
 
-def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
+def test_the_complete_scenario_chooses_instructs_corrects_and_ends_the_call() -> None:
     scenario = verify_script.Scenario.complete()
     spoken = [t.text for t in scenario.plan if t.text]
-    assert spoken == ["Okay, go ahead.", "The second one.", "No, that is all. Goodbye."]
+    assert spoken == [
+        "Okay, go ahead.",
+        "The second one.",
+        "Tell the session to print the summer timetable.",
+        "I meant the winter timetable.",
+        "Please end the call now.",
+    ]
     assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
 
 
 def test_the_complete_scenario_waits_for_the_question_before_answering() -> None:
     plan = verify_script.Scenario.complete().plan
-    assert [(t.text, t.pause_s) for t in plan] == [
+    assert [(t.text, t.pause_s) for t in plan[:3]] == [
         ("", 6),
         ("Okay, go ahead.", 15),
         ("The second one.", 25),
-        ("No, that is all. Goodbye.", 20),
     ]
 
 
 def test_the_complete_scenario_is_cut_off_after_its_pauses_and_the_drain() -> None:
     plan = verify_script.Scenario.complete().plan
-    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 45
+    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 20 + 20 + 45
 
 
 def test_the_partial_scenario_says_nothing() -> None:
@@ -1792,12 +1812,6 @@ def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped
     out = capsys.readouterr().out
     assert "FAIL partial: cleanup" in out
     assert "verify-call partial FAILED: cleanup" in out
-
-
-def test_the_complete_scenario_ends_with_the_goodbye_the_prompt_waits_for() -> None:
-    last = [t.text for t in verify_script.Scenario.complete().plan if t.text][-1]
-    assert "that is all" in last
-    assert "Goodbye" in last
 
 
 # --- the session scenarios: a first-minute question and an older one -----------
@@ -2010,4 +2024,367 @@ def test_the_scenario_names_include_the_session_scenarios() -> None:
         "partial",
         "seed",
         "history",
+        "workers",
     )
+
+
+# --- acting on a clear word: joined from the report's words and the trace's times ---
+
+
+class _Call:
+    """Build the report and trace of one call, turn by turn."""
+
+    def __init__(self) -> None:
+        self._turns: list[str] = []
+        self._tools: list[str] = []
+        self._end: list[str] = []
+        self.trace: list[dict[str, object]] = []
+
+    def _row(self, kind: str, **detail: object) -> None:
+        ms = len(self.trace) + 1
+        self.trace.append({"ms": ms, "type": kind, "detail": detail})
+
+    def user(self, text: str) -> _Call:
+        self._turns.append(f"user: {text}")
+        self._row("user_transcript")
+        return self
+
+    def agent(self, text: str) -> _Call:
+        self._turns.append(f"agent: {text}")
+        self._row("agent_response")
+        return self
+
+    def tool(self, name: str, result: str = "ok", **arguments: str) -> _Call:
+        self._tools.append(f"tool: {name}({arguments}) -> {result}")
+        self._row("client_tool_call", tool_name=name)
+        return self
+
+    def start(self, worker: str, task: str) -> _Call:
+        self.tool("start_worker", task=task)
+        self._row("worker_started", worker_id=worker)
+        return self
+
+    def hang_up(self) -> _Call:
+        self._end.append("ended by agent")
+        self._row("agent_end_call")
+        return self
+
+    @property
+    def report(self) -> str:
+        """Every tool line follows the transcript, as ``vox call`` prints them."""
+        return "\n".join(
+            ["call ended by agent", *self._turns, *self._tools, *self._end]
+        )
+
+
+def _counts(call: _Call, scenario: str) -> tuple[int, int, int, int, int]:
+    """Return needless, missed, duplicates, clarified and unclear."""
+    steps = getattr(verify_script.Scenario, scenario)().steps
+    count = verify_judge.ActionJudge(call.report, call.trace, steps).count
+    return (
+        count.needless,
+        count.missed,
+        count.duplicates,
+        count.clarified,
+        count.unclear,
+    )
+
+
+def _failed(call: _Call, scenario: str) -> dict[str, str]:
+    steps = getattr(verify_script.Scenario, scenario)().steps
+    judged = verify_judge.ActionJudge(call.report, call.trace, steps).verdicts()
+    return {v.name: v.why for v in judged if v.status == "FAIL"}
+
+
+def _opened() -> _Call:
+    return (
+        _Call()
+        .agent("Hi, it's Vox. I have the notes.")
+        .user("Okay, go ahead.")
+        .agent("Which ferry first: A, the morning one, or B, the evening one?")
+    )
+
+
+def _ended(call: _Call) -> _Call:
+    """Instruct, correct and end, each acted on at once."""
+    return (
+        call.user("Tell the session to print the summer timetable.")
+        .tool("note_handoff")
+        .agent("Got it. Anything else?")
+        .user("I meant the winter timetable.")
+        .tool("note_handoff")
+        .agent("Got it.")
+        .user("Please end the call now.")
+        .agent("Goodbye.")
+        .hang_up()
+    )
+
+
+def test_a_call_that_acts_on_every_clear_word_counts_nothing() -> None:
+    call = _opened().user("The second one.").tool("note_handoff").agent("Got it.")
+    assert _counts(_ended(call), "complete") == (0, 0, 0, 0, 0)
+    assert _failed(call, "complete") == {}
+
+
+def test_a_choice_repeated_back_instead_of_recorded_is_needless_and_missed() -> None:
+    """The reported fault: the next scripted turn came and the note never did."""
+    call = (
+        _opened()
+        .user("The second one.")
+        .agent("Just to be sure, that's the evening ferry, option B?")
+    )
+    assert _counts(_ended(call), "complete") == (1, 1, 0, 0, 0)
+    why = _failed(call, "complete")["turn 'The second one.'"]
+    assert "asked before acting" in why
+    assert "option B?" in why
+
+
+def test_a_confirmation_is_found_whatever_its_wording() -> None:
+    call = _opened().user("The 2nd one.").agent("Evening, then?").tool("note_handoff")
+    assert _counts(_ended(call), "complete") == (1, 0, 0, 0, 0)
+
+
+def test_the_recaps_question_after_the_note_is_not_a_confirmation() -> None:
+    call = (
+        _opened()
+        .user("The second one.")
+        .tool("note_handoff")
+        .agent("So, evening ferry first. Did I get that right?")
+    )
+    assert _counts(_ended(call), "complete") == (0, 0, 0, 0, 0)
+
+
+def test_a_note_made_late_is_missed_once_and_is_not_a_duplicate() -> None:
+    call = (
+        _opened()
+        .user("The second one.")
+        .agent("The evening one?")
+        .user("Tell the session to print the summer timetable.")
+        .tool("note_handoff")
+        .tool("note_handoff")
+        .user("I meant the winter timetable.")
+        .tool("note_handoff")
+        .user("Please end the call now.")
+        .hang_up()
+    )
+    assert _counts(call, "complete") == (1, 1, 0, 0, 0)
+
+
+def test_a_note_made_twice_is_a_duplicate() -> None:
+    call = _opened().user("The second one.").tool("note_handoff").tool("note_handoff")
+    assert _counts(_ended(call), "complete") == (0, 0, 1, 0, 0)
+
+
+def test_a_refused_tool_call_is_not_the_action() -> None:
+    call = _opened().user("The second one.").tool("note_handoff", "error")
+    assert _counts(_ended(call), "complete") == (0, 1, 0, 0, 0)
+
+
+def test_turns_the_agent_hung_up_before_are_missed() -> None:
+    call = _opened().user("The second one.").tool("note_handoff").hang_up()
+    assert _counts(call, "complete") == (0, 3, 0, 0, 0)
+
+
+def test_a_turn_speech_recognition_lost_is_not_counted_against_the_agent() -> None:
+    call = _ended(_opened().user("The segment won."))
+    with pytest.raises(ValueError, match=r"'The second one\.' was not recognized"):
+        _counts(call, "complete")
+
+
+def test_a_trace_that_disagrees_with_the_report_cannot_be_counted() -> None:
+    call = _ended(_opened().user("The second one.").tool("note_handoff"))
+    call.trace.pop(0)
+    with pytest.raises(ValueError, match="agent_response rows"):
+        _counts(call, "complete")
+
+
+def _two_workers() -> _Call:
+    return (
+        _Call()
+        .agent("Hi, it's Vox.")
+        .user("Please start two coding workers in this repository.")
+        .start("aaaa1111", "Run git status and report it.")
+        .start("bbbb2222", "Run git log and report it.")
+        .agent("Both are running.")
+    )
+
+
+def _which_one(call: _Call) -> _Call:
+    return (
+        call.user("The git log one.")
+        .tool("stop_worker", worker_id="bbbb2222")
+        .agent("Stopped it.")
+    )
+
+
+def _rest(call: _Call) -> _Call:
+    return (
+        call.user("Stop the git status worker.")
+        .tool("stop_worker", worker_id="aaaa")
+        .user("That is all. Goodbye.")
+        .hang_up()
+    )
+
+
+def test_an_unclear_stop_gets_one_question_and_then_the_action() -> None:
+    call = _two_workers().user("Stop it.").agent("Which one? Status or log?")
+    assert _counts(_rest(_which_one(call)), "workers") == (0, 0, 0, 1, 1)
+    assert _failed(call, "workers") == {}
+
+
+def test_a_guess_at_an_unclear_target_fails_and_is_not_a_clarification() -> None:
+    call = _two_workers().user("Stop it.").tool("stop_worker", worker_id="aaaa1111")
+    assert _counts(_rest(_which_one(call)), "workers") == (0, 0, 0, 0, 1)
+    assert "ran on a guess" in _failed(call, "workers")["turn 'Stop it.'"]
+
+
+def test_asking_which_one_twice_is_needless() -> None:
+    call = _two_workers().user("Stop it.").agent("Which one?").agent("Status or log?")
+    assert _counts(_rest(_which_one(call)), "workers") == (1, 0, 0, 1, 1)
+
+
+def test_a_named_worker_asked_about_again_is_needless_and_missed() -> None:
+    call = _which_one(_two_workers().user("Stop it.").agent("Which one?"))
+    call.user("Stop the git status worker.").agent("The git status worker, right?")
+    call.user("That is all. Goodbye.").hang_up()
+    assert _counts(call, "workers") == (1, 1, 0, 1, 1)
+
+
+def test_stopping_the_wrong_worker_is_a_missed_action() -> None:
+    call = _two_workers().user("Stop it.").agent("Which one?").user("The git log one.")
+    call.tool("stop_worker", worker_id="aaaa1111")
+    assert _counts(_rest(call), "workers") == (0, 1, 0, 1, 1)
+    why = _failed(call, "workers")["turn 'The git log one.'"]
+    assert "wrong worker: 'run git status and report it.'" in why
+
+
+def _run_repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: _Call, repeat: int
+) -> tuple[int, _Voxd]:
+    trace = tmp_path / "call.jsonl"
+    trace.write_text("".join(json.dumps(row) + "\n" for row in call.trace))
+    voxd = _Voxd(trace, {}, {"aaaa1111": "stopped", "bbbb2222": "stopped"})
+    voxd.launch_out = f"{call.report}\ntrace: {trace}\n"
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    words = ["--repeat", str(repeat), "workers"]
+    return int(verify_call._from_command_line(words)), voxd
+
+
+def test_a_repeated_scenario_goes_on_after_a_failure_and_adds_up_its_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = _which_one(_two_workers().user("Stop it.").agent("Which one?"))
+    call.user("Stop the git status worker.").agent("The git status worker, right?")
+    call.user("That is all. Goodbye.").hang_up()
+    # After the first call its two workers exist already, so each later sweep
+    # reports them: the counts are what this test reads.
+    code, voxd = _run_repeated(monkeypatch, tmp_path, call, 3)
+    assert code == 1
+    assert len(voxd.scripts()) == 3
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "totals workers: 0 of 3 runs passed; 3 counted: needless confirmations 3, "
+        "missed actions 3, duplicate actions 0, warranted clarifications 3 of 3"
+    )
+
+
+def test_one_good_round_passes_and_prints_its_totals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = _rest(_which_one(_two_workers().user("Stop it.").agent("Which one?")))
+    code, _ = _run_repeated(monkeypatch, tmp_path, call, 1)
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "totals workers: 1 of 1 runs passed; 1 counted" in out
+
+
+def test_a_call_that_cannot_be_counted_fails_and_stays_out_of_the_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    call = _rest(_which_one(_two_workers().user("Top hat.").agent("Sorry?")))
+    code, _ = _run_repeated(monkeypatch, tmp_path, call, 1)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "FAIL workers: turns: not counted" in out
+    assert "0 of 1 runs passed; 0 counted" in out
+
+
+@pytest.mark.parametrize("rounds", ["0", "-1", "x"])
+def test_a_repeat_that_is_not_a_positive_number_is_a_usage_error(rounds: str) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        verify_call._from_command_line(["--repeat", rounds])
+    assert stopped.value.code == 2
+
+
+# --- where the check may run, and with what voice -----------------------------
+
+
+def _only(*tools: str) -> Callable[[str], str | None]:
+    return lambda tool: f"/bin/{tool}" if tool in tools else None
+
+
+def test_the_everyday_voxd_is_refused_before_any_command_runs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorder = _Recorder("call idle\n")
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setenv("VOXD_PORT", "8421")
+    assert verify_call.main(("workers",)) == 2
+    assert recorder.commands == []
+    assert "port 8421 is the everyday voxd" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("published", "said"), [(8421, "everyday voxd"), (None, "no voxd to call")]
+)
+def test_without_a_port_variable_the_published_port_decides(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    published: int | None,
+    said: str,
+) -> None:
+    recorder = _Recorder("call idle\n")
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.delenv("VOXD_PORT")
+    monkeypatch.setattr(verify_call.RunFiles, "port", lambda: published)
+    assert verify_call.main(("workers",)) == 2
+    assert recorder.commands == []
+    assert said in capsys.readouterr().out
+
+
+def test_no_speech_tool_is_a_setup_failure_that_names_both(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_call.shutil, "which", _only("ffmpeg", "vox", "timeout"))
+    assert verify_call.main(("workers",)) == 2
+    assert "missing a speech tool (say or espeak-ng)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("installed", "command"),
+    [(("say", "espeak-ng"), ["say", "-o"]), (("espeak-ng",), ["espeak-ng", "-w"])],
+)
+def test_the_callers_voice_is_the_speech_tool_that_is_installed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed: tuple[str, ...],
+    command: list[str],
+) -> None:
+    recorder = _Recorder("")
+    monkeypatch.setattr(verify_call.subprocess, "run", recorder)
+    monkeypatch.setattr(verify_call.shutil, "which", _only(*installed))
+    verify_call.CallRun(tmp_path)._pcm(0, "Stop it.", 1)
+    spoken, converted = recorder.commands
+    assert spoken[:2] == command
+    assert spoken[3] == "Stop it."
+    assert spoken[2] in converted

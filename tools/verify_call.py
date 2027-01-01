@@ -1,15 +1,20 @@
 """Place one real scripted `vox call` and judge what the agent did.
 
 Run through ``make verify-call``. It spends ElevenLabs credits and plays audio
-on this machine, so it is never part of ``make check``. The call goes through
-the installed voxd to the real ElevenLabs agent; the caller's turns are
-generated here with macOS ``say`` and ``ffmpeg`` so no audio is committed.
-The call also starts one read-only worker, asks what it is doing and stops it;
-any worker the run started and the agent left behind is stopped afterwards.
+on the voxd's machine, so it is never part of ``make check``. The call goes
+through a private voxd, named by ``HOME``, ``VOXD_HOST`` and ``VOXD_PORT``, to
+the real ElevenLabs agent; the everyday voxd on port 8421 is refused. The
+caller's turns are generated here with ``say`` or ``espeak-ng``, whichever is
+installed, and ``ffmpeg``, so no audio is committed. Some calls start read-only
+workers; any that the agent left behind is stopped afterwards.
+
+To compare two prompts, run ``verify_call.py --repeat N complete workers`` against
+a voxd of each and compare the totals it prints last.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -20,10 +25,12 @@ import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Literal, Self, cast, final
+from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from verify_judge import (
     TIMEOUT_EXIT,
+    ActionCount,
+    ActionJudge,
     HandoffJudge,
     Judge,
     SessionJudge,
@@ -42,6 +49,9 @@ from verify_script import (
 )
 from verify_workers import Cleanup, WorkerFleet
 
+from punt_vox.client.endpoint import RunFiles
+from punt_vox.client.env import DaemonEnv
+from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 if TYPE_CHECKING:
@@ -58,8 +68,18 @@ __all__ = [
 ]
 
 _STOP_TIMEOUT_S: Final = 30
-SCENARIOS: Final = ("delegation", "complete", "partial", "seed", "history")
+SCENARIOS: Final = (
+    "delegation",
+    "complete",
+    "partial",
+    "seed",
+    "history",
+    "workers",
+)
+_COUNTED: Final = ("complete", "workers")  # Judged turn by turn.
 _NAMES: Final = ", ".join(SCENARIOS)
+_SPEECH: Final = ("say", "espeak-ng")  # macOS, then Linux.
+_EVERYDAY_PORT: Final = 8421  # Where an installed voxd listens.
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
 _SETTLE_POLLS: Final = 10
 _SETTLE_WAIT_S: Final = 2.0
@@ -376,12 +396,16 @@ class CallRun:
         return script
 
     def _pcm(self, index: int, text: str, pause_s: int) -> Path:
-        aiff = self._directory / f"turn{index}.aiff"
         pcm = self._directory / f"turn{index}.pcm"
         if not text:  # Silence: 16 kHz mono s16le zeros for the lead-in.
             pcm.write_bytes(bytes(16000 * 2 * pause_s))
             return pcm
-        subprocess.run(["say", "-o", str(aiff), text], check=True)
+        if shutil.which("say"):
+            spoken = self._directory / f"turn{index}.aiff"
+            subprocess.run(["say", "-o", str(spoken), text], check=True)
+        else:
+            spoken = self._directory / f"turn{index}.wav"
+            subprocess.run(["espeak-ng", "-w", str(spoken), text], check=True)
         subprocess.run(
             [
                 "ffmpeg",
@@ -389,7 +413,7 @@ class CallRun:
                 "-loglevel",
                 "error",
                 "-i",
-                str(aiff),
+                str(spoken),
                 "-ar",
                 "16000",
                 "-ac",
@@ -542,28 +566,63 @@ def _run_delegation(*, search: bool) -> int:
     return 0
 
 
-def _run_handoff(scenario: Scenario) -> int:
-    """Place a briefed call, judge its handoff and print each verdict."""
+@dataclass(frozen=True, slots=True)
+class RunResult:
+    """One placed call: its exit status and how the agent treated the turns."""
+
+    name: str
+    code: int
+    count: ActionCount | None = None  # None: no turns to count, or not countable.
+
+
+def _verdicts(
+    scenario: Scenario,
+    report: str,
+    output: str,
+    trace: list[dict[str, object]] | None,  # None: no trace was read.
+) -> list[Verdict]:
+    """Return the scenario's expectations of the handoff or the session."""
+    match scenario.name:
+        case "complete" | "partial" as kind:
+            return HandoffJudge(
+                report,
+                kind,
+                question=HANDOFF_QUESTION,
+                marker=HANDOFF_MARKER,
+                trace=trace,
+            ).verdicts()
+        case "seed" | "history" as kind:
+            return SessionJudge(f"{report}\n{output}", kind, trace=trace).verdicts()
+        case _:
+            return []
+
+
+def _run_scripted(scenario: Scenario) -> RunResult:
+    """Place one scripted call, judge it and print each verdict."""
     with tempfile.TemporaryDirectory(prefix="verify-call-") as directory:
         run = CallRun(Path(directory))
         try:
             report, output = run.place(search=False, scenario=scenario)
         except ValueError as exc:
             print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
-            return 1 if run.placed else 4
+            return RunResult(scenario.name, 1 if run.placed else 4)
         problems = run.cleanup.problems
     try:
         loaded = load_trace(report)
     except ValueError as exc:
         print(f"FAIL run: trace unreadable ({exc})")
-        return 1
-    verdicts = HandoffJudge(
-        report,
-        "partial" if scenario.name == "partial" else "complete",
-        question=HANDOFF_QUESTION,
-        marker=HANDOFF_MARKER,
-        trace=None if loaded is None else loaded.rows,
-    ).verdicts()
+        return RunResult(scenario.name, 1)
+    trace = None if loaded is None else loaded.rows
+    verdicts = _verdicts(scenario, report, output, trace)
+    count: ActionCount | None = None
+    if scenario.steps:
+        try:
+            judged = ActionJudge(report, trace or [], scenario.steps)
+        except ValueError as exc:
+            verdicts.append(Verdict("turns", "FAIL", f"not counted: {exc}"))
+        else:
+            verdicts += judged.verdicts()
+            count = judged.count
     if problems:
         # A passing report does not excuse a worker the call left running or a
         # sweep that could not check one.
@@ -577,75 +636,78 @@ def _run_handoff(scenario: Scenario) -> int:
         print(report)
         print("--- launch output ---")
         print(output)
-        return 1
+        return RunResult(scenario.name, 1, count)
     print(f"verify-call {scenario.name} passed")
-    return 0
+    return RunResult(scenario.name, 0, count)
 
 
-def _run_session(scenario: Scenario) -> int:
-    """Place a call from a stored session, judge it and print each verdict."""
-    with tempfile.TemporaryDirectory(prefix="verify-call-") as directory:
-        run = CallRun(Path(directory))
-        try:
-            report, output = run.place(search=False, scenario=scenario)
-        except ValueError as exc:
-            print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
-            return 1 if run.placed else 4
-        problems = run.cleanup.problems
-    kind: Literal["seed", "history"] = "seed" if scenario.name == "seed" else "history"
-    try:
-        loaded = load_trace(report)
-    except ValueError as exc:
-        print(f"FAIL run: trace unreadable ({exc})")
-        return 1
-    trace = None if loaded is None else loaded.rows
-    verdicts = SessionJudge(f"{report}\n{output}", kind, trace=trace).verdicts()
-    if problems:
-        verdicts.append(Verdict("cleanup", "FAIL", "; ".join(problems)))
-    for verdict in verdicts:
-        print(f"{verdict.status} {scenario.name}: {verdict.name}: {verdict.why}")
-    failed = [v.name for v in verdicts if v.status == "FAIL"]
-    if failed:
-        print(f"verify-call {scenario.name} FAILED: {', '.join(failed)}")
-        print("--- call report ---")
-        print(report)
-        print("--- launch output ---")
-        print(output)
-        return 1
-    print(f"verify-call {scenario.name} passed")
-    return 0
-
-
-def _scenario(name: str, *, search: bool) -> int:
+def _scenario(name: str, *, search: bool) -> RunResult:
     match name:
         case "delegation":
-            return _run_delegation(search=search)
+            return RunResult(name, _run_delegation(search=search))
         case "complete":
-            return _run_handoff(Scenario.complete())
+            return _run_scripted(Scenario.complete())
         case "partial":
-            return _run_handoff(Scenario.partial())
+            return _run_scripted(Scenario.partial())
         case "seed":
-            return _run_session(Scenario.seed())
+            return _run_scripted(Scenario.seed())
         case "history":
-            return _run_session(Scenario.history())
+            return _run_scripted(Scenario.history())
+        case "workers":
+            return _run_scripted(Scenario.workers())
         case _:
             raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
 
 
-def main(scenarios: Sequence[str] = ("delegation",)) -> int:
-    """Place each named scenario in turn; stop at the first that does not pass.
+def _print_totals(results: list[RunResult]) -> None:
+    """Print, for each scenario that ran, its passes and its added-up counts."""
+    for name in dict.fromkeys(r.name for r in results):
+        mine = [r for r in results if r.name == name]
+        passed = sum(r.code == 0 for r in mine)
+        line = f"totals {name}: {passed} of {len(mine)} runs passed"
+        if name in _COUNTED:
+            counts = [r.count for r in mine if r.count is not None]
+            total = sum(counts, ActionCount())
+            line += f"; {len(counts)} counted: {total}"
+        print(line)
+
+
+def _target_fault() -> str:
+    """Return why the voxd the environment names may not take this call, or ''."""
+    try:
+        port = DaemonEnv.read().port() or RunFiles.port()
+    except (ValueError, VoxdConnectionError) as exc:
+        return f"could not tell which voxd to call ({exc})"
+    if port is None:
+        return "no voxd to call: set HOME, VOXD_HOST and VOXD_PORT to a private one"
+    if port == _EVERYDAY_PORT:
+        return (
+            f"port {port} is the everyday voxd; start a private one on another port "
+            "and set HOME, VOXD_HOST and VOXD_PORT to it"
+        )
+    return ""
+
+
+def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
+    """Place the named scenarios *repeat* times, then print the totals.
 
     ``delegation`` is workers, docs and search; ``complete`` and ``partial`` are
-    briefed calls judged on their handoff. Exits non-zero on any FAIL.
+    briefed calls judged on their handoff; ``workers`` stops one of two workers.
+    A single round stops at the first scenario that does not pass. A repeated one
+    goes on, because its totals are the result, and stops only when a call could
+    not be set up. Exits non-zero on any FAIL.
     """
     if unknown := next((n for n in scenarios if n not in SCENARIOS), None):
         print(f"FAIL usage: unknown scenario {unknown!r}; one of: {_NAMES}")
         return 2
-    missing = [
-        tool for tool in ("say", "ffmpeg", "vox", "timeout") if not shutil.which(tool)
-    ]
+    missing = [tool for tool in ("ffmpeg", "vox", "timeout") if not shutil.which(tool)]
+    if not any(shutil.which(tool) for tool in _SPEECH):
+        missing.insert(0, f"a speech tool ({' or '.join(_SPEECH)})")
     if missing:
         print(f"FAIL setup: missing {', '.join(missing)}")
+        return 2
+    if fault := _target_fault():
+        print(f"FAIL setup: {fault}")
         return 2
     try:
         live = is_live(CallRun.status())
@@ -656,11 +718,31 @@ def main(scenarios: Sequence[str] = ("delegation",)) -> int:
         print("FAIL setup: a call is already live; refusing to run or stop it")
         return 3
     search = _search_configured()
-    for name in scenarios:
-        if code := _scenario(name, search=search):
-            return code
-    return 0
+    results: list[RunResult] = []
+    for name in list(scenarios) * repeat:
+        results.append(_scenario(name, search=search))
+        if (code := results[-1].code) and (repeat == 1 or code != 1):
+            break
+    _print_totals(results)
+    return next((r.code for r in reversed(results) if r.code), 0)
+
+
+def _round_count(text: str) -> int:
+    if (rounds := int(text)) < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return rounds
+
+
+def _from_command_line(words: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description="Place real scripted calls.")
+    parser.add_argument("scenarios", nargs="*", help=f"any of: {_NAMES}; default all")
+    parser.add_argument(
+        "--repeat", type=_round_count, default=1, help="rounds to run (default 1)"
+    )
+    options = parser.parse_args(words)
+    names = cast("list[str]", options.scenarios)
+    return main(names or SCENARIOS, repeat=cast("int", options.repeat))
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:] or SCENARIOS))
+    sys.exit(_from_command_line(sys.argv[1:]))

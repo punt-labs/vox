@@ -557,20 +557,42 @@ setting that disables briefing: not needed now; `--no-brief` covers it.
 
 ### D7. How verify-call proves it live
 
-`make verify-call` (`tools/verify_call.py`) places a real scripted call through
-the installed voxd and judges the report. It gains two scenarios, each a
-second `Judge` set so the existing checks are untouched:
+`make verify-call` (`tools/verify_call.py`) places real scripted calls through
+a private voxd, named by `HOME`, `VOXD_HOST` and `VOXD_PORT`, and judges each
+report. It refuses port 8421, where the everyday voxd listens. The caller's
+voice is macOS `say` or Linux `espeak-ng`, whichever is installed; with neither
+it stops before any call. Three scenarios cover this design:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
    The scripted caller says "okay, go ahead", waits 15 s for the question,
-   answers "the second one", hears the agent's one recap,
-   and says goodbye. The judge requires: the agent's opener or first reply names the topic (proof that the
-   brief reached the agent); a `note_handoff` call; `handoff: complete`; the
-   answer line with `choice` B; no `start_worker` call; `ended by agent`.
+   answers "the second one", gives an instruction for the session, corrects it,
+   and asks to end the call. The judge requires: the agent's opener or first
+   reply names the topic (proof that the brief reached the agent); a
+   `note_handoff` call; `handoff: complete`; the answer line with `choice` B;
+   one instruction line, the corrected one; no `start_worker` call;
+   `ended by agent`.
 2. *Partial.* The same brief, the scripted caller answers nothing and the
    script is stopped early. The judge requires `handoff: partial`, a reason,
    and the question listed as unresolved.
+3. *Workers.* No brief. The caller has two read-only workers started, says
+   "stop it", names one of the two when asked, stops the other by name, and says
+   goodbye. "Stop it" fits both workers, so it must get one question and no stop;
+   every other turn must be acted on without one.
+
+The complete and workers scenarios are also judged turn by turn, from the tool
+calls that follow each caller turn and not from the agent's wording. Four
+numbers are counted: needless confirmations (a question before the action that a
+clear turn asked for), missed actions, duplicate actions, and warranted
+clarifications. A call in which speech recognition lost a judged turn fails and
+is not counted. A question asked after the action is printed but not counted,
+because the recap ends with one.
+
+The model does not act the same way every time, so one call proves little.
+`uv run python tools/verify_call.py --repeat N complete workers` places both
+calls N times, continues after a failed call, and prints the totals for each
+scenario last. Two prompts are compared by running it against a voxd of each,
+every voxd with its own `HOME`.
 
 The first scenario also asserts that no brief text appears in the trace file.
 Only the live tier proves the model asks the question, calls the tool and
@@ -615,6 +637,7 @@ H12 are not state-machine properties and are named here so each has a test.
 | H5 partial is stated | unit | `test_every_unfinished_end_seals_partial_with_a_reason`, `test_a_failed_call_is_never_complete` |
 | H5, hang up early | call_e2e | `test_a_peer_hang_up_after_one_note_reports_partial_and_lists_the_unasked_questions` |
 | H5, hang up early, real model | live_call | `verify-call` partial scenario |
+| A clear word is acted on, an unclear one gets one question | live_call | `verify-call --repeat N complete workers`: the four counts |
 | H6 notes survive the cut | unit | `test_seal_keeps_every_note_made_while_live`; `test_an_answer_is_recorded_at_once_and_the_call_is_complete` |
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |
@@ -693,7 +716,7 @@ Derived by following the callers of the code that changes (`grep` over
   the privacy rule, and reading the handoff; `tests/test_call_command.py`
   stays green (still one `vox call` grant).
 - `tools/verify_call.py`, `tools/verify_judge.py`, `tools/verify_script.py`:
-  the two scenarios; `tests/test_verify_call.py`.
+  the three scenarios; `tests/test_verify_call.py`.
 - `tests/e2e_call/` (`fake_agent.py`, `steps.py`, `test_call_e2e.py`): a step
   that sends `note_handoff` tool calls, and the new e2e tests.
 - Docs, outside this design mission's write set but part of the code PR:

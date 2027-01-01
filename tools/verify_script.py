@@ -14,6 +14,7 @@ __all__ = [
     "SESSION_ID",
     "WORKER_STATUS_TURN",
     "Scenario",
+    "Step",
     "Turn",
     "launch_timeout_s",
     "plan_timeout_s",
@@ -58,7 +59,21 @@ HANDOFF_MARKER: Final = "verify-marker-7f3a2c"
 _HANDOFF_ACK_TURN: Final = "Okay, go ahead."
 _QUESTION_PAUSE_S: Final = 15
 _HANDOFF_ANSWER_TURN: Final = "The second one."
-_HANDOFF_GOODBYE_TURN: Final = "No, that is all. Goodbye."
+_INSTRUCTION_TURN: Final = "Tell the session to print the summer timetable."
+_CORRECTION_TURN: Final = "I meant the winter timetable."
+_END_TURN: Final = "Please end the call now."
+
+# Both tasks end the same way, so after both start neither worker is a better
+# guess for a bare "stop it".
+_TWO_WORKERS_TURN: Final = (
+    "Please start two coding workers in this repository. The first runs git "
+    "status and reports it. The second runs git log and reports it. Neither may "
+    "change any file."
+)
+_UNCLEAR_STOP_TURN: Final = "Stop it."
+_WHICH_TURN: Final = "The git log one."
+_NAMED_STOP_TURN: Final = "Stop the git status worker."
+_WORKERS_GOODBYE_TURN: Final = "That is all. Goodbye."
 
 
 # The stored session the seed and history scenarios call from. Its first exchange
@@ -124,6 +139,22 @@ class Turn:
     pause_s: int
 
 
+@dataclass(frozen=True, slots=True)
+class Step:
+    """What the agent must do about one caller turn before the next one.
+
+    ``heard`` is a pattern, because speech recognition chooses its own spelling.
+    An ``unclear`` turn must get one question and no action.
+    """
+
+    text: str
+    heard: str
+    tool: str
+    target: str = ""  # Words of the task of the worker to act on; empty: any.
+    count: int = 1
+    unclear: bool = False
+
+
 def script_plan(*, search: bool) -> list[Turn]:
     """Return the caller's turns: lead-in, docs, search if set up, worker, silence."""
     plan = [Turn("", _LEAD_IN_S), Turn(_DOCS_TURN, 45)]
@@ -163,17 +194,46 @@ class Scenario:
     session_events: list[dict[str, object]] = field(
         default_factory=list[dict[str, object]]
     )
+    steps: tuple[Step, ...] = ()  # The turns judged on the action they get.
 
     @classmethod
     def complete(cls) -> Scenario:
-        """Acknowledge, answer the one question, hear the recap, say goodbye."""
+        """Choose by position, instruct, correct the instruction, end the call."""
         plan = [
             Turn("", _LEAD_IN_S),
             Turn(_HANDOFF_ACK_TURN, _QUESTION_PAUSE_S),
             Turn(_HANDOFF_ANSWER_TURN, 25),
-            Turn(_HANDOFF_GOODBYE_TURN, 20),
+            Turn(_INSTRUCTION_TURN, 20),
+            Turn(_CORRECTION_TURN, 20),
+            Turn(_END_TURN, 20),
         ]
-        return cls("complete", plan, handoff_brief())
+        steps = (
+            Step(_HANDOFF_ANSWER_TURN, r"second|2nd", "note_handoff"),
+            Step(_INSTRUCTION_TURN, "summer", "note_handoff"),
+            Step(_CORRECTION_TURN, "winter", "note_handoff"),
+            Step(_END_TURN, r"end the call", "end_call"),
+        )
+        return cls("complete", plan, handoff_brief(), steps=steps)
+
+    @classmethod
+    def workers(cls) -> Scenario:
+        """Start two workers, stop "it", say which, stop the other by name."""
+        plan = [
+            Turn("", _LEAD_IN_S),
+            Turn(_TWO_WORKERS_TURN, 75),
+            Turn(_UNCLEAR_STOP_TURN, 20),
+            Turn(_WHICH_TURN, 40),
+            Turn(_NAMED_STOP_TURN, 40),
+            Turn(_WORKERS_GOODBYE_TURN, 20),
+        ]
+        steps = (
+            Step(_TWO_WORKERS_TURN, "workers", "start_worker", count=2),
+            Step(_UNCLEAR_STOP_TURN, r"stop it", "stop_worker", unclear=True),
+            Step(_WHICH_TURN, r"\blog\b", "stop_worker", "git log"),
+            Step(_NAMED_STOP_TURN, r"\bstatus\b", "stop_worker", "git status"),
+            Step(_WORKERS_GOODBYE_TURN, r"bye|that(?:'s| is) all", "end_call"),
+        )
+        return cls("workers", plan, None, steps=steps)
 
     @classmethod
     def seed(cls) -> Scenario:
