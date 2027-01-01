@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["project_git_directory", "require_own_checkout"]
+__all__ = ["require_own_checkout", "surviving_repository"]
 
 
 def require_own_checkout(
@@ -32,13 +32,28 @@ def require_own_checkout(
         _require_link_into(project, worktree, launched=launched)
 
 
-def project_git_directory(project: Path) -> Path:
+def surviving_repository(project: Path, worktree: Path) -> Path:
+    """Return where to run git for a checkout proven to be the worker's own.
+
+    That is *project* while git can read it. A linked worktree that was deleted
+    or pruned leaves the main repository, which the worker's ``.git`` link
+    names. The path returned does not exist when no repository is left.
+
+    Raises:
+        ValueError: If a ``.git`` file names no directory.
+    """
+    if _git_directory(project).exists():
+        return project
+    for link in (worktree / ".git", project / ".git"):
+        if link.is_file():
+            return _linked_directory(link).parent.parent
+    return project / ".git"
+
+
+def _git_directory(project: Path) -> Path:
     """Return where git keeps *project*'s own state, whether or not it exists.
 
     A linked worktree or a submodule has a ``.git`` file that names it.
-
-    Raises:
-        ValueError: If ``.git`` is a file that names no directory.
     """
     own = project / ".git"
     return _linked_directory(own) if own.is_file() else own.resolve()
@@ -69,7 +84,11 @@ def _require_link_into(project: Path, worktree: Path, *, launched: bool) -> None
             f"{project}; kept even with --force"
         )
     entries = _linked_directory(link).parent
-    if entries != _worktree_entries(project) and not _is_entered(project, entries):
+    # A project that is still there says itself where its entries are.
+    lost = not (project / ".git").exists()
+    if entries != _worktree_entries(project) and not (
+        lost and _is_entered(project, entries)
+    ):
         raise ValueError(
             f"the checkout at {worktree} cannot be shown to belong to {project}, "
             "so it may be another repository's; kept even with --force"
@@ -82,9 +101,10 @@ def _worktree_entries(project: Path) -> Path:
     Git's layout alone gives the answer, so it holds when the repository is
     gone: a linked worktree's own entry is beside those of the others.
     """
-    directory = project_git_directory(project)
+    directory = _git_directory(project)
     beside = directory.parent
-    return beside if beside.name == "worktrees" else directory / "worktrees"
+    linked = (project / ".git").is_file() and beside.name == "worktrees"
+    return beside if linked else directory / "worktrees"
 
 
 def _is_entered(project: Path, entries: Path) -> bool:

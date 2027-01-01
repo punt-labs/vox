@@ -664,15 +664,53 @@ def test_a_worker_of_a_linked_worktree_goes_though_its_entry_was_pruned(
     assert not worktree.exists()
 
 
-@pytest.mark.parametrize("gone", ["repo", "linked"])
-def test_a_forced_discard_works_when_the_repository_or_the_linked_project_is_gone(
+@pytest.mark.parametrize("force", [False, True])
+def test_a_worker_of_a_repository_in_a_directory_named_worktrees_is_discarded(
+    repo: Path, tmp_path: Path, force: bool
+) -> None:
+    project = repo.rename(tmp_path / "worktrees")
+    worktree, worker_id = _checkout_of(project, tmp_path)
+    WorkerWorktrees().discard(project, worktree, worker_id, force=force)
+    assert not worktree.exists()
+    assert _git(project, "branch", "--list", f"vox-worker/{worker_id}") == ""
+
+
+def test_a_forced_discard_without_the_main_repository_removes_the_checkout_alone(
+    repo: Path, linked: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    shutil.rmtree(repo)
+    done = WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert not worktree.exists()
+    assert done[-1] == f"branch not deleted: no repository at {repo / '.git'}"
+
+
+@pytest.mark.parametrize("gone", ["project", "entry", "entry and checkout"])
+def test_a_forced_discard_reaches_the_main_repository_of_a_lost_linked_project(
     repo: Path, linked: Path, tmp_path: Path, gone: str
 ) -> None:
     worktree, worker_id = _checkout_of(linked, tmp_path)
-    shutil.rmtree(repo if gone == "repo" else linked)
+    branch = f"vox-worker/{worker_id}"
+    shutil.rmtree(linked if gone == "project" else repo / ".git/worktrees/linked")
+    if gone == "entry and checkout":
+        shutil.rmtree(worktree)
     done = WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert done[-1] == f"branch deleted: {branch}"
     assert not worktree.exists()
-    assert done[-1] == f"branch not deleted: the repository at {linked} is gone"
+    assert not _is_listed(repo, worktree)
+    assert _git(repo, "branch", "--list", branch) == ""
+
+
+def test_a_checkout_is_kept_when_another_repository_took_the_projects_place(
+    repo: Path, linked: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _checkout_of(linked, tmp_path)
+    shutil.rmtree(linked)
+    _git(tmp_path, "clone", "-q", str(repo), str(linked))
+    with pytest.raises(ValueError, match="cannot be shown to belong to"):
+        WorkerWorktrees().discard(linked, worktree, worker_id, force=True)
+    assert (worktree / "a.txt").exists()
+    assert _git(repo, "branch", "--list", f"vox-worker/{worker_id}")
 
 
 def test_a_checkout_is_kept_when_nothing_says_whose_it_was(
