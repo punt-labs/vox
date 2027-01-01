@@ -173,12 +173,33 @@ class ProgramCli:
             str | None,
             typer.Option("--title", help="Title of a new program.", callback=given),
         ] = None,
+        *,
+        based_on: Annotated[
+            str | None,
+            typer.Option(
+                "--based-on",
+                help="Id or name of a program that this music starts from.",
+                callback=given,
+            ),
+        ] = None,
+        based_on_track: Annotated[
+            int | None,
+            typer.Option(
+                "--based-on-track",
+                help="One track of it, by the track number that 'show' gives.",
+            ),
+        ] = None,
     ) -> None:
         """Make a program from the script on stdin; play nothing.
 
         The script is a JSON object. "base_prompt" describes the music, and
         alone it makes one track. "variations", a list of 12, makes 12 tracks.
-        "style" and "vibe" are the program's genre and mood.
+        "style" and "vibe" are the program's genre and mood. "user_request" is
+        what you asked for, in your own words.
+
+        Each track's file keeps a record of how it was made: the script, what it
+        was based on, the model and the date. Anyone given a copy can read it,
+        and 'vox music show' prints it.
 
         The tracks are made in the background: see them with
         'vox music show <program>'. With --program, each prompt that no track of
@@ -196,9 +217,15 @@ class ProgramCli:
         Example: vox music create --title "Night Drive" < script.json
         """
         request = self._control.guarded(
-            lambda: replace(_piped_script(), program=program, name=title)
+            lambda: replace(
+                _piped_script(),
+                program=program,
+                name=title,
+                based_on=based_on,
+                based_on_track=based_on_track,
+            )
         )
-        self._control.command(CREATE, lambda g: g.start(request), request.notes())
+        self._control.command(CREATE, lambda g: g.start(request), request.notes)
 
     def list_programs(self) -> None:
         """List the saved programs, with their finished, failed and unmade tracks.

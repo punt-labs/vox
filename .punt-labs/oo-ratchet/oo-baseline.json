@@ -591,10 +591,10 @@
   },
   "src/punt_vox/cli/music.py": {
     "encapsulation_ratio": 1.0,
-    "max_params": 3.0,
+    "max_params": 4.0,
     "max_complexity": 4.0,
     "complexity_excess": 0.0,
-    "module_size": 200.0,
+    "module_size": 222.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -614,7 +614,7 @@
     "max_params": 3.0,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 69.0,
+    "module_size": 70.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -622,9 +622,9 @@
   "src/punt_vox/cli/music_control_verb.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 4.0,
+    "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 58.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1012,9 +1012,9 @@
   "src/punt_vox/client/programs.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
-    "max_complexity": 5.0,
-    "complexity_excess": 0.0,
-    "module_size": 99.0,
+    "max_complexity": 6.0,
+    "complexity_excess": 0.98,
+    "module_size": 102.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1922,9 +1922,9 @@
   "src/punt_vox/core/types/programs/control.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 2.0,
-    "max_complexity": 8.0,
-    "complexity_excess": 1.53,
-    "module_size": 261.0,
+    "max_complexity": 7.0,
+    "complexity_excess": 1.85,
+    "module_size": 325.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2064,7 +2064,7 @@
     "max_params": 1.0,
     "max_complexity": 8.0,
     "complexity_excess": 3.0,
-    "module_size": 85.0,
+    "module_size": 87.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3702,9 +3702,9 @@
   "src/punt_vox/daemon/programs/album_creator.py": {
     "encapsulation_ratio": 1.0,
     "max_params": 3.0,
-    "max_complexity": 6.0,
-    "complexity_excess": 0.72,
-    "module_size": 138.0,
+    "max_complexity": 8.0,
+    "complexity_excess": 2.52,
+    "module_size": 159.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3931,10 +3931,10 @@
   },
   "src/punt_vox/daemon/programs/creation/creation_start.py": {
     "encapsulation_ratio": 1.0,
-    "max_params": 3.0,
+    "max_params": 4.0,
     "max_complexity": 3.0,
     "complexity_excess": 0.0,
-    "module_size": 61.0,
+    "module_size": 70.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7384,7 +7384,7 @@
     "max_params": 3.0,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 104.0,
+    "module_size": 126.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

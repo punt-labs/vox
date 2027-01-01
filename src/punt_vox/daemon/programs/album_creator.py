@@ -6,6 +6,7 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.programs.track_origin import NO_SOURCE, BasedOn
 from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.daemon.programs.album_binder import AlbumBinder
 from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
@@ -159,21 +160,23 @@ class AlbumCreator:
         matching the ``(style, vibe)`` tags and the prompt fingerprint resumes,
         and a mismatch mints a fresh album.
 
-        Both checks run before the album is bound, so a refused request mints
+        Every check runs before the album is bound, so a refused request mints
         no album and holds no track.
 
         Raises:
             ValueError: If no prompts were given (vox writes no music prompt),
-                the program does not exist, the title belongs to a full album of
-                other prompts, or the daemon settings hold an invalid value.
+                the program or the source does not exist, the title belongs to a
+                full album of other prompts, or the daemon settings hold an
+                invalid value.
             OSError: If the daemon settings file cannot be read or the album's
                 folder cannot be listed.
         """
         prompts = request.prompts
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
+        source = self._source(request)
         self._creations.check_settings()
-        origin = request.origin(datetime.now(UTC))
+        origin = request.origin(datetime.now(UTC), source)
         album = self._album(request, prompts)
         store = FollowedAlbum(self._catalog, album)
         # The title of an album of one track is that track's title too.
@@ -182,7 +185,7 @@ class AlbumCreator:
         indices = self._creations.start(album.id, job, adds=request.program is not None)
         if indices:
             return CreationStart.started(
-                album.manifest.tags, indices, album_id=album.id.value
+                album.manifest.tags, indices, album_id=album.id.value, origin=origin
             )
         held = album.id in self._creations.making()
         lost = len(self._creations.unrecorded(album.id))
@@ -193,6 +196,32 @@ class AlbumCreator:
             AlbumTally(ready, len(manifest.failed_parts()), lost, held),
             album_id=album.id.value,
         )
+
+    def _source(self, request: StartRequest) -> BasedOn:
+        """Return what the request is based on, named as it is now.
+
+        Raises:
+            ValueError: If there is no such album, or it has no such finished track.
+            OSError: If its manifest cannot be read.
+        """
+        if request.based_on is None:
+            return NO_SOURCE
+        album = self._catalog.named(request.based_on)
+        name = album.manifest.tags.name or album.manifest.tags.slug()
+        number = request.based_on_track
+        if number is None:
+            return BasedOn(album.id.value, name)
+        store = album.open()
+        track = next((p for p in store.ready_parts() if p.index == number), None)
+        if track is None:
+            msg = f"{name} has no finished track {number}: music show lists its tracks"
+            raise ValueError(msg)
+        audio = store.write_target(number).with_name(track.identity)
+        title = store.tags_of(audio).track_title(track.identity, number)
+        if title == f"Track {number}":  # a stand-in, which names nothing
+            logger.warning("music: track %d of %r has no title to record", number, name)
+            title = ""
+        return BasedOn(album.id.value, name, number, title)
 
     def _album(self, request: StartRequest, prompts: PromptSet) -> Album:
         """Return the album the request adds to, or bind the one it describes.

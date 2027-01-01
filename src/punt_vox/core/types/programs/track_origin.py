@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 if TYPE_CHECKING:
     from punt_vox.core.types.programs.wire import JsonObject
 
-__all__ = ["NO_ORIGIN", "BasedOn", "TrackOrigin"]
+__all__ = ["NO_ORIGIN", "NO_SOURCE", "BasedOn", "TrackOrigin"]
 
 
 @final
@@ -56,7 +56,7 @@ class BasedOn:
     @property
     def is_known(self) -> bool:
         """Return whether there is a source at all."""
-        return self != BasedOn()
+        return self != NO_SOURCE
 
     def display(self) -> str:
         """Return the source as text: ``Dawn Patrol (1a2b3c), track 3 "Dawn"``."""
@@ -64,6 +64,10 @@ class BasedOn:
         track = f", track {self.track}" if self.track else ""
         title = f' "{self.title}"' if self.title else ""
         return f"{album}{track}{title}"
+
+
+NO_SOURCE: Final = BasedOn()
+"""The source of music that was based on nothing in the library."""
 
 
 @final
@@ -81,7 +85,7 @@ class TrackOrigin:
     model: str = ""
     date: str = ""  # when the request was accepted, in UTC: 2026-12-31T16:54:00Z
     user_request: str = ""  # what the user asked for, in their own words
-    based_on: BasedOn = BasedOn()
+    based_on: BasedOn = NO_SOURCE
 
     @classmethod
     def from_wire(cls, obj: JsonObject) -> Self:
@@ -97,7 +101,7 @@ class TrackOrigin:
             model=obj.opt_str("model") or "",
             date=obj.opt_str("date") or "",
             user_request=obj.opt_str("user_request") or "",
-            based_on=obj.opt_built("based_on", BasedOn.from_wire) or BasedOn(),
+            based_on=obj.opt_built("based_on", BasedOn.from_wire) or NO_SOURCE,
         )
 
     def to_wire(self) -> dict[str, object]:

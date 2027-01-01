@@ -53,6 +53,14 @@ class CreateArgs:
     for again. A failed track is never made again. The same call twice makes
     nothing the second time: for another take, pass a new ``title``.
 
+    Each track's file keeps a record of how it was made: the prompts, the style,
+    the mood, the model, the date, and what you pass as ``user_request`` and
+    ``based_on``. Anyone given a copy of the file can read it. To make music like
+    a saved album, read its record with ``music_show``, write new prompts, and
+    pass ``based_on`` and ``user_request``. When you call again to make unmade
+    tracks, repeat ``user_request``, ``based_on`` and ``based_on_track``; leave
+    out the last two if the source has been removed since.
+
     Args:
         base_prompt: The music that every track shares, or the whole prompt of
             a single track.
@@ -67,14 +75,22 @@ class CreateArgs:
         program: The id or name of an album to add to. Each prompt that no
             track of the album was made from makes a new track, which gets the
             next free number. The album's name, tags and tracks stay.
+        user_request: What the user asked for, in their own words.
+        based_on: The id or name of the saved album that this music starts from.
+            Name music from outside the library in ``user_request`` instead.
+        based_on_track: One track of that album, by its ``track`` number in
+            ``music_show``, which is not always its ``part`` number.
 
     Returns:
         JSON string: ``{"message", "applied", "started", "album",
         "album_id"}``. ``started`` lists the tracks being made, and
         ``album_id`` is what ``music_play`` takes. An empty ``started`` comes
         with ``applied`` false and a "no tracks to make" message that says why:
-        tell the user. A ``note`` is added when no ``vibe`` was passed. A
-        malformed prompt or a daemon fault is an ``{"error": ...}`` envelope.
+        tell the user. A ``note`` is added when no ``vibe`` was passed.
+        ``user_request`` and ``based_on`` are given back as recorded, the source
+        with its title: check that it is the one you meant. A ``warning`` says
+        that they were not recorded: tell the user. A malformed prompt, an
+        unknown source or a daemon fault is an ``{"error": ...}`` envelope.
     """
 
     base_prompt: str
@@ -85,13 +101,16 @@ class CreateArgs:
     vibe: str | None = None
     title: str | None = None
     program: str | None = None
+    user_request: str | None = None
+    based_on: str | None = None
+    based_on_track: int | None = None
 
     def request(self) -> StartRequest:
         """Return the creation that these arguments ask for.
 
         Raises:
-            ValueError: If the prompts or the tags are malformed, or both a
-                title and a program are given.
+            ValueError: If the prompts, the tags or the source are malformed, or
+                both a title and a program are given.
         """
         return StartRequest(
             style=self.style,
@@ -99,6 +118,9 @@ class CreateArgs:
             name=self.title,
             prompts=PromptSet.from_tool_args(self.base_prompt, self.variations),
             program=self.program,
+            user_request=self.user_request,
+            based_on=self.based_on,
+            based_on_track=self.based_on_track,
         )
 
 
@@ -144,4 +166,5 @@ class CreateVerb:
             return MusicFault.of(exc)
         self._pref_provider().confirm_started(outcome, request.style, request.vibe)
         message = f"♪ {outcome.display(self._marquee.generating(request.style))}"
-        return json.dumps({**outcome.to_dict(), **request.notes(), "message": message})
+        reply = outcome.to_dict(request.notes(outcome))
+        return json.dumps({**reply, "message": message})

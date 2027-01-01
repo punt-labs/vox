@@ -176,6 +176,48 @@ def test_a_blank_program_is_refused(verb: str, blank: str) -> None:
     assert (program.calls, catalog.calls) == ([], [])
 
 
+_WORDS = "like that, but slower"
+
+
+def test_create_gives_back_the_request_and_the_source_last() -> None:
+    """Long words come after the fields that the agent acts on."""
+    program = FakeProgramGateway(started=(1,))
+    reply = _create(
+        program, vibe="calm", user_request=_WORDS, based_on="a3f1c9", based_on_track=3
+    )
+    request = _request(program)
+    assert (request.user_request, request.based_on) == (_WORDS, "a3f1c9")
+    assert request.based_on_track == 3
+    assert list(reply)[-2:] == ["user_request", "based_on"]
+    assert reply["user_request"] == _WORDS
+    assert reply["based_on"] == {"id": "a3f1c9", "album": "Night Drive", "track": 3}
+    assert "warning" not in reply
+
+
+def test_create_warns_when_an_older_voxd_drops_the_record() -> None:
+    program = FakeProgramGateway(started=(1,), records=False)
+    reply = _create(program, vibe="calm", user_request=_WORDS)
+    assert reply["warning"] == StartRequest.NOT_RECORDED
+
+
+def test_create_that_makes_nothing_warns_of_nothing() -> None:
+    program = FakeProgramGateway(applied=False, started=())
+    reply = _create(program, vibe="calm", user_request=_WORDS, based_on="a3f1c9")
+    assert "warning" not in reply
+
+
+def test_create_refuses_a_source_track_without_its_album() -> None:
+    program = FakeProgramGateway()
+    reply = _create(program, based_on_track=3)
+    assert "based_on_track needs based_on" in str(reply["error"])
+    assert program.calls == []
+
+
+def test_create_says_that_the_record_leaves_with_the_file() -> None:
+    doc = music_tools(FakeProgramGateway())["music_create"].__doc__ or ""
+    assert "Anyone given a copy of the file can read it" in " ".join(doc.split())
+
+
 def test_a_program_is_added_to_and_keeps_its_tags() -> None:
     program = FakeProgramGateway()
     reply = _create(program, program="a3f1c9")

@@ -138,10 +138,10 @@ Three more inputs are refused, before any album is made or any credit is spent:
 - **`based_on_track` without `based_on`.** The number would otherwise be dropped
   silently.
 - **Text that UTF-8 cannot encode, such as half of an emoji, or that contains a
-  NUL character.** This covers every text that goes into the record: the request,
-  the base prompt, the variations, the style and the mood. The first makes the tag
-  write fail after the track is paid for. The second loses the words after the NUL
-  when it is read.
+  NUL character.** This covers every text that goes into a track's file: the
+  request, the base prompt, the variations, the style, the mood and the title. The
+  first makes the tag write fail after the track is paid for. The second loses the
+  words after the NUL when it is read.
 
 The reply of `music_create` gives back what voxd recorded: the request, and the
 source with its id, name, track number and title. These fields come last, after

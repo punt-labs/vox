@@ -23,6 +23,7 @@ from punt_vox.core.types.programs import (
 )
 from punt_vox.core.types.programs.playback_settings import SettingsRequest
 from punt_vox.core.types.programs.program_view import ProgramView
+from punt_vox.core.types.programs.track_origin import NO_SOURCE, BasedOn
 
 if TYPE_CHECKING:
     from punt_vox.client.command import CommandChannel
@@ -153,6 +154,8 @@ class ProgramClient:
                 album=obj.opt_str("album"),
                 album_id=obj.opt_str("album_id"),
                 style=obj.opt_str("style"),
+                user_request=obj.opt_str("user_request") or "",
+                based_on=obj.opt_built("based_on", BasedOn.from_wire) or NO_SOURCE,
             )
 
     @staticmethod

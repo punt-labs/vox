@@ -448,6 +448,7 @@ def test_create_treats_a_blank_style_as_absent(
     [
         ("create", "--program"),
         ("create", "--title"),
+        ("create", "--based-on"),
         ("play",),
         ("show",),
         ("remove",),
@@ -559,6 +560,57 @@ def test_create_says_no_tracks_to_make_with_the_reason(
 
     _, text = _emitted(formatter)
     assert text == reason
+
+
+def _create_line(
+    monkeypatch: pytest.MonkeyPatch, fake: FakeProgramGateway, *args: str
+) -> str:
+    """Run ``create`` with a user request in the script; return what it prints."""
+    monkeypatch.setattr(ProgramCli, "_default_gateway", staticmethod(lambda: fake))
+    script = json.dumps(
+        {"base_prompt": "x", "vibe": "calm", "user_request": "like that, but slower"}
+    )
+    result = CliRunner().invoke(_build_music_app(), ["create", *args], input=script)
+    assert result.exit_code == 0, result.output
+    return result.stdout
+
+
+def test_create_sends_the_request_and_the_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,))
+    args = ("--based-on", " a3f1c9 ", "--based-on-track", "3")
+    reply = json.loads(_create_line(monkeypatch, fake, *args, "--json"))
+    request = fake.calls[0].request
+    assert request is not None
+    assert request.user_request == "like that, but slower"
+    assert (request.based_on, request.based_on_track) == ("a3f1c9", 3)
+    assert reply["user_request"] == "like that, but slower"
+    assert reply["based_on"] == {"id": "a3f1c9", "album": "Night Drive", "track": 3}
+    assert "warning" not in reply
+
+
+def test_create_prints_what_the_program_is_based_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,))
+    text = _create_line(monkeypatch, fake, "--based-on", "a3f1c9")
+    assert "based on: Night Drive (a3f1c9)" in text
+
+
+def test_create_warns_when_an_older_voxd_drops_the_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeProgramGateway(started=(1,), records=False)
+    text = _create_line(monkeypatch, fake, "--based-on", "a3f1c9")
+    assert f"warning: {StartRequest.NOT_RECORDED}" in " ".join(text.split())
+
+
+def test_create_refuses_a_source_track_without_its_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = _refused(monkeypatch, '{"base_prompt": "x"}', ("--based-on-track", "3"))
+    assert "based_on_track needs based_on" in output
 
 
 def _refused(
