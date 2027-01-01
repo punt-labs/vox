@@ -558,10 +558,10 @@ setting that disables briefing: not needed now; `--no-brief` covers it.
 ### D7. How verify-call proves it live
 
 `make verify-call` (`tools/verify_call.py`) places real scripted calls through
-a private voxd, named by `HOME`, `VOXD_HOST` and `VOXD_PORT`, and judges each
-report. It refuses port 8421, where the everyday voxd listens. The caller's
-voice is macOS `say` or Linux `espeak-ng`, whichever is installed; with neither
-it stops before any call. Three scenarios cover this design:
+the installed voxd and judges each report. It finds voxd the way `vox` does and
+prints its host and port before the first call; when it finds none, it stops.
+The caller's voice is macOS `say` or Linux `espeak-ng`, whichever is installed;
+with neither it stops before any call. Three scenarios cover this design:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
@@ -591,8 +591,14 @@ because the recap ends with one.
 The model does not act the same way every time, so one call proves little.
 `uv run python tools/verify_call.py --repeat N complete workers` places both
 calls N times, continues after a failed call, and prints the totals for each
-scenario last. Two prompts are compared by running it against a voxd of each,
-every voxd with its own `HOME`.
+scenario last.
+
+To compare two prompts, run a private voxd of each, with its own `HOME` and a free
+port, and run that command against one and then the other. Set four variables for
+each run: `HOME` to that voxd's home, `VOXD_HOST` to `127.0.0.1`, `VOXD_PORT` to
+its port, and `VOXD_TOKEN` to nothing, so that the token is read from that home
+and not from the shell. A voxd registers its ElevenLabs agent per `HOME`, so a
+private one leaves the installed one's agent alone.
 
 The first scenario also asserts that no brief text appears in the trace file.
 Only the live tier proves the model asks the question, calls the tool and

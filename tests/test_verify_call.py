@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
 
+from punt_vox.client.endpoint import RunFiles
 from punt_vox.daemon.hook_exchanges import HookExchanges
 from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.voice_call.session_block import SessionBlock
@@ -342,8 +343,8 @@ def _which(tool: str) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _private_voxd(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Name a voxd that the tool accepts, and never wait: every command is faked."""
+def _named_voxd(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name a voxd for the tool to call, and never wait: every command is faked."""
     monkeypatch.setenv("VOXD_PORT", "50001")
     monkeypatch.setattr(verify_call, "_SETTLE_WAIT_S", 0.0)
 
@@ -2331,35 +2332,54 @@ def _only(*tools: str) -> Callable[[str], str | None]:
     return lambda tool: f"/bin/{tool}" if tool in tools else None
 
 
-def test_the_everyday_voxd_is_refused_before_any_command_runs(
+def test_an_installed_voxd_on_port_8421_is_accepted_and_named_without_its_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    recorder = _Recorder("call idle\n")
+    # A live call stops the run just after the voxd is first asked anything.
+    recorder = _Recorder(_LIVE)
     monkeypatch.setattr(verify_call.subprocess, "run", recorder)
     monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setenv("VOXD_HOST", "voxd.example")
     monkeypatch.setenv("VOXD_PORT", "8421")
-    assert verify_call.main(("workers",)) == 2
-    assert recorder.commands == []
-    assert "port 8421 is the everyday voxd" in capsys.readouterr().out
+    monkeypatch.setenv("VOXD_TOKEN", "not-to-be-printed")
+    assert verify_call.main(("workers",)) == 3
+    assert len(recorder.commands) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "calling through voxd at voxd.example:8421"
+    assert "not-to-be-printed" not in out
+
+
+def test_without_a_port_variable_the_published_port_is_named(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_call.subprocess, "run", _Recorder(_LIVE))
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.delenv("VOXD_PORT")
+    monkeypatch.setattr(RunFiles, "port", lambda: 8421)
+    assert verify_call.main(("workers",)) == 3
+    assert "voxd at 127.0.0.1:8421\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
-    ("published", "said"), [(8421, "everyday voxd"), (None, "no voxd to call")]
+    ("variable", "said"),
+    [("", "voxd is not running"), ("84x21", "VOXD_PORT=")],
 )
-def test_without_a_port_variable_the_published_port_decides(
+def test_no_voxd_to_be_found_is_a_setup_failure_before_any_command_runs(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    published: int | None,
+    variable: str,
     said: str,
 ) -> None:
-    recorder = _Recorder("call idle\n")
+    recorder = _Recorder(_LIVE)
     monkeypatch.setattr(verify_call.subprocess, "run", recorder)
     monkeypatch.setattr(verify_call.shutil, "which", _which)
-    monkeypatch.delenv("VOXD_PORT")
-    monkeypatch.setattr(verify_call.RunFiles, "port", lambda: published)
+    monkeypatch.setenv("VOXD_PORT", variable)
+    monkeypatch.setattr(RunFiles, "port", lambda: None)
     assert verify_call.main(("workers",)) == 2
     assert recorder.commands == []
-    assert said in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.startswith("FAIL setup: ")
+    assert said in out
 
 
 def test_no_speech_tool_is_a_setup_failure_that_names_both(

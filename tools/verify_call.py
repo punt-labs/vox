@@ -2,14 +2,14 @@
 
 Run through ``make verify-call``. It spends ElevenLabs credits and plays audio
 on the voxd's machine, so it is never part of ``make check``. The call goes
-through a private voxd, named by ``HOME``, ``VOXD_HOST`` and ``VOXD_PORT``, to
-the real ElevenLabs agent; the everyday voxd on port 8421 is refused. The
-caller's turns are generated here with ``say`` or ``espeak-ng``, whichever is
-installed, and ``ffmpeg``, so no audio is committed. Some calls start read-only
-workers; any that the agent left behind is stopped afterwards.
+through the voxd that ``vox`` itself would use, whose address is printed first, to
+the real ElevenLabs agent. The caller's turns are generated here with ``say`` or
+``espeak-ng``, whichever is installed, and ``ffmpeg``, so no audio is committed.
+Some calls start read-only workers; any that the agent left behind is stopped
+afterwards.
 
 To compare two prompts, run ``verify_call.py --repeat N complete workers`` against
-a voxd of each and compare the totals it prints last.
+a private voxd of each and compare the totals it prints last.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
+from urllib.parse import urlsplit
 
 from verify_judge import (
     TIMEOUT_EXIT,
@@ -49,8 +50,7 @@ from verify_script import (
 )
 from verify_workers import Cleanup, WorkerFleet
 
-from punt_vox.client.endpoint import RunFiles
-from punt_vox.client.env import DaemonEnv
+from punt_vox.client.endpoint import VoxdEndpoint
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
@@ -79,7 +79,6 @@ SCENARIOS: Final = (
 _COUNTED: Final = ("complete", "workers")  # Judged turn by turn.
 _NAMES: Final = ", ".join(SCENARIOS)
 _SPEECH: Final = ("say", "espeak-ng")  # macOS, then Linux.
-_EVERYDAY_PORT: Final = 8421  # Where an installed voxd listens.
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
 _SETTLE_POLLS: Final = 10
 _SETTLE_WAIT_S: Final = 2.0
@@ -672,20 +671,15 @@ def _print_totals(results: list[RunResult]) -> None:
         print(line)
 
 
-def _target_fault() -> str:
-    """Return why the voxd the environment names may not take this call, or ''."""
-    try:
-        port = DaemonEnv.read().port() or RunFiles.port()
-    except (ValueError, VoxdConnectionError) as exc:
-        return f"could not tell which voxd to call ({exc})"
-    if port is None:
-        return "no voxd to call: set HOME, VOXD_HOST and VOXD_PORT to a private one"
-    if port == _EVERYDAY_PORT:
-        return (
-            f"port {port} is the everyday voxd; start a private one on another port "
-            "and set HOME, VOXD_HOST and VOXD_PORT to it"
-        )
-    return ""
+def _voxd_address() -> str:
+    """Return the host and port that ``vox`` will connect to.
+
+    The URI's query is left out because it carries the token.
+
+    Raises:
+        VoxdConnectionError: If no voxd can be found.
+    """
+    return urlsplit(VoxdEndpoint(None, None, None).uri()).netloc
 
 
 def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
@@ -706,8 +700,10 @@ def main(scenarios: Sequence[str] = ("delegation",), *, repeat: int = 1) -> int:
     if missing:
         print(f"FAIL setup: missing {', '.join(missing)}")
         return 2
-    if fault := _target_fault():
-        print(f"FAIL setup: {fault}")
+    try:
+        print(f"calling through voxd at {_voxd_address()}", flush=True)
+    except VoxdConnectionError as exc:
+        print(f"FAIL setup: {exc}")
         return 2
     try:
         live = is_live(CallRun.status())
