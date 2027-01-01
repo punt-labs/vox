@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,7 @@ __all__ = [
 ]
 
 _STOP_TIMEOUT_S: Final = 30
+_CALL_ID: Final = re.compile(r"^call: ([0-9a-f]{32})$", re.M)
 SCENARIOS: Final = (
     "delegation",
     "complete",
@@ -103,6 +105,12 @@ def trace_path(status: str) -> str:
         if line.startswith("trace: "):
             return line[len("trace: ") :]
     return ""
+
+
+def call_id_of(launch_output: str) -> str:
+    """Return the id a launch printed before it placed its call, or ''."""
+    found = _CALL_ID.search(launch_output)
+    return found[1] if found else ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,26 +191,18 @@ class CallRun:
 
         The call's own trace says which workers it started. A launch that
         prints no trace line (killed by its timeout) is recovered from the
-        status, which counts only when its trace differs from the one before
-        the launch. The report is empty when no call can be attributed.
+        status, which counts only when its trace is named after the id that
+        the launch printed. The report is empty when no call can be attributed.
 
         A *scenario* replaces the delegation script with its own turns and,
         when it has a brief, passes the brief to the call in a file.
 
         Raises:
-            ValueError: If the workers or the call status cannot be read before
-                anything is spent.
+            ValueError: If the workers cannot be read before anything is spent.
         """
         fleet = WorkerFleet.observe()
-        try:
-            before = trace_path(self.status())
-        except ValueError as exc:
-            raise ValueError(
-                f"could not read the call status before launching: {exc}"
-            ) from exc
         launch: subprocess.CompletedProcess[str] | None = None
-        failure = ""
-        killed = False
+        printed = failure = ""
         try:
             script = (
                 self._script(search=search)
@@ -212,16 +212,18 @@ class CallRun:
             if scenario is not None and scenario.session_id:
                 self._store_session(scenario)
             launch = self._launch(script, search=search, scenario=scenario)
+            printed = launch.stdout
         except (
             subprocess.CalledProcessError,
             subprocess.TimeoutExpired,
             OSError,
         ) as exc:
             failure = f"{type(exc).__name__}: {str(exc)[:200]}"
-            killed = isinstance(exc, subprocess.TimeoutExpired)
+            if isinstance(exc, subprocess.TimeoutExpired):
+                printed = self._text(exc.stdout)
         finally:
             self._launched = launch
-            mine, status, problems = self._attribute(launch, before, killed=killed)
+            mine, status, problems = self._attribute(launch, printed)
             if failure:
                 problems.insert(0, f"the call could not be run ({failure})")
             self._cleanup = self._sweep(fleet, mine, problems)
@@ -287,41 +289,61 @@ class CallRun:
             }
             asyncio.run(HookContextClient.send_event(payload))
 
+    @staticmethod
+    def _text(printed: str | bytes | None) -> str:  # None: nothing was captured.
+        """Return what a killed launch had printed, which comes undecoded."""
+        return printed.decode() if isinstance(printed, bytes) else printed or ""
+
     def _attribute(
         self,
-        launch: subprocess.CompletedProcess[str] | None,
-        before: str,
-        *,
-        killed: bool,
+        launch: subprocess.CompletedProcess[str] | None,  # None: it never returned.
+        printed: str,
     ) -> tuple[str, str, list[str]]:
         """Return this run's call trace, its report and what could not be shown.
 
         A launch that printed its report named its call and has ended, so there
         is nothing to stop. A scripted call normally ends by ``timeout`` killing
-        the launch (exit 124): its call is then found from the status, accepted
-        only when its trace is new, and a live one is hung up.
+        the launch (exit 124): its call is then found from the status, and a live
+        one is hung up. Either way the trace must be named after the id that the
+        launch printed; any other call belongs to another session.
         """
-        if launch is not None and (mine := trace_path(launch.stdout)):
-            problems: list[str] = []
-            status = self._read_report(mine, report_of(launch.stdout), problems)
-            return mine, status, problems
-        if launch is not None and launch.returncode != TIMEOUT_EXIT:
-            err = launch.stderr.strip()[:200]
-            msg = f"vox call exited {launch.returncode} without a report ({err})"
-            return "", "", [msg]  # Not killed: no call is this run's to adopt.
-        if launch is None and not killed:
-            return "", "", ["the launch never ran, so no call is this run's"]
+        if not (call_id := call_id_of(printed)):
+            why = "the launch printed no call id, so nothing was adopted or stopped"
+            return "", "", [*self._refusal(launch), why]
+        if mine := trace_path(printed):
+            return self._adopt(mine, call_id, report_of(printed))
+        if refusal := self._refusal(launch):
+            return "", "", refusal
         try:
-            found = self.status()
+            mine = trace_path(self.status())
         except ValueError as exc:
             return "", "", [f"could not read the call status to find the call: {exc}"]
-        mine = trace_path(found)
-        if not mine or mine == before:
-            return "", "", ["the call timed out and could not be found from status"]
-        problems = []  # Recovery is the normal end of a scripted call.
-        if fault := self._stop(mine):
+        return self._adopt(mine, call_id, "")
+
+    @staticmethod
+    def _refusal(
+        launch: subprocess.CompletedProcess[str] | None,  # None: it never returned.
+    ) -> list[str]:
+        """Say why a launch that was not killed by its timeout placed no call."""
+        if launch is None or launch.returncode == TIMEOUT_EXIT:
+            return []
+        err = launch.stderr.strip()[:200]
+        return [f"vox call exited {launch.returncode} without a report ({err})"]
+
+    def _adopt(
+        self, mine: str, call_id: str, report: str
+    ) -> tuple[str, str, list[str]]:
+        """Return the call with trace *mine*, hung up unless *report* ended it."""
+        if call_id not in Path(mine).name:
+            return (
+                "",
+                "",
+                [f"call {call_id} could not be found, so nothing was stopped"],
+            )
+        problems: list[str] = []
+        if not report and (fault := self._stop(mine)):
             problems.append(fault)
-        return mine, self._read_report(mine, "", problems), problems
+        return mine, self._read_report(mine, report, problems), problems
 
     def _read_report(self, mine: str, fallback: str, problems: list[str]) -> str:
         """Return the ended report of call ``mine``, noting in ``problems`` if not."""

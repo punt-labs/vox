@@ -581,6 +581,9 @@ def _report(trace: Path | None) -> str:
     return _GOOD.replace("trace: /scratch/call.jsonl\n", line)
 
 
+_CALL, _OTHER_CALL = "c" * 32, "d" * 32  # This run's call and another session's.
+
+
 class _Voxd:
     """Stand in for subprocess.run around one placed call and its workers."""
 
@@ -595,6 +598,7 @@ class _Voxd:
         self.retire_code = 0
         self.launched = False
         self.launch_code = 0
+        self.printed_id = f"call: {_CALL}\n"  # The first line a launch prints.
         self.launch_out: str | None = None  # None: the report of ``trace``.
         self.status_out: str | None = None  # None: the report of ``trace``.
         self.before_code = 0
@@ -637,6 +641,7 @@ class _Voxd:
             if self.launch_raises is not None:
                 raise self.launch_raises
             out = _report(self.trace) if self.launch_out is None else self.launch_out
+            out = self.printed_id + out
             err = "Call unavailable" if self.launch_code else ""
             return subprocess.CompletedProcess(command, self.launch_code, out, err)
         if command[3:4] == ["worker"]:
@@ -677,8 +682,8 @@ class _Voxd:
         return [c for c in self.commands if "--script" in c]
 
 
-def _trace_file(directory: Path, *worker_ids: str) -> Path:
-    path = directory / "call.jsonl"
+def _trace_file(directory: Path, *worker_ids: str, call_id: str = _CALL) -> Path:
+    path = directory / f"call-{call_id}.jsonl"
     rows = [
         {"ms": 1, "dir": "note", "type": "worker_started", "detail": {"worker_id": i}}
         for i in worker_ids
@@ -764,7 +769,7 @@ def test_a_call_cancelled_mid_launch_reports_the_start_and_names_new_workers(
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert status == ""
     assert voxd.stops() == []
-    assert "timed out" in cleanup.problems[0]
+    assert "could not be found" in cleanup.problems[0]
     assert [r.id for r in cleanup.unproven] == ["w2"]
 
 
@@ -786,7 +791,7 @@ def test_a_refused_launch_never_sweeps_the_previous_calls_trace(
     voxd = _Voxd(None, {"old-worker": "ready"}, {"old-worker": "ready"})
     voxd.launch_code = 1
     voxd.launch_out = ""
-    voxd.pre_status = _report(_trace_file(older, "old-worker"))
+    voxd.pre_status = _report(_trace_file(older, "old-worker", call_id=_OTHER_CALL))
     voxd.status_out = voxd.pre_status
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert voxd.stops() == []
@@ -802,7 +807,7 @@ def test_a_status_that_belongs_to_another_call_is_not_the_report(
     other.mkdir()
     mine = _trace_file(tmp_path, "new")
     voxd = _Voxd(mine, {}, {"new": "stopped"})
-    voxd.status_out = _report(_trace_file(other, "someone-elses"))
+    voxd.status_out = _report(_trace_file(other, "someone-elses", call_id=_OTHER_CALL))
     # A real launch prints its progress lines, then the end-of-call report.
     voxd.launch_out = (
         "call connecting | 0 tool calls\n"
@@ -942,7 +947,7 @@ def test_a_finished_launch_has_nothing_left_to_stop(
     voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
     other = tmp_path / "foreign"
     other.mkdir()
-    voxd.status_out = _live(_trace_file(other, "x"))
+    voxd.status_out = _live(_trace_file(other, "x", call_id=_OTHER_CALL))
     _place(tmp_path, monkeypatch, voxd)
     assert voxd.call_stops() == []
 
@@ -952,7 +957,7 @@ def test_a_live_call_with_a_foreign_trace_is_never_stopped(
 ) -> None:
     other = tmp_path / "foreign"
     other.mkdir()
-    foreign = _trace_file(other, "x")
+    foreign = _trace_file(other, "x", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {}, {})
     voxd.pre_status = _report(foreign)
     voxd.launch_code = 124
@@ -1089,7 +1094,7 @@ def test_a_failed_call_stop_is_reported(
 def test_a_status_trace_equal_to_the_pre_launch_one_is_not_this_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    older = _trace_file(tmp_path, "old-worker")
+    older = _trace_file(tmp_path, "old-worker", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {"old-worker": "ready"}, {"old-worker": "ready"})
     voxd.pre_status = _report(older)
     voxd.launch_code = 124
@@ -1184,10 +1189,56 @@ def test_a_new_worker_that_already_ended_is_information_not_a_failure() -> None:
     assert "already ended" in why
 
 
+def _hung_beside_another_call(tmp_path: Path) -> _Voxd:
+    """Return a voxd whose launch is killed while another session's call is live."""
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    voxd = _Voxd(None, {}, {})
+    voxd.starts = {"w1": "ready", "w2": "ready"}
+    voxd.launch_code = 124
+    voxd.launch_out = ""
+    voxd.status_out = _live(_trace_file(theirs, "w1", "w2", call_id=_OTHER_CALL))
+    return voxd
+
+
+def test_a_hung_launch_never_touches_the_call_and_workers_of_another_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _hung_beside_another_call(tmp_path)
+    cleanup, status = _place(tmp_path, monkeypatch, voxd)
+    assert (voxd.call_stops(), voxd.stops()) == ([], [])
+    assert (status, cleanup.started) == ("", ())
+    assert any(f"call {_CALL} could not be found" in p for p in cleanup.problems)
+
+
+@pytest.mark.parametrize("printed", ["", "call: \n", "call: d\n"])
+def test_a_launch_that_printed_no_call_id_adopts_nothing_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, printed: str
+) -> None:
+    voxd = _hung_beside_another_call(tmp_path)
+    voxd.printed_id = printed
+    cleanup, _ = _place(tmp_path, monkeypatch, voxd)
+    assert (voxd.call_stops(), voxd.stops()) == ([], [])
+    assert cleanup.started == ()
+    assert any("printed no call id" in p for p in cleanup.problems)
+
+
+def test_a_launch_that_never_returned_is_found_by_the_id_it_had_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "ready"})
+    voxd.launch_raises = subprocess.TimeoutExpired(
+        ["vox"], 435, output=f"call: {_CALL}\n".encode()
+    )
+    cleanup, _ = _place(tmp_path, monkeypatch, voxd)
+    assert voxd.stops() == ["new"]
+    assert cleanup.started == ("new",)
+
+
 def _refused_launch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, code: int, live_trace: Path
 ) -> tuple[_Voxd, _Cleanup, str]:
-    previous = _trace_file(tmp_path, "mine-previous")
+    previous = _trace_file(tmp_path, "mine-previous", call_id=_OTHER_CALL)
     voxd = _Voxd(None, {"theirs": "ready"}, {"theirs": "ready"})
     voxd.pre_status = _report(previous)
     voxd.launch_code = code
@@ -1203,14 +1254,17 @@ def test_a_launch_that_exits_one_without_a_report_adopts_no_call(
     other = tmp_path / "other"
     other.mkdir()
     voxd, cleanup, status = _refused_launch(
-        tmp_path, monkeypatch, code=1, live_trace=_trace_file(other, "theirs")
+        tmp_path,
+        monkeypatch,
+        code=1,
+        live_trace=_trace_file(other, "theirs", call_id=_OTHER_CALL),
     )
     assert voxd.call_stops() == []
     assert voxd.stops() == []
     assert status == ""
     assert cleanup.started == ()
     assert any("exited 1 without a report" in p for p in cleanup.problems)
-    assert all("timed out" not in p for p in cleanup.problems)
+    assert all("could not be found" not in p for p in cleanup.problems)
 
 
 def test_a_killed_launch_still_adopts_the_call_that_appeared(
@@ -1266,7 +1320,11 @@ def test_a_status_taken_over_by_another_call_is_said_plainly(
     voxd = _Voxd(trace, {}, {"new": "stopped"})
     voxd.launch_code = 124
     voxd.launch_out = ""
-    voxd.post_statuses = [_live(trace), _live(trace), _report(_trace_file(other))]
+    voxd.post_statuses = [
+        _live(trace),
+        _live(trace),
+        _report(_trace_file(other, call_id=_OTHER_CALL)),
+    ]
     cleanup, _ = _place(tmp_path, monkeypatch, voxd)
     assert any("another call replaced the status" in p for p in cleanup.problems)
     assert all("never ended" not in p for p in cleanup.problems)
@@ -1289,7 +1347,7 @@ def test_a_failure_after_the_call_was_placed_is_not_called_setup(
     voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
 
     def broken(
-        self: object, launch: object, before: str, *, killed: bool
+        self: object, launch: object, printed: str
     ) -> tuple[str, str, list[str]]:
         raise ValueError("boom")
 
@@ -1323,7 +1381,7 @@ def test_a_status_read_that_fails_while_hanging_up_says_to_run_vox_call_stop(
     voxd.launch_code = 124
     voxd.launch_out = ""
     voxd.post_statuses = [_live(trace), _live(trace)]
-    voxd.status_fails = {3}  # The read inside the hang-up.
+    voxd.status_fails = {2}  # The read inside the hang-up.
     cleanup, _ = _place(tmp_path, monkeypatch, voxd)
     joined = "; ".join(cleanup.problems)
     assert voxd.call_stops() == []
@@ -1353,25 +1411,10 @@ def test_a_failed_status_read_after_the_launch_is_reported_not_swallowed(
     voxd = _Voxd(trace, {}, {"new": "stopped"})
     voxd.launch_code = 124
     voxd.launch_out = ""
-    voxd.status_fails = {2}  # The read that recovers the report.
+    voxd.status_fails = {1}  # The read that recovers the report.
     cleanup, status = _place(tmp_path, monkeypatch, voxd)
     assert status == ""
     assert any("could not read the call status" in p for p in cleanup.problems)
-
-
-def test_a_failed_status_read_before_the_launch_is_a_setup_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    voxd = _Voxd(_trace_file(tmp_path), {}, {})
-    voxd.status_fails = {1}
-    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
-    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
-    _stub_script(monkeypatch, tmp_path)
-    run = verify_call.CallRun(tmp_path)
-    with pytest.raises(ValueError, match="could not read the call status before"):
-        run.place(search=False)
-    assert voxd.scripts() == []
-    assert not run.placed
 
 
 def test_a_failed_status_read_is_not_taken_for_no_live_call(
@@ -1387,7 +1430,7 @@ def test_a_failed_status_read_is_not_taken_for_no_live_call(
 def test_dropped_trace_rows_fail_the_cleanup_verdict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text(
         '[1]\n{"type": "worker_started", "detail": {"worker_id": "new"}}\n'
     )
@@ -1399,7 +1442,7 @@ def test_dropped_trace_rows_fail_the_cleanup_verdict(
 def test_a_half_written_trace_fails_the_run_but_the_other_verdicts_are_judged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text(
         '{"type": "worker_started", "detail": {"worker_id": "new"}}\n{"ms": 1, "ty'
     )
@@ -1512,7 +1555,7 @@ def test_the_scripted_status_turn_is_the_one_the_judge_looks_for() -> None:
 def test_a_running_worker_is_named_when_its_start_record_was_lost_to_a_bad_trace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text('{"ms": 1, "type": "agent_resp')  # Half-written, nothing else.
     voxd = _Voxd(trace, {}, {"lost": "ready"})
     monkeypatch.setattr(verify_call.subprocess, "run", voxd)
@@ -2088,7 +2131,7 @@ def _repeated(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: SpokenCall
 ) -> _Voxd:
     """Return a voxd on which each placed call is *call* and starts two workers."""
-    trace = tmp_path / "call.jsonl"
+    trace = tmp_path / f"call-{_CALL}.jsonl"
     trace.write_text("".join(json.dumps(row) + "\n" for row in call.trace))
     voxd = _Voxd(trace, {}, {})
     voxd.starts = dict(_TWO)
@@ -2199,6 +2242,32 @@ def test_a_repeat_stops_at_a_worker_it_cannot_prove_its_own(
     out = capsys.readouterr().out
     assert "FAIL workers: cleanup: worker cccc3333" in out
     assert "stop it by hand with: vox worker stop cccc3333" in out
+
+
+def test_a_repeat_never_touches_a_worker_that_existed_before_the_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    voxd.before["bbbb2222"] = "ready"
+    voxd.starts = {"aaaa1111": "stopped", "bbbb2222": "ready"}
+    assert _run_rounds(3) == 1
+    assert (voxd.stops(), voxd.discards()) == ([], [])
+    assert len(voxd.scripts()) == 1
+    out = capsys.readouterr().out
+    assert "FAIL repeat: stopped after workers: worker bbbb2222 existed before" in out
+
+
+def test_a_repeat_discards_nothing_after_a_launch_that_hung_beside_another_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _repeated(monkeypatch, tmp_path, _good_workers_call())
+    hung = _hung_beside_another_call(tmp_path)
+    voxd.launch_code, voxd.launch_out = 124, ""
+    voxd.starts, voxd.status_out = hung.starts, hung.status_out
+    assert _run_rounds(3) == 1
+    assert (voxd.stops(), voxd.discards(), voxd.call_stops()) == ([], [], [])
+    assert len(voxd.scripts()) == 1
+    assert "FAIL repeat: stopped after workers" in capsys.readouterr().out
 
 
 def test_a_scripted_call_fails_when_its_agent_left_a_worker_running(
