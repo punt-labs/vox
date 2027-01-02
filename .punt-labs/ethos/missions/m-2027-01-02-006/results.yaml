@@ -1,0 +1,56 @@
+results:
+    - mission: m-2027-01-02-006
+      round: 1
+      created_at: "2027-01-02T06:26:02Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: native/client/modes.ts
+          added: 54
+          removed: 0
+        - path: native/client/status.ts
+          added: 14
+          removed: 110
+        - path: native/client/transport.ts
+          added: 121
+          removed: 0
+        - path: native/opencode/index.ts
+          added: 18
+          removed: 11
+        - path: native/pi/index.ts
+          added: 35
+          removed: 21
+        - path: native/test/hosts.mjs
+          added: 32
+          removed: 11
+        - path: native/test/modes.test.mjs
+          added: 121
+          removed: 0
+        - path: native/test/pi-session.mjs
+          added: 14
+          removed: 2
+      evidence:
+        - name: 'make native-deps; test-first red: 7 missing-control failures, both isolated host probes failed as expected (.tmp/006-red*.log and .exit)'
+          status: pass
+        - name: 'make test-native test-native-hosts: 45 native and 2 real-host tests passed (.tmp/006-green.log and .exit)'
+          status: pass
+        - name: 'make check TMPDIR=/private/tmp PYTEST_WORKERS=0 with parent venv PATH suffix: exit 0, 18085 passed, 9 skipped, 1040 deselected (.tmp/006-check.log and .exit)'
+          status: pass
+        - name: Local commit 98be32f53c1848379c8860dc6d1fe321ffe210e1 after full green; clean working tree
+          status: pass
+      prose: |
+        Pi 1.12.0 and OpenCode 2.6.7 have vox_notify and vox_speak. Only Pi has local /mute and /unmute, exercised without inference. Validated invoking origin and fresh activation; repository-scoped session_settings intentionally omits session. Strict, independent one-field writes; matching acknowledgment required. A lost acknowledgment, cancellation after send or malformed reply reports unknown without retry. Synthetic loopback mode peers, isolated scripted host sessions; no claim of TUI, permissions matrix, production install, live persistence or audible parity. No daemon or provider changes, workaround, push or merge. Commit hook warned local audit archival incomplete, retaining live data and allowing commit. Full gate completed 22:25:24 PST; commit timestamp 22:25:37, 29m23 after native-deps created node_modules. Mission creation displayed only to minute (21:55).
+    - mission: m-2027-01-02-006
+      round: 2
+      created_at: "2027-01-02T07:01:30Z"
+      author: claude
+      verdict: escalate
+      confidence: 0.98
+      files_changed: []
+      evidence:
+        - name: Uncommitted diff retained; focused native tests passed and independent full gate exit 0. Model spend limit ended worker before result.
+          status: pass
+      open_questions:
+        - OpenCode canonical authorization scope and safe warning review findings
+      prose: Narrow handoff needed for OpenCode canonical authorization scope and safe warning review findings. No merge or publish.

@@ -1,0 +1,40 @@
+mission_id: m-2027-01-02-012
+status: closed
+type: implement
+created_at: "2027-01-02T08:13:40Z"
+updated_at: "2027-01-02T08:53:56Z"
+closed_at: "2027-01-02T08:53:56Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-02T08:13:40Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2864
+write_set:
+    - native/artifacts.mjs
+    - native/test/artifacts.test.mjs
+    - docs/design/native-status.md
+success_criteria:
+    - 'Fix exact demonstrated standalone artifact failure: reject linked ws package or nested symlink before output, preserve regular locked dependency and repeated deterministic builds. Test first on isolated synthetic dependencies and retain actual both-host loader controls.'
+    - Verify or report actual host versions on loader probes; document residual localhost reach on standalone OpenCode without claiming full local isolation. Full gates exact tested source before local commit, first commit within 30m.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: bac0a36a62a49ef0fadaa3f6dc998c04
+          round: 1
+          created_at: "2027-01-02T08:31:30Z"
+          author: claude
+          recommendation: continue
+        - id: 712e9a5751455cb15d22863477fe3332
+          round: 2
+          created_at: "2027-01-02T08:53:56Z"
+          author: claude
+          recommendation: advance
+context: Narrow handoff after 011 at 6d3151c2. Read .tmp/artifact-review-followups.md and .tmp/011-linked-ws-red.log. No Vox core/daemon, behavior, settings, dependency additions, production installs, releases, credentials, actual audio, user files or reading vox.md/vox.local.md. No push. Keep identical deterministic artifacts for legitimate inputs and existing source isolation proof. Preserve earlier evidence.

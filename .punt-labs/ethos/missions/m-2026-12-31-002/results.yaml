@@ -1,0 +1,18 @@
+results:
+    - mission: m-2026-12-31-002
+      round: 1
+      created_at: "2026-12-31T00:58:00Z"
+      author: bwk
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: .tmp/native-vox/critique.md
+          added: 13
+          removed: 0
+      evidence:
+        - name: Verified dependency closed with round 2 pass and read back the four severity-rated findings and verdict.
+          status: pass
+        - name: Compared design to both supplied host probe reports, Claude hooks and tools, CLI follower and failed partial handoff test at tests/voice_call/test_handoff_call.py:272-287.
+          status: pass
+      prose: |
+        Review complete; design verdict revise. Child exit and call outcome differ, OpenCode compaction produced an extra success, and automatic Stop differs from recap. Static review only; no runtime probes rerun, no design edits or git operations. TUI permission coverage and safe delivery across switches remain unverified.

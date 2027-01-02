@@ -1,0 +1,18 @@
+results:
+    - mission: m-2026-12-31-033
+      round: 1
+      created_at: "2026-12-31T11:09:14Z"
+      author: claude
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: https://github.com/punt-labs/vox/pull/1021 merged 235b84737b405a9899e41bdf1283b7f5a060e8a2 on main. Remote feature branch absent.
+          status: pass
+        - name: Demonstrated 0faf56911c09d7a720cfa7252e310e61eca8cb6b and squash have identical tree aaba3cd360343ee8c60b962e0d3816e013d0cdcd.
+          status: pass
+        - name: Linear confirmed both PL-803 and PL-2864 still In Progress via tty11 at 11:08:56 UTC after merge.
+          status: pass
+      open_questions:
+        - Generic issue closure criterion cannot apply to this partial slice. Both parity parents must remain in progress.
+      prose: Merge and exact tree verification complete; read-only status is a partial delivery. Closing the epic would misrepresent outstanding parity work. No tracker writes.

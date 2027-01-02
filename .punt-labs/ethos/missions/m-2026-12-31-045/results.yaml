@@ -1,0 +1,12 @@
+results:
+    - mission: m-2026-12-31-045
+      round: 1
+      created_at: "2026-12-31T11:15:30Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: feat/native-voice-status at 235b8473; PL-803 and PL-2864 read through Linear via tty11 and confirmed In Progress at 11:08:56 UTC
+          status: pass
+      prose: 'Branch feat/native-voice-status from verified #1021 squash. PL-803 native OpenCode adapter and PL-2864 Pi parity already In Progress, no tracker change. Explicit provider status only.'

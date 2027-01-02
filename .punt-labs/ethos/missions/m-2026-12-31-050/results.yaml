@@ -1,0 +1,14 @@
+results:
+    - mission: m-2026-12-31-050
+      round: 1
+      created_at: "2027-01-02T05:55:28Z"
+      author: claude
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'Vox #1027 at 39e4caa6: CI and demo passed; three daemon review findings reproduced with synthetic fixtures'
+          status: pass
+      open_questions:
+        - Vox core issue IDs and disposition pending.
+      prose: Hold provider-status publication mission. Jim directs plugin-only delivery without daemon workarounds; daemon concerns go to core tracker separately. Release write-set for independent plugin units. No merge.

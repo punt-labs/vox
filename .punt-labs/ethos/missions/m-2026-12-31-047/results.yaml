@@ -1,0 +1,22 @@
+results:
+    - mission: m-2026-12-31-047
+      round: 1
+      created_at: "2027-01-01T00:32:55Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: .tmp/native-voice-status/review.md
+          added: 18
+          removed: 0
+      evidence:
+        - name: Ethos shows 054 replaced escalated 046 and closed pass
+          status: pass
+        - name: Verified index matches b8d425db73da5d08e97d82c6bfd1ef8f708e7b81 and reviewed full diff from 7514af4b64248e1d19d9f1279e88b70011242422
+          status: pass
+        - name: Recorded macOS integrated native tests 69/69 and host exercises 2/2
+          status: pass
+        - name: 'Integrated make check: two failures also reproduced in all three unchanged-main comparisons, test-only #1023 open'
+          status: fail
+      prose: |
+        Review complete. Accept product delta; no actionable findings. Static review and supplied logs, no test reruns. Linux not run for this slice. No publication approval or issue closure.

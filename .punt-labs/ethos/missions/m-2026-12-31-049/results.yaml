@@ -1,0 +1,31 @@
+results:
+    - mission: m-2026-12-31-049
+      round: 1
+      created_at: "2027-01-01T20:31:20Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Tested 0bdbe5317e247edebac90ffd14e401af9c457df3 tree 2e92ae5d60e6a74379b426593d4fb04844e2c027
+          status: pass
+        - name: Pi 1.12.0 and OpenCode 2.6.7, genuine isolated silent voxd, thirteen unconfigured results with no fabricated provider/model/voice or endpoint overrides.
+          status: pass
+      prose: |-
+        Tested 0bdbe5317e247edebac90ffd14e401af9c457df3
+        VOX_DEMO_WORKTREE=<repo>/.tmp/native-voice-base-proof python3 <repo>/.tmp/native-voice-status/.tmp/real-voice-host-demo.py
+        Pi 1.12.0 /vox:status and six native tool reads; OpenCode 2.6.7 standalone six native tool reads. Synthetic model only; real network-isolated silent voxd, private file discovery, no endpoint overrides.
+        pi [{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}}]
+        ✔ Pi 1.12.0 /vox:status without a turn and native tool via private voxd (1313.164416ms)
+        opencode [{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}},{"enabled":true,"enablement_status":"enabled_project","configured":true,"notify":"y","speak":"y","vibe_mode":"auto","vibe":null,"vibe_tags":null,"provider":null,"model":null,"voice":null,"provider_status":{"name":"","ready":false,"reason":"unconfigured","detail":"No usable provider."}}]
+        ✔ OpenCode 2.6.7 native tool reaches the requesting session via private voxd (3275.697958ms)
+        ℹ tests 2
+        ℹ suites 0
+        ℹ pass 2
+        ℹ fail 0
+        ℹ cancelled 0
+        ℹ skipped 0
+        ℹ todo 0
+        ℹ duration_ms 4590.881708
+
+        Expected 13 unconfigured readings with enabled repo and settings, no fabricated choice. Observed as expected. Pi command used no model turn. Host native tool turns use synthetic models. No audible playback, live providers or installs. Linux still pending PR CI.

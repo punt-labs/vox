@@ -1,0 +1,35 @@
+mission_id: m-2026-12-31-062
+status: closed
+type: git
+created_at: "2026-12-31T02:15:08Z"
+updated_at: "2026-12-31T04:42:48Z"
+closed_at: "2026-12-31T04:42:48Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T02:15:08Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2870
+write_set:
+    - tests/test_claude_process.py
+    - tests/test_synthesis_backend.py
+success_criteria:
+    - the pull request link is in the mission result
+    - checks pass and every review thread is answered and resolved
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Push the branch for portable-fixtures and open a pull request. Fix or answer every review finding and failing check in tests/test_claude_process.py,tests/test_synthesis_backend.py, following the repository's review rules. Do not merge.
+
+    First commit within 30 minutes. Test-only portability on macOS and Linux, existing tests fail on unchanged main. Use real short-lived child and actual named provider, isolate only optional executable discovery. No skips, paid services, microphone, live audio, installs, releases, gate bypasses or config reads. Demo is the local make test for these cases before PR.
+pipeline: build-2026-12-31-6ae718
+depends_on:
+    - m-2026-12-31-061

@@ -1,0 +1,25 @@
+results:
+    - mission: m-2027-01-02-009
+      round: 1
+      created_at: "2027-01-02T07:26:30Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: native/client/context.ts
+          added: 64
+          removed: 20
+        - path: native/test/context.test.mjs
+          added: 84
+          removed: 4
+      evidence:
+        - name: Focused red reproduced four failures including Python HookTurns (.tmp/009-red.log, exit 1)
+          status: pass
+        - name: Focused green 17 passed (.tmp/009-green.log, exit 0)
+          status: pass
+        - name: 'make native-deps and make test-native: 54 passed (.tmp/009-native.log, exit 0)'
+          status: pass
+        - name: 'Full make check before commit: 18085 passed, 9 skipped, 1040 deselected (.tmp/009-check.log, exit 0)'
+          status: pass
+      prose: |
+        Local commit 5a322a3f preserves the prior corrections, consumes quoted opener attributes and clips markers atomically. Synthetic Python controls verify goal and exchange, including repeated paste-only projection. No push or merge. Ethos reported incomplete local audit archival with live data retained and allowed the commit.

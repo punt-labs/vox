@@ -1,0 +1,151 @@
+results:
+    - mission: m-2026-12-31-028
+      round: 1
+      created_at: "2026-12-31T07:28:11Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: Makefile
+          added: 14
+          removed: 0
+        - path: docs/design/native-status.md
+          added: 56
+          removed: 0
+        - path: native/client/activation.ts
+          added: 35
+          removed: 0
+        - path: native/client/endpoint.ts
+          added: 61
+          removed: 0
+        - path: native/client/status.ts
+          added: 96
+          removed: 0
+        - path: native/client/view.ts
+          added: 38
+          removed: 0
+        - path: native/opencode/index.ts
+          added: 31
+          removed: 0
+        - path: native/package-lock.json
+          added: 83
+          removed: 0
+        - path: native/package.json
+          added: 15
+          removed: 0
+        - path: native/pi/index.ts
+          added: 34
+          removed: 0
+        - path: native/test/activation.test.mjs
+          added: 32
+          removed: 0
+        - path: native/test/client.test.mjs
+          added: 172
+          removed: 0
+        - path: native/test/hosts.mjs
+          added: 108
+          removed: 0
+        - path: native/test/peer.mjs
+          added: 42
+          removed: 0
+        - path: native/test/pi-session.mjs
+          added: 56
+          removed: 0
+        - path: native/test/status.test.mjs
+          added: 25
+          removed: 0
+        - path: native/tsconfig.json
+          added: 14
+          removed: 0
+      evidence:
+        - name: Dependency m-2026-12-31-027 closed pass; handoff patch SHA256 92a09c201448e47e0165b579d45301f91c9a6fdbedd01bce550e34003c35b9f8 matched after rstrip; all 17 blob IDs matched and mtimes predate gate
+          status: pass
+        - name: 'RED .tmp/red-refusal.log: invalid view instead of voxd_rejected; .tmp/red-hosts.log: 0/2 passed'
+          status: pass
+        - name: 'Mutation caught: .tmp/mutation.log malformed/unrelated frame test failed with Missing expected exception, 2 passed 1 failed'
+          status: pass
+        - name: 'GREEN .tmp/green-final.log: tsc and 13/13 native tests; 2/2 isolated real-host tests Pi 1.12.0 and OpenCode 2.6.7'
+          status: pass
+        - name: Detached make check .tmp/check.exit 0; .tmp/check.log 17588 passed, 9 skipped, 957 deselected, 6 warnings; neutral design checks, 39 advisory gaps
+          status: pass
+      prose: |
+        PL-803 / PL-2864: local commit 4602f2e3 on feat/vox-native-status preserves the handed-off shared read-only client, both native vox_status bindings and Pi /vox:status. No restarts or source edits during continuation. Original 30-minute window had elapsed at handoff; waited for independent gate success before committing. Commit hook allowed commit with local audit archival timeout, live data retained.
+    - mission: m-2026-12-31-028
+      round: 2
+      created_at: "2026-12-31T07:51:16Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.96
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 22
+          removed: 9
+        - path: native/client/activation.ts
+          added: 1
+          removed: 1
+        - path: native/client/endpoint.ts
+          added: 14
+          removed: 1
+        - path: native/client/status.ts
+          added: 33
+          removed: 30
+        - path: native/client/view.ts
+          added: 3
+          removed: 3
+        - path: native/pi/index.ts
+          added: 2
+          removed: 2
+        - path: native/test/activation.test.mjs
+          added: 4
+          removed: 0
+        - path: native/test/client.test.mjs
+          added: 42
+          removed: 6
+        - path: native/test/hosts.mjs
+          added: 2
+          removed: 2
+        - path: native/test/publication.test.mjs
+          added: 54
+          removed: 0
+        - path: native/test/status.test.mjs
+          added: 2
+          removed: 2
+      evidence:
+        - name: 'TDD: .tmp/r2-red.log six failures; .tmp/r2-published.log 17 native tests passed, including private voxd console and stopped-daemon cases for both origins'
+          status: pass
+        - name: 'make test-native-hosts: real Pi 1.12.0 command and tool plus OpenCode 2.6.7 tool with synthetic loopback peers, 2 passed (.tmp/r2-published.log)'
+          status: pass
+        - name: 'make -f .tmp/leader-status.mk review-status: 5 red then 5 green (.tmp/r2-red-leader.log and .tmp/r2-green-leader.log)'
+          status: pass
+        - name: 'Mutation: removing only verifyPublisher in scratch reproduced 1 connection instead of zero (.tmp/r2-mutant.log)'
+          status: pass
+        - name: 'PYTEST_WORKERS=0 make check before commit: exit 0, 17588 passed, 9 skipped (.tmp/r2-check.log)'
+          status: pass
+      prose: |
+        PL-803 / PL-2864 round 2 local commit 833afc79. Published credentials require the console-script process identity plus PID, UID and listener checks, not python -m or a synthetic peer. Point-in-time attribution is not authentication against a malicious same-user process. No push or production changes. Used supplied ticket context and repository requirements, not a live Linear query.
+        Qodo 32a0c56151b141ea8eef81c1fd074333 dispositions for leader: implemented 9b6a7a0c (ENOTDIR, Python oracle), 1c8f1b39 (phase-specific timeouts), 1d60ef17 (neutral voxd_error). Recommend dismiss 0201b2cd: native/client/activation.ts only reads marker metadata, checked against EnablementState for all combinations; no dedicated trusted structured CLI and general status probes unrelated services. Recommend dismiss 9d422597: native/client/status.ts uses ws maxPayload for bounded TypeScript framing; Python websockets cannot supply this in-process. No review service changes.
+        Remaining fields: provider/model/voice and selection health, style, program/music, vibe trace, log health/level, deciding file and shared guide. No parity claim.
+    - mission: m-2026-12-31-028
+      round: 3
+      created_at: "2026-12-31T08:10:39Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.99
+      files_changed:
+        - path: native/test/client.test.mjs
+          added: 15
+          removed: 8
+        - path: native/test/publication.test.mjs
+          added: 11
+          removed: 2
+      evidence:
+        - name: Baseline 13/13 (.tmp/r3-before.log). Scratch host guard removal produced one connection instead of zero and cached publication token gave success instead of unavailable; precisely two failures (.tmp/r3-red.log).
+          status: pass
+        - name: 'make test-native test-native-hosts: 18/18 plus 2/2 real Pi 1.12.0 and OpenCode 2.6.7 exercises (.tmp/r3-green.log).'
+          status: pass
+        - name: 'make -f .tmp/leader-status.mk review-status: 5/5 (.tmp/r3-leader.log).'
+          status: pass
+        - name: PYTEST_WORKERS=0 make check exit 0 before commit, 17588 passed, 9 skipped (.tmp/r3-check.log).
+          status: pass
+      prose: |
+        PL-803 / PL-2864 round 3 local commit 0a22287b changes only tests. The explicit pair works after clearing the non-local host. Both origins lose settings when the private running daemon's token is withheld; restoring it restores access before shutdown. No production edits or push. Used supplied issue context, not live Linear. Remaining status fields: provider, model, voice, selection and provider health, style, program/music, vibe trace, log health and level, deciding file and shared-guide diagnostics.

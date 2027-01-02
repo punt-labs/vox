@@ -1,0 +1,23 @@
+results:
+    - mission: m-2026-12-31-058
+      round: 1
+      created_at: "2026-12-31T02:29:29Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: tests/test_claude_process.py
+          added: 3
+          removed: 2
+        - path: tests/test_synthesis_backend.py
+          added: 8
+          removed: 1
+      evidence:
+        - name: 'Confirmed both macOS failures before edits: missing /bin/true and unavailable espeak (.tmp/010-red.log, 2 failed)'
+          status: pass
+        - name: 'Same two node IDs via PYTEST_ADDOPTS and make test PYTEST_WORKERS=0 after edits: 2 passed, no skips (.tmp/010-green.log)'
+          status: pass
+        - name: 'Full make check exit 0: 17124 passed, 9 unrelated skips, 12 warnings (.tmp/010-check-with-docs.log)'
+          status: pass
+      prose: |
+        PL-2870 as relayed by the maintainer. Local commit 9c9aebfd uses sys.executable -c pass and a temporary executable PATH entry for real eSpeak provider resolution. No test deadlines changed. The initial check (.tmp/010-check.log) lacked mkdocs; the full rerun used the parent checkout's existing .venv/bin on PATH, without installing. Linux was not run. Ethos reported incomplete audit archival but retained live data and allowed the commit.

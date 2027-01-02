@@ -1,0 +1,55 @@
+results:
+    - mission: m-2027-01-02-012
+      round: 1
+      created_at: "2027-01-02T08:30:23Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 12
+          removed: 5
+        - path: native/artifacts.mjs
+          added: 18
+          removed: 3
+        - path: native/test/artifacts.test.mjs
+          added: 34
+          removed: 2
+      evidence:
+        - name: 'Expected red reproduced: 3 synthetic links accepted before fix; normal builds identical (.tmp/012-red.log, exit 1)'
+          status: pass
+        - name: make native-deps and make test-native (.tmp/012-deps.log, .tmp/012-green.log)
+          status: pass
+        - name: 'make test-native-hosts: Pi 1.12.0 and OpenCode 2.6.7; 43 + 2 passed, zero skipped (.tmp/012-hosts.log)'
+          status: pass
+        - name: 'make check: 18085 passed, 9 skipped, 1040 deselected (.tmp/012-check.log, exit 0)'
+          status: pass
+      prose: |
+        Local commit 400c581c on 6d3151c2. Preflight rejects links and special entries before reading the ws manifest or creating output. The install must remain stable during the build. Both isolated loaders retained canonical checkout denial and synthetic success/outage checks. Standalone OpenCode can reach other loopback ports; no real service access tested. No push or merge.
+    - mission: m-2027-01-02-012
+      round: 2
+      created_at: "2027-01-02T08:49:39Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 16
+          removed: 10
+        - path: native/artifacts.mjs
+          added: 25
+          removed: 8
+        - path: native/test/artifacts.test.mjs
+          added: 39
+          removed: 19
+      evidence:
+        - name: Red reproduced 9 missing rejections, including linked Pi source and unrelated regular ws files (.tmp/012-r2-red.log, exit 1)
+          status: pass
+        - name: make native-deps and make test-native, 52 passed and two optional probes skipped (.tmp/012-r2-deps2.log, .tmp/012-r2-native.log)
+          status: pass
+        - name: 'make test-native-hosts: 54 + 2 passed, no skips, Pi 1.12.0 and OpenCode 2.6.7 (.tmp/012-r2-green.log)'
+          status: pass
+        - name: make check exit 0, 18085 passed, 9 skipped, 1040 deselected (.tmp/012-r2-full.log)
+          status: pass
+      prose: |
+        Local commit d09cdd39 on 400c581c after full green. Checked source parents and files before output and restricted ws inventory to the clean install. Isolated npm smoke HOME, cache and configs. Trusted stable tree required; no concurrent-write protection. Both real loader controls retained. Standalone OpenCode can reach other loopback ports; no real service access tested. No push or merge.

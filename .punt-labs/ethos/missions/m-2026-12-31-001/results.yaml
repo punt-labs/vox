@@ -1,0 +1,38 @@
+results:
+    - mission: m-2026-12-31-001
+      round: 1
+      created_at: "2026-12-31T00:51:26Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.92
+      files_changed:
+        - path: docs/design/native-vox.md
+          added: 130
+          removed: 0
+      evidence:
+        - name: fuzz -t docs/design/native-vox.md exited 0; Return, InitReturn, Finalize, Post, Defer, Claims, InitClaims, Claim and Repeat schemas emitted; checker summary recorded in document
+          status: pass
+        - name: Inspected plugin command inventory, hooks.json, mcp/server.py:_TOOLS, daemon/voice_call/handlers.py:ROUTES and cli/commands/voice_call_follow.py:follow; documented 10 command families, 11 tools, hook targets and polling gap
+          status: pass
+      open_questions:
+        - Separate host probes must establish trustworthy identity, event semantics, permissions and silent idempotent session insertion. No host parity claimed.
+        - Review terminal push, ownership and authentication before build; separate model mission needed for tracked TeX and ProB race/recovery checks.
+      prose: |
+        Design only, uncommitted. Proposed acceptance commands are future tests, not executed results. No production edits, host probes, ProB, installs, live services or audio. No automatic coding-model turn on call return.
+    - mission: m-2026-12-31-001
+      round: 2
+      created_at: "2026-12-31T00:55:22Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.94
+      files_changed:
+        - path: docs/design/native-vox.md
+          added: 72
+          removed: 42
+      evidence:
+        - name: fuzz -t docs/design/native-vox.md exited 0; revised Return, Finish, Blocked, Ack, Unknown, Ignore and Claims schema output summarized in the document
+          status: pass
+        - name: Read back design against DES-077/078/081/082/083, call command, reflection and supplied Pi 1.12.0 evidence; round-one snapshot comparison +72/-42
+          status: pass
+      prose: |
+        Design only, uncommitted. Child exit or failure continues only the origin via one preselected route, with no replay on uncertainty. Corrected Pi settlement and identity rules. Acceptance tests are proposed, not run. No ProB or runtime verification; host addressing through switches and reliable Pi permission signals remain verification gaps.

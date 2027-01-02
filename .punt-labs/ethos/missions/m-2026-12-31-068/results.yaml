@@ -1,0 +1,12 @@
+results:
+    - mission: m-2026-12-31-068
+      round: 1
+      created_at: "2026-12-31T06:42:50Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'PL-2864 confirmed In Progress by Vox maintainer. Branch feat/vox-call-origin in isolated worktree at origin/main e5f104ce41d32f3ddf228babe2fb17dfa56b08d0. Approved native Vox design #1018.'
+          status: pass
+      prose: 'PL-2864 confirmed In Progress by Vox maintainer. Branch feat/vox-call-origin in isolated worktree at origin/main e5f104ce41d32f3ddf228babe2fb17dfa56b08d0. Approved native Vox design #1018.'

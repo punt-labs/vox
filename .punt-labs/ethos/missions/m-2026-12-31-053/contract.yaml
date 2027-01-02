@@ -1,0 +1,32 @@
+mission_id: m-2026-12-31-053
+status: closed
+type: implement
+created_at: "2026-12-31T11:15:06Z"
+updated_at: "2026-12-31T11:19:33Z"
+closed_at: "2026-12-31T11:19:33Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T11:15:06Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2864
+write_set:
+    - .tmp/native-context-oracle
+success_criteria:
+    - Runnable private evidence and short evidence.md in .tmp/native-context-oracle with actual observations, limitations and repeat commands. No tracked edits or commit.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 45
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: c05c793a3c564ec910a8abaa6ab024b4
+          round: 1
+          created_at: "2026-12-31T11:19:33Z"
+          author: claude
+          recommendation: advance
+context: 'Test the existing Python HookContextStage.prepare on synthetic inputs only. Generate runnable differential oracle under scratch: exact 240KiB / +1 escaped Unicode, tool output and errors, forged subjects, private synthetic key stability, redaction before projection, marked and truncated paste at the actual downstream consumer, invalid values. Show any concrete gaps, no production changes. Use ../native-pi/.tmp/context-oracle.py as prior baseline. First commit within 30 minutes for tracked edits. Read docs/design/native-vox.md, REVIEW.md, CLAUDE.md, AGENTS.md and workflow. No audio, microphone, public providers or API calls, production installs, releases, pushes, daemon changes, operator settings or reading vox.md or vox.local.md. Only synthetic inputs, private disposable homes outside all workspaces, no secrets. No music work. Use absolute paths, one command per bash call.'

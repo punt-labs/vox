@@ -1,0 +1,16 @@
+results:
+    - mission: m-2026-12-31-032
+      round: 1
+      created_at: "2026-12-31T11:04:54Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: https://github.com/punt-labs/vox/pull/1021 at 0faf56911c09d7a720cfa7252e310e61eca8cb6b
+          status: pass
+        - name: 13 successful jobs including native-linux 37/37. Only manual dispatch publish skipped. Clean merge state, zero unresolved threads, Devin window elapsed.
+          status: pass
+        - name: Remote Qodo 2725600 exact head no open findings, two prior intentional dismissals, local full 00c7ad581b194411b97abea502403d5f. Exact tier and silent demo comments verified.
+          status: pass
+      prose: https://github.com/punt-labs/vox/pull/1021 opened at 0faf56911c09d7a720cfa7252e310e61eca8cb6b. PR verification only; not merged in this stage. PL-803 and PL-2864 remain broader parity work.

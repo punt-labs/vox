@@ -1,0 +1,17 @@
+results:
+    - mission: m-2026-12-31-059
+      round: 1
+      created_at: "2026-12-31T02:33:54Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: .tmp/portable-fixtures/review.md
+          added: 10
+          removed: 0
+      evidence:
+        - name: Verified mission 010 closed with pass; reviewed git diff ea563284 HEAD at 9c9aebfd (two tests only)
+          status: pass
+        - name: 'Checked existing .tmp/010-check-with-docs.log: 17124 passed, 9 unrelated skips, 12 warnings, exit 0; clean git status'
+          status: pass
+      prose: Accept. The child is reaped before lookup and the named provider assertion remains real. No findings or code edits. Reviewed existing macOS evidence; no independent test rerun or Linux execution.

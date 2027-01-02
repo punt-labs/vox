@@ -1,0 +1,39 @@
+mission_id: m-2027-01-02-005
+status: escalated
+type: implement
+created_at: "2027-01-02T05:55:42Z"
+updated_at: "2027-01-02T07:01:30Z"
+closed_at: "2027-01-02T07:01:30Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rmh
+    pinned_at: "2027-01-02T05:55:42Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-2864
+write_set:
+    - native/client/context.ts
+    - native/test/context.test.mjs
+success_criteria:
+    - Test-first plugin-only implementation with no product workaround; full repository gate green before local commit.
+    - Capture repeatable synthetic controls including failures and actual scope limits. No publish.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 23cac83d6cbb87c5da4fcf4e21fa61ec
+          round: 1
+          created_at: "2027-01-02T06:28:43Z"
+          author: claude
+          recommendation: continue
+        - id: 4c3839ccf1035ab7d6614074bfd2daa2
+          round: 2
+          created_at: "2027-01-02T07:01:30Z"
+          author: claude
+          recommendation: escalate
+context: 'Implement the pure, shared context preparation for UserPromptSubmit and Stop only, per Context before a call in native-vox.md. This is the preparation component, not host capture or delivery. Match Python ASCII JSON budget/escaping and Unicode clip, omit marked paste even when unclosed, recursively redact credential-shaped fields, discard untrusted relay_tool_subject; recheck after projection and report a gap. Use the synthetic reference vectors and oracle under ../native-context-oracle/.tmp/native-context-oracle. Tool events, keying, queue and transport are later. No actual transcript or private data. Plugin-only work per Jim. No changes outside native/; no core product changes, workarounds for #1027, new daemon RPCs, installs/releases, actual audio, microphone, live services/providers, reading vox.md / vox.local.md, credentials or user settings. Read CLAUDE.md, AGENTS.md, REVIEW.md and docs/design/native-vox.md. Test first with synthetic data and existing Make targets, preserve raw red/green logs. Full make check before local commit, first commit within 30 minutes. No push or merge. Local per-worktree make native-deps is allowed. Report gaps honestly, not full parity.'

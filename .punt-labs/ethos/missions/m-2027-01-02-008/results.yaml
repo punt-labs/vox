@@ -1,0 +1,14 @@
+results:
+    - mission: m-2027-01-02-008
+      round: 1
+      created_at: "2027-01-02T07:13:47Z"
+      author: claude
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Native and seven real host exercises passed; exact scope review found the existing daemon settings API cannot bind OpenCode writes to authorized file destination; tracked PL-2988.
+          status: pass
+      open_questions:
+        - OpenCode write surface deferred; PL-2988 belongs to Vox core.
+      prose: Stop broader both-host write scope. Preserve uncommitted changes and partial full gate. Deliver clean directly invoked Pi commands separately, no core changes or OpenCode write workaround.

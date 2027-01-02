@@ -1,0 +1,119 @@
+results:
+    - mission: m-2026-12-31-046
+      round: 1
+      created_at: "2026-12-31T11:29:51Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.96
+      files_changed:
+        - path: CHANGELOG.md
+          added: 1
+          removed: 0
+        - path: docs/design/native-status.md
+          added: 28
+          removed: 8
+        - path: native/client/activation.ts
+          added: 10
+          removed: 2
+        - path: native/client/provider.ts
+          added: 37
+          removed: 0
+        - path: native/client/status.ts
+          added: 70
+          removed: 26
+        - path: native/client/view.ts
+          added: 11
+          removed: 2
+        - path: native/test/client.test.mjs
+          added: 16
+          removed: 7
+        - path: native/test/hosts.mjs
+          added: 38
+          removed: 8
+        - path: native/test/peer.mjs
+          added: 7
+          removed: 5
+        - path: native/test/pi-session.mjs
+          added: 2
+          removed: 2
+        - path: native/test/provider.test.mjs
+          added: 122
+          removed: 0
+        - path: native/test/publication.test.mjs
+          added: 19
+          removed: 2
+      evidence:
+        - name: 'ethos mission show m-2026-12-31-045: closed, round 1 pass. Used supplied PL-803/PL-2864 scope and predecessor Linear confirmation (.tmp/045.json); no live tracker query.'
+          status: pass
+        - name: 'First fresh scoped test failed before implementation (undefined instead of studio), then passed: .tmp/046-red.log and .tmp/046-green.log. Encoded token reflection red/green: .tmp/046-encoded-{red,green}.log.'
+          status: pass
+        - name: 'Offline make native-deps; make test-native-hosts: TypeScript, 45 native tests and 2 real host controls passed (.tmp/046-hosts.log). Pi 1.12.0 and OpenCode 2.6.7 with synthetic loopback peers; macOS sandboxed silent unconfigured voxd.'
+          status: pass
+        - name: 'make check exit 0 (.tmp/046-check.log, .tmp/046-check.exit): 17602 passed, 9 skipped, 959 deselected. Advisory Python goal still reports 39 gaps. Re-ran make docs after documentation edits (.tmp/046-docs.log).'
+          status: pass
+        - name: git diff --cached --check clean; local de0be0b8 on feat/native-voice-status, worktree clean. Ethos commit audit seal warned of archival timeout and retained live data; commit succeeded.
+          status: pass
+      prose: |
+        Explicit status only. Enabled worktrees use one authenticated socket and one deadline for session_view at invoking cwd, select_voice at canonical root and provider_status for the held provider without verify. Unconfigured differs from unavailable. Valid settings and any confirmed choice survive later faults. Diagnostics are locally rendered, not forwarded. No startup or Panel work, push, issue changes or mission close. Partial PL-803 and PL-2864; both stay open. Linux not exercised.
+    - mission: m-2026-12-31-046
+      round: 2
+      created_at: "2026-12-31T11:46:45Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: CHANGELOG.md
+          added: 1
+          removed: 1
+        - path: docs/design/native-status.md
+          added: 8
+          removed: 3
+        - path: native/client/provider.ts
+          added: 5
+          removed: 3
+        - path: native/test/hosts.mjs
+          added: 12
+          removed: 5
+        - path: native/test/pi-session.mjs
+          added: 2
+          removed: 2
+        - path: native/test/provider.test.mjs
+          added: 53
+          removed: 1
+      evidence:
+        - name: 045 confirmed closed pass via ethos mission show. Used supplied PL-803/PL-2864 scope and recorded Linear confirmation; no live tracker query.
+          status: pass
+        - name: 'Same provider tests before/after: .tmp/046-r2-red.log (5 failures: say default and four lost refusals), .tmp/046-r2-green.log (17 passed). Includes independent readiness, partial failure, reselected, nothingUsable and raw/encoded reflection including vibe.'
+          status: pass
+        - name: 'Offline make native-deps and make test-native-hosts: type check, 54 native and 2 real host controls passed including semantic emptyRoster with ready credentials (.tmp/046-r2-hosts.log).'
+          status: pass
+        - name: 'Scratch Make probe: unchanged voice-control.mjs and refusals.mjs 10 passed, then voice-console.py passed against silent sandboxed private voxd (unconfigured, disabled and stopped) for both origins. See .tmp/046-r2-probe.log.'
+          status: pass
+        - name: Final tree make check exit 0 (.tmp/046-r2-check.log and .tmp/046-r2-check.exit); 17602 passed, 9 skipped, 959 deselected. Pyright 23 warnings; advisory goal 39 gaps. Local commit 60ba45c2 after green.
+          status: pass
+      prose: |
+        Round 2 corrections only. Preserve say's empty default voice. Expose only allowlisted semantic refusal codes in selection_error alongside the held choice and independent readiness, including on readiness failure. No retries or automatic work. Cold selection may time out, and later success is not guaranteed. macOS only. Partial PL-803 and PL-2864; no push, tracker changes or mission close.
+    - mission: m-2026-12-31-046
+      round: 3
+      created_at: "2026-12-31T16:31:17Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: native/client/view.ts
+          added: 28
+          removed: 1
+        - path: native/test/provider.test.mjs
+          added: 43
+          removed: 0
+      evidence:
+        - name: 045 closed pass confirmed via ethos mission show. Used supplied PL-803 scope and recorded Linear confirmation, no live tracker query.
+          status: pass
+        - name: 'Before fix: .tmp/046-r3-red.log, 6 expected failures and 19 passes, including unexpected provider_status request.'
+          status: pass
+        - name: 'After fix: .tmp/046-r3-hosts.log, make test-native-hosts passed TypeScript, 62 native tests including all red cases, and 2 real host controls with synthetic peers.'
+          status: pass
+        - name: Full make check exit 0 (.tmp/046-r3-check.log and .tmp/046-r3-check.exit), 17602 passed, 9 skipped, 959 deselected. Pyright 23 warnings, advisory goal 39 gaps. Local commit 375b6097 after gates.
+          status: pass
+      prose: |
+        Round 3 only: check raw daemon tokens and one case-insensitive percent-octet pass in bounded UTF-8 reply fields. No recursive decoding or broader encoding guarantees. Unrelated malformed escapes do not prevent checking. Preserve original display strings and earlier valid settings; reject reflected choices before readiness. macOS only. No push, tracker change or mission close.

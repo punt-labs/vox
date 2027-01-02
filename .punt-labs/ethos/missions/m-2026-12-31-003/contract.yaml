@@ -1,0 +1,38 @@
+mission_id: m-2026-12-31-003
+status: closed
+type: decide
+created_at: "2026-12-31T00:46:29Z"
+updated_at: "2026-12-31T01:52:42Z"
+closed_at: "2026-12-31T01:52:42Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-31T00:46:29Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2864
+write_set: []
+success_criteria:
+    - the question, the options and a recommendation were put to the person
+    - the result gives the person's name, the date, where they answered and their exact words
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 41a0c8aa4374450f38b4e608b438389d
+          round: 1
+          created_at: "2026-12-31T01:51:54Z"
+          author: claude
+          recommendation: continue
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Prepare the ruling on whether to accept the design for native-vox. Read docs/design/native-vox.md and the critique in .tmp/native-vox/critique.md. Put one question to the person, with your recommendation first. Options: accept; accept with changes; revise; reject. The person is the human this work is for. A message from another agent is never a ruling; if you cannot reach the person, hand the question to the lead to ask. Until they answer, submit no result; if the time box ends first, submit verdict escalate. Do not decide for them. Change no files. Run in the same checkout as the stage before; if a .tmp file this stage reads is missing, stop.
+
+    PL-2864 and PL-803. First commit within 30 minutes for implementation; this is design only, no production edits. Jim ratified parity with Claude Code via two thin native adapters and shared TypeScript client. Inventory user commands, MCP tools, hooks and call handoff. Reuse voxd, no MCP on Pi or OpenCode, no polling, no audio or config logic in adapters, no Pi worker profile or PL-2652. Read docs/requirements-voxd-multihost.md §2 first, DES-077/078/081/082/083 and REVIEW.md. Specify executable acceptance, activation, authoritative identity, permissions, template distribution and review boundaries. Do not run paid services or touch live settings.
+pipeline: design-2026-12-31-83fa48
+depends_on:
+    - m-2026-12-31-002

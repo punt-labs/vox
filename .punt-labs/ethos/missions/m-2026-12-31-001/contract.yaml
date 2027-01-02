@@ -1,0 +1,38 @@
+mission_id: m-2026-12-31-001
+status: closed
+type: write
+created_at: "2026-12-31T00:46:29Z"
+updated_at: "2026-12-31T00:56:31Z"
+closed_at: "2026-12-31T00:56:31Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-31T00:46:29Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-2864
+write_set:
+    - docs/design/native-vox.md
+success_criteria:
+    - covers the problem, the chosen approach and the rejected alternatives
+    - names how the design will be verified
+    - if the design has a state machine, its formal specification passes the repository's checker and the output is recorded
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 23bd93f6ea6be34fde8ef9e51c6c7e70
+          round: 1
+          created_at: "2026-12-31T00:53:27Z"
+          author: claude
+          recommendation: continue
+context: |-
+    Write the design for native-vox in docs/design/native-vox.md: the problem, the chosen approach, the alternatives rejected and why. Specify a state machine formally.
+
+    PL-2864 and PL-803. First commit within 30 minutes for implementation; this is design only, no production edits. Jim ratified parity with Claude Code via two thin native adapters and shared TypeScript client. Inventory user commands, MCP tools, hooks and call handoff. Reuse voxd, no MCP on Pi or OpenCode, no polling, no audio or config logic in adapters, no Pi worker profile or PL-2652. Read docs/requirements-voxd-multihost.md §2 first, DES-077/078/081/082/083 and REVIEW.md. Specify executable acceptance, activation, authoritative identity, permissions, template distribution and review boundaries. Do not run paid services or touch live settings.
+pipeline: design-2026-12-31-83fa48

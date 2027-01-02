@@ -1,0 +1,47 @@
+mission_id: m-2026-12-31-032
+status: closed
+type: git
+created_at: "2026-12-31T06:42:29Z"
+updated_at: "2026-12-31T11:05:15Z"
+closed_at: "2026-12-31T11:05:15Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T06:42:29Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-803
+write_set:
+    - native/client
+    - native/pi
+    - native/opencode
+    - native/test
+    - native/package.json
+    - native/package-lock.json
+    - native/tsconfig.json
+    - Makefile
+    - docs/design/native-status.md
+success_criteria:
+    - the pull request link is in the mission result
+    - checks pass and every review thread is answered and resolved
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 2035d23f2b273e558813635b03e0a226
+          round: 1
+          created_at: "2026-12-31T11:05:15Z"
+          author: claude
+          recommendation: advance
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Push the branch for native-status and open a pull request. Fix or answer every review finding and failing check in native/client,native/pi,native/opencode,native/test,native/package.json,native/package-lock.json,native/tsconfig.json,Makefile,docs/design/native-status.md, following the repository's review rules. Do not merge.
+
+    First user-facing slice for PL-803 and PL-2864: read-only native vox_status through both real hosts and /vox:status in Pi, current voxd session_view using host context, authoritative enabled/unknown state, no synthetic success or audio. One shared TypeScript client; distinct thin host bindings. Strict bounded frame validation, current endpoint resolution, no arbitrary hosts from workspace, never log tokens. Test both real hosts with loopback synthetic inputs and failure fixtures. No music controls pending PL-1858. No MCP. Coordinate adapter subunits before dispatch. Read docs/design/native-vox.md, REVIEW.md and repository workflow. First commit within 30 minutes. TDD. No release, installs, credential access, live provider, mic or audio. No changes to user settings. No direct reads of vox.md or vox.local.md. Run make check before commit. For Python follow .claude/rules/python-*.md: replace a loose dictionary of session flags with a validated domain object, never add a helper purely to improve metrics. Use official ratchet targets only. Demo is an automated real-entry-point test or recorded silent isolated exercise.
+pipeline: build-2026-12-31-e8727b
+depends_on:
+    - m-2026-12-31-031
