@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import time
+from contextlib import suppress
 
 import pytest
 from _waiting import running, until
@@ -60,3 +63,103 @@ async def test_code_that_still_runs_is_stopped() -> None:
     async with running(serve()):
         await asyncio.sleep(0.01)
     assert stopped.is_set()
+
+
+async def _ignore_cancels(until_s: float) -> None:
+    while time.monotonic() < until_s:
+        with suppress(asyncio.CancelledError):
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("in_a_group", [False, True])
+async def test_code_that_loses_a_cancel_is_cancelled_again(in_a_group: bool) -> None:
+    lost = asyncio.Event()
+
+    async def serve() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            lost.set()
+        await asyncio.Event().wait()
+
+    async def serve_in_a_group() -> None:
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(serve())
+
+    work = serve_in_a_group() if in_a_group else serve()
+    async with running(work, stops_within_s=10.0):
+        await asyncio.sleep(0.01)
+    assert lost.is_set()
+
+
+async def test_a_task_of_the_test_itself_is_not_cancelled() -> None:
+    async def serve() -> None:
+        with suppress(asyncio.CancelledError):
+            await asyncio.Event().wait()
+        await asyncio.Event().wait()
+
+    async with running(serve()):
+        own = asyncio.create_task(asyncio.Event().wait())
+        await asyncio.sleep(0.01)
+    assert not own.cancelling()
+    own.cancel()
+
+
+async def test_a_fault_while_the_code_is_stopped_is_what_the_test_fails_with() -> None:
+    async def serve() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await _fail()
+
+    with pytest.raises(ValueError, match="the real cause"):
+        async with running(serve()):
+            await asyncio.sleep(0.01)
+
+
+def test_code_that_never_stops_fails_its_own_test_and_no_other(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    gives_up = time.monotonic() + 5.0
+
+    async def serve() -> None:
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(_ignore_cancels(gives_up))
+
+    async def block() -> None:
+        async with running(serve(), stops_within_s=0.05):
+            await asyncio.sleep(0.01)
+
+    with pytest.raises(AssertionError, match=r"still ran 0\.05 seconds after"):
+        asyncio.run(block())
+    assert time.monotonic() < gives_up, "the loop waited for the code"
+    gc.collect()
+    assert not caplog.messages, "a later test would find this in its log"
+
+
+def test_code_that_never_stops_does_not_replace_the_error_of_the_test() -> None:
+    gives_up = time.monotonic() + 5.0
+
+    async def block() -> None:
+        async with running(_ignore_cancels(gives_up), stops_within_s=0.05):
+            await asyncio.sleep(0.01)
+            raise KeyError("the test's own error")
+
+    with pytest.raises(KeyError, match="the test's own error") as failed:
+        asyncio.run(block())
+    assert time.monotonic() < gives_up, "the loop waited for the code"
+    assert "still ran 0.05 seconds after" in "".join(failed.value.__notes__)
+
+
+async def test_a_fault_while_the_code_is_stopped_is_told_beside_the_error() -> None:
+    async def serve() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await _fail()
+
+    with pytest.raises(KeyError, match="the test's own error") as failed:
+        async with running(serve()):
+            await asyncio.sleep(0.01)
+            raise KeyError("the test's own error")
+    assert "ValueError: the real cause" in "".join(failed.value.__notes__)

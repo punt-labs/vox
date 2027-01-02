@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import time
+import traceback
 from contextlib import asynccontextmanager, suppress
+from contextvars import ContextVar, copy_context
 from types import FunctionType
 from typing import TYPE_CHECKING
 
@@ -12,6 +15,12 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
 
 __all__ = ["running", "until"]
+
+_CANCEL_AGAIN_S = 1.0
+# The code that ``running`` runs; every task it starts inherits this.
+_WORK: ContextVar[object] = ContextVar("_WORK")
+# Kept, because asyncio logs the end of a pending task in whichever test runs by then.
+_ABANDONED: list[asyncio.Task[object]] = []
 
 
 async def until(done: Callable[[], bool], within_s: float = 30.0) -> None:
@@ -32,17 +41,56 @@ async def until(done: Callable[[], bool], within_s: float = 30.0) -> None:
 
 
 @asynccontextmanager
-async def running(work: Coroutine[object, object, None]) -> AsyncGenerator[None]:
+async def running(
+    work: Coroutine[object, object, None], stops_within_s: float = 30.0
+) -> AsyncGenerator[None]:
     """Run ``work``, which has no end of its own, for as long as the block lasts.
 
     When it ended before the block did, raise what ended it. The block itself then
-    fails too, but only with a wait that was in vain.
+    fails too, but only with a wait that was in vain. Otherwise the error of the block
+    comes out, with a note of what went wrong while ``work`` was stopped. ``work`` has
+    ``stops_within_s`` seconds to stop, and not stopping fails the test.
     """
-    task = asyncio.create_task(work)
+    context = copy_context()
+    context.run(_WORK.set, work)
+    task = asyncio.create_task(work, context=context)
     try:
         yield
-    finally:
-        was_running = task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
-        assert was_running, "the code under test ended before the test did"
+    except BaseException as failed:
+        had_ended = task.done()
+        try:
+            await _stop(task, work, stops_within_s)
+        except Exception as fault:
+            if had_ended:
+                raise
+            told = "".join(traceback.format_exception(fault, chain=False))
+            failed.add_note(f"While the code under test was stopped:\n{told}")
+        raise
+    await _stop(task, work, stops_within_s)
+
+
+async def _stop(task: asyncio.Task[None], work: object, within_s: float) -> None:
+    """Cancel ``task`` until it is done, and raise what ended it otherwise.
+
+    Lux's listener loses a cancel that comes while its connection closes. A task group
+    that is stopping does not pass on another, so each task of ``work`` gets its own.
+    """
+    was_running = task.cancel()
+    deadline = time.monotonic() + within_s
+    while not task.done():
+        await asyncio.wait([task], timeout=min(_CANCEL_AGAIN_S, within_s))
+        left = [
+            one for one in asyncio.all_tasks() if one.get_context().get(_WORK) is work
+        ]
+        if not task.done() and time.monotonic() >= deadline:
+            for one in left:
+                # The loop would wait for it on closing, and nobody would see this.
+                asyncio._unregister_task(one)
+            _ABANDONED.extend(left)
+            msg = f"the code under test still ran {within_s:g} seconds after the test"
+            raise AssertionError(f"{msg}: {left}")
+        for one in left:
+            one.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+    assert was_running, "the code under test ended before the test did"

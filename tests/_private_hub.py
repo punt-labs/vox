@@ -51,6 +51,7 @@ __all__ = [
     "HubView",
     "Outage",
     "PrivateHub",
+    "closing",
     "end_servers",
     "frames_read",
     "handled",
@@ -422,3 +423,22 @@ def end_servers(monkeypatch: pytest.MonkeyPatch) -> list[EndServer | None]:
 
     monkeypatch.setattr(LuxClient, "for_identity", for_identity)
     return built
+
+
+def closing(monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    """Return an event that is set once Lux's listener would lose a cancel.
+
+    It then cleans up after a connection that ended, and stays there until the cancel.
+    """
+    renew_loop, begun = LuxHubClient._renew_loop, asyncio.Event()
+
+    async def renew(listener: LuxHubClient, connection: ClientConnection) -> None:
+        try:
+            await renew_loop(listener, connection)
+        finally:
+            if not begun.is_set():
+                begun.set()
+                await asyncio.Event().wait()
+
+    monkeypatch.setattr(LuxHubClient, "_renew_loop", renew)
+    return begun

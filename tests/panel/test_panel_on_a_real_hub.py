@@ -13,6 +13,7 @@ from _private_hub import (
     HeldAnswer,
     Outage,
     PrivateHub,
+    closing,
     end_servers,
     frames_read,
     handled,
@@ -252,3 +253,26 @@ async def test_every_client_shares_one_end_server(
     assert None not in built
     assert len(built) > 1
     assert len({id(ends) for ends in built}) == 1
+
+
+async def test_a_hub_that_ends_beside_a_closed_panel_gives_the_test_its_error(
+    panel: Panel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loses_a_cancel = closing(monkeypatch)
+
+    async def fail() -> None:
+        async with PrivateHub.running(monkeypatch) as hub, _serving(panel):
+            await hub.click(panel.service.entry.callback_id, HERE)
+            await hub.opened_in(HERE)
+            await hub.close()
+            await hub.until(lambda view: not view.rooms)
+            try:
+                await hub.at_once({"do": "close"})  # there is no window to close
+            finally:
+                await loses_a_cancel.wait()
+
+    failing = asyncio.create_task(fail())
+    await asyncio.wait([failing], timeout=20.0)
+    assert failing.done(), "the panel still runs"
+    with pytest.raises(AssertionError, match="the private Hub ended"):
+        await failing
