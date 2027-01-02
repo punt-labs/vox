@@ -94,6 +94,14 @@ async def test_a_hold_that_expires_fails_the_test_that_releases_it(
         answer.release()
 
 
+async def test_a_release_ahead_of_the_hold_fails_the_test(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer = HeldAnswer.of_first_show(monkeypatch)
+    with pytest.raises(AssertionError, match="before the hold began"):
+        answer.release()
+
+
 @pytest.mark.parametrize("sessions", [1, 2], ids=["when closed", "before"])
 async def test_an_outage_gives_the_test_the_error_that_ended_the_session(
     monkeypatch: pytest.MonkeyPatch, sessions: int

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.client.request_server import RequestHandler
     from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.wire.model.frame_generation import FrameGeneration
     from punt_lux.wire.operations import Ok, OpError, RenderRequest
     from websockets.asyncio.client import ClientConnection
 
@@ -307,13 +308,20 @@ class HeldAnswer:
         monkeypatch.setattr(EndServer, "note_shown", noting)
         return self
 
+    async def begun(self) -> None:
+        """Wait until the answer is held, which is later than the Hub has the window."""
+        await until(lambda: bool(self.waiting))
+        assert self.waiting != [threading.current_thread()]
+
     def release(self) -> None:
-        """Let the answer go on, and fail if it already went on by itself.
+        """Let the answer go on, and fail if no hold began or it ended by itself.
 
         vox would take an error raised in the worker thread for a failed push, so
         the test has to raise it.
         """
+        has_begun = bool(self.waiting)
         self._may_go.set()
+        assert has_begun, "the release came before the hold began"
         msg = f"the hold expired after {_WITHIN_S:g} seconds, before its release"
         assert not self._expired.is_set(), msg
 
@@ -323,16 +331,18 @@ class Outage:
     """Keeps vox's listener off the Hub, from ``begin`` until ``over`` is set."""
 
     over: asyncio.Event
+    owed: asyncio.Event  # set once vox starts on an end the Hub kept for it
     _ended: asyncio.Event
     _connections: list[ClientConnection]
     _failure: BaseException | None  # None: no session has failed
 
     def __new__(cls, monkeypatch: pytest.MonkeyPatch) -> Self:
         self = super().__new__(cls)
-        self.over, self._ended = asyncio.Event(), asyncio.Event()
+        self.over, self.owed = asyncio.Event(), asyncio.Event()
+        self._ended = asyncio.Event()
         self._connections = []
         self._failure = None
-        run = LuxHubClient._run_session
+        run, handle = LuxHubClient._run_session, EndServer.handle
 
         async def running(listener: LuxHubClient, connection: ClientConnection) -> None:
             self._connections.append(connection)
@@ -345,7 +355,14 @@ class Outage:
                 self._ended.set()
             await self.over.wait()
 
+        async def handling(
+            ends: EndServer, frame_id: str, generation: FrameGeneration
+        ) -> bool:
+            self.owed.set()
+            return await handle(ends, frame_id, generation)
+
         monkeypatch.setattr(LuxHubClient, "_run_session", running)
+        monkeypatch.setattr(EndServer, "handle", handling)
         return self
 
     async def begin(self) -> None:

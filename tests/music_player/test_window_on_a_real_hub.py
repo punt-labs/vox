@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -131,12 +130,11 @@ async def test_a_close_and_a_click_during_an_unanswered_show_keep_their_order(
     read, taken = frames_read(monkeypatch), handled(monkeypatch)
     await hub.click("music", HERE)
     await hub.opened_in(HERE)
+    await show.begun()
     await hub.close()
     await hub.click("music", THERE)
     await until(lambda: read.count("click") == 2)
     assert [frame for frame in read if frame != "turn"] == ["click", "close", "click"]
-    assert show.waiting
-    assert show.waiting != [threading.current_thread()]
     await asyncio.sleep(seconds)
     show.release()
     assert taken == ["click"]  # vox's loop has not run since the release
@@ -153,10 +151,12 @@ async def test_a_close_owed_from_an_outage_waits_for_an_unanswered_show(
     async with PrivateHub.running(monkeypatch) as hub, _serving(daemon):
         await hub.click("music", HERE)
         await hub.opened_in(HERE)
+        await show.begun()
         await outage.begin()
         await hub.close()
         assert (await hub.look()).rooms == ()
         outage.over.set()
+        await until(outage.owed.is_set)
         await asyncio.sleep(seconds)
         show.release()
         assert taken == ["click"]  # vox's loop has not run since the release
