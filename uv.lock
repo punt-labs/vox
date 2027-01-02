@@ -1822,8 +1822,8 @@ wheels = [
 
 [[package]]
 name = "punt-lux"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
     { name = "cryptography" },
@@ -1843,16 +1843,24 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/91/11/d33d4ee098f0e02052e54ee881a7e3c2dace32cf304d4f5ba3c5070bf825/punt_lux-0.42.0.tar.gz", hash = "sha256:39ef468fd262173ccd88f2454991545a22f7d6603d26eedf9a3613e35d482fb0", size = 41069024, upload-time = "2027-01-02T09:48:49.636Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3f/0d/ca260f69697eb7520acb8f5ea0da50d9672eefe8c1b31cb398622f874065/punt_lux-0.42.0-py3-none-any.whl", hash = "sha256:46e9f8b0fe7241ff45ea7748f0440852a595621a4c28d45fab6b0bc8bbae62bd", size = 41627588, upload-time = "2027-01-02T09:48:46.308Z" },
+]
 
 [[package]]
 name = "punt-lux-client"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
     { name = "rfc8785" },
     { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d2/87/baaac96b0934e0dffd8d2f91fc783c8048a3c3c08724e3a48f6019f71827/punt_lux_client-0.42.0.tar.gz", hash = "sha256:2d238565637dab68b6437b493ec861e4dde98f3dfb38f1972c637c82dfb38dcb", size = 481970, upload-time = "2027-01-02T09:48:01.66Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/a2/eac001ff2392128c4e9c72f25541ea256efdf62b20cf6b363e76dc3b3ed8/punt_lux_client-0.42.0-py3-none-any.whl", hash = "sha256:d00d92a0611c276ceada5f5cba6885e286ce656ae2be14a192a25b305d589af5", size = 739781, upload-time = "2027-01-02T09:48:00.262Z" },
 ]
 
 [[package]]
@@ -1887,8 +1895,12 @@ wheels = [
 
 [[package]]
 name = "punt-service"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/b7/12adafb874f67eac68235c9aebdbefe15f0ee1bec1c41077e3b13570f036/punt_service-0.42.0.tar.gz", hash = "sha256:82b67648f768351288cbf2d7174ae61091d175f1a034be16af9076b378082fa4", size = 20902, upload-time = "2027-01-02T09:46:51.832Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1d/81/9f241e2b6e497e3d023015a73260cab411d1c7d70354b526ce251ad8088e/punt_service-0.42.0-py3-none-any.whl", hash = "sha256:fd56fc22bfb18c5849ebc75b4bbcd20b6f691cf081d4ccf5e57926c22206c8a7", size = 31985, upload-time = "2027-01-02T09:46:50.931Z" },
+]
 
 [[package]]
 name = "punt-vox"
@@ -1970,7 +1982,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0,<3" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=c5672e0c29f862eac673e0ce4d69f93757f4703a" },
+    { name = "punt-lux", specifier = ">=0.42.0,<0.43" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydub", specifier = ">=0.25.0" },
     { name = "sounddevice", marker = "extra == 'call'", specifier = ">=0.5.6" },

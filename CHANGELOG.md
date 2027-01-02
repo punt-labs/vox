@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Music window has no Stop button. Pause holds the music; `vox music stop` and the `music_stop` tool stop it.
 - A click on the album that is playing or paused starts it again from its first track.
 - When an album cannot be played, the Music window says why: its files cannot be read, it has no finished tracks, its first track is still being made, or it was deleted. A control that fails is named too, as in "couldn't pause".
-- Vox now requires `punt-lux` 0.41 (at least 0.41.0, below 0.42) (PL-2705).
+- Vox now requires `punt-lux` 0.42 (at least 0.42.0, below 0.43) (PL-2705, PL-2923).
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.15.0`. Since 0.12 it finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 24.
 - Update dependencies: elevenlabs 2.86.0, openai 3.75.0, markdown-it-py 4.4.0, mypy 2.5.0, types-markdown 3.11.4.20261223, pyyaml 6.0.5, httpx2 2.18.2, fastmcp 4.2.11, truststore 0.10.5, audioop-lts 0.3.1 and the AWS credentials action 6.3.3.
 - Previous on the first track starts that track again (`mic:music_prev`, `vox music prev`, and the player's button, which is no longer greyed out there). A paused album stays paused, at the start of the track. Before, nothing happened. The reply of both commands is now "Previous." on every track (PL-2694).
