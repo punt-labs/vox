@@ -135,6 +135,9 @@ class LuxSubscription:
         This is the one site that opens the window, and the reason is the whole
         point of the entry: the user clicked *Music* to see the window, so showing
         its whole scene is the answer, not a side effect.
+
+        Lux's client serves a click only after the end handler of a close that came
+        before it has started, so that close cannot withdraw the click.
         """
         if not self._entry.owns(callback_id):
             return

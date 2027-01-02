@@ -558,11 +558,11 @@ Each MP3 also keeps a record of how it was made: the prompts, the style and mood
 
 ## Music Player
 
-When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds **Vox Player ▸ Music** to the lux display's Services menu, under your computer's name. It opens a frame named **Vox Player :: Music**, with previous, play/pause and next controls above two tabs. **Music** lists your saved albums, and a click on one plays it through your speakers. **Playing** lists the tracks of the album that plays, and a click on one plays it and goes on in order from there. The top of the window shows the track and its number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
+When [lux](https://github.com/punt-labs/lux) is running on the same machine, `voxd` adds **Vox Player ▸ Music** to the lux display's Services menu, under your computer's name. In the Room where you click it, it opens a frame named **Vox Player :: Music**, with previous, play/pause and next controls above two tabs. **Music** lists your saved albums, and a click on one plays it through your speakers. **Playing** lists the tracks of the album that plays, and a click on one plays it and goes on in order from there. A window that is already open stays in its Room. The top of the window shows the track and its number. If the lux display restarts, `voxd` reconnects and adds the menu again. Without lux, the rest of vox works the same; only the player needs it.
 
 ## Control Panel
 
-When vox is enabled in a repository and lux is running, each Claude Code session adds a `Vox` entry to the lux menu. It opens a settings panel: **Notify** is Off, On or Continuous; **Voice** is Off or On, and Off still plays chimes; **Speaker** picks the voice, with a preview button. The panel changes the same settings as the CLI and slash commands, so they always agree. If a change cannot be saved or `voxd` is unreachable, the panel says so in a status line.
+When vox is enabled in a repository and lux is running, each Claude Code session adds a `Vox` entry to the lux menu. It opens a settings panel in the Room where you click it: **Notify** is Off, On or Continuous; **Voice** is Off or On, and Off still plays chimes; **Speaker** picks the voice, with a preview button. A window that is already open stays in its Room. The panel changes the same settings as the CLI and slash commands, so they always agree. If a change cannot be saved or `voxd` is unreachable, the panel says so in a status line.
 
 ## Vox Call
 

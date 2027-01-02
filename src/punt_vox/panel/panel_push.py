@@ -91,11 +91,9 @@ class PanelPush:
     async def install(self, client: LuxClient, request: RenderRequest) -> bool:
         """Open the panel and show ``request`` in full -- the user's menu click.
 
-        Like the other pushes, it returns whether luxd answered one. A refusal is a
-        warning even when an earlier scene met the same one: the user is waiting.
+        Like the other pushes, it returns whether luxd answered one.
         """
-        push = self._window.install(client, request)
-        return await self._answered(push, is_click=True)
+        return await self._answered(self._window.install(client, request))
 
     async def reassert(self, client: LuxClient, request: RenderRequest) -> bool:
         """Show ``request`` in full over an open panel; nothing while it is closed."""
@@ -133,29 +131,34 @@ class PanelPush:
             removed.reason,
         )
 
-    async def _answered(
-        self, push: Awaitable[AnsweredPush], *, is_click: bool = False
-    ) -> bool:
+    async def _answered(self, push: Awaitable[AnsweredPush]) -> bool:
         """Await ``push``, logging a refusal; return whether luxd was asked at all.
 
         An exception propagates: its caller decides what the fault means.
         """
         answered = await push
-        if is_click or answered.refusal is None:
+        if answered.is_click or answered.refusal is None:
             self._reason = ""
         if answered.refusal is not None:
-            self._log_refusal(answered)
+            log = self._log_click if answered.is_click else self._log_refresh
+            log(answered)
         return answered.was_sent
 
-    def _log_refusal(self, answered: AnsweredPush) -> None:
+    @staticmethod
+    def _log_click(answered: AnsweredPush) -> None:
+        """Log why luxd refused a menu click, every time: the user is waiting."""
+        level = min(answered.click_level, logging.WARNING)
+        logger.log(level, "vox-panel: %s", answered.refused_click)
+
+    def _log_refresh(self, answered: AnsweredPush) -> None:
         """Log why luxd refused the scene, once for as long as an open panel waits."""
-        reason, is_open = answered.refused_because, self._window.is_open
+        reason = answered.refused_because
         logger.log(
             logging.DEBUG if reason == self._reason else logging.WARNING,
             "vox-panel: luxd rejected the scene (%s); %s",
             reason,
             "sending it whole later"
-            if is_open
+            if answered.is_open
             else "the panel stays closed until the next click",
         )
-        self._reason = reason if is_open else ""
+        self._reason = reason if answered.is_open else ""

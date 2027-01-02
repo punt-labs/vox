@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import shlex
+import subprocess
+from itertools import pairwise
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from _host_tools import MAKE
 
 from tools.locked_requirement import locked_requirement
 
+ROOT = Path(__file__).resolve().parents[1]
 _COMMIT = "punt-lux @ git+https://github.com/punt-labs/lux@1c576cac"
 _PUBLISHED = "punt-lux==0.42.0"
 
@@ -35,3 +41,22 @@ def test_a_package_the_lock_does_not_have_is_an_error(
 
     with pytest.raises(LookupError, match="punt-lux"):
         locked_requirement("punt-lux")
+
+
+def test_make_install_passes_the_locked_requirement_to_uv() -> None:
+    """Without it uv takes the newest version in range.
+
+    While that is also the locked version, the installed-Lux test cannot tell.
+    """
+    dry_run = subprocess.run(
+        [MAKE, "-n", "install"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
+    [install] = [
+        shlex.split(command)
+        for command in dry_run.stdout.replace("\\\n", " ").splitlines()
+        if "uv tool install" in command and not command.startswith("#")
+    ]
+
+    lookup = "uv run --no-project python tools/locked_requirement.py punt-lux"
+    assert install[:5] == [f"lux=$({lookup})", "&&", "uv", "tool", "install"]
+    assert ("--with", "$lux") in pairwise(install)

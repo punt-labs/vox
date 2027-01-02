@@ -1105,9 +1105,15 @@ class TestAMenuClickAndAClose:
 class TestTheLogSaysWhyTheWindowIsStale:
     """Each new reason is said once, however long it lasts."""
 
-    @pytest.mark.parametrize("lost", ["refused", "no port"])
+    @pytest.mark.parametrize(
+        ("lost", "said"),
+        [
+            ("refused", "the window did not open"),
+            ("no port", "window closed until the user opens it"),
+        ],
+    )
     async def test_a_click_nothing_follows_is_said_to_leave_the_window_closed(
-        self, caplog: pytest.LogCaptureFixture, lost: str
+        self, caplog: pytest.LogCaptureFixture, lost: str, said: str
     ) -> None:
         lux = _Outage()
         if lost == "refused":
@@ -1115,7 +1121,6 @@ class TestTheLogSaysWhyTheWindowIsStale:
         else:
             lux.down, lux.connects = True, False
         lux.publisher.reinstall(_shown("vox.music", "playing"))
-        said = "window closed until the user opens it"
         await _drain_once(lux.publisher, lambda: _logged(caplog, "[lux]"))
         assert _logged(caplog, said)
         assert not _logged(caplog, "later")
@@ -1130,7 +1135,7 @@ class TestTheLogSaysWhyTheWindowIsStale:
             return _shown("vox.music", "again")(look)
 
         def failures() -> list[int]:
-            words = ("rendering error", "scene refused", "scene push lost")
+            words = ("rendering error", "click was refused", "scene push lost")
             said = [r for r in caplog.records if any(w in r.message for w in words)]
             return [r.levelno for r in said]
 
@@ -1249,6 +1254,21 @@ class TestASceneLuxRefuses:
         lux.shows = None
         await lux.push("three")
         assert lux.wholes == 2
+
+    async def test_a_refused_refresh_behind_a_refused_click_is_an_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # Lux refuses the scene itself here, so the quiet line of the click must not
+        # hide the refresh that fails behind it.
+        caplog.set_level(logging.DEBUG)
+        lux = _Judge()
+        await lux.open()
+        lux.shows = _BAD
+        await lux.open()
+        await lux.push("two", title="Other")
+        said = [r for r in caplog.records if "rejected: bad field" in r.message]
+        assert [r.levelno for r in said] == [logging.INFO, logging.ERROR]
+        assert ["menu click" in r.message for r in said] == [True, False]
 
     async def test_a_refused_patch_is_followed_by_a_whole_scene(self) -> None:
         # Lux refuses every patch of a scene it could not draw, the check included,

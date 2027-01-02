@@ -333,9 +333,11 @@ class TestRecovery:
     ) -> None:
         # The common cause is lux restarting under an open panel, which is
         # expected, so a refusal reads at WARNING, not ERROR.
+        push = PanelPush()
+        await push.install(_as_client(_FakeClient()), _scene())
         with caplog.at_level(logging.DEBUG):
-            await PanelPush().install(
-                _as_client(_FakeClient(refuse="rejected")), _scene()
+            await push.refresh(
+                _as_client(_FakeClient(refuse="rejected")), _scene("changed")
             )
         levels = [
             r.levelno

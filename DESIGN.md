@@ -3533,18 +3533,42 @@ wrong.
 
 **Superseded:** luxd removed the agent-facing `raise_frame` operation
 (agents read the display, only the user modifies it), so the explicit raise
-above answers 404. A closed frame is now reopened by the display itself when
-its menu entry is clicked: vox registers `Music` and `Vox` with the frame
-each scene lands in (`vox.music`, `vox.panel`), and `FrameRaiser` is deleted.
-A content push still never reopens a closed frame.
+above answers 404, and `FrameRaiser` is deleted. vox registers `Music` and
+`Vox` with the frame each scene lands in (`vox.music`, `vox.panel`). On a
+click, the display brings forward that frame if it still exists, docked or
+covered. A window the user closed is opened by the `show` that answers the
+click. That `show` carries the click's `WindowLaunch`, a key that lux accepts
+once, and lux opens the window in the Room where the user clicked. A content
+push that carries no launch never opens a closed window.
 
-Observability moved with the reopen. `FrameRaiser` logged a refused or
-missing raise in `vox.log`; now the reopen happens inside the display on the
-click, and the hub accepts a menu entry's `frame_id` without checking that a
-frame of that name exists. So `vox.log` records only which frame each entry
-was registered for (the registration and refusal lines carry the entry, frame
-included). A reopen that does nothing — a frame id that drifted from the
-scene's, a failed restore in the display, or a luxd too old to act on
+A click may come while vox still removes the window the user just closed. vox
+sends its `show` after the removal, and lux accepts the launch then. vox handles a
+close and a click in the order they came, also when its listener reads both at
+once: a click before the close opens nothing, one after it opens the window. lux's
+client keeps that order. It serves a click only once vox's end handler has started
+on each earlier close of the same window. Both handlers of vox put the close ahead
+of the click before they first wait.
+
+A close may also come while lux's answer to a `show` is still on its way. lux's
+client drops a close of a window it already knows was replaced. It holds any other
+close until it has the answer, and every later click on that window behind it. When the connection drops, lux names the close again at
+the next handshake. If the answer is still missing 2 seconds after that, the
+client leaves the connection and tries again until it has the answer. A click that
+was still waiting when the connection dropped is not served later: the client logs
+a warning with the number of clicks it dropped, and the user clicks again.
+
+An old close never ends a newer window. The click that opens the newer one waits
+for vox to hear of the close. lux refuses a `show` whose click came before the
+window went away. lux also drops a close that it still owes to vox when a newer
+window opens.
+
+Observability is split the same way. A `show` that lux refuses is logged in
+`vox.log`. Bringing a docked window forward happens inside the display, and
+the hub accepts a menu entry's `frame_id` without checking that a frame of
+that name exists. So for that step `vox.log` records only which frame each
+entry was registered for (the registration and refusal lines carry the entry,
+frame included). A click that brings nothing forward — a frame id that drifted
+from the scene's, a failed restore in the display, or a luxd too old to act on
 `frame_id` — shows up only on the lux side (`error.ls`, `event.ls`). Drift is
 caught at CI time by `tests/test_lux_common/test_menu_frame_contract.py`,
 which compares lux's own computation of the registered frame with the frame

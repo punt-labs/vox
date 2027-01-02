@@ -74,7 +74,11 @@ Both windows run the same code,
 \texttt{core/lux\_common/live\_window.py}. It enforces rules 1, 2
 and 3, and findings 1, 4 to 8 and 10:
 \begin{itemize}
-  \item Only the menu click opens a window.
+  \item Only the menu click opens a window. Lux gives each click a
+    \emph{launch}, a key that can be used once and names the Room
+    where the user clicked. Only the install of that click carries it.
+    A refresh, a retry and a reconnect carry none. The model has no
+    Rooms, so it does not show the launch.
   \item No handshake, reconnect, retry or Lux restart opens one. A
     whole scene that no click asked for follows a one-field patch,
     and stays unsent when Lux refuses that patch as not found.
@@ -93,24 +97,38 @@ and 3, and findings 1, 4 to 8 and 10:
   \item A docked window keeps updating.
 \end{itemize}
 
-voxd does not enforce rule 5, or findings 2, 3 and 12 to 15. It
-keeps rule 4 and finding 11 except as listed here. Finding 9 is not
-claimed. Five differences from the model follow.
+Lux's client enforces finding 2 for voxd. voxd does not enforce
+rule 5, or findings 3 and 12 to 15. It keeps rule 4 and finding 11
+except as listed here. Finding 9 is not claimed. Six differences from
+the model follow.
 \begin{itemize}
   \item The model has no install that Lux answers with a refusal. In
     voxd such an install leaves the window as it was: a closed window
     stays closed until the next click (\texttt{LiveScene.retract}),
     and over an open one the scene is sent again.
-  \item An end closes the window whatever generation it carries.
+  \item voxd's own end handler closes the window whatever generation
+    the end carries. Lux's client, which voxd runs, compares first: it
+    drops an end that is older than the newest frame it knows of. An
+    unanswered install may already have replaced that newest frame, so
+    the client holds an end for it until the answer comes.
+  \item A click made while voxd removes a closed window opens the
+    window after the removal. The model has the frame gone at the
+    close, so it does not show this. Lux ties the launch to the close
+    and accepts it once the frame is gone. voxd handles the close and
+    the click in the order they came, also when it reads both at once:
+    Lux's client serves the click only after voxd's end handler has
+    started on the close.
   \item A reconnect sends the scenes that Lux missed or refused. The
     control panel also reads its settings again and sends what changed.
     When nothing failed or changed, it sends nothing.
   \item The patch that asks whether the frame exists and the whole
-    scene behind it are two requests. While the Lux client holds a
-    generation for the frame, Lux refuses the whole scene too, as not
-    found, when the frame is gone. The client holds none after a first
-    open that got no answer, for example. Only then would a Lux
-    restart between the two requests let the scene create the window.
+    scene behind it are two requests. The patch goes first because
+    Lux can refuse vox's whole scene for a frame that is gone as
+    rejected, since no click's launch comes with it. voxd reads that
+    as a refusal over an open window, and would send the scene again
+    without end. Only the patch is always refused as not found. If
+    the frame goes between the two requests, the scene is refused,
+    nothing opens, and the patch of the next try finds the frame gone.
   \item voxd always starts with the window closed. The Lux handshake
     reports the frames Lux kept, each with its generation, and the Lux
     client adopts them. voxd does not use them to restore its belief
@@ -809,8 +827,9 @@ fails with the counterexample shown.
 
 Each finding is a precondition or ordering the target lifecycle
 must enforce, named as the test that should carry it. voxd enforces
-findings 1, 4 to 8 and 10 today, and finding 11 in part; the rest are
-Lux's under PL-2244 (see the introduction).
+findings 1, 4 to 8 and 10 today, and finding 11 in part. Lux's client
+enforces finding 2. The rest are Lux's under PL-2244 (see the
+introduction).
 
 \begin{enumerate}
   \item \textbf{a closed window stays closed when the scene changes.}
@@ -818,7 +837,9 @@ Lux's under PL-2244 (see the introduction).
     records $bClosed$ without a new install.
   \item \textbf{a stale end never closes a reopened window.}
     An end is compared with voxd's current generation
-    ($EndStale$); an end for an older generation is discarded.
+    ($EndStale$); an end for an older generation is discarded. Lux's
+    client discards at once an end it knows to be old. It decides on any
+    other end only when no install of that frame is unanswered.
   \item \textbf{an end owed across an outage closes the window on
     the next handshake.} $HubOutage$ keeps $ends$, and $EndCurrent$
     applies to a redelivered end exactly as to a direct one.

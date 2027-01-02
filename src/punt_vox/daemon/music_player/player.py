@@ -62,8 +62,8 @@ class MusicPlayer:
     As the daemon's :class:`ChangeListener` it repaints silently on every state
     change; as the receive leg's :class:`ScenePresenter` it also repaints with a
     transient warning when a clicked album could not play, and
-    installs the scene outright on the two triggers that mean the user asked to
-    see the window.
+    installs the scene outright on the one trigger that means the user asked to
+    see the window: a click on Music in the menu.
     """
 
     __slots__ = (
@@ -132,7 +132,7 @@ class MusicPlayer:
 
     @staticmethod
     def frame_id() -> str:
-        """Return the frame the scene lands in, which a menu click reopens."""
+        """Return the frame the scene lands in, which a menu click is for."""
         return AlbumListScene.FRAME_ID
 
     async def install(self) -> None:

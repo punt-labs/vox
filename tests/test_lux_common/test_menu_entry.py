@@ -2,9 +2,8 @@
 
 Three things an entry promises: it cannot be built with a field that would make
 it silently useless, it recognises the clicks that are its own, and registering
-it hands lux all three fields -- the frame id above all, since that is what
-lets a click reopen a closed window -- while leaving lux's answer, refusal or
-outage, to the caller.
+it hands lux all three fields -- the frame id above all, since that is what ties a
+click to its window -- while leaving lux's answer, refusal or outage, to the caller.
 """
 
 from __future__ import annotations

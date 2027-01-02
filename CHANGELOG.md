@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `vox music status`, its `--json` form and `mic:music_status` say how far the track is: "playing 2 of 12, 1:12 of 3:15" (PL-1738).
 - The Music window shows the cover stored in the playing track (PL-2536).
 - `vox music show <program>` and `mic:music_show` show the parts of one album under the numbers that `play --part` takes, and which tracks failed or are not made and why (PL-1858).
+- The Music window and the Vox control panel open in the Room of Lux where you clicked their menu entry. A window that is already open stays in its Room. A click right after you close a window opens it again. This needs a Lux that has Rooms (PL-2923).
 
 ### Changed
 
@@ -50,13 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Music window has no Stop button. Pause holds the music; `vox music stop` and the `music_stop` tool stop it.
 - A click on the album that is playing or paused starts it again from its first track.
 - When an album cannot be played, the Music window says why: its files cannot be read, it has no finished tracks, its first track is still being made, or it was deleted. A control that fails is named too, as in "couldn't pause".
-- Vox now requires `punt-lux` 0.41 (at least 0.41.0, below 0.42) (PL-2705).
+- Vox now requires `punt-lux` 0.42 (at least 0.42.0, below 0.43) (PL-2705, PL-2923).
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.15.0`. Since 0.12 it finds problems the earlier version did not look for: classes that are really one function, classes with a single user, and modules with too much total complexity. On unchanged code that is 164 design findings and 8 complexity findings, recorded as allowances to pay down to zero (PL-2535). A change that adds one still fails. Its corrected cohesion score takes the coupling allowance from 82 to 24.
 - Update dependencies: elevenlabs 2.86.0, openai 3.75.0, markdown-it-py 4.4.0, mypy 2.5.0, types-markdown 3.11.4.20261223, pyyaml 6.0.5, httpx2 2.18.2, fastmcp 4.2.11, truststore 0.10.5, audioop-lts 0.3.1 and the AWS credentials action 6.3.3.
 - Previous on the first track starts that track again (`mic:music_prev`, `vox music prev`, and the player's button, which is no longer greyed out there). A paused album stays paused, at the start of the track. Before, nothing happened. The reply of both commands is now "Previous." on every track (PL-2694).
 
 ### Fixed
 
+- A click on Music in the Lux menu right after you close the Music window always opens it again. Before, the click was lost when voxd was busy and read the close and the click together (PL-2923).
 - In a call, Vox no longer asks you to confirm what you said. It ends with one short recap and does not ask whether anything is wrong with it; to change something, say so at any time. "Stop it" stops the worker you were just talking about, and when two are running and it could mean either, Vox asks which one. Before, it could stop both (PL-1915).
 - After `/call`, your session acts on what you said in the call without asking you to confirm it, and asks only about what the call left open (PL-1915).
 - `vox worker retire` works when the worker's project is a linked git worktree and, with `--force`, when that worktree is gone. Before, it refused both (PL-1915).

@@ -37,7 +37,7 @@ dependencies = [
     "dnspython>=2.9.0",
     "elevenlabs>=2.0.0",
     # The MCP server (server.py) and the voice call's docs lookup are built on
-    # standalone fastmcp 4. The range matches punt-lux 0.41's own. The floor also
+    # standalone fastmcp 4. The range matches punt-lux 0.42's own. The floor also
     # clears Dependabot alert #60 (fastmcp >=3.0.0,<3.4.10). The <5 cap: a major
     # release of fastmcp is a deliberate, tested move.
     "fastmcp>=4.2.0,<5",
@@ -56,7 +56,7 @@ dependencies = [
     # patched in 1.7.6); the floor keeps a PyPI install off them.
     "joserfc>=1.7.6",
     "markdown-it-py>=4.0.0",
-    # The range matches punt-lux 0.41's own, which fastmcp 4 requires. The floor
+    # The range matches punt-lux 0.42's own, which fastmcp 4 requires. The floor
     # also clears Dependabot security alert #57 (mcp < 1.30.0); a PyPI install
     # does not read uv.lock. The <3 cap: mcp has removed a server API in a major
     # release before (mcp.server.fastmcp, in 2.0).
@@ -79,10 +79,12 @@ dependencies = [
     # Keep this floor at or above the locked version. It bounds installs from
     # below only: no install can resolve a lux older than the one CI exercises.
     # It does NOT pin installs to the lock — a newer patch still resolves, so
-    # keeping the lock current is what keeps tests honest. The ceiling is the
-    # next minor: lux is pre-1.0 and has removed an API in a minor release
-    # (client.frame.raise_), so a minor bump is a deliberate, tested move.
-    "punt-lux>=0.41.0,<0.42",
+    # keeping the lock current is what keeps tests honest. The floor must not go
+    # below 0.42.0, the first release with punt_lux.client.window_launch, which
+    # vox imports. The ceiling is the next minor: lux is pre-1.0 and has removed
+    # an API in a minor release (client.frame.raise_), so a minor bump is a
+    # deliberate, tested move.
+    "punt-lux>=0.42.0,<0.43",
 ]
 
 [project.optional-dependencies]
@@ -143,16 +145,6 @@ handoff-runtime = ["uv_build==0.14.0"]
 [build-system]
 requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
-
-# REMOVE BEFORE VOX IS RELEASED, once the Lux release that carries this commit is
-# the published range in `dependencies`. The new player window is built against an
-# unreleased Lux. uv reads these sources only in this checkout: a wheel keeps the
-# published range, so an install from PyPI resolves the released Lux. `make install`
-# adds the locked commit itself.
-# punt-lux-client and punt-service are workspace members of the same repository, and
-# uv takes them from the commit that punt-lux is pinned to.
-[tool.uv.sources]
-punt-lux = { git = "https://github.com/punt-labs/lux", rev = "1c576cacc00f3007c3e7b0b8a425d178c74b6bec" }
 
 # The parser distributions share an import namespace; install only the fork.
 [[tool.uv.dependency-metadata]]

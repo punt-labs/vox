@@ -1,9 +1,8 @@
 """Guard: vox never asks luxd to raise a frame.
 
 luxd removed the agent-facing raise (agents read the display, only the user
-changes it), so a surviving call answers 404 at runtime. Reopening a closed
-window is the display's job, done when its menu entry -- registered with the
-frame's id -- is clicked.
+changes it), so a surviving call answers 404 at runtime. No raise is needed to
+open a closed window: the scene that answers its menu click opens it.
 """
 
 from __future__ import annotations

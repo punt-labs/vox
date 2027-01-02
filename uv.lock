@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -8,8 +8,6 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
-
-[manifest]
 
 [[manifest.dependency-metadata]]
 name = "cyclopts"
@@ -57,7 +55,7 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
 wheels = [
@@ -72,7 +70,7 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "idna", marker = "python_full_version >= '3.15'" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -1824,8 +1822,8 @@ wheels = [
 
 [[package]]
 name = "punt-lux"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?rev=1c576cacc00f3007c3e7b0b8a425d178c74b6bec#1c576cacc00f3007c3e7b0b8a425d178c74b6bec" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
     { name = "cryptography" },
@@ -1837,6 +1835,7 @@ dependencies = [
     { name = "punt-observe" },
     { name = "punt-service" },
     { name = "pydantic" },
+    { name = "rfc8785" },
     { name = "rich" },
     { name = "setproctitle" },
     { name = "starlette" },
@@ -1844,15 +1843,24 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/91/11/d33d4ee098f0e02052e54ee881a7e3c2dace32cf304d4f5ba3c5070bf825/punt_lux-0.42.0.tar.gz", hash = "sha256:39ef468fd262173ccd88f2454991545a22f7d6603d26eedf9a3613e35d482fb0", size = 41069024, upload-time = "2027-01-02T09:48:49.636Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3f/0d/ca260f69697eb7520acb8f5ea0da50d9672eefe8c1b31cb398622f874065/punt_lux-0.42.0-py3-none-any.whl", hash = "sha256:46e9f8b0fe7241ff45ea7748f0440852a595621a4c28d45fab6b0bc8bbae62bd", size = 41627588, upload-time = "2027-01-02T09:48:46.308Z" },
+]
 
 [[package]]
 name = "punt-lux-client"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=1c576cacc00f3007c3e7b0b8a425d178c74b6bec#1c576cacc00f3007c3e7b0b8a425d178c74b6bec" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
+    { name = "rfc8785" },
     { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d2/87/baaac96b0934e0dffd8d2f91fc783c8048a3c3c08724e3a48f6019f71827/punt_lux_client-0.42.0.tar.gz", hash = "sha256:2d238565637dab68b6437b493ec861e4dde98f3dfb38f1972c637c82dfb38dcb", size = 481970, upload-time = "2027-01-02T09:48:01.66Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/a2/eac001ff2392128c4e9c72f25541ea256efdf62b20cf6b363e76dc3b3ed8/punt_lux_client-0.42.0-py3-none-any.whl", hash = "sha256:d00d92a0611c276ceada5f5cba6885e286ce656ae2be14a192a25b305d589af5", size = 739781, upload-time = "2027-01-02T09:48:00.262Z" },
 ]
 
 [[package]]
@@ -1887,8 +1895,12 @@ wheels = [
 
 [[package]]
 name = "punt-service"
-version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=1c576cacc00f3007c3e7b0b8a425d178c74b6bec#1c576cacc00f3007c3e7b0b8a425d178c74b6bec" }
+version = "0.42.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/b7/12adafb874f67eac68235c9aebdbefe15f0ee1bec1c41077e3b13570f036/punt_service-0.42.0.tar.gz", hash = "sha256:82b67648f768351288cbf2d7174ae61091d175f1a034be16af9076b378082fa4", size = 20902, upload-time = "2027-01-02T09:46:51.832Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1d/81/9f241e2b6e497e3d023015a73260cab411d1c7d70354b526ce251ad8088e/punt_service-0.42.0-py3-none-any.whl", hash = "sha256:fd56fc22bfb18c5849ebc75b4bbcd20b6f691cf081d4ccf5e57926c22206c8a7", size = 31985, upload-time = "2027-01-02T09:46:50.931Z" },
+]
 
 [[package]]
 name = "punt-vox"
@@ -1970,7 +1982,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0,<3" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=1c576cacc00f3007c3e7b0b8a425d178c74b6bec" },
+    { name = "punt-lux", specifier = ">=0.42.0,<0.43" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydub", specifier = ">=0.25.0" },
     { name = "sounddevice", marker = "extra == 'call'", specifier = ">=0.5.6" },
@@ -2392,6 +2404,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/34/64/8860370b167a9721e8956ae116825caff829224fbca0ca6e7bf8ddef8430/requests-2.33.0.tar.gz", hash = "sha256:c7ebc5e8b0f21837386ad0e1c8fe8b829fa5f544d8df3b2253bff14ef29d7652", size = 134232, upload-time = "2026-03-25T15:10:41.586Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/56/5d/c814546c2333ceea4ba42262d8c4d55763003e767fa169adc693bd524478/requests-2.33.0-py3-none-any.whl", hash = "sha256:3324635456fa185245e24865e810cecec7b4caf933d7eb133dcde67d48cee69b", size = 65017, upload-time = "2026-03-25T15:10:40.382Z" },
+]
+
+[[package]]
+name = "rfc8785"
+version = "0.1.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/2f/fa1d2e740c490191b572d33dbca5daa180cb423c24396b856f5886371d8b/rfc8785-0.1.4.tar.gz", hash = "sha256:e545841329fe0eee4f6a3b44e7034343100c12b4ec566dc06ca9735681deb4da", size = 14321, upload-time = "2024-09-27T16:33:31.206Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4d/78/119878110660b2ad709888c8a1614fce7e2fab39080ab960656dc8605bf6/rfc8785-0.1.4-py3-none-any.whl", hash = "sha256:520d690b448ecf0703691c76e1a34a24ddcd4fc5bc41d589cb7c58ec651bcd48", size = 9240, upload-time = "2024-09-27T16:33:29.683Z" },
 ]
 
 [[package]]

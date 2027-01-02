@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from punt_lux.client.window_launch import WindowLaunch
 
 from punt_vox.core.lux_common.retry_timer import RetryTimer
 from test_lux_common.manual_clock import ManualClock
@@ -70,3 +71,17 @@ async def test_hurry_acts_now_and_only_after_a_failure(clock: ManualClock) -> No
     timer.failed()
     timer.hurry()
     assert (calls, clock.is_idle) == ([1], True)
+
+
+@pytest.mark.parametrize("hurried", [False, True])
+async def test_the_action_does_not_get_the_launch_of_the_click_that_failed(
+    clock: ManualClock, *, hurried: bool
+) -> None:
+    launches: list[WindowLaunch] = []
+    timer = RetryTimer(lambda: launches.append(WindowLaunch.current()), 1.0)
+    with WindowLaunch("here").serving():
+        timer.failed()
+        if hurried:
+            timer.hurry()
+    await clock.advance(1)
+    assert [bool(launch) for launch in launches] == [False]

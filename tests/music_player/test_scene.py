@@ -471,9 +471,8 @@ def test_the_window_opens_at_the_approved_size(album_of: AlbumFactory) -> None:
 def test_the_frame_id_is_the_frame_the_scene_lands_in(
     album_of: AlbumFactory,
 ) -> None:
-    # The menu entry names this frame so the display can reopen it; if the scene
-    # were ever pushed into a differently-named frame, the entry would reopen
-    # nothing.
+    # The menu entry names this frame, by which a click brings the window forward. If
+    # the scene were pushed into another frame, the click would be for no window.
     request = _scene((album_of("aa11bb"),), PlayerView.idle()).render_request(
         design.LOOK
     )
