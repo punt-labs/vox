@@ -50,6 +50,9 @@ async def running(
     fails too, but only with a wait that was in vain. Otherwise the error of the block
     comes out, with a note of what went wrong while ``work`` was stopped. ``work`` has
     ``stops_within_s`` seconds to stop, and not stopping fails the test.
+
+    Only a block that failed cancels again, to end with its error. After one that
+    succeeded ``work`` gets the one cancel that voxd and the panel give it.
     """
     context = copy_context()
     context.run(_WORK.set, work)
@@ -59,18 +62,20 @@ async def running(
     except BaseException as failed:
         had_ended = task.done()
         try:
-            await _stop(task, work, stops_within_s)
+            await _stop(task, work, stops_within_s, again_s=_CANCEL_AGAIN_S)
         except Exception as fault:
             if had_ended:
                 raise
             told = "".join(traceback.format_exception(fault, chain=False))
             failed.add_note(f"While the code under test was stopped:\n{told}")
         raise
-    await _stop(task, work, stops_within_s)
+    await _stop(task, work, stops_within_s, again_s=stops_within_s)
 
 
-async def _stop(task: asyncio.Task[None], work: object, within_s: float) -> None:
-    """Cancel ``task`` until it is done, and raise what ended it otherwise.
+async def _stop(
+    task: asyncio.Task[None], work: object, within_s: float, again_s: float
+) -> None:
+    """Cancel ``task``, again every ``again_s`` seconds, and raise a fault that ends it.
 
     Lux's listener loses a cancel that comes while its connection closes. A task group
     that is stopping does not pass on another, so each task of ``work`` gets its own.
@@ -78,7 +83,7 @@ async def _stop(task: asyncio.Task[None], work: object, within_s: float) -> None
     was_running = task.cancel()
     deadline = time.monotonic() + within_s
     while not task.done():
-        await asyncio.wait([task], timeout=min(_CANCEL_AGAIN_S, within_s))
+        await asyncio.wait([task], timeout=min(again_s, within_s))
         left = [
             one for one in asyncio.all_tasks() if one.get_context().get(_WORK) is work
         ]

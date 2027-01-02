@@ -7,6 +7,7 @@ import gc
 import time
 from contextlib import suppress
 
+import _waiting
 import pytest
 from _waiting import running, until
 
@@ -71,36 +72,67 @@ async def _ignore_cancels(until_s: float) -> None:
             await asyncio.sleep(0.01)
 
 
+@pytest.fixture
+def cancels_again_soon(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_waiting, "_CANCEL_AGAIN_S", 0.01)
+
+
+async def _lose_a_cancel(ended: asyncio.Event) -> None:
+    with suppress(asyncio.CancelledError):
+        await asyncio.Event().wait()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        ended.set()
+
+
+@pytest.mark.usefixtures("cancels_again_soon")
 @pytest.mark.parametrize("in_a_group", [False, True])
 async def test_code_that_loses_a_cancel_is_cancelled_again(in_a_group: bool) -> None:
-    lost = asyncio.Event()
-
-    async def serve() -> None:
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            lost.set()
-        await asyncio.Event().wait()
+    ended = asyncio.Event()
 
     async def serve_in_a_group() -> None:
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(serve())
+            tasks.create_task(_lose_a_cancel(ended))
 
-    work = serve_in_a_group() if in_a_group else serve()
-    async with running(work, stops_within_s=10.0):
-        await asyncio.sleep(0.01)
-    assert lost.is_set()
+    work = serve_in_a_group() if in_a_group else _lose_a_cancel(ended)
+    with pytest.raises(KeyError, match="the test's own error"):
+        async with running(work, stops_within_s=10.0):
+            await asyncio.sleep(0.01)
+            raise KeyError("the test's own error")
+    assert ended.is_set()
 
 
-async def test_a_task_of_the_test_itself_is_not_cancelled() -> None:
+@pytest.mark.usefixtures("cancels_again_soon")
+async def test_code_that_loses_a_cancel_fails_a_test_that_succeeded() -> None:
+    with pytest.raises(AssertionError, match=r"still ran 0\.1 seconds after the test"):
+        async with running(_lose_a_cancel(asyncio.Event()), stops_within_s=0.1):
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.usefixtures("cancels_again_soon")
+async def test_a_slow_clean_up_of_a_test_that_succeeded_gives_its_error() -> None:
     async def serve() -> None:
-        with suppress(asyncio.CancelledError):
+        try:
             await asyncio.Event().wait()
-        await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.1)
+            await _fail()
 
-    async with running(serve()):
-        own = asyncio.create_task(asyncio.Event().wait())
-        await asyncio.sleep(0.01)
+    with pytest.raises(ValueError, match="the real cause"):
+        async with running(serve()):
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.usefixtures("cancels_again_soon")
+async def test_a_task_of_the_test_itself_is_not_cancelled() -> None:
+    started: list[asyncio.Task[bool]] = []
+    with pytest.raises(KeyError, match="the test's own error"):
+        async with running(_lose_a_cancel(asyncio.Event())):
+            started.append(asyncio.create_task(asyncio.Event().wait()))
+            await asyncio.sleep(0.01)
+            raise KeyError("the test's own error")
+    [own] = started
     assert not own.cancelling()
     own.cancel()
 
