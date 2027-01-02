@@ -60,8 +60,6 @@ HERE, THERE = "a" * 32, "b" * 32
 
 _PROGRAM = Path(__file__).with_name("_private_hub_program.py")
 _WITHIN_S = 30.0
-# Time for the Hub to put what the user did on vox's socket.
-_LOOP_STOPS_S = 1.0
 
 
 @final
@@ -80,10 +78,11 @@ class PrivateHub:
     """The running Hub, driven one action of the user at a time."""
 
     _process: asyncio.subprocess.Process
+    _home: Path
 
-    def __new__(cls, process: asyncio.subprocess.Process) -> Self:
+    def __new__(cls, process: asyncio.subprocess.Process, home: Path) -> Self:
         self = super().__new__(cls)
-        self._process = process
+        self._process, self._home = process, home
         return self
 
     @classmethod
@@ -107,7 +106,7 @@ class PrivateHub:
                     "XDG_RUNTIME_DIR": home,
                 },
             )
-            hub = cls(process)
+            hub = cls(process, Path(home))
             try:
                 port = await hub._line()
                 Path(home, ".punt-labs", "lux", "hub.port").write_text(port)
@@ -162,13 +161,18 @@ class PrivateHub:
     async def at_once(self, *actions: dict[str, str]) -> None:
         """Do ``actions`` while vox's loop is stopped, so it finds them all waiting.
 
-        ``frames_read`` tells whether it did.
+        The Hub creates a file once all are on vox's socket; its answer on the pipe
+        would need the loop. ``frames_read`` tells whether vox found them together.
         """
-        for action in actions:
-            self._tell(action)
-        time.sleep(_LOOP_STOPS_S)
-        for _ in actions:
-            await self._answer()
+        sent = self._home / "sent"
+        self._tell({"do": "together", "actions": actions, "sent": str(sent)})
+        deadline = time.monotonic() + _WITHIN_S
+        while not sent.exists():
+            msg = f"the Hub did not send {actions} within {_WITHIN_S:g} seconds"
+            assert time.monotonic() < deadline, msg
+            time.sleep(0.01)
+        sent.unlink()
+        await self._answer()
 
     async def _ask(self, **request: object) -> HubView:
         self._tell(request)

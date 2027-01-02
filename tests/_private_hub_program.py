@@ -1,7 +1,7 @@
 """The process behind ``PrivateHub``: Lux's real Hub, and the user who clicks in it.
 
 The Hub serves on a free loopback port, which the first line of output names. Each
-line of input is one thing the user does, and is answered with what the Hub then holds.
+line of input is what the user does, and is answered with what the Hub then holds.
 There is no Display. What one would tell the Hub, the clicks of the user and the Room
 each window is in, enters where a Display's messages do.
 """
@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from importlib import import_module
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import anyio
@@ -27,7 +28,7 @@ from starlette.datastructures import Headers
 
 if TYPE_CHECKING:
     from punt_lux.wire.model.ids import SceneId
-    from starlette.types import ASGIApp, Receive, Scope, Send
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Lux ships no types for its Hub, so these are loaded by name.
 _STORE = import_module("punt_lux.hub.hub_store_factory")
@@ -37,24 +38,33 @@ _LUXD = import_module("punt_lux.hub.luxd")
 _LAYOUT = "c" * 32
 
 _LAUNCHED: list[str] = []
+# The kind of each click and close that is on vox's socket.
+_SENT: list[str] = []
 # What the Hub was last told about the place of each window.
 _PLACED: dict[str, RoomPlacement] = {}
 
 
-def _noting_launches(app: ASGIApp) -> ASGIApp:
-    """Return ``app``, with each request that carries a launch put in ``_LAUNCHED``."""
+def _noting(app: ASGIApp) -> ASGIApp:
+    """Return ``app``, with what ``_LAUNCHED`` and ``_SENT`` hold put in them."""
 
     async def noting(scope: Scope, receive: Receive, send: Send) -> None:
+        async def sending(message: Message) -> None:
+            await send(message)
+            if message["type"] == "websocket.send":
+                kind = json.loads(message["text"])["kind"]
+                if kind in ("callback", "request"):
+                    _SENT.append(kind)
+
         if scope["type"] == "http" and "x-lux-launch" in Headers(scope=scope):
             _LAUNCHED.append(f"{scope['method']} {scope['path']}")
-        await app(scope, receive, send)
+        await app(scope, receive, sending)
 
     return noting
 
 
 def _served() -> int:
     """Start the Hub and return its port."""
-    app = _noting_launches(_LUXD.build_app())
+    app = _noting(_LUXD.build_app())
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     )
@@ -165,6 +175,27 @@ def _done(request: dict[str, object]) -> RemoteEventHandlerInvocation:
     )
 
 
+def _together(actions: list[dict[str, object]], sent: Path) -> None:
+    """Do every action, and create ``sent`` once all are on vox's socket."""
+    expected = len(_SENT) + len(actions)
+    for action in actions:
+        _do(action)
+    while len(_SENT) < expected:
+        time.sleep(0.01)
+    sent.touch()
+
+
+def _do(request: dict[str, object]) -> None:
+    """Do one thing the user does, or several together."""
+    if request["do"] == "together":
+        actions = cast("list[dict[str, object]]", request["actions"])
+        _together(actions, Path(str(request["sent"])))
+    elif request["do"] == "clear":
+        _clear()
+    elif request["do"] != "look":
+        _DISPATCH.HubInteractionDispatch.dispatch(_done(request))
+
+
 def _say(line: str) -> None:
     sys.stdout.write(f"{line}\n")
     sys.stdout.flush()
@@ -175,11 +206,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     _say(str(_served()))
     for line in sys.stdin:
-        request = cast("dict[str, object]", json.loads(line))
-        if request["do"] == "clear":
-            _clear()
-        elif request["do"] != "look":
-            _DISPATCH.HubInteractionDispatch.dispatch(_done(request))
+        _do(cast("dict[str, object]", json.loads(line)))
         for scene in _open():
             _place(scene)
         answer = {

@@ -162,7 +162,7 @@ async def test_a_close_owed_from_an_outage_waits_for_an_unanswered_show(
         await show.begun()
         await outage.begin()
         await hub.close()
-        assert (await hub.look()).rooms == ()
+        await hub.until(lambda view: not view.rooms)
         outage.over.set()
         await until(outage.owed.is_set)
         await asyncio.sleep(seconds)
@@ -207,13 +207,14 @@ async def test_a_click_waits_until_vox_hears_of_the_close_before_it(
 async def test_a_click_made_while_the_closed_panel_is_removed_opens_it(
     hub: PrivateHub, panel: Panel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    removal = Held.removal(monkeypatch)
+    removal, taken = Held.removal(monkeypatch), handled(monkeypatch)
     entry = panel.service.entry.callback_id
     await hub.click(entry, HERE)
     await hub.until(lambda view: bool(view.rooms))
     await hub.close()
     await until(lambda: removal.begun.is_set())
     await hub.click(entry, THERE)
+    await until(lambda: taken == ["click", "close", "click"])
     await removal.finish()
     await hub.opened_in(THERE)
 
