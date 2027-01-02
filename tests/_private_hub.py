@@ -9,14 +9,15 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import select
 import sys
 import tempfile
 import threading
-import time
+from asyncio.subprocess import SubprocessStreamProtocol
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, final
+from typing import IO, TYPE_CHECKING, Self, final
 
 from _waiting import until
 from punt_lux.client import LuxClient
@@ -60,6 +61,8 @@ HERE, THERE = "a" * 32, "b" * 32
 
 _PROGRAM = Path(__file__).with_name("_private_hub_program.py")
 _WITHIN_S = 30.0
+# Shorter, so that the Hub says what it did not send before the test gives up on it.
+_SENT_WITHIN_S = 20.0
 
 
 @final
@@ -78,11 +81,11 @@ class PrivateHub:
     """The running Hub, driven one action of the user at a time."""
 
     _process: asyncio.subprocess.Process
-    _home: Path
+    _pipe: IO[bytes]  # the one ``_process.stdout`` reads
 
-    def __new__(cls, process: asyncio.subprocess.Process, home: Path) -> Self:
+    def __new__(cls, process: asyncio.subprocess.Process, pipe: IO[bytes]) -> Self:
         self = super().__new__(cls)
-        self._process, self._home = process, home
+        self._process, self._pipe = process, pipe
         return self
 
     @classmethod
@@ -94,10 +97,14 @@ class PrivateHub:
         # Lux refuses a home under a folder that others can write to, and the
         # checkout that holds ``tmp_path`` may be one.
         with tempfile.TemporaryDirectory(prefix="vox-lux-", dir="/tmp") as home:
-            process = await asyncio.create_subprocess_exec(
+            # What ``create_subprocess_exec`` does, which keeps the pipe to itself.
+            loop = asyncio.get_running_loop()
+            transport, protocol = await loop.subprocess_exec(
+                lambda: SubprocessStreamProtocol(limit=2**16, loop=loop),
                 *(sys.executable, "-P", str(_PROGRAM)),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
+                stderr=None,
                 cwd=home,
                 env={
                     "HOME": home,
@@ -106,7 +113,10 @@ class PrivateHub:
                     "XDG_RUNTIME_DIR": home,
                 },
             )
-            hub = cls(process, Path(home))
+            process = asyncio.subprocess.Process(transport, protocol, loop)
+            answers = transport.get_pipe_transport(1)
+            assert answers is not None
+            hub = cls(process, answers.get_extra_info("pipe"))
             try:
                 port = await hub._line()
                 Path(home, ".punt-labs", "lux", "hub.port").write_text(port)
@@ -161,17 +171,15 @@ class PrivateHub:
     async def at_once(self, *actions: dict[str, str]) -> None:
         """Do ``actions`` while vox's loop is stopped, so it finds them all waiting.
 
-        The Hub creates a file once all are on vox's socket; its answer on the pipe
-        would need the loop. ``frames_read`` tells whether vox found them together.
+        The Hub answers once all are on vox's socket. The pipe its answer comes through
+        can be read from then on, or from when the Hub ended, which ``_answer`` tells.
+        ``frames_read`` tells whether vox found them together.
         """
-        sent = self._home / "sent"
-        self._tell({"do": "together", "actions": actions, "sent": str(sent)})
-        deadline = time.monotonic() + _WITHIN_S
-        while not sent.exists():
-            msg = f"the Hub did not send {actions} within {_WITHIN_S:g} seconds"
-            assert time.monotonic() < deadline, msg
-            time.sleep(0.01)
-        sent.unlink()
+        self._tell({"do": "together", "actions": actions, "within_s": _SENT_WITHIN_S})
+        if not self._pipe.closed:  # it is closed once the loop saw the Hub end
+            readable, _, _ = select.select([self._pipe], [], [], _WITHIN_S)
+            msg = f"the Hub did not answer {actions} within {_WITHIN_S:g} seconds"
+            assert readable, msg
         await self._answer()
 
     async def _ask(self, **request: object) -> HubView:

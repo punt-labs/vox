@@ -14,7 +14,6 @@ import sys
 import threading
 import time
 from importlib import import_module
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import anyio
@@ -51,7 +50,8 @@ def _noting(app: ASGIApp) -> ASGIApp:
         async def sending(message: Message) -> None:
             await send(message)
             if message["type"] == "websocket.send":
-                kind = json.loads(message["text"])["kind"]
+                # A message on Lux's other websocket, the wake channel, has no kind.
+                kind = json.loads(message["text"]).get("kind")
                 if kind in ("callback", "request"):
                     _SENT.append(kind)
 
@@ -175,21 +175,28 @@ def _done(request: dict[str, object]) -> RemoteEventHandlerInvocation:
     )
 
 
-def _together(actions: list[dict[str, object]], sent: Path) -> None:
-    """Do every action, and create ``sent`` once all are on vox's socket."""
-    expected = len(_SENT) + len(actions)
+def _together(actions: list[dict[str, object]], within_s: float) -> None:
+    """Do every action, and return once all are on vox's socket.
+
+    A frame that stays away ends the program, which a test that was killed can no
+    longer do.
+    """
+    before = len(_SENT)
     for action in actions:
         _do(action)
-    while len(_SENT) < expected:
+    deadline = time.monotonic() + within_s
+    while (sent := len(_SENT) - before) < len(actions):
+        if time.monotonic() > deadline:
+            counted = f"{sent} of {len(actions)} frames sent"
+            sys.exit(f"{counted} within {within_s:g} seconds: {actions}")
         time.sleep(0.01)
-    sent.touch()
 
 
 def _do(request: dict[str, object]) -> None:
     """Do one thing the user does, or several together."""
     if request["do"] == "together":
         actions = cast("list[dict[str, object]]", request["actions"])
-        _together(actions, Path(str(request["sent"])))
+        _together(actions, cast("float", request["within_s"]))
     elif request["do"] == "clear":
         _clear()
     elif request["do"] != "look":

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 import _private_hub
 import pytest
-from _private_hub import Held, HeldAnswer, Outage, PrivateHub
+from _private_hub import HERE, Held, HeldAnswer, Outage, PrivateHub
 from punt_lux.client.end_server import EndServer
 from punt_lux.client.frame import FrameAccessor
 from punt_lux.client.hub_client import LuxHubClient
@@ -65,6 +65,33 @@ async def test_a_timeout_inside_a_wait_is_not_taken_for_its_end(
     async with PrivateHub.running(monkeypatch) as hub:
         with pytest.raises(TimeoutError, match="the real cause"):
             await hub.until(holds)
+
+
+async def _ended(hub: PrivateHub) -> int:
+    """Return the exit status of a Hub that ends by itself."""
+    async with asyncio.timeout(30.0):
+        return await hub._process.wait()
+
+
+async def test_an_action_that_fails_while_the_loop_is_stopped_is_told_at_once(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    async with PrivateHub.running(monkeypatch) as hub:
+        with pytest.raises(AssertionError, match="the private Hub ended"):
+            await hub.at_once({"do": "click", "entry": "no such entry", "room": HERE})
+        assert await _ended(hub) == 1
+    assert "KeyError: 'no such entry'" in capfd.readouterr().err
+
+
+async def test_a_frame_that_is_never_sent_ends_the_hub(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(_private_hub, "_SENT_WITHIN_S", 0.1)
+    async with PrivateHub.running(monkeypatch) as hub:
+        with pytest.raises(AssertionError, match="the private Hub ended"):
+            await hub.at_once({"do": "look"})  # it sends vox nothing
+        assert await _ended(hub) == 1
+    assert "0 of 1 frames sent within 0.1 seconds" in capfd.readouterr().err
 
 
 async def test_a_held_step_that_fails_gives_the_test_its_error(
