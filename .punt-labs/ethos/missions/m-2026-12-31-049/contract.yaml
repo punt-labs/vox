@@ -1,0 +1,39 @@
+mission_id: m-2026-12-31-049
+status: closed
+type: demo
+created_at: "2026-12-31T11:14:55Z"
+updated_at: "2027-01-01T20:32:58Z"
+closed_at: "2027-01-01T20:32:58Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T11:14:55Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-803
+write_set: []
+success_criteria:
+    - the tested commit is recorded
+    - each command run and its actual output are recorded
+    - any difference from the expected behaviour is reported
+budget:
+    rounds: 1
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: d8defc02974f596c8b33cc71f88c4dd6
+          round: 1
+          created_at: "2027-01-01T20:32:58Z"
+          author: claude
+          recommendation: advance
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Demonstrate native-voice-status through the real entry point: the installed or built command, server, hook or page a user would run. Tests alone do not count. Put the commit tested, each command and its actual output in the mission result. Change no files.
+
+    PL-803 / PL-2864: extend the existing explicit vox_status on Pi and OpenCode and Pi /vox:status with provider, model, voice and provider_status parity per mcp/held_provider.py. No passive requests or Panel publication yet. Use existing select_voice read with canonical repo root (not invoking subdirectory) and provider_status for actual held provider. Preserve session_view cwd and valid settings even on provider failure. Use the same authenticated bounded TS transport, no retries, no credentials in diagnostic strings, validate reply type/id/fields and selected provider. Do not invent a default or equate no usable provider with daemon outage. No selection writes, no new RPC. Respect activation/unknown, cancel, host trust and original request deadline. Prove success and unconfigured/refusal/partial failures using private synthetic peers and real host controls; genuine isolated daemon ONLY sandboxed blocking external traffic with no provider configured, never a live user service. Existing negative tests and credential protections must remain effective. Update docs and changelog. First user-visible change with red/green test, full make check before local commit. PR only partial, both parent issues stay open. First commit within 30 minutes for tracked edits. Read docs/design/native-vox.md, REVIEW.md, CLAUDE.md, AGENTS.md and workflow. No audio, microphone, public providers or API calls, production installs, releases, pushes, daemon changes, operator settings or reading vox.md or vox.local.md. Only synthetic inputs, private disposable homes outside all workspaces, no secrets. No music work. Use absolute paths, one command per bash call.
+pipeline: build-2026-12-31-00f88d
+depends_on:
+    - m-2026-12-31-048

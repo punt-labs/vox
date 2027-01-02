@@ -1,0 +1,34 @@
+mission_id: m-2026-12-31-070
+status: closed
+type: review
+created_at: "2026-12-31T06:42:24Z"
+updated_at: "2026-12-31T07:30:53Z"
+closed_at: "2026-12-31T07:30:53Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-31T06:42:24Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-2864
+write_set:
+    - .tmp/call-origin/review.md
+success_criteria:
+    - every finding has a severity and names the file:line, section, screenshot or state
+    - 'the findings end with a verdict: accept, or what must change'
+budget:
+    rounds: 1
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Review the change for call-origin: the diff of the branch against the default branch, in src/punt_vox/cli/commands,src/punt_vox/cli/call.py,tests/test_cli_voice_call.py,tests/commands,tests/e2e_call/test_session_call_e2e.py,README.md,CHANGELOG.md,.punt-labs/oo-ratchet. Write the findings to .tmp/call-origin/review.md. Do not change the reviewed files. Record verdict pass when the review is complete, whatever it found; the findings file carries the judgement. Record another verdict only when the review could not be done.
+
+    Add vox call --session <id> for existing call launch only. Preserve omitted flag and Claude defaults. Use the host-qualified validated session explicitly when supplied, not a forged environment variable. Prove no fallback for blank, conflicting or oversized inputs, session context for both host names and no changed plain shell behavior. Exercise installed or isolated entry point using silent local fake call fixtures only. No new worker profile. No unrelated audio feature. Read docs/design/native-vox.md, REVIEW.md and repository workflow. First commit within 30 minutes. TDD. No release, installs, credential access, live provider, mic or audio. No changes to user settings. No direct reads of vox.md or vox.local.md. Run make check before commit. For Python follow .claude/rules/python-*.md: replace a loose dictionary of session flags with a validated domain object, never add a helper purely to improve metrics. Use official ratchet targets only. Demo is an automated real-entry-point test or recorded silent isolated exercise.
+pipeline: build-2026-12-31-6cd2a5
+depends_on:
+    - m-2026-12-31-069

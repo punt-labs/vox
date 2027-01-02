@@ -1,0 +1,27 @@
+mission_id: m-2026-12-31-065
+status: closed
+type: investigate
+created_at: "2026-12-31T06:14:15Z"
+updated_at: "2026-12-31T06:21:30Z"
+closed_at: "2026-12-31T06:21:30Z"
+leader: claude
+worker: bwk
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T06:14:15Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2864
+write_set:
+    - .tmp/native-model
+success_criteria:
+    - Independently exercise the approved return and deduplication models under ProB with bounded origin, ticket, turn and event sets. Record reproducible commands, checker results, meaningful counterexamples and limits.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: One-step verification of docs/design/native-vox.md at 9ffedac2, PL-2864/803. First commit within 30 minutes for implementation only; this is an isolated on-demand verification, no commits. Use .tmp/native-model for every fixture/report. Extract exact Z, fuzz before ProB. If ProB needs mechanical normalization record every deviation and prove correspondence or report gaps. No audio, credentials, installs, service interaction, git edits, source changes or CI hooks.

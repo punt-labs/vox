@@ -1,0 +1,57 @@
+results:
+    - mission: m-2027-01-02-011
+      round: 1
+      created_at: "2027-01-02T07:48:06Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 23
+          removed: 0
+        - path: native/artifacts.mjs
+          added: 33
+          removed: 0
+        - path: native/package.json
+          added: 1
+          removed: 0
+        - path: native/test/artifacts.test.mjs
+          added: 171
+          removed: 0
+      evidence:
+        - name: 'Red: missing npm artifacts script on 9e9e4310, exit 1 (.tmp/011-red.log)'
+          status: pass
+        - name: 'make native-deps test-native: 38 passed, two host-only skips, exit 0 (.tmp/011-native.log)'
+          status: pass
+        - name: 'make test-native-hosts: 40 + 2 passed, no skips, including independent package loading and success then unavailable in both hosts (.tmp/011-green.log), exit 0'
+          status: pass
+        - name: 'make check: 18085 passed, 9 skipped, 1040 deselected, 6 warnings, exit 0 (.tmp/011-check.log)'
+          status: pass
+      prose: |
+        Local commit 49305ca3 after green checks. Private directory artifacts use the Pi extensions manifest and OpenCode root export with locked ws. No new dependencies or status operations. Commit hook reported incomplete audit archival with live data retained and allowed the commit. No push or merge.
+    - mission: m-2027-01-02-011
+      round: 2
+      created_at: "2027-01-02T08:10:49Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 13
+          removed: 6
+        - path: native/test/artifacts.test.mjs
+          added: 27
+          removed: 18
+      evidence:
+        - name: 'Expected failures reproduced: .tmp/011-r2-red-{pi,source,view}.log and .exit (1 each)'
+          status: pass
+        - name: 'Independent prerequisites and quoted checkout outside /Users: .tmp/011-r2-green-{pi,oc,source}.log and .exit (0 each)'
+          status: pass
+        - name: 'make native-deps test-native: .tmp/011-r2-native.log and .exit (0; 38 passed, 2 optional host skips)'
+          status: pass
+        - name: 'make test-native-hosts: .tmp/011-r2-hosts.log and .exit (0; 40+2 passed, no skips)'
+          status: pass
+        - name: 'make check: .tmp/011-r2-check.log and .exit (0; 18085 passed, 9 skipped, 1040 deselected)'
+          status: pass
+      prose: |
+        Local commit 6d3151c2 after green gates, tree 4cbc7a2a1cba3d19f761adaa6acefcf852af4ad0. The sandbox denies the canonical checkout and probes each original entry under the loader profile. Each installed host loads a disposable package and reports all synthetic status fields, then unknown/null daemon values with activation retained on outage. No production registration or daemon changes. No push or merge. Leave open for evaluation.

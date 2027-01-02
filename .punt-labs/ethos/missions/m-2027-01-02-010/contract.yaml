@@ -1,0 +1,39 @@
+mission_id: m-2027-01-02-010
+status: escalated
+type: implement
+created_at: "2027-01-02T07:14:17Z"
+updated_at: "2027-01-02T07:31:39Z"
+closed_at: "2027-01-02T07:31:39Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-02T07:14:17Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2864
+write_set:
+    - native/pi/index.ts
+    - native/client/status.ts
+    - native/client/transport.ts
+    - native/client/modes.ts
+    - native/test/pi-session.mjs
+    - native/test/hosts.mjs
+    - native/test/modes.test.mjs
+success_criteria:
+    - Ship direct user-invoked Pi mute and unmute only, via existing verified session_settings RPC. Preserve status, no model tools for writes, no OpenCode changes, no daemon changes. Test first, strict args, no model turn, exact acknowledged change, no replay, refusal/unknown outcomes, prepare real isolated host proof.
+    - Full exact-tree gate before local commit. No push or merge.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: b2ce8edd9774d3899c7ddc0a39808f69
+          round: 1
+          created_at: "2027-01-02T07:31:38Z"
+          author: claude
+          recommendation: escalate
+context: Clean Pi-only successor to 008. Use ../native-vox-modes only as evidence/reference; keep code narrow without copying OpenCode authorization or unused notify tools. Fresh 9e9e4310 base. No core changes, filesystem destination workarounds, real playback, user settings, providers, credentials, installs/releases or reads of vox.md/vox.local.md. Local make native-deps is allowed. First commit within 30m. Keep both parity parents open.

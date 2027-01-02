@@ -1,0 +1,14 @@
+results:
+    - mission: m-2026-12-31-007
+      round: 1
+      created_at: "2026-12-31T00:50:43Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.96
+      files_changed: []
+      evidence:
+        - name: '<repo>/.tmp/host-pi/.tmp/host-pi/run.py: isolated Pi SDK passed 13 scripted calls, five extension instances'
+          status: pass
+        - name: '<repo>/.tmp/host-pi/.tmp/host-pi/trace.jsonl: native tools, caller IDs, retry, failure, abort, idle handoff, UI coalescing, compaction and lifecycle'
+          status: pass
+      prose: 'Research only; no tracked changes. Scratch fixtures and findings: <repo>/.tmp/host-pi/.tmp/host-pi/evidence.md. agent_settled is idle, not proof of success or per-input completion. Use sessionManager identity and current assistant entry. UI spans coalesce and cannot identify every permission. No actual TUI, crash recovery, concurrent processes, automatic compaction or daemon tests.'

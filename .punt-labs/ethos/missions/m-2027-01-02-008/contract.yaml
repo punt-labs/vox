@@ -1,0 +1,38 @@
+mission_id: m-2027-01-02-008
+status: escalated
+type: implement
+created_at: "2027-01-02T07:01:41Z"
+updated_at: "2027-01-02T07:13:48Z"
+closed_at: "2027-01-02T07:13:48Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2027-01-02T07:01:41Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2864
+write_set:
+    - native/client/activation.ts
+    - native/client/modes.ts
+    - native/client/transport.ts
+    - native/opencode/index.ts
+    - native/test/hosts.mjs
+    - native/test/modes.test.mjs
+success_criteria:
+    - Fix OpenCode repository permission scope, using existing root discovery. Authorize the true repository settings destination, preserve invoking cwd on the wire. Add regression prove child allowed and root denied sends zero writes, and authorized root writes once. Keep safe warning telling users to verify local settings are Git-ignored before committing, no parsing raw messages.
+    - Focused failing-before and passing-after, full exact-tree gate before committing. No push.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: b7ec3d81b240c5c1d1baabeb617f4f12
+          round: 1
+          created_at: "2027-01-02T07:13:47Z"
+          author: claude
+          recommendation: escalate
+context: Narrow timebox handoff. Preserve earlier uncommitted changes and green logs, read .tmp/plugin-correction-review.log and ../native-pi/.tmp/plugin-review-followups.md. First local commit within 30m only if green. No core changes, workaround, actual playback, provider, settings, user credentials, releases or installs. No reading vox.md or vox.local.md.

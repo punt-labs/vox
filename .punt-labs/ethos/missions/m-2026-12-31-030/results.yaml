@@ -1,0 +1,62 @@
+results:
+    - mission: m-2026-12-31-030
+      round: 1
+      created_at: "2026-12-31T08:53:05Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.94
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 17
+          removed: 6
+        - path: native/client/endpoint.ts
+          added: 39
+          removed: 16
+        - path: native/client/status.ts
+          added: 28
+          removed: 7
+        - path: native/test/publication.test.mjs
+          added: 181
+          removed: 18
+      evidence:
+        - name: 'Red reproduction .tmp/fix-red.log: 4 expected failures including inherited configured=true and 177 bytes on each substitute'
+          status: pass
+        - name: 'make test-native-hosts with repo-local TMPDIR: 22/22 native and 2/2 real hosts, .tmp/fix-hosts.log'
+          status: pass
+        - name: 'make -f .tmp/leader-status.mk review-status: 5/5, .tmp/fix-leader.log'
+          status: pass
+        - name: 'Isolated status-console.py: both origins enabled, both unknown after stop, .tmp/fix-console.log'
+          status: pass
+        - name: 'make check: exit 0, 17588 passed, 9 skipped; .tmp/030-check.log and .tmp/030-check.exit'
+          status: pass
+      prose: |
+        Local bc786322 fixes both review 029 findings. File discovery checks voxd identity and UID/PID ownership of the exact established reverse tuple, then adds the token only on the same HTTP socket. Private substitution, cancellation, timeout, missing-token, shutdown and new-PID recovery tests use no authentication bypass. The empty checkout is outside workspace ancestors, with a separate synthetic inheritance control. Precommit make check hit a 900s harness timeout during check-design-rings; both remaining official targets passed before commit (.tmp/fix-check-resumed.log). Full uninterrupted rerun passed on the commit. macOS only; Linux CI belongs to leader. Real hosts used explicit pairs; genuine daemon exercised through shared client. No push or closure.
+    - mission: m-2026-12-31-030
+      round: 2
+      created_at: "2026-12-31T09:09:30Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.96
+      files_changed:
+        - path: docs/design/native-status.md
+          added: 5
+          removed: 2
+        - path: native/client/endpoint.ts
+          added: 20
+          removed: 8
+        - path: native/test/publication.test.mjs
+          added: 46
+          removed: 4
+      evidence:
+        - name: Three regressions reproduced before fix (.tmp/030-r2-red.log); publication suite then passed 8/8 (.tmp/030-r2-publication.log)
+          status: pass
+        - name: 'Independent probe .tmp/030-r2-probe.log: delayed success in 575 ms; no accept timed out in 3002 ms with zero bytes; one dial each'
+          status: pass
+        - name: '../native-pi/.tmp/restart-status.py: both origins recovered on same port with new PID (.tmp/030-r2-restart.log)'
+          status: pass
+        - name: 'make test-native-hosts: 25/25 native, 2/2 real hosts (.tmp/030-r2-hosts.log)'
+          status: pass
+        - name: 'Precommit make check exit 0: 17588 passed, 9 skipped (.tmp/030-r2-check.log and .tmp/030-r2-check.exit)'
+          status: pass
+      prose: |
+        Local 3e0028ea fixes delayed acceptance on top of bc786322, preserving both 029 fixes. Only missing established tuple evidence leads to another observation after 100 ms on the same unauthenticated socket under the original deadline. Recheck publisher, PID/UID and reversed tuple; no redial or RPC replay. Cancellation and permanent nonacceptance destroy the socket with zero bytes sent. Exact delta .tmp/030-r2-final.patch. macOS only; Linux verification belongs to leader. Real hosts used synthetic explicit pairs, private silent voxd exercised through shared client. No push or closure.

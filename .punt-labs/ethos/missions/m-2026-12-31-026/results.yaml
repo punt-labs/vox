@@ -1,0 +1,18 @@
+results:
+    - mission: m-2026-12-31-026
+      round: 1
+      created_at: "2026-12-31T08:22:26Z"
+      author: claude
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: https://github.com/punt-labs/vox/pull/1019 merged at 6a4f4d66d74987f9db5fa4a7e08433a4c333b97c verified on main; remote feature branch absent.
+          status: pass
+        - name: Demonstrated 1622a14636e69d793dc4406b642410908b85cd53 and squash have identical tree f064303bd75761e4a32aa2e05b2bfbaa962189b0.
+          status: pass
+        - name: 'Linear read twice after merge via tty11: PL-2864 and PL-803 both In Progress.'
+          status: pass
+      open_questions:
+        - Replace the generic issue closure criterion with verified continued In Progress status for the call-origin slice.
+      prose: Merge and branch verification complete. Generic close-issue criterion conflicts with approved partial scope. No tracker change. Retain both broad parity parents until all slices are done.

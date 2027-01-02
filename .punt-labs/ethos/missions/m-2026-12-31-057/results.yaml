@@ -1,0 +1,12 @@
+results:
+    - mission: m-2026-12-31-057
+      round: 1
+      created_at: "2026-12-31T02:15:29Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: Vox lead confirmed via Biff PL-2870 repo:vox Bug In Progress, two test files only. Branch fix/native-test-portability clean at remote main ea563284192784e4b46f97bda1ef1edbfd9b7488
+          status: pass
+      prose: 'tracker: Linear, Punt Labs, repo:vox. fix/native-test-portability reproduces both test failures on unchanged main.'

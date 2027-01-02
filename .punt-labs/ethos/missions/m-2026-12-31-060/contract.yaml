@@ -1,0 +1,35 @@
+mission_id: m-2026-12-31-060
+status: closed
+type: implement
+created_at: "2026-12-31T02:15:08Z"
+updated_at: "2026-12-31T02:35:28Z"
+closed_at: "2026-12-31T02:35:28Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T02:15:08Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-2870
+write_set:
+    - tests/test_claude_process.py
+    - tests/test_synthesis_backend.py
+success_criteria:
+    - each finding is fixed at a named commit or answered
+    - the repository's checks pass
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Fix every finding in .tmp/portable-fixtures/review.md for portable-fixtures in tests/test_claude_process.py,tests/test_synthesis_backend.py, or say why not. Commit on the branch. If there are no findings, change nothing. Run in the same checkout as the stage before; if a .tmp file this stage reads is missing, stop.
+
+    First commit within 30 minutes. Test-only portability on macOS and Linux, existing tests fail on unchanged main. Use real short-lived child and actual named provider, isolate only optional executable discovery. No skips, paid services, microphone, live audio, installs, releases, gate bypasses or config reads. Demo is the local make test for these cases before PR.
+pipeline: build-2026-12-31-6ae718
+depends_on:
+    - m-2026-12-31-059

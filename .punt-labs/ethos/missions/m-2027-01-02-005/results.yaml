@@ -1,0 +1,39 @@
+results:
+    - mission: m-2027-01-02-005
+      round: 1
+      created_at: "2027-01-02T06:26:29Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: native/client/context.ts
+          added: 98
+          removed: 0
+        - path: native/test/context.test.mjs
+          added: 87
+          removed: 0
+      evidence:
+        - name: 'make native-deps; test-first make test-native expected red: missing context.ts, exit 2 (.tmp/005-red.log and .exit)'
+          status: pass
+        - name: 'make test-native final: 47 passed including 10 context controls; exit 0 (.tmp/005-green-final.log and .exit)'
+          status: pass
+        - name: 'Synthetic vectors.jsonl replay: 19 non-tool cases including invalid envelopes; four paste expectations and oversized cwd deliberately stricter than Python staging'
+          status: pass
+        - name: 'TMPDIR=/private/tmp PYTEST_WORKERS=0 with main venv/bin appended to PATH make check: exit 0 before commit, 18085 passed, 9 skipped, 1040 deselected (.tmp/005-check.log and .exit)'
+          status: pass
+      prose: |
+        Local 2f280948 only; clean branch, no push or merge. First test file created 21:56:50 PST; commit 22:26:07 (29m17s uncommitted, about 31m from mission creation while waiting for the full gate). Ethos commit hook warned local archival incomplete, live data retained, and allowed commit.
+        prepareContext returns an event or a content-free gap. Only UserPromptSubmit and Stop. Marked text in the event text field is omitted before sizing, including unclosed spans. Unmarked text has no paste provenance. Credential field matching is not free-text secret detection. No host capture, TUI evidence, tool keying, queue, delivery, or end-to-end parity. No modes work or host tests.
+    - mission: m-2027-01-02-005
+      round: 2
+      created_at: "2027-01-02T07:01:30Z"
+      author: claude
+      verdict: escalate
+      confidence: 0.98
+      files_changed: []
+      evidence:
+        - name: Uncommitted diff retained; focused native tests passed and independent full gate exit 0. Model spend limit ended worker before result.
+          status: pass
+      open_questions:
+        - marked-paste opening-tag and clipped omission-marker review findings
+      prose: Narrow handoff needed for marked-paste opening-tag and clipped omission-marker review findings. No merge or publish.

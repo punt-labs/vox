@@ -1,0 +1,38 @@
+mission_id: m-2026-12-31-054
+status: closed
+type: implement
+created_at: "2026-12-31T22:32:40Z"
+updated_at: "2026-12-31T22:51:16Z"
+closed_at: "2026-12-31T22:51:16Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T22:32:40Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-803
+write_set:
+    - native/client/view.ts
+    - native/test/provider.test.mjs
+success_criteria:
+    - Reproduce then fix the defensive percent-boundary credential reflection regression. Detect literal tokens and valid single-pass percent-encoded token substrings independently of surrounding text. Preserve the original text of benign fields and existing partial results; do not forward a rejected provider.
+    - Bound work for a 64 KiB reply and report a worst-case probe. Focused synthetic red/green evidence, real native host exercises and full make check before local commit.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: ec4b042a2ae21b595c1f4c8c91e97075
+          round: 1
+          created_at: "2026-12-31T22:51:16Z"
+          author: claude
+          recommendation: advance
+context: Read .tmp/046-r3-boundary.md, .tmp/046.evaluation, current source and REVIEW.md. Base is local 375b6097. Follow workspace rules, TDD, first local commit within 30 minutes. No live services, audio, providers, actual credentials, settings, installs, releases, pushes or reading vox.md or vox.local.md. No integration with new main yet; leader handles it after acceptance.
+pipeline: build-2026-12-31-00f88d
+depends_on:
+    - m-2026-12-31-045
+replaces: m-2026-12-31-046

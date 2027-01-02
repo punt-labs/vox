@@ -1,0 +1,55 @@
+results:
+    - mission: m-2026-12-31-069
+      round: 1
+      created_at: "2026-12-31T07:25:59Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.99
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 10
+          removed: 10
+        - path: CHANGELOG.md
+          added: 2
+          removed: 0
+        - path: README.md
+          added: 6
+          removed: 1
+        - path: src/punt_vox/cli/commands/shell_session.py
+          added: 24
+          removed: 4
+        - path: src/punt_vox/cli/commands/voice_call.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/cli/commands/voice_call_cli.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/cli/commands/voice_call_flags.py
+          added: 0
+          removed: 3
+        - path: src/punt_vox/cli/commands/voice_call_group.py
+          added: 34
+          removed: 12
+        - path: tests/commands/test_voice_call_flags.py
+          added: 5
+          removed: 3
+        - path: tests/e2e_call/test_session_call_e2e.py
+          added: 31
+          removed: 2
+        - path: tests/test_cli_voice_call.py
+          added: 44
+          removed: 0
+      evidence:
+        - name: 'Before: .tmp/red.log and .tmp/red-e2e.log each show both hosts failed as expected: No such option: --session'
+          status: pass
+        - name: 'After: .tmp/focused.log 171 passed including invalid inputs without dispatch and unchanged omitted defaults; .tmp/entry.log 5 passed including isolated Pi and OpenCode seed and history'
+          status: pass
+        - name: 'Detached make check: .tmp/check2.exit 0; .tmp/check2.log 17602 passed, 9 skipped, 959 deselected; enforced ratchets passed, design neutral, 39 advisory gaps'
+          status: pass
+        - name: 'Handoff, final and staged diff SHA-256 identical: 99bc71b6ff3f73a835c0e913950366710aa5e171e79daf65c89b30aed469e06b'
+          status: pass
+      prose: |
+        PL-2864 local commit 1622a146 on feat/vox-call-origin. Preserved implementation and tests. Dependency 020 closed pass. Original 30-minute window elapsed before handoff; waited for the detached gate without restarting. Ethos audit seal timed out on local archival, retained live data and explicitly allowed commit.

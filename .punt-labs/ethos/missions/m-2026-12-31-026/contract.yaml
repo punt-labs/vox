@@ -1,0 +1,39 @@
+mission_id: m-2026-12-31-026
+status: escalated
+type: git
+created_at: "2026-12-31T06:42:24Z"
+updated_at: "2026-12-31T08:23:27Z"
+closed_at: "2026-12-31T08:23:27Z"
+leader: claude
+worker: claude
+evaluator:
+    handle: rmh
+    pinned_at: "2026-12-31T06:42:24Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-2864
+write_set: []
+success_criteria:
+    - the merge commit is named in the mission result and is on the default branch
+    - the demonstrated commit is the merged head, or the demo was repeated on it
+    - the issue is closed
+budget:
+    rounds: 3
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 5786e7174d64372eed7a2272f68a27e6
+          round: 1
+          created_at: "2026-12-31T08:23:27Z"
+          author: claude
+          recommendation: escalate
+context: |-
+    First check with ethos mission show that the mission this one depends on closed with a pass, or was replaced by a mission that did; if not, stop. Merge the pull request for call-origin following the repository's merge rules. Read the issue named in this mission's ticket field; if there is none, stop and ask. First compare the pull request's head with the demonstrated commit; if code changed since, run the demo again. Verify the merge commit is on the default branch, delete the branch, and close the issue. The tracker line in .punt-labs/ethos.yaml says where this repository tracks work. When it is absent, work the tracker out from the repository (its instructions, its issue-tracker tools, its tracker files, the git remote), do not edit that file: give the line the leader should add to it, tracker: "<system, project or label>", in the mission result, then use that tracker's own tools. This status change needs no separate approval: the run itself was approved.
+
+    Add vox call --session <id> for existing call launch only. Preserve omitted flag and Claude defaults. Use the host-qualified validated session explicitly when supplied, not a forged environment variable. Prove no fallback for blank, conflicting or oversized inputs, session context for both host names and no changed plain shell behavior. Exercise installed or isolated entry point using silent local fake call fixtures only. No new worker profile. No unrelated audio feature. Read docs/design/native-vox.md, REVIEW.md and repository workflow. First commit within 30 minutes. TDD. No release, installs, credential access, live provider, mic or audio. No changes to user settings. No direct reads of vox.md or vox.local.md. Run make check before commit. For Python follow .claude/rules/python-*.md: replace a loose dictionary of session flags with a validated domain object, never add a helper purely to improve metrics. Use official ratchet targets only. Demo is an automated real-entry-point test or recorded silent isolated exercise.
+pipeline: build-2026-12-31-6cd2a5
+depends_on:
+    - m-2026-12-31-025

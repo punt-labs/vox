@@ -1,0 +1,17 @@
+results:
+    - mission: m-2026-12-31-067
+      round: 1
+      created_at: "2026-12-31T06:30:02Z"
+      author: adb
+      verdict: pass
+      confidence: 0.98
+      files_changed: []
+      evidence:
+        - name: 'Real OpenCode v2.6.7 standalone TUI: check.py passed on ri5jvrnna and rkspx6t8t; seven matched inbox deliveries, user contexts and localhost model receipts per run'
+          status: pass
+        - name: Short and two-line typed and bracketed-paste payloads identical; 32-line paste displayed [Pasted ~32 lines] but yielded expanded text plus one space, identical to typed-space control
+          status: pass
+      open_questions:
+        - No provenance in tested server events or context. Other frontend APIs, input types, size thresholds and versions not established.
+      prose: |
+        Research only. Runner, exact fields, trace locations, isolation and limitations: <repo>/.tmp/host-oc/.tmp/paste-host-oc/evidence.md. No tracked changes. Do not treat unmarked input as paste-filtered; delivery and whitespace are not provenance.

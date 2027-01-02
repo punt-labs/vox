@@ -1,0 +1,38 @@
+mission_id: m-2026-12-31-044
+status: closed
+type: implement
+created_at: "2026-12-31T09:50:34Z"
+updated_at: "2026-12-31T10:13:27Z"
+closed_at: "2026-12-31T10:13:27Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T09:50:34Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-803
+write_set:
+    - native/client/endpoint.ts
+    - native/test/publication.test.mjs
+    - docs/design/native-status.md
+success_criteria:
+    - 'Qodo bd180923: a verification child killed by its own existing timeout or exceeding its output cap must yield voxd_unverified without reading credentials, never a daemon outage. Caller cancellation and total request timeout retain priority. No budget changes.'
+    - Record red and green for synthetic slow and oversized verification commands under disposable homes. Test real host controls, document diagnostics and preserve genuine refusal, missing publication, no-match retries, deadlines, and identity protections. Full make check before local commit.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 04224212f047736025a6800f033ad65e
+          round: 1
+          created_at: "2026-12-31T10:13:27Z"
+          author: claude
+          recommendation: advance
+context: First commit within 30 minutes. Follow up on PL-803/2864 in native-verification after 043 closes pass. No system tool changes, production installs, real providers, user settings, audio, pushes, releases or reading vox.md or vox.local.md. Keep all testing private, loopback and silent.
+pipeline: build-2026-12-31-e8727b
+depends_on:
+    - m-2026-12-31-043

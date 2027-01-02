@@ -1,0 +1,14 @@
+results:
+    - mission: m-2026-12-31-062
+      round: 1
+      created_at: "2026-12-31T04:42:47Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'https://github.com/punt-labs/vox/pull/1015 at 85cd0c0dd059d2167e2efb29eae7e07de5a8a95c: nine successful checks, CLEAN, zero unresolved threads, Devin window elapsed'
+          status: pass
+        - name: Qodo 2721393 clear on 9c9aebfd, independent delta reviews clear through 6766cba0 and 85cd0c0d. Additional PCM test by mission 016. Full check 17588 passed; focused 21 passed.
+          status: pass
+      prose: Test-only changes; no audio or runtime changes. Merge reserved for mission 015.

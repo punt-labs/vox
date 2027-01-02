@@ -1,0 +1,41 @@
+mission_id: m-2026-12-31-043
+status: closed
+type: implement
+created_at: "2026-12-31T09:19:18Z"
+updated_at: "2026-12-31T09:53:57Z"
+closed_at: "2026-12-31T09:53:57Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-31T09:19:18Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-803
+write_set:
+    - native/client
+    - native/test
+    - docs/design/native-status.md
+success_criteria:
+    - Missing or non-executable ps or lsof must fail closed with a distinct voxd_unverified diagnostic, not voxd_unavailable. Preserve accurate outage, mismatch, cancellation, deadline and activation behavior. No weakening of connected peer identity or credential safeguards.
+    - Use lsof -w to suppress unrelated mount warnings as in setup/service/process.py. Test both verification utilities unavailable via isolated mocks, no transmitted credentials, marker retained. Document required utilities, exact paths and recovery. Record failing tests before the fix, native hosts and full make check passing before local commit.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 15d09ab165f7a9ca140eab6853d908f5
+          round: 1
+          created_at: "2026-12-31T09:37:54Z"
+          author: claude
+          recommendation: continue
+        - id: 8dbb3b7198fc2fb76e618c6c91bae647
+          round: 2
+          created_at: "2026-12-31T09:53:57Z"
+          author: claude
+          recommendation: advance
+context: PL-803/2864 Qodo c8d384e6 on f315a08b; isolated fix based on identical native code at 3e0028ea. First commit within 30 minutes. Never change system tools. Use disposable homes outside checkout and only loopback silent fixtures. No shared daemon, real audio, providers, installs to user state, reading vox.md or vox.local.md, pushes or releases. Keep original identity validation and frame limits intact.
+pipeline: build-2026-12-31-e8727b

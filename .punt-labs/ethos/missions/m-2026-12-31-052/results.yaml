@@ -1,0 +1,24 @@
+results:
+    - mission: m-2026-12-31-052
+      round: 1
+      created_at: "2026-12-31T11:19:38Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.98
+      files_changed:
+        - path: .tmp/native-speech-oracle/probe.py
+          added: 123
+          removed: 0
+        - path: .tmp/native-speech-oracle/proof.json
+          added: 510
+          removed: 0
+        - path: .tmp/native-speech-oracle/evidence.md
+          added: 14
+          removed: 0
+      evidence:
+        - name: 'Isolated Python 3.13.18 probe replay: 11 cases; 18 controls; proof matches'
+          status: pass
+        - name: 'Read-only git status --short --untracked-files=no: no tracked changes'
+          status: pass
+      prose: |
+        Scratch-only observations, not parity. Stop blocked independent of text with speech and notifications on; no summary selected. Recap selection and display are model instructions. Direct unmute passed nine nonblank fixtures unchanged to an inert spy, including code, dump and synthetic bearer text. Blank inputs rejected. Separate voice-call screening withheld the bearer fixture. No actual hook, service, model or audio. See evidence.md for replay and limits. No commit.

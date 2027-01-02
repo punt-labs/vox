@@ -1,0 +1,32 @@
+mission_id: m-2026-12-31-052
+status: closed
+type: implement
+created_at: "2026-12-31T11:15:06Z"
+updated_at: "2026-12-31T11:19:43Z"
+closed_at: "2026-12-31T11:19:43Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: rmh
+    pinned_at: "2026-12-31T11:15:06Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-2864
+write_set:
+    - .tmp/native-speech-oracle
+success_criteria:
+    - Runnable private evidence and short evidence.md in .tmp/native-speech-oracle with actual observations, limitations and repeat commands. No tracked edits or commit.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 45
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 65ae75b1b968a9f1f5b02158598a1bfb
+          round: 1
+          created_at: "2026-12-31T11:19:43Z"
+          author: claude
+          recommendation: advance
+context: Execute existing Claude Code Stop and explicit recap text behavior where executable without audio or providers; use only pure text handlers or injected inert spies, never actual hooks/services. Distinguish instructions from runtime guarantees. Record synthetic cases for code-only, tool dumps, errors, empty, prose, outcome and next action; preserve actual text selection/screening evidence and design gaps. No implementation or new features. First commit within 30 minutes for tracked edits. Read docs/design/native-vox.md, REVIEW.md, CLAUDE.md, AGENTS.md and workflow. No audio, microphone, public providers or API calls, production installs, releases, pushes, daemon changes, operator settings or reading vox.md or vox.local.md. Only synthetic inputs, private disposable homes outside all workspaces, no secrets. No music work. Use absolute paths, one command per bash call.

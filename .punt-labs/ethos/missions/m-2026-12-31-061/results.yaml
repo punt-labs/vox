@@ -1,0 +1,12 @@
+results:
+    - mission: m-2026-12-31-061
+      round: 1
+      created_at: "2026-12-31T02:35:28Z"
+      author: claude
+      verdict: pass
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'TMPDIR=/private/tmp PYTEST_ADDOPTS="tests/test_claude_process.py tests/test_synthesis_backend.py --tb=short" make test PYTEST_WORKERS=0: 17 passed, 1 warning in 0.20s'
+          status: pass
+      prose: Test-only PR. Commit 9c9aebfdfd96b915a87752b719aff4050fa0b46e. Both test files run on macOS without /bin/true and without eSpeak installed. All 17 tests passed, no skips or differences from expected behavior. No product behavior or audio change.

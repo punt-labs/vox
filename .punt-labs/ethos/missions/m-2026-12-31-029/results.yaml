@@ -1,0 +1,20 @@
+results:
+    - mission: m-2026-12-31-029
+      round: 1
+      created_at: "2026-12-31T08:16:39Z"
+      author: gvr
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: .tmp/native-status/review.md
+          added: 24
+          removed: 0
+      evidence:
+        - name: Reviewed all 18 files in git diff e5f104ce HEAD at 0a22287b against daemon wire, activation and publication policy; no reviewed worktree differences.
+          status: pass
+        - name: Checked five red/green diagnostics and round-three guard and cached-token mutation failures against final tests; reviewed supplied native and real-host logs.
+          status: pass
+        - name: Recorded two Important findings with reproductions and required corrections in .tmp/native-status/review.md.
+          status: pass
+      prose: |
+        Review complete, not publication approval. Mission 030 must address Qodo 93809d92 connected-peer credential binding and isolate the disposable daemon from ancestor settings. Static review and supplied logs only; no service exercise or independent runtime rerun.

@@ -1,0 +1,34 @@
+mission_id: m-2027-01-02-004
+status: escalated
+type: implement
+created_at: "2027-01-02T05:55:42Z"
+updated_at: "2027-01-02T06:28:09Z"
+closed_at: "2027-01-02T06:28:09Z"
+leader: claude
+worker: gvr
+evaluator:
+    handle: mdm
+    pinned_at: "2027-01-02T05:55:42Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs:
+    ticket: PL-2864
+write_set:
+    - native/client/prose.ts
+    - native/test/prose.test.mjs
+success_criteria:
+    - Test-first plugin-only implementation with no product workaround; full repository gate green before local commit.
+    - Capture repeatable synthetic controls including failures and actual scope limits. No publish.
+budget:
+    rounds: 2
+    reflection_after_each: true
+    minutes: 60
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 5481edd9a5830f3cd32bcc574c5f7f90
+          round: 1
+          created_at: "2027-01-02T06:28:09Z"
+          author: claude
+          recommendation: escalate
+context: 'Implement only the pure deterministic prose selection/screening component for two already-approved native speech paths, automatic Stop vs explicit recap, per native-vox.md. No host hooks, RPC, audio, model calls or new algorithm goals; all inputs synthetic. Return eligible visible factual prose, omit code/tool dumps and screen credential-shaped material, preserve outcome/next step when possible, no fabrication, distinguish empty Stop chime advice vs empty recap unavailable. Use synthetic fixtures from ../native-speech-oracle/.tmp/native-speech-oracle. Record limitations. This is the preparation component, not speech parity delivery. Plugin-only work per Jim. No changes outside native/; no core product changes, workarounds for #1027, new daemon RPCs, installs/releases, actual audio, microphone, live services/providers, reading vox.md / vox.local.md, credentials or user settings. Read CLAUDE.md, AGENTS.md, REVIEW.md and docs/design/native-vox.md. Test first with synthetic data and existing Make targets, preserve raw red/green logs. Full make check before local commit, first commit within 30 minutes. No push or merge. Local per-worktree make native-deps is allowed. Report gaps honestly, not full parity.'

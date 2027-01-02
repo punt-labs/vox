@@ -1,0 +1,27 @@
+results:
+    - mission: m-2026-12-31-066
+      round: 1
+      created_at: "2026-12-31T06:27:40Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.99
+      files_changed:
+        - path: .tmp/paste-host-pi/run.py
+          added: 119
+          removed: 0
+        - path: .tmp/paste-host-pi/probe.mts
+          added: 53
+          removed: 0
+        - path: .tmp/paste-host-pi/trace.jsonl
+          added: 2228
+          removed: 0
+        - path: .tmp/paste-host-pi/evidence.md
+          added: 34
+          removed: 0
+      evidence:
+        - name: '/opt/homebrew/bin/python3 -I -B <repo>/.tmp/host-pi/.tmp/paste-host-pi/run.py: six paired controls, 12 settlements, private socket removed'
+          status: pass
+        - name: 'trace.jsonl:14-28,185-192,2219-2228: terminal framing visible; expanded prompt events identical; display thresholds verified'
+          status: pass
+      prose: |
+        Research only. Installed Pi 1.12.0 InteractiveMode on a private tmux PTY with in-process offline faux model. onTerminalInput sees bracketed insertion; input, before_agent_start and user messages carry no paste spans. Do not describe unmarked submitted content as paste-filtered. No edit-history mapping, OS clipboard or downstream call tested. Reproduction and limits in .tmp/paste-host-pi/evidence.md. No tracked edits or commits.
