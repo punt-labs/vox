@@ -1823,7 +1823,7 @@ wheels = [
 [[package]]
 name = "punt-lux"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?rev=0772059fdcd5031f4c63beff76cef83a50669d01#0772059fdcd5031f4c63beff76cef83a50669d01" }
+source = { git = "https://github.com/punt-labs/lux?rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
 dependencies = [
     { name = "authlib" },
     { name = "cryptography" },
@@ -1847,7 +1847,7 @@ dependencies = [
 [[package]]
 name = "punt-lux-client"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=0772059fdcd5031f4c63beff76cef83a50669d01#0772059fdcd5031f4c63beff76cef83a50669d01" }
+source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-lux-client&rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
 dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
@@ -1888,7 +1888,7 @@ wheels = [
 [[package]]
 name = "punt-service"
 version = "0.41.0"
-source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=0772059fdcd5031f4c63beff76cef83a50669d01#0772059fdcd5031f4c63beff76cef83a50669d01" }
+source = { git = "https://github.com/punt-labs/lux?subdirectory=packages%2Fpunt-service&rev=c5672e0c29f862eac673e0ce4d69f93757f4703a#c5672e0c29f862eac673e0ce4d69f93757f4703a" }
 
 [[package]]
 name = "punt-vox"
@@ -1970,7 +1970,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0,<3" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=0772059fdcd5031f4c63beff76cef83a50669d01" },
+    { name = "punt-lux", git = "https://github.com/punt-labs/lux?rev=c5672e0c29f862eac673e0ce4d69f93757f4703a" },
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydub", specifier = ">=0.25.0" },
     { name = "sounddevice", marker = "extra == 'call'", specifier = ">=0.5.6" },

@@ -108,9 +108,9 @@ the model follow.
     and over an open one the scene is sent again.
   \item voxd's own end handler closes the window whatever generation
     the end carries. Lux's client, which voxd runs, compares first: it
-    drops an end that is older than the newest frame it knows of.
-    While an install is unanswered it does not know, so it holds the
-    end until the answer comes.
+    drops an end that is older than the newest frame it knows of. An
+    unanswered install may already have replaced that newest frame, so
+    the client holds an end for it until the answer comes.
   \item A click made while voxd removes a closed window opens the
     window after the removal. The model has the frame gone at the
     close, so it does not show this. Lux ties the launch to the close
@@ -838,7 +838,8 @@ introduction).
   \item \textbf{a stale end never closes a reopened window.}
     An end is compared with voxd's current generation
     ($EndStale$); an end for an older generation is discarded. Lux's
-    client compares only once no install of that frame is unanswered.
+    client discards at once an end it knows to be old. It decides on any
+    other end only when no install of that frame is unanswered.
   \item \textbf{an end owed across an outage closes the window on
     the next handshake.} $HubOutage$ keeps $ends$, and $EndCurrent$
     applies to a redelivered end exactly as to a direct one.

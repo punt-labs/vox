@@ -3550,8 +3550,8 @@ on each earlier close of the same window. Both handlers of vox put the close ahe
 of the click before they first wait.
 
 A close may also come while lux's answer to a `show` is still on its way. lux's
-client then holds the close until it has the answer, and every later click on that
-window behind the close. When the connection drops, lux names the close again at
+client drops a close of a window it already knows was replaced. It holds any other
+close until it has the answer, and every later click on that window behind it. When the connection drops, lux names the close again at
 the next handshake. If the answer is still missing 2 seconds after that, the
 client leaves the connection and tries again until it has the answer. A click that
 was still waiting when the connection dropped is not served later: the client logs
