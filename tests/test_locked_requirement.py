@@ -44,7 +44,10 @@ def test_a_package_the_lock_does_not_have_is_an_error(
 
 
 def test_make_install_passes_the_locked_requirement_to_uv() -> None:
-    """Without it uv takes the newest version in range, which may be the locked one."""
+    """Without it uv takes the newest version in range.
+
+    While that is also the locked version, the installed-Lux test cannot tell.
+    """
     dry_run = subprocess.run(
         [MAKE, "-n", "install"], cwd=ROOT, capture_output=True, text=True, check=True
     )
