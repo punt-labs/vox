@@ -13,9 +13,19 @@ async function host(t) {
   const peer = await fixture(t);
   const { home, repo } = peer;
   const success = peer.reply;
-  peer.reply = (socket, id) => {
-    if (peer.requests.length === 1 || (peer.requests.length === 2 && peer.requests[0].session.startsWith('pi:'))) success(socket, id);
-    else socket.send(JSON.stringify({ id, type: 'error', message: 'fixture-only' }));
+  let turn = 0;
+  peer.reply = (socket, id, type) => {
+    if (type === 'session_view') turn++;
+    const step = turn - Number(peer.requests[0].session.startsWith('pi:'));
+    if (step === 2 && type === 'select_voice') return socket.send(JSON.stringify({ id,
+      type: 'voice_selection', result: 'emptyRoster', reselected: false, message: 'fixture-only',
+      provider: 'studio', model: 'alto', voice: 'retired' }));
+    if (step === 3 && type === 'select_voice') return socket.send(JSON.stringify({ id,
+      type: 'voice_selection', result: 'nothingUsable', reselected: false, message: 'fixture-only' }));
+    if ((step === 4 && type === 'select_voice') || (step === 5 && type === 'provider_status') || step === 6) {
+      return socket.send(JSON.stringify({ id, type: 'error', message: 'fixture-only' }));
+    }
+    success(socket, id, type);
   };
   const env = { HOME: home, PATH: '/usr/bin:/bin', TMPDIR: home, GIT_CEILING_DIRECTORIES: home,
     GIT_CONFIG_NOSYSTEM: '1', VOXD_PORT: String(peer.port), VOXD_TOKEN: 'fixture-only' };
@@ -42,10 +52,37 @@ async function host(t) {
 }
 
 function check(peer, session, results) {
-  assert.equal(peer.requests.length, results.length);
-  for (const { id, ...fields } of peer.requests) {
+  const view = { repo: peer.repo, type: 'session_view', session };
+  const choice = { type: 'select_voice', repo: peer.repo };
+  const readiness = { type: 'provider_status', provider: 'studio' };
+  const success = [view, choice, readiness];
+  const expected = [...(session.startsWith('pi:') ? success : []), ...success,
+    ...success, view, choice, view, choice, ...success, view];
+  assert.equal(peer.requests.length, expected.length);
+  assert.equal(new Set(peer.requests.map(r => r.id)).size, expected.length);
+  for (const [i, { id, ...fields }] of peer.requests.entries()) {
     assert.match(id, /^[a-f0-9]{12}$/);
-    assert.deepEqual(fields, { url: '/ws?token=fixture-only', repo: peer.repo, type: 'session_view', session });
+    assert.deepEqual(fields, { url: '/ws?token=fixture-only', ...expected[i] });
+  }
+  assert.equal(results[0].provider, 'studio');
+  assert.equal(results[0].model, 'alto');
+  assert.equal(results[0].voice, 'Fern');
+  assert.equal(results[0].provider_status.reason, 'ok');
+  const [unusable, empty, refused, partial] = results.slice(-5);
+  assert.equal(unusable.voice, 'retired');
+  assert.equal(unusable.selection_error, 'emptyRoster');
+  assert.equal(unusable.provider_status.ready, true);
+  assert.equal(unusable.error, undefined);
+  assert.equal(empty.provider_status.reason, 'unconfigured');
+  assert.equal(empty.error, undefined);
+  assert.equal(empty.provider, null);
+  assert.equal(refused.provider, null);
+  assert.equal(partial.voice, 'Fern');
+  assert.equal(partial.provider_status.name, 'studio');
+  for (const result of [refused, partial]) {
+    assert.equal(result.provider_status.reason, 'voxd_unavailable');
+    assert.equal(result.error, 'voxd_error');
+    assert.equal(result.notify, 'c');
   }
   assert.equal(results[0].notify, 'c');
   assert.equal(results[0].enabled, true);
@@ -83,7 +120,7 @@ test('OpenCode 2.6.7 native tool reaches the requesting session on success and r
     const { messages, tools } = JSON.parse(body);
     const last = messages.at(-1);
     if (last.role === 'tool') results.push(last.content);
-    if (results.length < 2 && tools?.some(tool => tool.function.name === 'vox_status')) {
+    if (results.length < 6 && tools?.some(tool => tool.function.name === 'vox_status')) {
       stream(res, { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${results.length}`,
         function: { name: 'vox_status', arguments: results.length ? '{}' : '{"_caller":"forged"}' } }] });
     } else stream(res, { role: 'assistant', content: 'done' });
@@ -103,6 +140,6 @@ test('OpenCode 2.6.7 native tool reaches the requesting session on success and r
     OPENCODE_DISABLE_AUTOUPDATE: '1', PROBE_API_KEY: 'dummy' });
   assert.equal(await run(['--version']), 'opencode v2.6.7');
   const output = await run(['run', '--standalone', '--format', 'json', '--title', 'Fixture', 'fixture']);
-  assert.equal(results.length, 2);
+  assert.equal(results.length, 6);
   check(peer, `opencode:${JSON.parse(output.split('\n')[0]).sessionID}`, results.map(text => JSON.parse(text)));
 });

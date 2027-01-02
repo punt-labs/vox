@@ -14,12 +14,20 @@ async function inspect(path: string, follow = false) {
 
 // Marker metadata only. Keep in lockstep with EnablementState.resolve_cwd;
 // neither a configured session nor a successful connection proves activation.
-export async function activation(directory: string) {
+export async function scope(directory: string) {
   let root = directory;
   while (!await inspect(join(root, '.git'), true)) {
-    if (dirname(root) === root) return { enabled: 'unknown', enablement_status: 'no_repo' };
+    if (dirname(root) === root) return { root: undefined, state: { enabled: 'unknown', enablement_status: 'no_repo' } };
     root = dirname(root);
   }
+  return { root, state: await markersAt(root) };
+}
+
+export async function activation(directory: string) {
+  return (await scope(directory)).state;
+}
+
+async function markersAt(root: string) {
   const project = join(root, '.punt-labs/vox');
   const local = join(root, '.punt-labs/local/vox');
   const markers = [

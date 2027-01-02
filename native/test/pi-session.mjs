@@ -44,12 +44,12 @@ try {
   await session.prompt('/vox:status');
   assert.equal(faux.state.callCount, 0);
   assert.equal(notifications.length, 1);
-  for (const args of [{}, {}]) {
+  for (const args of [{}, {}, {}, {}, {}, {}]) {
     faux.setResponses([answer(call('vox_status', args, { id: 'same' }), { stopReason: 'toolUse' }), answer('done')]);
     await session.prompt('fixture');
     await session.waitForIdle();
   }
-  assert.equal(results.length, 2);
+  assert.equal(results.length, 6);
   console.log(JSON.stringify({ session: session.sessionId, results: [...notifications, ...results].map(s => JSON.parse(s)) }));
 } finally {
   await rt.dispose();

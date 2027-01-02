@@ -26,14 +26,21 @@ test('fresh scoped settings and independent activation; no overrides on the wire
   assert.equal(result.enabled, true);
   assert.equal(result.configured, false);
   assert.equal(result.notify, 'c');
+  assert.equal(result.provider, 'studio');
+  assert.equal(result.model, 'alto');
+  assert.equal(result.voice, 'Fern');
+  assert.deepEqual(result.provider_status, { name: 'studio', ready: true, reason: 'ok', detail: '' });
   assert.deepEqual(requests, [{ url: '/ws?token=fixture-only', type: 'session_view',
-    id: requests[0].id, session: 'pi:one', repo }]);
+    id: requests[0].id, session: 'pi:one', repo },
+  { url: '/ws?token=fixture-only', type: 'select_voice', id: requests[1].id, repo },
+  { url: '/ws?token=fixture-only', type: 'provider_status', id: requests[2].id, provider: 'studio' }]);
   const personal = `${repo}/.punt-labs/local/vox`;
   mkdirSync(personal, { recursive: true });
   writeFileSync(`${personal}/disabled`, '');
   process.env.VOXD_TOKEN = 'rotated';
   assert.equal((await get()).enabled, false);
-  assert.equal(requests[1].url, '/ws?token=rotated');
+  assert.equal(requests[3].url, '/ws?token=rotated');
+  assert.equal(requests.length, 4);
   unlinkSync(`${personal}/disabled`);
   symlinkSync(`${repo}/.punt-labs/vox/enabled`, `${personal}/disabled`);
   assert.equal((await get()).enabled, true);
@@ -111,10 +118,11 @@ test('a moved session keeps its qualified ID at the Unicode limit and uses the n
   const id = '🎙'.repeat(247);
   await status('opencode', id, peer.repo);
   await status('opencode', id, `${peer.home}/alias`);
-  assert.deepEqual(peer.requests.map(req => [req.repo, req.session]),
-    [[peer.repo, `opencode:${id}`], [nested, `opencode:${id}`]]);
+  assert.deepEqual(peer.requests.map(req => [req.type, req.repo, req.session]),
+    [peer.repo, nested].flatMap(cwd => [['session_view', cwd, `opencode:${id}`],
+      ['select_voice', peer.repo, undefined], ['provider_status', undefined, undefined]]));
   assert.equal((await status('opencode', `${id}x`, nested)).error, 'session_unidentified');
-  assert.equal(peer.requests.length, 2);
+  assert.equal(peer.requests.length, 6);
 });
 
 test('a live non-voxd listener matching the published PID, UID and port gets no connection', async t => {
@@ -207,9 +215,10 @@ test('both bindings ignore forged caller, endpoint, directory and session input'
   assert.equal(JSON.parse(cancelled.content[0].text).error, 'cancelled');
   await tool.execute(input, { sessionID: '' });
   assert.deepEqual(lookups, ['actual']);
-  assert.deepEqual(peer.requests.map(req => req.session), ['pi:actual', 'opencode:actual']);
+  assert.deepEqual(peer.requests.map(req => req.session), ['pi:actual', undefined, undefined, 'opencode:actual', undefined, undefined]);
   for (const request of peer.requests) {
-    assert.equal(request.repo, peer.repo);
+    if (request.type === 'provider_status') assert.equal(request.provider, 'studio');
+    else assert.equal(request.repo, peer.repo);
     assert.equal(request.url, '/ws?token=fixture-only');
   }
 });

@@ -1,11 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { once } from 'node:events';
 import { WebSocketServer } from 'ws';
 
 export async function fixture(t) {
-  const scratch = resolve(import.meta.dirname, '../../.tmp');
-  mkdirSync(scratch, { recursive: true });
+  const scratch = process.platform === 'darwin' ? '/private/tmp' : '/tmp';
   const home = mkdtempSync(`${scratch}/native-`);
   const repo = `${home}/repo`;
   const run = `${home}/.punt-labs/vox/run`;
@@ -26,7 +24,11 @@ export async function fixture(t) {
   writeFileSync(`${run}/serve.token`, 'fixture-only', { mode: 0o600 });
   const requests = [];
   const peer = { home, repo, run, requests, port, server,
-    reply(socket, id) {
+    reply(socket, id, type) {
+      if (type === 'select_voice') return socket.send(JSON.stringify({ type: 'voice_selection', id,
+        result: 'ok', reselected: false, message: '', provider: 'studio', model: 'alto', voice: 'Fern' }));
+      if (type === 'provider_status') return socket.send(JSON.stringify({ type, id, preferred: 'other',
+        providers: [{ name: 'studio', ready: true, reason: 'ok', detail: '' }] }));
       socket.send(JSON.stringify({ type: 'session_view', id, configured: false,
         notify: 'c', speak: 'n', vibe: { mode: 'auto' } }));
     },
@@ -35,7 +37,7 @@ export async function fixture(t) {
     socket.on('message', bytes => {
       const body = JSON.parse(bytes.toString());
       requests.push({ url: request.url, ...body });
-      peer.reply(socket, body.id);
+      peer.reply(socket, body.id, body.type);
     });
   });
   return peer;

@@ -2,24 +2,30 @@ import { randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import WebSocket from 'ws';
-import { activation, unknownActivation } from './activation.ts';
+import { scope, unknownActivation } from './activation.ts';
+import { noChoice, readiness, selection } from './provider.ts';
 import { endpoint, VerificationToolUnavailable } from './endpoint.ts';
-import { decodeView, maximumBytes, DaemonError } from './view.ts';
+import { decodeView, maximumBytes, DaemonError, reflectsToken } from './view.ts';
 
 export const descriptor = {
-  name: 'vox_status', description: 'Read Vox activation, notification, speech and vibe settings for this session.',
+  name: 'vox_status', description: 'Read Vox activation, notification, speech and vibe settings, held voice and provider readiness.',
 };
 export const parameters = { type: 'object', properties: {}, additionalProperties: false } as const;
 const unknownView = {
   configured: 'unknown', notify: 'unknown', speak: 'unknown', vibe_mode: 'unknown', vibe: null, vibe_tags: null,
 };
-const unavailable = { ...unknownActivation, ...unknownView };
+const skipped = { ...noChoice, provider_status: null };
+const unavailable = { ...unknownActivation, ...unknownView, ...skipped };
 
-class InvalidView extends Error {}
+type Progress = {
+  view?: ReturnType<typeof decodeView>;
+  choice?: NonNullable<ReturnType<typeof selection>>;
+};
 
-async function exchange(repo: string, session: string, signal: AbortSignal) {
+class InvalidReply extends Error {}
+
+async function connect(signal: AbortSignal) {
   signal.throwIfAborted();
-  const id = randomBytes(6).toString('hex');
   const { port, token, peer } = await endpoint(signal);
   const url = `ws://127.0.0.1:${port}/ws`;
   const options = { followRedirects: false, perMessageDeflate: false, maxPayload: maximumBytes };
@@ -44,7 +50,19 @@ async function exchange(repo: string, session: string, signal: AbortSignal) {
     peer?.destroy();
     throw error;
   }
-  return new Promise<ReturnType<typeof decodeView>>((resolve, reject) => {
+  return { socket, peer, token };
+}
+
+// A completed read survives failure of the next one, including deadline expiry.
+async function exchange(cwd: string, session: string, root: string | undefined, progress: Progress, signal: AbortSignal) {
+  const { socket, peer, token } = await connect(signal);
+  return new Promise<ReturnType<typeof readiness> | null>((resolve, reject) => {
+    let id: string;
+    function send(fields: Record<string, string>) {
+      if (signal.aborted) return;
+      id = randomBytes(6).toString('hex');
+      socket.send(JSON.stringify({ ...fields, id }));
+    }
     const fail = () => reject(Error('unavailable'));
     signal.addEventListener('abort', fail, { once: true });
     socket.on('error', fail);
@@ -52,19 +70,34 @@ async function exchange(repo: string, session: string, signal: AbortSignal) {
       signal.removeEventListener('abort', fail);
       fail();
     });
-    socket.once('open', () => {
-      if (!signal.aborted) socket.send(JSON.stringify({ type: 'session_view', id, repo, session }));
-    });
-    socket.once('message', (data, binary) => {
-      if (binary) return reject(new InvalidView());
+    if (signal.aborted) return fail();
+    socket.once('open', () => send({ type: 'session_view', repo: cwd, session }));
+    function receive(data: WebSocket.RawData, binary: boolean) {
+      if (signal.aborted) return;
+      if (binary) return reject(new InvalidReply());
       try {
-        const view = decodeView(data.toString(), id);
-        if ([view.vibe, view.vibe_tags].some(value => value?.includes(token))) return reject(new InvalidView());
-        resolve(view);
+        const text = data.toString();
+        if (!progress.view) {
+          const view = decodeView(text, id);
+          if ([view.vibe, view.vibe_tags].some(value => reflectsToken(value, token))) return reject(new InvalidReply());
+          progress.view = view;
+          if (!root) return resolve(null);
+          socket.once('message', receive);
+          send({ type: 'select_voice', repo: root });
+        } else if (!progress.choice) {
+          const choice = selection(text, id, token);
+          if (!choice) return resolve({ name: '', ready: false, reason: 'unconfigured', detail: 'No usable provider.' });
+          progress.choice = choice;
+          socket.once('message', receive);
+          send({ type: 'provider_status', provider: choice.provider });
+        } else {
+          resolve(readiness(text, id, progress.choice.provider));
+        }
       } catch (error) {
-        reject(error instanceof DaemonError ? error : new InvalidView());
+        reject(error instanceof DaemonError ? error : new InvalidReply());
       }
-    });
+    }
+    socket.once('message', receive);
   }).finally(() => {
     socket.terminate();
     peer?.destroy();
@@ -96,24 +129,35 @@ export async function status(host: 'pi' | 'opencode', id: unknown, directory: Di
   const stop = () => interrupt.reject(Error('interrupted'));
   signal.addEventListener('abort', stop, { once: true });
   let phase = 'directory';
-  let state: Awaited<ReturnType<typeof activation>> & { warning?: string } = unknownActivation;
+  let state: Awaited<ReturnType<typeof scope>>['state'] & { warning?: string } = unknownActivation;
+  let root: string | undefined;
+  const progress: Progress = {};
+  function reading() {
+    const warning = [state.warning, progress.view?.warning].filter(Boolean).join(' ');
+    return { ...state, ...(progress.view ?? unknownView), ...(progress.choice ?? noChoice), ...(warning ? { warning } : {}) };
+  }
   try {
     const repo = await Promise.race([canonical(directory, signal), interrupt.promise]);
     phase = 'activation';
-    state = await Promise.race([activation(repo).catch(() => ({
-      ...unknownActivation, warning: 'Activation lookup failed.',
+    const lookup = await Promise.race([scope(repo).catch(() => ({
+      root: undefined, state: { ...unknownActivation, warning: 'Activation lookup failed.' },
     })), interrupt.promise]);
+    state = lookup.state;
+    if (state.enabled === true) root = lookup.root;
     phase = 'voxd';
-    const view = await Promise.race([exchange(repo, `${host}:${id}`, signal), interrupt.promise]);
-    const warning = [state.warning, view.warning].filter(Boolean).join(' ');
-    return { ...state, ...view, ...(warning ? { warning } : {}) };
+    const provider_status = await Promise.race([
+      exchange(repo, `${host}:${id}`, root, progress, signal), interrupt.promise,
+    ]);
+    return { ...reading(), provider_status };
   } catch (error) {
     const reason = abort?.aborted ? 'cancelled' : signal.aborted ? `${phase}_timeout`
       : phase === 'directory' ? 'directory_unidentified'
       : error instanceof VerificationToolUnavailable ? 'voxd_unverified'
       : error instanceof DaemonError ? 'voxd_error'
-      : error instanceof InvalidView ? 'invalid_session_view' : 'voxd_unavailable';
-    return { ...state, ...unknownView, error: reason };
+      : error instanceof InvalidReply ? (progress.view ? 'invalid_provider_reply' : 'invalid_session_view') : 'voxd_unavailable';
+    const provider_status = root ? { name: progress.choice?.provider ?? '', ready: false,
+      reason: 'voxd_unavailable', detail: reason } : null;
+    return { ...reading(), provider_status, error: reason };
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
