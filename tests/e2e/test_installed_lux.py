@@ -27,8 +27,12 @@ import json
 from importlib.metadata import distribution
 
 lux = distribution("punt-lux")
-origin = json.loads(lux.read_text("direct_url.json") or "{}")
-print(json.dumps([lux.version, origin.get("vcs_info", {}).get("commit_id", "")]))
+direct_url = lux.read_text("direct_url.json")
+origin = ""
+if direct_url is not None:
+    source = json.loads(direct_url)
+    origin = source.get("vcs_info", {}).get("commit_id") or source["url"]
+print(json.dumps([lux.version, origin]))
 """
 
 _DRAW_WINDOW = """
@@ -57,7 +61,11 @@ def _run_installed(code: str, cwd: Path) -> str:
 
 
 def _locked_lux() -> list[str]:
-    """Return the version the lock pins, and its commit or an empty string."""
+    """Return the version the lock pins, and its commit or an empty string.
+
+    An installed Lux has an empty origin only when it came from a package index: one
+    from a folder or a wheel file has that file's URL, so it never equals the lock.
+    """
     packages = tomllib.loads(_LOCK.read_text())["package"]
     [lux] = [package for package in packages if package["name"] == "punt-lux"]
     source = cast("dict[str, str]", lux["source"])
